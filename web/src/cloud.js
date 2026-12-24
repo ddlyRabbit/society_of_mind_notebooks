@@ -106,7 +106,7 @@ async function verifyPrivateRoot(c,{allowCreate=false}={}){if(c.provider==='goog
     if(!roots.length){
       if(c.folderId)throw Error('Your connected private workspace is no longer visible. Restore access to the original folder; no replacement was created.');
       if(!allowCreate)throw Error('No private workspace is visible. Connect the same Google Cloud project/account or explicitly create a workspace.');
-      const root=await jsonApi(c,`${GOOGLE}/files?fields=id,name,ownedByMe,shared`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:config.googleFolderName,mimeType:'application/vnd.google-apps.folder',appProperties:{[PRIVATE_MARKER]:'1'},parents:['root']})});roots=[root];}
+      const root=await jsonApi(c,`${GOOGLE}/files?fields=id,name,ownedByMe,shared`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:config.googleFolderName,mimeType:'application/vnd.google-apps.folder',appProperties:{[PRIVATE_MARKER]:'1'},parents:['root']})});roots=await googleList(c,q,'id,name,ownedByMe,shared');if(!roots.length||!roots.some(found=>found.id===root.id))throw Error('New workspace is not yet visible. Wait, then reconnect without creating another folder.');}
     // Never pick a hidden/ambiguous duplicate and silently exclude existing data.
     if(roots.length!==1)throw Error('Multiple private workspace folders exist. Resolve the duplicate folders in Drive before syncing.');let root=roots[0];if(c.folderId&&c.folderId!==root.id)throw Error('Private workspace folder changed. No data was copied to a different folder.');if(!root.ownedByMe||root.shared)throw Error('Your workspace folder is shared or not owned by you. Make it private before syncing.');c.folderId=root.id;return root.id;
   }
