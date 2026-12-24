@@ -32,6 +32,7 @@ jobs:
       - run: python tests/pdf-text-search.py
       - run: python tests/touch-ui.py
       - run: python tests/updates-ui.py
+      - run: python tests/course-notebooks-browser.py
   android:
     runs-on: ubuntu-24.04
     steps:
@@ -75,6 +76,43 @@ jobs:
             exit 1
           fi
           grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$direct_permissions"
+      - name: Boot Android API 36 emulator and exercise native editor
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sdkmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          if [[ ! -x "$sdkmanager_path" ]]; then
+            sdkmanager_path="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+            avdmanager_path="$(dirname "$sdkmanager_path")/avdmanager"
+          fi
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'emulator' 'platform-tools' 'system-images;android-36;google_apis;x86_64'
+          echo no | "$avdmanager_path" create avd --force --name notebooks-ci --package 'system-images;android-36;google_apis;x86_64' --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd notebooks-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > /tmp/notebooks-emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'kill $emulator_pid 2>/dev/null || true; adb logcat -d > /tmp/notebooks-android-logcat.log || true' EXIT
+          adb wait-for-device
+          for _ in $(seq 1 180); do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == '1' ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1'
+          adb shell input keyevent 82
+          adb install -r "$(find android/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          python -m pip install playwright
+          python tests/android-native-smoke.py
+          adb exec-out screencap -p > /tmp/notebooks-android-runtime.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-native-runtime
+          path: |
+            /tmp/notebooks-android-runtime.png
+            /tmp/notebooks-emulator.log
+            /tmp/notebooks-android-logcat.log
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-qa
@@ -95,8 +133,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx cap sync ios
-      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
+      - name: Native iOS Simulator editor smoke
+        timeout-minutes: 20
+        run: bash tests/ios-native-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-native-runtime
+          path: /tmp/notebooks-ios-runtime.png
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa
