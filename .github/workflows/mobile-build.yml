@@ -25,6 +25,7 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python tests/ui-smoke.py
       - run: python tests/page-readiness-browser.py
+      - run: python tests/sync-view-refresh-browser.py
       - run: python tests/expanded-ui.py
       - run: python tests/object-browser.py
       - run: python tests/study-ui.py
@@ -186,7 +187,11 @@ jobs:
             /tmp/notebooks-ios-soak.jsonl
             /tmp/notebooks-ios-memory.txt
             /tmp/notebooks-ipad-layout.png
-            /tmp/notebooks-ipad-layout.json
+            /tmp/notebooks-ipad-layout-results/
+            /tmp/notebooks-iphone-layout.png
+            /tmp/notebooks-iphone-layout-results/
+            /tmp/notebooks-ipad-layout.xcresult/
+            /tmp/notebooks-iphone-layout.xcresult/
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa

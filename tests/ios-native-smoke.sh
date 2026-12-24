@@ -8,7 +8,7 @@ project=ios/App/App.xcodeproj/project.pbxproj
 original_project="$(mktemp)"
 cp "$src" "$original"
 cp "$project" "$original_project"
-trap 'cp "$original" "$src"; cp "$original_project" "$project"; rm -f "$original" "$original_project" ios/App/App/public/native-editor-smoke.js ios/App/App/CISimulator.entitlements' EXIT
+trap 'cp "$original" "$src"; cp "$original_project" "$project"; rm -f "$original" "$original_project" ios/App/App/public/native-editor-smoke.js ios/App/App/CISimulator.entitlements ios/App/App.xcodeproj/xcshareddata/xcschemes/NotebooksLayoutCI.xcscheme; rm -rf ios/App/LayoutUITests' EXIT
 cp tests/native-editor-smoke.js ios/App/App/public/native-editor-smoke.js
 if (( ${SOM_NATIVE_SOAK_MINUTES:-0} > 0 )); then cat tests/native-soak.js >> ios/App/App/public/native-editor-smoke.js; fi
 python3 - <<'PY'
@@ -35,20 +35,17 @@ method=r'''
             else { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self?.runNotebooksCISmoke(attempt: attempt + 1) } }
         }
     }
-    @MainActor private func verifyNotebooksSafeLayout(_ webView: WKWebView) async throws -> [[String:Any]] {
+    @MainActor private func verifyNotebooksSafeLayout(_ webView: WKWebView,variant: String) async throws -> [[String:Any]] {
         func fail(_ message:String) -> NSError { NSError(domain:"NotebooksCILayout",code:1,userInfo:[NSLocalizedDescriptionKey:message]) }
         guard let scene = view.window?.windowScene else { throw fail("Native app scene unavailable") }
         var results:[[String:Any]] = []
-        let probes:[(String,UIInterfaceOrientationMask,Bool,UIUserInterfaceStyle)] = [
-            ("portrait-light",.portrait,false,.light),("portrait-dark",.portrait,false,.dark),
-            ("landscape-dark",.landscapeLeft,true,.dark),("landscape-light",.landscapeLeft,true,.light)
-        ]
-        for (label,orientation,landscape,style) in probes {
+        guard ["portrait-light","portrait-dark","landscape-dark","landscape-light"].contains(variant) else {throw fail("Invalid layout variant")}
+        let probes:[(String,Bool,UIUserInterfaceStyle)] = [(variant,variant.hasPrefix("landscape"),variant.hasSuffix("dark") ? .dark : .light)]
+        for (label,landscape,style) in probes {
             overrideUserInterfaceStyle = style
-            if #available(iOS 16.0, *) {
-                setNeedsUpdateOfSupportedInterfaceOrientations()
-                scene.requestGeometryUpdate(.iOS(interfaceOrientations:orientation))
-            }
+            // Rotation is driven by XCUIDevice in the actual UI runner. A
+            // programmatic geometry request can be ignored in windowed iPadOS.
+            // Never pretend the requested orientation became actual.
             var metrics:[String:Any] = [:]
             var matched = false
             for _ in 0..<80 {
@@ -68,7 +65,7 @@ method=r'''
                       abs(w-Double(webView.bounds.width))<3,abs(h-Double(webView.bounds.height))<3 else { continue }
                 matched=true;break
             }
-            guard matched else { throw fail("Actual orientation/appearance/viewport did not settle: "+label+" "+String(describing:metrics)) }
+            guard matched else { throw fail("Actual XCUIDevice orientation/appearance/viewport did not settle: "+label+" scene="+String(scene.interfaceOrientation.rawValue)+" bounds="+String(describing:webView.bounds)+" safe="+String(describing:view.safeAreaLayoutGuide.layoutFrame)+" "+String(describing:metrics)) }
             let safe = view.safeAreaLayoutGuide.layoutFrame, actual=webView.frame, insets=view.safeAreaInsets, scroll=webView.scrollView.adjustedContentInset
             guard abs(actual.minX-safe.minX)<1,abs(actual.minY-safe.minY)<1,
                   abs(actual.maxX-safe.maxX)<1,abs(actual.maxY-safe.maxY)<1,
@@ -94,24 +91,29 @@ method=r'''
             var record=metrics;record["label"]=label;record["nativeSafeInsets"]=[insets.top,insets.left,insets.bottom,insets.right];record["nativeFrame"]=[actual.minX,actual.minY,actual.width,actual.height]
             results.append(record)
         }
-        overrideUserInterfaceStyle = .light
-        if #available(iOS 16.0, *) { setNeedsUpdateOfSupportedInterfaceOrientations();scene.requestGeometryUpdate(.iOS(interfaceOrientations:.portrait)) }
-        for _ in 0..<80 { try await Task.sleep(nanoseconds:100_000_000);if !scene.interfaceOrientation.isLandscape && webView.bounds.height>webView.bounds.width { break } }
-        guard !scene.interfaceOrientation.isLandscape,webView.bounds.height>webView.bounds.width else { throw fail("Failed to restore portrait after layout test") }
         return results
+    }
+    @MainActor private func publishLayoutMarker(_ message:String) {
+        let frame=view.safeAreaLayoutGuide.layoutFrame, label=UILabel(frame:CGRect(x:frame.minX+8,y:frame.maxY-28,width:min(frame.width-16,380),height:26))
+        label.font=UIFont.systemFont(ofSize:11);label.numberOfLines=1;label.text=message;label.backgroundColor = .systemBackground
+        label.isAccessibilityElement=true;label.accessibilityIdentifier="NotebooksCILayoutResult";label.accessibilityLabel=message;view.addSubview(label)
     }
     private func executeNotebooksCISmoke() {
         guard let scriptURL = Bundle.main.url(forResource: "native-editor-smoke", withExtension: "js", subdirectory: "public"),
               let script = try? String(contentsOf: scriptURL, encoding: .utf8),
               let webView = self.webView else { return }
-        let output = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("notebooks-ci-smoke-result.json")
+        let args=ProcessInfo.processInfo.arguments,layoutOnly=args.contains("--notebooks-ci-layout-only")
+        let variant: String
+        if let i=args.firstIndex(of:"--notebooks-ci-layout-variant"),args.count>i+1{variant=args[i+1]}else{variant="portrait-light"}
+        let output = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(layoutOnly ? "notebooks-ios-layout-"+variant+".json" : "notebooks-ci-smoke-result.json")
         Task { @MainActor in
             var data: [String: Any]
             do {
-                let layout=try await verifyNotebooksSafeLayout(webView)
-                if ProcessInfo.processInfo.arguments.contains("--notebooks-ci-layout-only") {
-                    data=["ok":true,"layout":layout,"layoutOnly":true]
+                let layout=try await verifyNotebooksSafeLayout(webView,variant:variant)
+                if layoutOnly {
+                    data=["ok":true,"layout":layout,"layoutOnly":true,"variant":variant]
                     if let json=try? JSONSerialization.data(withJSONObject:data){try? json.write(to:output)}
+                    publishLayoutMarker("PASS "+variant)
                     return
                 }
                 let value = try await webView.callAsyncJavaScript(script + "\nif(typeof nativeSoakWave==='function'){window.__qaWave=nativeSoakWave;}\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.message||e)+\"\\n\"+String(e?.stack||\"\"),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
@@ -155,6 +157,7 @@ method=r'''
                 data = ["ok": false, "error": error.localizedDescription, "domain": ns.domain, "code": ns.code, "javascriptMessage": String(describing: ns.userInfo["WKJavaScriptExceptionMessage"] ?? ""), "javascriptLine": String(describing: ns.userInfo["WKJavaScriptExceptionLineNumber"] ?? "")]
             }
             if let json = try? JSONSerialization.data(withJSONObject: data) { try? json.write(to: output) }
+            if layoutOnly { publishLayoutMarker("FAIL "+variant+": "+String(describing:data["error"] ?? "unknown")) }
         }
     }
 #endif
@@ -187,35 +190,53 @@ assert 'CODE_SIGN_STYLE = Automatic;' in rest
 rest=rest.replace('CODE_SIGN_STYLE = Automatic;','CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/CISimulator.entitlements;',1)
 p.write_text(head+rest)
 PY
+mkdir -p ios/App/LayoutUITests
+cp tests/ios-layout-ui.swift ios/App/LayoutUITests/NotebooksLayoutUITests.swift
+ruby -e 'require "xcodeproj"' 2>/dev/null || gem install --user-install xcodeproj -v 1.27.0 --no-document
+ruby tests/ios-layout-project.rb
 xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
 sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
 app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
 codesign --verify --deep --strict "$app"
 codesign -d --entitlements :- "$app"
 xcrun simctl spawn "$sim" log show --last 1m --style compact --predicate 'process == "SpringBoard" && eventMessage CONTAINS "co.societyofmind.notebooks"' >/tmp/notebooks-ios-log.txt || true
+run_layout_tests() {
+  local device="$1" label="$2"
+  xcrun simctl boot "$device" || true
+  xcrun simctl bootstatus "$device" -b
+  # Real XCTest device orientation drives UIKit; use the exact selected
+  # simulator and disable parallel cloning. Four variants are mandatory.
+  local result=0
+  xcodebuild -quiet -project ios/App/App.xcodeproj -scheme NotebooksLayoutCI -destination "platform=iOS Simulator,id=$device" -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios -parallel-testing-enabled NO -resultBundlePath "/tmp/notebooks-$label-layout.xcresult" test || result=$?
+  local data
+  data="$(xcrun simctl get_app_container "$device" co.societyofmind.notebooks data || true)"
+  mkdir -p "/tmp/notebooks-$label-layout-results"
+  if [[ -n "$data" ]]; then cp "$data/Documents"/notebooks-ios-layout-*.json "/tmp/notebooks-$label-layout-results/" 2>/dev/null || true; fi
+  xcrun simctl io "$device" screenshot "/tmp/notebooks-$label-layout.png" || true
+  if (( result != 0 )); then cat "/tmp/notebooks-$label-layout-results/"*.json 2>/dev/null || true; return "$result"; fi
+  python3 - "$label" <<'PYLAYOUT'
+import json,sys,pathlib
+label=sys.argv[1];base=pathlib.Path('/tmp/notebooks-'+label+'-layout-results')
+variants=['portrait-light','portrait-dark','landscape-dark','landscape-light']
+for variant in variants:
+ r=json.load(open(base/('notebooks-ios-layout-'+variant+'.json')))
+ assert r.get('ok') and r.get('layoutOnly') and r.get('variant')==variant and len(r['layout'])==1,r
+ assert r['layout'][0]['label']==variant,r
+ print(label,variant,r['layout'][0])
+print('PASS actual '+label+' native safe geometry, portrait/landscape, light/dark')
+PYLAYOUT
+}
 ipad="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPad" in x["name"]))')"
-xcrun simctl boot "$ipad" || true
-xcrun simctl bootstatus "$ipad" -b
-xcrun simctl install "$ipad" "$app"
-xcrun simctl launch "$ipad" co.societyofmind.notebooks --notebooks-ci-smoke --notebooks-ci-layout-only
-ipad_data="$(xcrun simctl get_app_container "$ipad" co.societyofmind.notebooks data)"
-for k in $(seq 1 120); do
-  if [[ -f "$ipad_data/Documents/notebooks-ci-smoke-result.json" ]]; then break; fi
-  sleep 1
-done
+run_layout_tests "$ipad" ipad
 xcrun simctl io "$ipad" screenshot /tmp/notebooks-ipad-layout.png || true
-cp "$ipad_data/Documents/notebooks-ci-smoke-result.json" /tmp/notebooks-ipad-layout.json
-cat /tmp/notebooks-ipad-layout.json
-python3 - <<'PYIPAD'
-import json
-r=json.load(open('/tmp/notebooks-ipad-layout.json'))
-assert r['ok'] and r['layoutOnly'] and len(r['layout'])==4,r
-print('PASS actual iPad native safe layout in portrait/landscape and light/dark')
-PYIPAD
 xcrun simctl terminate "$ipad" co.societyofmind.notebooks || true
 xcrun simctl shutdown "$ipad" || true
-xcrun simctl boot "$sim" || true
-xcrun simctl bootstatus "$sim" -b
+run_layout_tests "$sim" iphone
+xcrun simctl io "$sim" screenshot /tmp/notebooks-iphone-layout.png || true
+# Remove only the disposable simulator test installation; fresh app short
+# smoke must not observe stale diagnostic files or state.
+xcrun simctl terminate "$sim" co.societyofmind.notebooks || true
+xcrun simctl uninstall "$sim" co.societyofmind.notebooks || true
 xcrun simctl install "$sim" "$app"
 if ! xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke --notebooks-ci-soak-minutes "${SOM_NATIVE_SOAK_MINUTES:-0}"; then
   xcrun simctl spawn "$sim" log show --last 3m --style compact --predicate '(process == "SpringBoard" || process == "runningboardd" || process == "amfid" || process == "securityd" || process == "kernel") && (eventMessage CONTAINS[c] "co.societyofmind.notebooks" || eventMessage CONTAINS[c] "signature" || eventMessage CONTAINS[c] "entitlement")' > /tmp/notebooks-ios-log.txt || true
@@ -234,7 +255,7 @@ for k in $(seq 1 $((240 + ${SOM_NATIVE_SOAK_MINUTES:-0} * 60))); do
     python3 - "$data/Documents/notebooks-ci-smoke-result.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1]))
-assert r.get('ok') and len(r['layout'])==4 and r['result']['platform']=='ios' and r['result']['inkRendered'] and r['result']['pages']==4 and r['result']['pencilHost'] and r['result']['handwriting']['verified'],r
+assert r.get('ok') and len(r['layout'])==1 and r['result']['platform']=='ios' and r['result']['inkRendered'] and r['result']['pages']==4 and r['result']['pencilHost'] and r['result']['handwriting']['verified'],r
 print('PASS native iOS Simulator WebView runtime, Keychain, Pencil host acknowledgement, actual Vision synthetic OCR, notebook persistence, ink rendering, course fixture sync')
 PY
     exit 0
