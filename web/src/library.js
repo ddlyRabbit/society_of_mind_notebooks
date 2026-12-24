@@ -289,4 +289,3 @@ export async function fetchPdfUrl(raw,{maxBytes=MAX_PDF_BYTES,signal}={}){
  const path=responseFileName(response.headers.get('content-disposition'))||safeDecode(url.pathname.split('/').pop()||'Downloaded.pdf');
  return {name:safeTitle(path.endsWith('.pdf')?path:path+'.pdf'),bytes:validatePdf(bytes,maxBytes)};
 }
-
