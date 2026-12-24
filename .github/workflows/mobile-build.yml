@@ -58,6 +58,8 @@ jobs:
           "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
       - run: npm ci
       - run: npx cap sync android
+      - name: Verify native bridge logging disabled
+        run: python -c "import json; assert json.load(open('android/app/src/main/assets/capacitor.config.json'))['loggingBehavior']=='none'"
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew assembleDebug testDebugUnitTest lintDebug bundleRelease assembleRelease assembleSideload lintSideload
         working-directory: android
@@ -152,6 +154,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx cap sync ios
+      - name: Verify native bridge logging disabled
+        run: python3 -c "import json; assert json.load(open('ios/App/App/capacitor.config.json'))['loggingBehavior']=='none'"
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
       - name: Native iOS Simulator editor smoke
         timeout-minutes: 20

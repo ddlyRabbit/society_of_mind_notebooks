@@ -93,6 +93,9 @@ test('early Google 401 requests one forced token refresh and local-only disconne
  assert.equal((await listPrivate('google')).length,0);
  assert.deepEqual(calls,[{interactive:true,force:false},{interactive:false,force:true}]);
  await disconnect('google');assert.equal(localDisconnect,1);assert.deepEqual(await listConnections(),[]);assert.equal(store.size,0);
+ const config=JSON.parse(await readFile(new URL('../capacitor.config.json',import.meta.url),'utf8'));
+ // Capacitor debug logs include whole plugin methodData, including tokens.
+ assert.equal(config.loggingBehavior,'none');
  const java=await readFile(new URL('../android/app/src/main/java/co/societyofmind/notebooks/WorkspaceNative.java',import.meta.url),'utf8');
  const swift=await readFile(new URL('../ios/App/App/WorkspaceNative.swift',import.meta.url),'utf8');
  assert.match(java,/googleDisconnect\(PluginCall call\)/);assert.match(java,/clearToken\(ClearTokenRequest/);assert.doesNotMatch(java,/\.revokeAccess\s*\(/);

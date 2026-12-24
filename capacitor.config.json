@@ -2,6 +2,7 @@
  "appId":"co.societyofmind.notebooks",
  "appName":"SoM Notebooks",
  "webDir":"web",
+ "loggingBehavior":"none",
  "plugins":{"CapacitorHttp":{"enabled":true}},
  "server":{"androidScheme":"https","iosScheme":"capacitor"}
 }
