@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Ink integration</title><pre id="result">RUNNING</pre><script type="module">
+import {InkStore, encodeOps, decodeOps} from '../web/src/ink.js';
+const result=document.getElementById('result');
+const assert=(v,msg)=>{if(!v)throw Error(msg)};
+try{
+ const doc='browser-test-'+crypto.randomUUID();let s=await InkStore.open();const stroke={tool:'pen',color:'#112233',width:.004,points:[{x:.1,y:.2,pressure:.7},{x:.3,y:.4,pressure:.8}]};
+ const a=await s.addStroke(doc,0,stroke);const b=await s.addStroke(doc,0,stroke);await s.addStroke(doc,299,stroke);await s.addStroke(doc,'stable-page-uuid',stroke);
+ assert((await s.pendingPages()).filter(p=>p.doc===doc).length===3,'page-specific pending');
+ await s.erase(doc,0,[a.id]);assert((await s.getPage(doc,0)).map(x=>x.id).join()===b.id,'erase');
+ assert(await s.undo(doc,0),'undo erase');let restored=(await s.getPage(doc,0)).filter(x=>x.id!==b.id);assert(restored.length===1&&restored[0].id!==a.id,'fresh undo ID');
+ const ops=await s.pending(doc,0);const bytes=await encodeOps(ops);await s.mergeRemote(doc,0,await decodeOps(bytes));assert((await s.getPage(doc,0)).length===2,'idempotent merge');
+ await s.markSynced(doc,0,ops.map(x=>x.id));assert((await s.pending(doc,0)).length===0,'successful ack');
+ const remote={id:crypto.randomUUID(),doc,page:0,time:0,kind:'erase',targets:[b.id]};await s.mergeRemote(doc,0,[remote]);assert((await s.getPage(doc,0)).length===1,'causality-independent erase');
+ s.close();s=await InkStore.open();assert((await s.getPage(doc,0)).length===1,'persisted reload');assert((await s.getPage(doc,299)).length===1,'distant page survived');assert((await s.pending(doc,299)).length===1,'offline journal survived');await s.undo(doc,299);assert((await s.getPage(doc,299)).length===0,'persisted undo');
+ try{await s.mergeRemote(doc,0,[{...remote,page:1}]);throw Error('cross-page op accepted')}catch(e){assert(!String(e).includes('accepted'),'cross page validation')}
+ assert((await s.getPage(doc,'stable-page-uuid')).length===1,'stable notebook page identity');s.close();result.textContent='PASS: persistent IDB, pending pages, undo, compressed round-trip, idempotency and delete wins, reopen, page 299, cross-page validation';
+}catch(e){result.textContent='FAIL: '+e.stack;}
+</script>

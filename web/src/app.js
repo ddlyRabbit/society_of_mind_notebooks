@@ -1,0 +1,278 @@
+import {createUpdatesUI} from './updates.js';
+import {Library,fetchPdfUrl,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle} from './library.js';
+import {InkStore,renderInk,INK_TOOLS} from './ink.js';
+import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
+import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares} from './study.js';
+import {ObjectEditor} from './objects.js';
+import {recognitionStatus,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont} from './handwriting.js';
+import * as cloud from './cloud.js';
+import {SyncEngine,inkDocumentId} from './sync.js';
+import {loadPdf,drawPaper,NOTE_SIZE,exportAnnotated} from './reader.js';
+const $=id=>document.getElementById(id);
+const native=window.Capacitor?.Plugins?.WorkspaceNative;
+const library=new Library();await library.open();const ink=await InkStore.open();const sync=new SyncEngine(library,ink);sync.onDiscovery=async()=>refreshLibrary();
+let selectedInk=[],inkMove=null,stylusOnly=false;
+let docs=[],current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool='pen',drawing=null,busy=false,zoom=1,toastTimeout,syncTimer,fitSize={w:0,h:0};
+const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['cornell','Cornell notes'],['isometric','Isometric'],['music','Music staff']];
+const color=$('color'),width=$('width'),paper=$('paperCanvas'),canvas=$('inkCanvas'),ctx=canvas.getContext('2d'),base=$('baseInkCanvas'),baseCtx=base.getContext('2d');
+function toast(message){$('toast').textContent=String(message);$('toast').classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.remove('show'),4500);}
+function report(error){console.error(error);toast(error?.message||'Something went wrong. Your local work has not been removed.');}
+function safe(fn){return async(...args)=>{try{return await fn(...args);}catch(e){report(e);}};}
+function el(tag,text,attrs={}){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;for(const [k,v]of Object.entries(attrs)){if(k==='class')e.className=v;else if(k==='type')e.type=v;else e.setAttribute(k,v);}return e;}
+function icon(name){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use');svg.setAttribute('class','ui-icon');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');use.setAttribute('href','#i-'+name);svg.append(use);return svg;}
+function button(text,fn,klass=''){const b=el('button',text,{class:klass,type:'button'});b.onclick=safe(fn);return b;}
+function field(label,input){const l=el('label',undefined,{class:'field'});l.append(el('span',label),input);return l;}
+function input(value='',type='text'){const i=el('input',undefined,{type});i.value=value;return i;}
+function select(values){const s=el('select');for(const [v,t]of values)s.add(new Option(t,v));return s;}
+function modal(title,...nodes){$('dialogTitle').textContent=title;$('dialogBody').replaceChildren(...nodes);if(!$('dialog').open)$('dialog').showModal();return $('dialogBody');}
+function close(){if($('dialog').open)$('dialog').close();}
+$('dialogClose').onclick=close;
+function actions(...buttons){const d=el('div',undefined,{class:'form-actions'});d.append(...buttons);return d;}
+const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report});
+$('updatesOpen').onclick=updatesUI.open;
+updatesUI.startForegroundChecks();
+function currentPage(){return current?.pages?.[pageIndex];}
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},report,toast});
+const study=createStudyUI({library,modal,close,report,getCurrent:()=>current,getPage:currentPage,onChange:async d=>{if(current?.id===d.id){current=d;updateHead();}await refreshLibrary();scheduleSync();},onJump:async i=>{pageIndex=i;await showPage();},onInsertText:async text=>objectEditor.addText(text)});
+$('studyOpen').onclick=study.showSources;
+$('cleanInk').onclick=safe(async()=>{
+ if(!currentPage())return;const d=current.id,pg=currentPage().id,selected=selectedInk.length?strokes.filter(s=>selectedInk.includes(s.id)):strokes;
+ if(!selected.length){toast('Write something or lasso handwriting first.');return;}
+ const language=select([['en-US','English (US)'],['en-GB','English (UK)'],['hi','Hindi'],['en-IN','English (India)'],['fr-FR','French'],['de-DE','German'],['es-ES','Spanish']]);const status=el('p','Choose a language and recognize the selected ink. The original stays on the page.',{class:'muted'});
+ const proceed=async(text='')=>{if(current?.id!==d||currentPage()?.id!==pg)throw Error('Return to the original page first.');close();await ensureHandwritingFont();selectTool('objects');await objectEditor.addText(text,{fontFamily:'handwriting'});};
+ const recognize=button('Recognize',async()=>{recognize.disabled=true;try{status.textContent='Checking on-device recognition…';let state=await recognitionStatus(language.value);if(!state.available){status.textContent='Automatic recognition is unavailable here. You can enter the transcription manually.';return;}
+ if(state.requiresDownload&&!state.ready){status.textContent='This language needs an optional on-device model download. Tap Download model to continue.';download.hidden=false;return;}
+ status.textContent='Recognizing handwriting…';const result=await recognizeHandwriting(selected,{pageWidth:fitSize.w,pageHeight:fitSize.h,language:language.value});await proceed(result.text);
+ }catch(e){status.textContent=e.message;}finally{recognize.disabled=false;}},'primary');
+ const download=button('Download model',async()=>{download.disabled=true;try{status.textContent='Downloading the language model…';const state=await installRecognitionModel(language.value);status.textContent=state.ready?'Model ready. Tap Recognize.':'The model is not ready. Try again.';download.hidden=state.ready;}catch(e){status.textContent=e.message;}finally{download.disabled=false;}});download.hidden=true;
+ language.onchange=()=>{download.hidden=true;status.textContent='Choose Recognize to check this language.';};
+ modal('Clean up handwriting',status,field('Language',language),el('p',selected.length+' strokes. No ink is sent to a server.',{class:'small muted'}),actions(button('Type manually',()=>proceed()),download,recognize));
+});
+
+$('insertText').onclick=safe(()=>{selectTool('objects');return objectEditor.addText();});
+$('insertImage').onclick=safe(()=>{selectTool('objects');return objectEditor.pickImage();});
+$('selectObjects').onclick=()=>selectTool('objects');
+$('recordAudio').onclick=safe(()=>{selectTool('objects');return objectEditor.recordAudio();});
+$('moreTools').onclick=()=>{
+ const toolsList=el('div',undefined,{class:'page-list'});const jump=(label,id)=>{if(!$(id).hidden)toolsList.append(button(label,()=>{close();$(id).click();}));};
+ const penSelector=select([...$('penKind').options].map(o=>[o.value,o.text]));penSelector.value=$('penKind').value;penSelector.onchange=()=>{$('penKind').value=penSelector.value;selectTool(penSelector.value);close();};
+ const size=input(width.value,'range');size.min=width.min;size.max=width.max;size.oninput=()=>width.value=size.value;
+ toolsList.append(field('Pen type',penSelector),field('Stroke size',size),button('Precision eraser',()=>{$('eraseKind').value='partial-eraser';close();selectTool('partial-eraser');}),button('Stroke eraser',()=>{$('eraseKind').value='eraser';close();selectTool('eraser');}));
+ for(const [id,name] of [['line','Straight line'],['rectangle','Rectangle'],['ellipse','Ellipse'],['arrow','Arrow']])toolsList.append(button(name,()=>{close();$('shapeKind').value=id;selectTool(id);}));
+ jump('Lasso ink','lasso');jump('Move or edit objects','selectObjects');jump('Study sources','studyOpen');jump('Clean up handwriting','cleanInk');jump('Record voice note','recordAudio');jump('Find in PDF','findPdf');jump('Capture PDF page','capturePdf');jump('Toggle stylus-only input','touchMode');toolsList.append(button('Zoom / fit page',()=>{close();zoomDialog();}));
+ modal('All page tools',toolsList,actions(button('Done',close,'primary')));
+};
+
+async function refreshLibrary(){docs=await library.list();docs.sort(sortStudy);const filter=$('folderFilter'),old=filter.value;filter.replaceChildren(new Option('All notebooks and PDFs',''),new Option('Pinned','@pinned'),...Array.from(new Set(docs.map(d=>d.study?.folder).filter(Boolean))).sort().map(f=>new Option(f,'folder:'+f)));if(Array.from(filter.options).some(o=>o.value===old))filter.value=old;renderLibrary();document.body.classList.toggle('library-empty',docs.length===0&&!current);}
+function renderLibrary(){const q=$('search').value.trim().toLowerCase();const list=$('documents');list.replaceChildren();for(const doc of docs.filter(d=>matchesStudy(d,q)&&(!$('folderFilter').value||($('folderFilter').value==='@pinned'?d.study?.pinned:('folder:'+d.study?.folder)===$('folderFilter').value)))){const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)});const glyph=el('span',undefined,{class:'doc-icon'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));const info=el('div',undefined,{class:'document-info'});info.append(el('strong',(doc.study?.pinned?'★ ':'')+doc.title),el('small',(doc.type==='pdf'?'PDF · '+(doc.pages?.length||'…')+' pages':'Notebook · '+doc.pages.length+' pages')+(doc.study?.folder?' · '+doc.study.folder:'')));if(doc.study?.tags?.length)info.append(el('small',doc.study.tags.join(' · '),{class:'doc-tags'}));b.append(glyph,info);b.onclick=safe(()=>openDoc(doc.id));list.append(b);}if(!list.childElementCount)list.append(el('p',q?'No matching documents.':'No documents yet.',{class:'muted'}));}
+$('search').oninput=renderLibrary;$('folderFilter').onchange=renderLibrary;
+$('libraryToggle').onclick=()=> $('library').classList.toggle('open');$('closeLibrary').onclick=()=> $('library').classList.remove('open');$('back').onclick=()=> $('library').classList.add('open');
+async function openDoc(id,{keepPage=false}={}){const version=++renderVersion;const d=await library.get(id);if(version!==renderVersion)return;if(!d)throw Error('Document no longer exists.');if(!keepPage){const saved=await library.cacheState('resume:'+id);if(version!==renderVersion)return;pageIndex=Math.max(0,d.pages.findIndex(p=>p.id===saved?.pageId));zoom=Number.isFinite(saved?.zoom)?Math.max(1,Math.min(4,saved.zoom)):1;}current=d;const oldPdf=pdf;pdf=null;if(oldPdf)await oldPdf.destroy().catch(()=>{});if(d.type==='pdf'){const bytes=(await library.bytes(id))||await sync.ensurePdf(id);if(version!==renderVersion)return;const loaded=await loadPdf(bytes);if(version!==renderVersion){await loaded.destroy();return;}pdf=loaded;if(d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');$('library').classList.remove('open');updateHead();await refreshLibrary();await showPage();}
+function updateHead(){if(!current)return;$('docName').textContent=current.title;$('docSub').textContent=(current.type==='pdf'?'PDF · original unchanged':'Notebook')+(current.provider?' · '+providerName(current.provider):'');$('addPage').hidden=current.type==='pdf';$('paperStyle').hidden=current.type==='pdf';$('capturePdf').hidden=current.type!=='pdf';$('findPdf').hidden=current.type!=='pdf';$('pageLabel').textContent=current.pages.length?(pageIndex+1)+' / '+current.pages.length:'No pages';$('prev').disabled=pageIndex===0;$('next').disabled=pageIndex>=current.pages.length-1;renderLibrary();}
+function pageDimensions(w,h){const area=$('pageArea'),aw=Math.max(100,area.clientWidth-30),ah=Math.max(100,area.clientHeight-30),scale=Math.min(aw/w,ah/h)*zoom;return {w:w*scale,h:h*scale};}
+async function showPage(){if(!current)return;const version=++renderVersion;renderTask?.cancel();renderTask=null;drawing=null;selectedInk=[];inkMove=null;updateHead();const doc=current,pg=currentPage();if(!pg){$('pageFrame').style.width='0px';$('pageFrame').style.height='0px';return;}let pdfPage,dim=NOTE_SIZE;if(doc.type==='pdf'){if(!pdf)return;pdfPage=await pdf.getPage(pageIndex+1);dim=pdfPage.getViewport({scale:1});}if(version!==renderVersion)return;fitSize=pageDimensions(dim.width,dim.height);const dpr=Math.min(window.devicePixelRatio||1,2.5),r=Math.min(dpr,3200/Math.max(fitSize.w,fitSize.h));const w=Math.max(1,Math.round(fitSize.w*r)),h=Math.max(1,Math.round(fitSize.h*r));$('pageFrame').style.margin=zoom>1?'0 auto':'0';$('pageArea').style.justifyContent=zoom>1?'flex-start':'center';$('pageFrame').style.width=fitSize.w+'px';$('pageFrame').style.height=fitSize.h+'px';for(const c of [paper,$('objectCanvas'),base,canvas]){c.width=w;c.height=h;}if(pdfPage){const vp=pdfPage.getViewport({scale:w/dim.width});const task=pdfPage.render({canvasContext:paper.getContext('2d'),viewport:vp});renderTask=task;try{await task.promise;}catch(e){if(e?.name!=='RenderingCancelledException')throw e;return;}}else drawPaper(paper.getContext('2d'),w,h,pg.template);if(version!==renderVersion)return;await objectEditor.show(doc,pg);if(version!==renderVersion)return;strokes=await ink.getPage(inkDocumentId(doc),pg.id);if(version!==renderVersion)return;paint();library.setCacheState('resume:'+doc.id,{pageId:pg.id,zoom}).catch(report);library.setCacheState('resume:library',doc.id).catch(report);}
+function paint(live){baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,strokes,base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);if(live)preview(live);else drawSelection();}
+let previewFrame=0;
+function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;if(drawing!==d)return;ctx.clearRect(0,0,canvas.width,canvas.height);
+if(d.tool==='lasso'){ctx.save();ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();d.points.forEach((p,i)=>i?ctx.lineTo(p.x*canvas.width,p.y*canvas.height):ctx.moveTo(p.x*canvas.width,p.y*canvas.height));ctx.stroke();ctx.restore();}
+else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.value)*canvas.width/fitSize.w;ctx.save();ctx.strokeStyle='#8b81bc';ctx.lineWidth=2;ctx.beginPath();ctx.arc(last.x*canvas.width,last.y*canvas.height,Math.max(4,r),0,Math.PI*2);ctx.stroke();ctx.restore();}
+else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
+else renderInk(ctx,[d],canvas.width,canvas.height);});}
+
+function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:e.pointerType==='pen'?Math.max(.05,e.pressure||.5):.5};}
+function eraseNear(p){const threshold=Math.max(10,Number(width.value)*2)/Math.min(fitSize.w,fitSize.h);const sx=fitSize.w/Math.min(fitSize.w,fitSize.h),sy=fitSize.h/Math.min(fitSize.w,fitSize.h);for(const s of strokes){if(drawing.erased.has(s.id))continue;let hit=false;for(let i=0;i<s.points.length;i++){const a=s.points[i],b=s.points[i+1]||a,dx=(b.x-a.x)*sx,dy=(b.y-a.y)*sy,px=(p.x-a.x)*sx,py=(p.y-a.y)*sy,t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(px-t*dx,py-t*dy)<threshold+s.width/2){hit=true;break;}}if(hit)drawing.erased.add(s.id);}if(drawing.erased.size!==drawing.lastErased){drawing.lastErased=drawing.erased.size;baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,strokes.filter(s=>!drawing.erased.has(s.id)),base.width,base.height);}}
+function drawSelection(){
+ if(!selectedInk.length)return;const b=selectionBounds(strokes,selectedInk);if(!Number.isFinite(b.xmin))return;
+ ctx.save();ctx.setLineDash([6,4]);ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.strokeRect(b.xmin*canvas.width-4,b.ymin*canvas.height-4,(b.xmax-b.xmin)*canvas.width+8,(b.ymax-b.ymin)*canvas.height+8);ctx.restore();
+}
+async function reloadInk(){if(!currentPage())return;strokes=await ink.getPage(inkDocumentId(current),currentPage().id);paint();scheduleSync();}
+function selectionDialog(){
+ if(!selectedInk.length)return;
+ const amount=input('100','number');amount.min='10';amount.max='400';
+ const apply=async changes=>{await ink.replaceStrokes(inkDocumentId(current),currentPage().id,changes);selectedInk=[];close();await reloadInk();};
+ modal('Selected handwriting',el('p',selectedInk.length+' strokes selected. Drag inside the selection to move it, or resize here.'),field('Scale (%)',amount),actions(button('Cancel',close),button('Delete',()=>apply(selectedInk.map(id=>({id,fragments:[]}))),'danger'),button('Resize',()=>{const v=Number(amount.value);if(v<10||v>400)throw Error('Enter 10–400 percent.');return apply(transformSelection(strokes,selectedInk,{scale:v/100}));},'primary')));
+}
+let activePointer=null;let penPresent=false,panStart=null;const touches=new Map();let pinch=null;
+canvas.addEventListener('pointerdown',e=>{
+ if(!current||!currentPage()||e.button!==0||busy)return;
+ if(e.pointerType==='pen')penPresent=true;
+ if(e.pointerType==='touch'){
+  // Reject palm contacts while a real pen stroke is in progress. A deliberate
+  // two-finger gesture never commits the first finger as ink.
+  if(drawing&&activePointer!==null&&!touches.has(activePointer))return;
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(touches.size===2){const [a,b]=touches.values();pinch={distance:Math.max(10,Math.hypot(a.x-b.x,a.y-b.y)),zoom,scale:1};objectEditor.clearSelection();drawing=null;panStart=null;activePointer=null;paint();e.preventDefault();canvas.setPointerCapture(e.pointerId);return;}
+  if(touches.size>2||pinch)return;
+ }
+ if(activePointer!==null)return;
+ if(e.pointerType==='touch'&&(stylusOnly||penPresent)&&!['pan','objects','lasso'].includes(tool)){
+  e.preventDefault();activePointer=e.pointerId;canvas.setPointerCapture(e.pointerId);panStart={x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;
+ }
+ if(tool==='objects'){objectEditor.pointerDown(e);return;}
+ e.preventDefault();activePointer=e.pointerId;canvas.setPointerCapture(e.pointerId);
+ if(tool==='pan'){panStart={x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;}
+ const p=point(e);
+ if(tool==='lasso'&&selectedInk.length){const b=selectionBounds(strokes,selectedInk);if(p.x>=b.xmin-.025&&p.x<=b.xmax+.025&&p.y>=b.ymin-.025&&p.y<=b.ymax+.025){inkMove={start:p,point:p};return;}selectedInk=[];}
+ drawing={doc:inkDocumentId(current),page:currentPage().id,tool,points:[p],color:color.value,width:Number(width.value)*(tool==='highlighter'?3:1)/Math.max(1,Math.min(fitSize.w,fitSize.h)/zoom),erased:new Set()};
+ if(tool==='eraser')eraseNear(p);else paint(drawing);
+});
+canvas.addEventListener('pointermove',e=>{
+ if(e.pointerType==='touch'&&touches.has(e.pointerId)){touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch){if(touches.size>=2){const [a,b]=touches.values();pinch.scale=Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance;}e.preventDefault();return;}}
+ if(tool==='objects'){objectEditor.pointerMove(e);return;}if(activePointer!==e.pointerId)return;
+ if(panStart){$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
+ if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
+ if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000)drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
+});
+async function finish(e,cancelled=false){
+ if(e.pointerType==='touch'){
+  touches.delete(e.pointerId);
+  if(pinch){if(touches.size===0){const next=Math.max(1,Math.min(4,pinch.zoom*pinch.scale));pinch=null;if(!cancelled&&Math.abs(next-zoom)>.03){zoom=next;await showPage();}}return;}
+ }
+ if(tool==='objects'){await objectEditor.pointerUp(e,cancelled);return;}
+ if(activePointer!==e.pointerId)return;activePointer=null;
+ if(panStart){panStart=null;return;}
+ if(inkMove){const move=inkMove;inkMove=null;if(!cancelled){const dx=move.point.x-move.start.x,dy=move.point.y-move.start.y;if(Math.hypot(dx,dy)<.006){selectionDialog();paint();return;}const result=await ink.replaceStrokes(inkDocumentId(current),currentPage().id,transformSelection(strokes,selectedInk,{dx,dy}));selectedInk=result.map(s=>s.id);}await reloadInk();return;}
+ if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&e.type==='pointerup'&&d.points.length<250000)d.points.push(point(e));
+ if(cancelled&&d.points.length<=1&&!d.erased.size){paint();return;}
+ try{
+ if(d.tool==='lasso'){selectedInk=selectLasso(strokes,d.points);paint();if(selectedInk.length)toast('Drag selection to move it; tap inside to resize or delete.');else toast('No ink selected.');return;}
+ if(d.tool==='eraser'){if(d.erased.size)await ink.erase(d.doc,d.page,[...d.erased]);}
+ else if(d.tool==='partial-eraser'){const changes=erasePath(strokes,d.points,Math.max(4,Number(width.value)),{width:fitSize.w,height:fitSize.h});if(changes.length)await ink.replaceStrokes(d.doc,d.page,changes);}
+ else if(d.points.length){const shape=['line','rectangle','ellipse','arrow'].includes(d.tool);await ink.addStroke(d.doc,d.page,{points:shape?shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h}):d.points,color:d.color,width:d.width,tool:shape?'pen':d.tool});}
+ if(current&&inkDocumentId(current)===d.doc&&currentPage()?.id===d.page){strokes=await ink.getPage(d.doc,d.page);paint();}scheduleSync();
+ }catch(e){report(e);paint();}
+}
+canvas.addEventListener('pointerup',e=>safe(finish)(e));canvas.addEventListener('pointercancel',e=>safe(finish)(e,true));canvas.addEventListener('lostpointercapture',e=>safe(finish)(e,true));
+const penPresets={pen:{color:'#252342',width:'3'},ballpoint:{color:'#252342',width:'2'},fountain:{color:'#252342',width:'4'},pencil:{color:'#424248',width:'2'},marker:{color:'#4553a4',width:'6'},highlighter:{color:'#e9b928',width:'6'}};
+function selectTool(id){
+ if(activePointer!==null||drawing)return;
+ if(id!=='lasso')selectedInk=[];
+ if(id!=='objects')objectEditor.clearSelection();
+ if(penPresets[tool])penPresets[tool]={color:color.value,width:width.value};
+ if(penPresets[id]){color.value=penPresets[id].color;width.value=penPresets[id].width;}
+ tool=id;canvas.style.cursor=id==='pan'?'grab':id==='objects'?'move':'crosshair';
+ for(const v of ['pen','highlighter','eraser','pan','lasso','selectObjects'])$(v).setAttribute('aria-pressed',String(v===id||(v==='pen'&&INK_TOOLS.includes(id)&&id!=='highlighter')||(v==='eraser'&&id==='partial-eraser')||(v==='selectObjects'&&id==='objects')));
+ if(!['line','rectangle','ellipse','arrow'].includes(id))$('shapeKind').value='';
+ paint();
+}
+$('pen').onclick=()=>selectTool($('penKind').value);
+$('penKind').onchange=()=>selectTool($('penKind').value);
+$('highlighter').onclick=()=>selectTool('highlighter');
+
+$('eraser').onclick=()=>selectTool($('eraseKind').value);
+$('eraseKind').onchange=()=>selectTool($('eraseKind').value);
+$('pan').onclick=()=>selectTool('pan');
+$('lasso').onclick=()=>selectTool('lasso');
+$('shapeKind').onchange=()=>{if($('shapeKind').value)selectTool($('shapeKind').value);else selectTool($('penKind').value);};
+$('touchMode').onclick=()=>{stylusOnly=!stylusOnly;penPresent=false;$('touchMode').setAttribute('aria-pressed',String(stylusOnly));toast(stylusOnly?'Stylus only: touch is reserved for navigation.':'Touch drawing enabled.');};
+$('undo').onclick=safe(async()=>{if(!currentPage())return;if(tool==='objects')return objectEditor.undo();selectedInk=[];await ink.undo(inkDocumentId(current),currentPage().id);await reloadInk();});
+$('redo').onclick=safe(async()=>{if(!currentPage())return;if(tool==='objects')return objectEditor.redo();selectedInk=[];await ink.redo(inkDocumentId(current),currentPage().id);await reloadInk();});
+document.addEventListener('keydown',e=>{if($('dialog').open||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.isContentEditable||!currentPage())return;if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$((e.shiftKey||e.key.toLowerCase()==='y')?'redo':'undo').click();}});
+function zoomDialog(){const z=select([['1','Fit page'],['1.25','125%'],['1.5','150%'],['2','200%'],['3','300%'],['4','400%']]);z.value=String([1,1.25,1.5,2,3,4].reduce((a,b)=>Math.abs(b-zoom)<Math.abs(a-zoom)?b:a,1));modal('Zoom',field('Magnification',z),actions(button('Cancel',close),button('Apply',async()=>{zoom=Number(z.value);close();await showPage();},'primary')));}
+$('fit').onclick=safe(async()=>{zoom=zoom===1?1.6:1;await showPage();});$('fit').oncontextmenu=e=>{e.preventDefault();zoomDialog();};
+$('pageArea').addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();if(drawing||objectEditor.drag)return;const next=Math.max(1,Math.min(4,zoom*Math.exp(-e.deltaY*.002)));if(next===zoom)return;zoom=next;clearTimeout(wheelZoom);wheelZoom=setTimeout(()=>safe(showPage)(),80);},{passive:false});let wheelZoom;
+async function step(by){if(!current||drawing||panStart||objectEditor.drag||pinch)return;pageIndex=Math.max(0,Math.min(current.pages.length-1,pageIndex+by));await showPage();}
+$('prev').onclick=safe(()=>step(-1));$('next').onclick=safe(()=>step(1));$('pageArea').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();safe(()=>step(e.key==='ArrowRight'?1:-1))();}});
+let resizing;new ResizeObserver(()=>{clearTimeout(resizing);resizing=setTimeout(()=>{if(current&&!drawing&&!objectEditor.drag&&!pinch&&(!current.type.includes('pdf')||pdf))safe(showPage)();},100);}).observe($('pageArea'));
+async function newNotebook(){
+ const name=input('Untitled notebook'),template=select(PAPER_STYLES);template.value='ruled';
+ const conns=await cloud.listConnections();const choices=[['local','On this device'],...conns.map(c=>[c.provider,providerName(c.provider)+' · private app folder'])];
+ if(native?.pickFolder)choices.push(['native','Private Files folder…']);
+ const destination=select(choices);if(conns.length===1)destination.value=conns[0].provider;
+ modal('New notebook',field('Name',name),field('Page style',template),field('Save to',destination),
+ actions(button('Cancel',close),button('Create',async()=>{
+  let folder=null;if(destination.value==='native'){if(!window.confirm('Choose a folder that only you can access. System folders may be shared. Continue?'))return;folder=await native.pickFolder();}
+  const d=await library.createNotebook(name.value.trim()||'Untitled notebook',template.value);
+  if(destination.value==='native')await sync.bindNativeFolder(d.id,folder,true);else if(destination.value!=='local')await sync.bindDoc(d.id,destination.value);
+  close();await openDoc(d.id);scheduleSync(true);
+ },'primary')));name.select();
+}
+$('newNotebook').onclick=safe(newNotebook);$('welcomeCreate').onclick=safe(newNotebook);
+$('rename').onclick=()=>{if(!current)return;const n=input(current.title);modal('Rename document',field('Name',n),actions(button('Cancel',close),button('Rename',async()=>{if(!n.value.trim())throw Error('Enter a name.');current=await library.update(current.id,{title:n.value.trim()});close();updateHead();await refreshLibrary();scheduleSync();},'primary')));n.select();};
+$('importPdf').onclick=()=> $('pdfInput').click();
+$('pdfInput').onchange=safe(async()=>{const f=$('pdfInput').files[0];$('pdfInput').value='';if(!f)return;if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');toast('Importing PDF…');await importBytes(f.name,new Uint8Array(await f.arrayBuffer()));});
+async function importBytes(name,bytes,options={}){
+ const probe=await loadPdf(bytes);const count=probe.numPages;let title=name.replace(/\.pdf$/i,'');try{if(options.webUrl){const meta=await probe.getMetadata().catch(()=>null);title=publicPdfTitle(name,options.webUrl,meta?.info?.Title||'');}}finally{await probe.destroy();}
+ const d=await library.importPdf(title,bytes,options);
+ const updated=await library.update(d.id,{pages:Array.from({length:count},(_,i)=>({id:'pdf-'+(i+1),template:null}))});
+ await openDoc(updated.id);return updated;
+}
+async function importLink(){
+ const url=input('','url');url.placeholder='https://example.com/paper.pdf';
+ const connections=await cloud.listConnections(),targets=[['local','On this device']];
+ for(const c of connections)targets.push([c.provider,providerName(c.provider)+' · private app folder']);
+ if(native?.pickFolder)targets.push(['native','A private Files folder…']);
+ const target=select(targets);if(connections.length===1)target.value=connections[0].provider;
+ modal('Import a PDF link',el('p','Download a private copy of a public HTTPS PDF. Only use links you trust. No account cookies are sent to the source. '+(native?'Native transfers support PDFs up to 200 MiB; available device memory and storage can affect large document rendering.':'The browser requires the source to permit cross-origin requests.')+'',{class:'muted'}),field('Web PDF address',url),field('Save to',target),
+ actions(button('Cancel',close),button('Download',async()=>{if(busy)return;busy=true;try{
+  let folder=null;if(target.value==='native'){const ok=window.confirm('Choose a folder that only you can access. System folders may be shared. Continue?');if(!ok)return;folder=await native.pickFolder();}
+  const destination=target.value;toast('Downloading PDF…');const {name,bytes}=await fetchPdfUrl(url.value);close();const doc=await importBytes(name,bytes,{webUrl:url.value});
+  if(destination==='native'){await sync.bindNativeFolder(doc.id,folder,true);current=await library.get(doc.id);await sync.syncNativeFolder(folder,true);toast('Private folder copy synced.');}
+  else if(destination!=='local'){await sync.bindDoc(doc.id,destination);current=await library.get(doc.id);await runSync(destination);toast('Private cloud copy synced.');}
+  else toast('Private local copy imported. Choose storage to sync it.');
+ }finally{busy=false;}},'primary')));
+}
+$('importUrl').onclick=safe(importLink);
+$('addPage').onclick=()=>{if(!current||current.type!=='notebook')return;const t=select(PAPER_STYLES);t.value=currentPage()?.template||'blank';modal('Add page',field('Page style',t),actions(button('Cancel',close),button('Add',async()=>{const hadPages=current.pages.length;current=await library.addPage(current.id,t.value,currentPage()?.id??null);pageIndex=hadPages?pageIndex+1:0;close();await refreshLibrary();await showPage();scheduleSync();},'primary')));};
+function pagesDialog(){if(!current)return;const list=el('div',undefined,{class:'page-list'});for(const [i,p] of current.pages.entries()){const row=el('div',undefined,{class:'page-row'});row.append(button((i===pageIndex?'✓ ':'')+'Page '+(i+1)+(p.template?' · '+p.template:''),async()=>{pageIndex=i;close();await showPage();}));if(current.type==='notebook'){const up=button('↑',async()=>{current=await library.movePage(current.id,p.id,i-1);pageIndex=i-1;pagesDialog();await showPage();scheduleSync();});up.disabled=i===0;up.setAttribute('aria-label','Move page up');const down=button('↓',async()=>{current=await library.movePage(current.id,p.id,i+1);pageIndex=i+1;pagesDialog();await showPage();scheduleSync();});down.disabled=i===current.pages.length-1;down.setAttribute('aria-label','Move page down');const del=button('×',()=>modal('Delete page?',el('p','This removes the page and its marks from the notebook.'),actions(button('Cancel',pagesDialog),button('Delete',async()=>{current=await library.deletePage(current.id,p.id);pageIndex=Math.min(pageIndex,current.pages.length-1);pagesDialog();await refreshLibrary();await showPage();scheduleSync();},'danger'))));del.disabled=current.pages.length<=1;del.setAttribute('aria-label','Delete page '+(i+1));row.append(up,down,del);}list.append(row);}modal('Pages',list);}
+$('pages').onclick=pagesDialog;
+$('pageLabel').onclick=()=>{if(!current)return;const n=input(String(pageIndex+1),'number');n.min='1';n.max=String(current.pages.length);modal('Go to page',field('Page number',n),actions(button('Cancel',close),button('Go',async()=>{const pg=Number(n.value);if(!Number.isInteger(pg)||pg<1||pg>current.pages.length)throw Error('Page number out of range.');pageIndex=pg-1;close();await showPage();},'primary')));n.select();};
+$('findPdf').onclick=safe(async()=>{
+ if(!pdf||current?.type!=='pdf')return;const target=pdf,d=current.id;const query=input('');query.placeholder='Search the PDF text';const results=el('div',undefined,{class:'page-list'}),state=el('p','Search text in this PDF. Scanned images may not contain selectable text.',{class:'muted'});let generation=0;
+ const run=async()=>{const gen=++generation,q=query.value.trim().toLocaleLowerCase();results.replaceChildren();if(!q){state.textContent='Enter a search term.';return;}let found=0;
+ for(let i=1;i<=target.numPages;i++){if(gen!==generation||current?.id!==d||!$('dialog').open)return;
+ try{const page=await target.getPage(i),content=await page.getTextContent();const raw=content.items.map(x=>x.str||'').join(' ');const at=raw.toLocaleLowerCase().indexOf(q);if(at>=0){found++;const snippet=raw.slice(Math.max(0,at-55),Math.min(raw.length,at+q.length+75));results.append(button('Page '+i+' · '+snippet,async()=>{generation++;pageIndex=i-1;close();await showPage();},'search-result'));}}catch(e){if(gen!==generation||current?.id!==d)return;state.textContent='Could not read page '+i+'. Continuing…';}
+ if(i%5===0||i===target.numPages)state.textContent='Searched '+i+' / '+target.numPages+' pages · '+found+' matching pages';
+ if(found>=200){state.textContent='200 matching pages. Refine your search to narrow results.';break;}
+ }if(found===0&&gen===generation)state.textContent='No matching searchable text found.';
+ };
+ modal('Find in PDF',field('Search term',query),actions(button('Search',run,'primary')),state,results);query.addEventListener('keydown',e=>{if(e.key==='Enter')safe(run)();});query.focus();
+});
+$('capturePdf').onclick=safe(async()=>{
+ if(!current||current.type!=='pdf'||!pdf)return;const source=current.title,sourcePage=pageIndex+1;
+ const targets=docs.filter(d=>d.type==='notebook');if(!targets.length){toast('Create a notebook first, then capture this PDF page.');return;}
+ const dst=select(targets.map(d=>[d.id,d.title]));
+ modal('Capture PDF page',el('p','Add a private image of this page, including your visible notes, to a new page in a notebook.'),field('Notebook',dst),actions(button('Cancel',close),button('Capture',async()=>{
+ const c=document.createElement('canvas');c.width=paper.width;c.height=paper.height;const x=c.getContext('2d');x.drawImage(paper,0,0);x.drawImage($('objectCanvas'),0,0);x.drawImage(base,0,0);
+ const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)throw Error('Capture failed.');
+ const dest=await library.get(dst.value);current=await library.addPage(dest.id,'blank',dest.pages.at(-1)?.id);pageIndex=current.pages.length-1;close();await openDoc(dest.id,{keepPage:true});selectTool('objects');
+ await objectEditor.insertImage(new File([blob],source+' - page '+sourcePage+'.png',{type:'image/png'}));toast('PDF page captured in your notebook.');
+ },'primary')));
+});
+$('paperStyle').onclick=()=>{if(current?.type!=='notebook')return;const list=el('div',undefined,{class:'paper-options'});for(const [id,label] of PAPER_STYLES){const b=button('',async()=>{current=await library.setPageTemplate(current.id,currentPage().id,id);close();await showPage();scheduleSync();},'paper-option');b.setAttribute('aria-pressed',String(currentPage().template===id));const c=el('canvas');c.width=110;c.height=130;drawPaper(c.getContext('2d'),110,130,id);b.append(c,el('span',label));list.append(b);}modal('Choose paper',list);};
+
+$('exportPDF').onclick=safe(async()=>{if(!current||busy)return;busy=true;$('exportPDF').disabled=true;try{toast('Preparing PDF…');const snapshot=await library.get(current.id);const bytes=snapshot.type==='pdf'?await library.bytes(snapshot.id):null;const output=await exportAnnotated(snapshot,bytes,ink,(i,n)=>{if(i%10===0)toast('Exporting '+i+' of '+n+' pages…');},(d,o)=>sync.ensureAsset(d.id,o));const name=snapshot.title.replace(/[\\/:*?"<>|]/g,'_')+'-annotated.pdf';const file=new File([output],name,{type:'application/pdf'});if(native?.shareTransfer){const token=await writeTransfer(native,name,output);try{await native.shareTransfer({token,name});}finally{await native.releaseTransfer({token}).catch(()=>{});}}else if(native?.sharePdf&&output.length<=30*1024*1024){let bin='';for(let i=0;i<output.length;i+=32768)bin+=String.fromCharCode(...output.subarray(i,i+32768));await native.sharePdf({name,base64:btoa(bin)});}else if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],title:name});else{const u=URL.createObjectURL(file),a=el('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);}toast('PDF exported. Original unchanged.');}finally{busy=false;$('exportPDF').disabled=false;}});
+async function docActions(){
+ const body=el('div');body.append(button('Organize · folder, tags and pin',study.showOrganize),button('Study sources',study.showSources));body.append(el('p','Choose where this document is kept. The local copy remains available offline.',{class:'muted'}));
+ const connections=await cloud.listConnections();
+ for(const c of connections)body.append(button('Sync with '+providerName(c.provider),async()=>{current=await sync.bindDoc(current.id,c.provider);close();await refreshLibrary();scheduleSync(true);}));
+ if(native?.pickFolder)body.append(button('Sync in a private Files folder…',()=>{
+  modal('Private storage folder',el('p','Choose a folder that only you can access. Notebooks cannot verify sharing permissions of system folders. Never choose a shared folder for private annotations.'),
+    actions(button('Cancel',docActions),button('Choose private folder',async()=>{const f=await native.pickFolder();await sync.bindNativeFolder(current.id,f,true);current=await library.get(current.id);close();await refreshLibrary();scheduleSync(true);},'primary')));
+ }));
+ body.append(button('Delete document',()=>{
+  modal('Delete document?',el('p','This permanently removes the document from the library. For synced documents, the deletion is also synced. Original source PDFs remain unchanged; the private cloud history remains until you remove those archive files from your storage provider.'),
+    actions(button('Cancel',docActions),button('Delete document',async()=>{await library.remove(current.id);current=null;await pdf?.destroy();pdf=null;$('editor').hidden=true;$('welcome').hidden=false;close();await refreshLibrary();$('library').classList.add('open');scheduleSync();},'danger')));
+ }));
+ modal('Document options',body);
+}
+$('docActions').onclick=safe(docActions);
+function providerName(p){return p==='google'?'Google Drive':p==='onedrive'||p==='microsoft'?'OneDrive':p==='native'?'Selected folder':p;}
+async function cloudDialog(){const panel=el('div');panel.append(el('p','Your work stays on your device and in storage you connect. No Notebooks server stores documents.',{class:'muted'}));const connections=await cloud.listConnections();for(const p of ['google','microsoft']){const row=el('div',undefined,{class:'storage-row'});row.append(el('strong',providerName(p)));const c=connections.find(c=>c.provider===p);if(c){row.append(el('p','Connected · '+(c.mode==='full'?'Whole-drive access':'Limited access'),{class:'muted'}),button('Browse and import',()=>browse(p)),button('Sync now',async()=>{await runSync(p);cloudDialog();}),button('Disconnect',async()=>{await cloud.disconnect(p);await cloudDialog();}));}else{row.append(el('p',p==='google'?'Limited access covers individual files opened or created with this app. It does not grant access to every file in a chosen folder.':'Limited access keeps files within this app’s own folder.',{class:'muted'}),button('Connect with limited access',async()=>{await cloud.connect(p,'selected');await cloudDialog();}),button('Allow whole-drive access…',()=>modal('Whole-drive access',el('p','Allow '+providerName(p)+' to grant Notebooks access to your drive. Your documents never pass through a Notebooks server. You can disconnect any time.'),actions(button('Cancel',cloudDialog),button('Continue',async()=>{await cloud.connect(p,'full');await cloudDialog();},'primary')))));}panel.append(row);}if(native?.pickFolder){const row=el('div',undefined,{class:'storage-row'});row.append(el('strong','Files / iCloud Drive'),el('p','Choose a folder through the system picker. The OS grants access only to the folder you choose.',{class:'muted'}),button('Choose folder',async()=>{const f=await native.pickFolder();await browseNative(f.token,f.name,'');}),button('Open private notebooks folder…',()=>modal('Open existing notebooks folder',el('p','Choose the private folder previously used by Notebooks. Its originals and annotations will sync into this device. Only use a folder you own and have not shared.'),actions(button('Cancel',cloudDialog),button('Choose folder',async()=>{const f=await native.pickFolder();await sync.syncNativeFolder(f,true);await refreshLibrary();close();toast('Private folder synced.');},'primary')))));panel.append(row);}modal('Storage connections',panel);}
+$('cloudOpen').onclick=safe(cloudDialog);
+async function browse(provider,folderId){const list=await cloud.listFiles(provider,folderId);const body=el('div',undefined,{class:'page-list'});for(const f of list){if(!f.isFolder&&!f.folder&&f.mimeType!=='application/vnd.google-apps.folder'&&!/\.pdf$/i.test(f.name))continue;const isDir=f.isFolder||f.folder||f.mimeType==='application/vnd.google-apps.folder';body.append(button((isDir?'▱ ':'PDF ')+f.name,async()=>{if(isDir)return browse(provider,f.id);const bytes=await cloud.download(provider,f.id);close();const d=await importBytes(f.name,bytes,{source:{provider,id:f.id}});current=await sync.bindDoc(d.id,provider);scheduleSync(true);}));}if(!list.length)body.append(el('p','No files in this folder.',{class:'muted'}));body.append(button('Back to storage',cloudDialog));modal(providerName(provider),body);}
+async function browseNative(token,name,path){const {files}=await native.listFolder({token,path});const body=el('div',undefined,{class:'page-list'});for(const f of files){if(!f.isFolder&&!/\.pdf$/i.test(f.name))continue;body.append(button((f.isFolder?'▱ ':'PDF ')+f.name,async()=>{if(f.isFolder)return browseNative(token,name,f.path);const bytes=native?.openFolderFile?await readTransfer(native,await native.openFolderFile({token,path:f.path}),MAX_PDF_BYTES):await readTransfer(native,await native.readFolder({token,path:f.path}),MAX_PDF_BYTES);close();await importBytes(f.name,bytes); }));}if(!body.childElementCount)body.append(el('p','No PDFs in this folder.'));body.append(button('Back to storage',cloudDialog));modal(name,body);}
+$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server.'),actions(button('Done',close,'primary')));
+async function runSync(provider){if(!navigator.onLine)return;$('networkState').textContent='Syncing…';try{await sync.sync(provider);await refreshLibrary();if(current&&!drawing&&!objectEditor.drag){const updated=await library.get(current.id);if(updated){const id=currentPage()?.id;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===id));if(!drawing&&!objectEditor.drag)await showPage();}}$('networkState').textContent='Synced';return true;}catch(e){$('networkState').textContent='Sync pending';throw e;}}
+function scheduleSync(immediate=false){clearTimeout(syncTimer);syncTimer=setTimeout(async()=>{if(!navigator.onLine||drawing||objectEditor.drag||pinch)return;try{
+ const results=await sync.syncAll();if(!results.length){$('networkState').textContent='Local';return;}
+ if(results.some(r=>r.status==='rejected')){$('networkState').textContent='Sync pending';toast('Some storage changes remain pending. Open Storage to retry.');}
+ else $('networkState').textContent='Synced';
+ if(results.some(r=>r.result?.downloaded||r.result?.uploaded)){
+  await refreshLibrary();
+  if(current&&!drawing&&!objectEditor.drag){const updated=await library.get(current.id);if(updated?.deleted){current=null;$('editor').hidden=true;$('welcome').hidden=false;await refreshLibrary();}else if(updated){const id=currentPage()?.id;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===id));if(!drawing&&!objectEditor.drag)await showPage();}}
+ }
+ }catch(e){report(e);$('networkState').textContent='Sync pending';}},immediate?5:1800);}
+window.addEventListener('online',()=>scheduleSync(true));window.addEventListener('offline',()=>{$('networkState').textContent='Offline';});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleSync();});setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)scheduleSync(true);},60000);
+await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');await openDoc(docs.find(d=>d.id===last)?.id||docs[0].id);}scheduleSync();
+await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});

@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+if(!globalThis.crypto)globalThis.crypto=webcrypto;
+import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download} from '../web/src/cloud.js';
+const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
+const bytes=Uint8Array.from([9,6,255,13,10,0]);
+test('PKCE and exact callback state validation',async()=>{let x=await makePkce();assert.equal(x.verifier.length,43);assert.equal(x.challenge.length,43);const uri='co.societyofmind.notebooks://oauth';assert.equal(verifyCallback(uri+'?code=abc&state='+x.state,uri,x.state),'abc');for(let v of [uri+'?code=abc&state=wrong',uri+'?state='+x.state+'&state='+x.state+'&code=1',uri+'?code=abc&state='+x.state+'#token','evil://oauth?code=abc&state='+x.state])assert.throws(()=>verifyCallback(v,uri,x.state));});
+test('immutable physical names roundtrip and reject traversal',async()=>{const hash=await sha256(bytes);const name=physicalName('docs/α/page-001/ink',hash);assert.deepEqual(parsePhysicalName(name),{path:'docs/α/page-001/ink',hash});assert.equal(parsePhysicalName(name+'='),null);for(let p of ['','../a','a/../b','/a','a//b','a\\b','a'.repeat(136)])assert.throws(()=>physicalName(p,hash));});
+test('Google native limited grant; private folder, immutable writes and account binding',async()=>{
+ configureCloudForTests({});let store=new Map(),rows=new Map(),n=0,shared=false,account='account-1',calls=[];
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{
+  getSecret:async({key})=>({value:store.get(key)??null}),setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),
+  googleAuthorize:async({scopes,interactive})=>{assert.equal(interactive,true);assert.deepEqual(scopes,['https://www.googleapis.com/auth/drive.file']);return{accessToken:'g-token',grantedScopes:scopes}}
+ }}};
+ globalThis.fetch=async(url,init)=>{const u=new URL(url);calls.push(u.href);assert.equal(init.headers.Authorization,'Bearer g-token');assert.equal(init.redirect,'error');const method=init.method||'GET';
+ if(u.pathname==='/drive/v3/about')return json({user:{permissionId:account,displayName:'Test'}});
+ if(u.pathname==='/drive/v3/files'&&method==='GET'){const q=u.searchParams.get('q');if(q.includes('appProperties'))return json({files:[{id:'folder',name:'Private',ownedByMe:true,shared}]});return json({files:[...rows.values()].map(({body,...x})=>x)});}
+ if(u.pathname==='/upload/drive/v3/files'){const boundary=init.headers['Content-Type'].split('boundary=')[1],data=new Uint8Array(await init.body.arrayBuffer());const s=Buffer.from(data).toString('latin1');const match=/\r\n\r\n(\{.*?\})\r\n--/s.exec(s);const info=JSON.parse(match[1]);assert.deepEqual(info.parents,['folder']);const head=s.indexOf('Content-Type: application/octet-stream\r\n\r\n')+'Content-Type: application/octet-stream\r\n\r\n'.length,end=s.lastIndexOf('\r\n--'+boundary+'--');const body=data.subarray(head,end);let id=String(++n);rows.set(id,{id,name:info.name,size:String(body.length),ownedByMe:true,shared:false,body});return json({id},200);}
+ let id=u.pathname.split('/').at(-1);let row=rows.get(id);if(row){if(u.searchParams.get('alt')==='media')return new Response(row.body);return json({id,size:row.size,mimeType:'application/octet-stream',trashed:false,parents:['folder'],ownedByMe:true,shared:false});}
+ throw Error('Unexpected '+url); };
+ let conn=await connect('google');assert.equal(conn.accountId,'account-1');assert.deepEqual(await listConnections(),[conn]);
+ let path='docs/a/p1/ink';await uploadPrivate('google',path,bytes,{accountId:conn.accountId});assert.equal(n,1);
+ assert.deepEqual(await readPrivate('google',path),bytes);assert.equal((await listPrivate('google','docs/a/')).length,1);
+ await uploadPrivate('google',path,bytes);assert.equal(n,1);
+ await assert.rejects(()=>uploadPrivate('google',path,new Uint8Array([1])),/different bytes/);
+ let before=calls.length;await assert.rejects(()=>listPrivate('google','',{accountId:'wrong'}),/account mismatch/);assert.equal(calls.length,before);
+ shared=true;await assert.rejects(()=>uploadPrivate('google','docs/a/p2/ink',bytes),/shared/);assert.equal(n,1);
+ await disconnect('google');assert.deepEqual(await listConnections(),[]);
+});
+test('OneDrive real REST shape, PKCE public client, account isolation, upload session & preauthenticated download',async()=>{
+ configureCloudForTests({microsoftClientId:'public-app-id'});let store=new Map(),rows=new Map(),pending=null,n=0;let expectedVerifierHash;
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{
+  getSecret:async({key})=>({value:store.get(key)??null}),setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),
+  authorize:async({url,redirectUri})=>{const u=new URL(url);assert.equal(u.searchParams.get('code_challenge_method'),'S256');assert.equal(u.searchParams.get('scope'),'offline_access Files.ReadWrite.AppFolder');expectedVerifierHash=u.searchParams.get('code_challenge');assert.equal(u.searchParams.get('redirect_uri'),redirectUri);return{url:redirectUri+'?code=abc&state='+u.searchParams.get('state')}}
+ }}};
+ globalThis.fetch=async(url,init)=>{const u=new URL(url),method=init.method||'GET';
+ if(u.hostname==='login.microsoftonline.com'){let form=new URLSearchParams(init.body);assert.equal(form.get('client_id'),'public-app-id');assert.equal(form.get('grant_type'),'authorization_code');assert.equal(form.get('client_secret'),null);assert.equal(Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(form.get('code_verifier')))).toString('base64url'),expectedVerifierHash);return json({access_token:'m-token',refresh_token:'private-refresh',expires_in:3600,scope:'Files.ReadWrite.AppFolder offline_access'});}
+ if(u.hostname==='cdn.example.test'){assert.equal(init.headers?.Authorization,undefined);let row=rows.get(u.pathname.slice(1));return new Response(row.body);}
+ if(u.hostname==='upload.example.test'){assert.equal(init.headers?.Authorization,undefined);assert.equal(init.headers['Content-Range'],'bytes 0-5/6');assert.equal(pending.conflict,'fail');let i=String(++n);rows.set(i,{id:i,name:pending.name,size:init.body.length,file:{mimeType:'application/octet-stream'},body:init.body.slice()});return json({id:i},201);}
+ assert.equal(init.headers.Authorization,'Bearer m-token');assert.equal(init.redirect,'error');
+ if(u.pathname.endsWith('/special/approot'))return json({id:'approot',parentReference:{driveId:'drive-1'}});
+ if(u.pathname.endsWith('/children'))return json({value:[...rows.values()].map(({body,...x})=>x)});
+ if(u.pathname.endsWith('/createUploadSession')){let item=JSON.parse(init.body).item;pending={name:item.name,conflict:item['@microsoft.graph.conflictBehavior']};return json({uploadUrl:'https://upload.example.test/private-session'});}
+ const id=u.pathname.split('/').at(-1);const row=rows.get(id);if(row)return json({id,size:row.size,file:row.file,parentReference:{id:'approot'},'@microsoft.graph.downloadUrl':'https://cdn.example.test/'+id});
+ throw Error('Unexpected '+method+' '+url);};
+ const conn=await connect('microsoft');assert.equal(conn.accountId,'drive-1');let path='docs/b/page-1';await uploadPrivate('onedrive',path,bytes,{accountId:conn.accountId});assert.equal(n,1);assert.deepEqual(await readPrivate('microsoft',path),bytes);await uploadPrivate('microsoft',path,bytes);assert.equal(n,1);await assert.rejects(()=>readPrivate('microsoft',path,{accountId:'other'}),/account mismatch/);
+ assert.deepEqual((await listFiles('microsoft')).map(x=>x.size),[6]);await disconnect('microsoft');assert.equal(store.size,0);
+});
+test('installed app uses explicit native HTTP with redirects disabled and binary decoding',async()=>{
+ configureCloudForTests({});let c={provider:'google',mode:'selected',accountId:'g',folderId:'folder',accessToken:'token',expiresAt:Date.now()+10000};let calls=[];
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async()=>({value:JSON.stringify(c)}),setSecret:async()=>{},deleteSecret:async()=>{}},CapacitorHttp:{request:async request=>{
+  calls.push(request);assert.equal(request.disableRedirects,true);assert.equal(request.headers.Authorization,'Bearer token');const u=new URL(request.url);
+  if(u.searchParams.get('alt')==='media')return {status:200,headers:{'Content-Type':'application/octet-stream'},data:Buffer.from(bytes).toString('base64')};
+  return {status:200,headers:{'Content-Type':'application/json'},data:{id:'a',size:'6',mimeType:'application/pdf'}};
+ }}}};
+ globalThis.fetch=async()=>{throw Error('Web fetch must not be used in native app')};
+ assert.deepEqual(await download('google','a'),bytes);assert.equal(calls.at(-1).responseType,'arraybuffer');
+});
+test('large Drive files use aligned resumable chunks; fresh inventory avoids repeated listings',async()=>{
+ configureCloudForTests({});let c={provider:'google',mode:'selected',accountId:'g',folderId:'folder',accessToken:'token',expiresAt:Date.now()+10000};let calls=[],name,n=0,stored=0;
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async()=>({value:JSON.stringify(c)}),setSecret:async()=>{},deleteSecret:async()=>{}}}};
+ const large=new Uint8Array(5*1024*1024+15);large[0]=255;large[large.length-1]=9;
+ globalThis.fetch=async(url,init)=>{const u=new URL(url),method=init.method||'GET';calls.push(u.href);
+  if(u.pathname==='/drive/v3/files'&&u.searchParams.get('q')?.includes('appProperties')){return json({files:[{id:'folder',ownedByMe:true,shared:false}]});}
+  if(u.searchParams.get('uploadType')==='resumable'&&method==='POST'){name=JSON.parse(init.body).name;assert.equal(init.headers['X-Upload-Content-Length'],String(large.length));return new Response('',{status:200,headers:{location:'https://www.googleapis.com/upload/drive/v3/files?upload_id=session'}});}
+  if(u.searchParams.get('upload_id')==='session'&&method==='PUT'){const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(init.headers['Content-Range']);const start=+m[1],end=+m[2];assert.equal(start,stored);assert.deepEqual(init.body,large.subarray(start,end+1));stored=end+1;n++;if(stored<large.length){assert.equal(init.body.length%(256*1024),0);return new Response('',{status:308,headers:{range:'bytes=0-'+end}});}return json({id:'new',name,size:String(large.length),ownedByMe:true,shared:false});}
+  throw Error('Unexpected request '+url);
+ };
+ const saved=await uploadPrivate('google','p/doc/large.pdf',large,{accountId:'g',knownAbsent:true});assert.equal(saved.path,'p/doc/large.pdf');assert.equal(saved.size,large.length);assert.equal(stored,large.length);assert.equal(n,2);assert.equal(calls.length,4);
+});

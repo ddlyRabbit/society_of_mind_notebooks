@@ -1,0 +1,27 @@
+{
+ "name": "som-notebooks",
+ "version": "1.0.0",
+ "private": true,
+ "type": "module",
+ "description": "Private notebooks and PDF annotations on your own storage.",
+ "scripts": {
+  "test": "node --test tests/*.mjs",
+  "sync": "cap sync",
+  "android": "cap open android",
+  "ios": "cap open ios",
+  "build:android": "npm run sync && cd android && ./gradlew assembleDebug",
+  "build:ios": "npm run sync && xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build"
+ },
+ "dependencies": {
+  "@capacitor/android": "8.7.2",
+  "@capacitor/core": "8.7.2",
+  "@capacitor/ios": "8.7.2"
+ },
+ "devDependencies": {
+  "@capacitor/cli": "8.7.2",
+  "fake-indexeddb": "6.2.5"
+ },
+ "engines": {
+  "node": ">=22"
+ }
+}

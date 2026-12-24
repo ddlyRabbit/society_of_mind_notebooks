@@ -1,3 +1,41 @@
-# Society of Mind Notebooks
+# SoM Notebooks
 
-Private-by-design notebooks, PDF annotations, and study tools for Android and iOS. Source is being prepared for the first tested builds.
+A standalone local-first handwriting and PDF annotation application for Android and iOS. It is separate from Society of Mind Learn and uses no Learn database, account, or storage service.
+
+## Run
+`npm ci` installs the pinned Capacitor packages. `npm test` runs core unit and mocked provider tests. Serve the `web/` directory on localhost and open it in Chromium to use the web development build. Native builds require the appropriate SDK (see platform release notes in `docs/`).
+
+`npm run sync` copies the shared web layer to native projects; `npm run build:android` and `npm run build:ios` build their respective development targets when Android SDK/Gradle or Xcode are present. Sign with your own developer account for distribution.
+
+## Features
+
+- Create handwriting notebooks with blank, ruled, grid, or dot paper; add, delete and reorder pages.
+- Pressure-aware freehand pen, highlighter, stroke eraser and undo; explicit page pan/fit.
+- Open PDFs from device storage, connected provider, or a public PDF URL. Annotate a private immutable copy.
+- Export to a standard PDF without modifying source files. Notebook export rasterizes drawn pages, whereas existing PDF export retains the source page content and overlays ink.
+- Local-first IndexedDB journals; immutable per-page ink operations and document/page metadata events. No entire PDF binary changes are uploaded when ink changes.
+- Optional Google Drive and OneDrive connections with explicit scope choice, and system folder selection (including iCloud Drive on iOS where enabled by the OS).
+- A connected provider's private app-controlled folder is used for annotations and originals; arbitrary folders selected through the system picker must be explicitly confirmed private by the user. No cloud-copy operation is routed through a developer server.
+
+## Configuration and release
+
+The app does not ship a registered OAuth client or signing credentials. Register Google Android/iOS clients and a Microsoft public mobile client, then configure the app as described in docs/cloud.md and native release documentation. Google restricted whole-drive scope may require verification before distribution; folder-only OS picker access is a separate mechanism. Apple Files access does not provide full iCloud storage access on Android.
+
+This source includes platform projects and release workflow preparation, not an assertion of App Store or Play approval. Physical device, live Google/Microsoft account, real cloud folder and store-review tests are **required** before declaring the application ready to ship.
+
+## Privacy
+
+All user notebooks/PDF originals and annotations are held locally or in user-authorized cloud folders. A device copy stays available for offline editing, and cloud sync is optional. User-controlled provider credentials are stored through native secure storage, never embedded in the source. See docs/privacy.md for draft privacy disclosures.
+
+## Study workspace additions
+- Seven paper styles (plain, ruled, squared, dotted, Cornell, isometric, music); change an existing page without changing its identity.
+- Pressure-sensitive fine/ballpoint/fountain/pencil/marker/highlighter; color and thickness, stroke and precision eraser, persistent ink undo/redo, lasso move and resize, line/rectangle/ellipse/arrow.
+- Editable typed boxes (font, size, color, style, alignment), images and clipboard screenshots, private voice notes, and searchable typed content.
+- Page-specific source links, video timestamps, excerpts, PDF page links and PDF-page capture into notebooks. Use the system browser for source pages/video; no embedded third-party content in the privileged native WebView. Android share intake; iOS Files/image import and paste, native share extension remains a release enhancement.
+- Optional on-device handwriting transcription, editable Caveat handwriting typeface, original ink preserved. Android language model installation is explicit; iOS OCR quality must be device-tested.
+- Folder filters, tags, pinning, PDF text search, direct page jump, and original-preserving annotated PDF export. Voice notes stay in the notebook; PDF export represents them by a labeled placeholder, not embedded media.
+
+Native builds, real account/device checks and store signing/registration are still required; this repository does not contain signed installable binaries.
+
+## App updates
+Use Library → App updates. Google Play and iOS use their official update mechanisms; a separate direct Android APK channel checks this repository’s public GitHub Releases and can verify/install signed updates with explicit confirmation. See [App updates](docs/app-updates.md) for channel separation, required release configuration and device verification.

@@ -1,0 +1,27 @@
+# Verification record
+
+## Passed
+- Actual Chromium desktop + emulated mobile UI smoke test: create notebook, choose paper template, draw stroke, reopen persisted ink, undo, add/reorder pages, export a real PDF, import it and render it again. The URL dialog downloads a controlled HTTPS fixture through actual browser fetch and imports the resulting PDF. No uncaught browser exceptions. Focused polish rerun confirms monochrome icon controls with accessible labels, all tools visible at 393px viewport, default ruled notebook, system dark mode, and a PDF title derived from its Content-Disposition rather than the opaque UUID URL.
+- Ink tests: deterministic merge, immutable event IDs, erasure-wins semantics, retry idempotence, lossless exact floating-point binary codec, compressed archive integrity, fallback gzip interoperability on older WebViews, SHA-256 identity, actual browser IndexedDB persistence.
+- Browser benchmark: 300 pages, 15,000 strokes / 450,000 points. Isolated page retrieval 4.6 ms on this test host. This is annotation storage latency, not device stylus-to-display latency or full PDF rendering speed.
+- Cloud adapters against deterministic provider API fixtures: Google limited/full grants, Microsoft PKCE state/redirect validation, account-bound private folders, immutable content-addressed writes, pagination, protected redirects, resumable uploads.
+- Document/sync tests including actual Chromium with two browser/device profiles against a test adapter: stable page IDs, metadata convergence, delete-wins conflicts, recovery after interrupted upload, immutable archive integrity, lazy PDF originals, separate provider accounts and native folder confirmation.
+- Actual Chromium imported a 150.0 MiB valid synthetic PDF into 4 MiB IndexedDB records, read it back and displayed the page in 5.56 s on this test host. The previous single-record path failed at Chromium’s roughly 127 MiB serialized limit; chunked atomic persistence fixed it. Fixture has a blank page and unused data stream, not a complex graphic or physical mobile benchmark.
+- Synthetic 151 MiB read and write using the native-bridge interface: 152 chunks of no more than 1 MiB each direction. Interrupted or truncated transfer cleaned up. Transport mock only; no claim of actual device or cloud transfer throughput.
+
+## Blocked / required
+- Native Android SDK, platform, Gradle tooling installed. Two actual Gradle attempts were blocked before app compilation because Java could not retrieve Google Maven Android Gradle Plugin and related dependencies from the environment's network. No successfully compiled native APK/AAB is asserted.
+- iOS requires macOS with Xcode; Linux cannot compile the iOS source. CI jobs configured to build both unsigned iOS targets and Android debug/release targets, but have not run in a remote owner repository.
+- Google and Microsoft OAuth client registrations, production consent/scopes review, app store developer signing and distribution credentials are not configured. Real-account tests and provider quota/interruption tests remain mandatory.
+- Test 200 MiB import and export physical-device memory, disk-space limits, S Pen and Apple Pencil input, real Files/iCloud access, device reboot bookmark/grant persistence, actual cross-platform cloud sync.
+- Android direct PDF HTTP client validates public DNS results and uses them for connection, disables cookies and redirects automatically, and validates each redirect; iOS URLSession validates DNS preflight and each HTTPS redirect but cannot guarantee DNS pinning. Do not claim complete DNS-rebinding prevention on iOS.
+- Store submission requires validated app identifiers, actual store-name availability and trademark clearance, publisher support/privacy policy URL, reviewed store disclosures and signed release binaries. Do not submit or pay until authorized.
+
+## Expanded editor verification (updated)
+- Real Chromium tests: expanded workflow covers paper, pressure nib selection, redo, shape/lasso movement, partial erase, type and images, study references, tagging, manual handwriting copy, persistence, export and PDF capture. Separate mobile test verifies pinch zoom without unwanted ink. Object test verifies clipboard screenshot, geometry dragging, export image pixels. PDF text search validated against a generated text PDF.
+- Voice note tests use an actual Chromium MediaRecorder against a fake microphone; explicit start, stop, playback readiness, cancel stops media tracks, private persisted object, placeholder in PDF. This is not a native microphone/device test.
+- Handwriting browser tests verify bundled Caveat glyphs and bounded image crop with a mock bridge; native Vision/MLKit recognition has not been run.
+- Private image/audio binary asset sync and source metadata, account isolation and concurrent object/page events are unit/integration tested against mock providers.
+- Additional native release gates: verify Android share intents cold/warm start; iOS native share extension is not implemented; verify physical pen input and recognition accuracy, explicit model download, microphone permission and recording/playback on both OSes, Google/OneDrive and iCloud storage. Android offline compile retry blocked by unavailable Android Gradle plugin 8.13.0.
+
+Object undo/redo is per-page and per editing session; ink undo/redo is persistent. Media restoration uses a fresh object identity and existing private immutable bytes. Tests include remote conflict detection.

@@ -1,0 +1,166 @@
+name: Publish signed Notebooks direct APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: Stable release version (for example, 1.0.1)
+        required: true
+        type: string
+      version_code:
+        description: Monotonically increasing Android version code
+        required: true
+        type: number
+      notes:
+        description: Public plain-text release notes
+        required: false
+        type: string
+      publish:
+        description: Explicitly publish a signed direct APK and manifest to GitHub Releases
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notebooks-direct-release
+  cancel-in-progress: false
+
+jobs:
+  signed-release:
+    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: signing-config
+        name: Check release signing configuration
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" || ! "$RELEASE_CERT" =~ ^[A-Fa-f0-9]{64}$ ]]; then
+            echo 'No stable release keystore and fingerprint configured. Nothing will be signed or published.'
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Validate release version and public notes
+        if: steps.signing-config.outputs.ready == 'true'
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          NOTES: ${{ inputs.notes }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,re
+          name=os.environ['VERSION_NAME']
+          code=os.environ['VERSION_CODE']
+          notes=os.environ['NOTES']
+          assert len(name)<=64 and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',name), 'Invalid stable version'
+          assert re.fullmatch(r'[1-9][0-9]{0,9}',code) and int(code)<=2100000000, 'Invalid version code'
+          assert len(notes)<=4000, 'Notes too long'
+          PY
+          tag="notebooks-android-$VERSION_NAME"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length')" = 0
+          releases="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq 'length')"
+          if [[ "$releases" != 0 ]]; then
+            previous="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
+            [[ "$previous" =~ ^notebooks-android-[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern notebooks-update.json --output "$RUNNER_TEMP/previous-notebooks-update.json"
+            python - <<'PY'
+          import json,os
+          with open(os.path.join(os.environ['RUNNER_TEMP'],'previous-notebooks-update.json')) as f:
+              previous=json.load(f)
+          assert previous['schema']==1 and previous['packageName']=='co.societyofmind.notebooks'
+          assert type(previous['versionCode']) is int and int(os.environ['VERSION_CODE'])>previous['versionCode'], 'Version must increase'
+          PY
+          fi
+      - uses: actions/checkout@v4
+        if: steps.signing-config.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.signing-config.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: steps.signing-config.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+        if: steps.signing-config.outputs.ready == 'true'
+      - run: npm ci && npm test && npx cap sync android
+        if: steps.signing-config.outputs.ready == 'true'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.signing-config.outputs.ready == 'true'
+      - name: Build and test the direct-only APK
+        if: steps.signing-config.outputs.ready == 'true'
+        working-directory: android
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew testDebugUnitTest lintSideload assembleSideload "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE"
+      - name: Sign APK and generate independent manifest
+        if: steps.signing-config.outputs.ready == 'true'
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          NOTES: ${{ inputs.notes }}
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          chmod 700 "$scratch"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$scratch/release.keystore"
+          chmod 600 "$scratch/release.keystore"
+          unsigned="$(find android/app/build/outputs/apk/sideload -name '*-unsigned.apk' -print -quit)"
+          test -f "$unsigned"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/zipalign" -P 16 -f 4 "$unsigned" "$scratch/aligned.apk"
+          out="$RUNNER_TEMP/notebooks-release"
+          mkdir -p "$out"
+          apk_name="Notebooks-$VERSION_NAME.apk"
+          "$build_tools/apksigner" sign --ks "$scratch/release.keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out/$apk_name" "$scratch/aligned.apk"
+          base_url="https://github.com/$GITHUB_REPOSITORY/releases/download/notebooks-android-$VERSION_NAME"
+          python scripts/make-update-manifest.py "$out/$apk_name" --manifest-url "$base_url/notebooks-update.json" --apk-url "$base_url/$apk_name" --signer-sha256 "$RELEASE_CERT" --notes "$NOTES" --apksigner "$build_tools/apksigner" --aapt "$build_tools/aapt" > "$out/notebooks-update.json"
+      - name: Stage verified assets, then publish the stable release
+        if: steps.signing-config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          NOTES: ${{ inputs.notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="notebooks-android-$VERSION_NAME"
+          out="$RUNNER_TEMP/notebooks-release"
+          printf '%s' "$NOTES" > "$out/release-notes.txt"
+          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft
+          received="$(mktemp -d)"
+          trap 'rm -rf "$received"' EXIT
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-$VERSION_NAME.apk" --pattern notebooks-update.json --dir "$received"
+          cmp "$received/Notebooks-$VERSION_NAME.apk" "$out/Notebooks-$VERSION_NAME.apk"
+          cmp "$received/notebooks-update.json" "$out/notebooks-update.json"
+          # Never replace an existing release or mark a partial upload as latest.
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

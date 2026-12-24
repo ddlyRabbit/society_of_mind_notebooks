@@ -1,0 +1,113 @@
+import * as cloud from './cloud.js';
+import {encodeOps,decodeOps} from './ink.js';
+import {sha256,base64Bytes,bytesBase64,readTransfer,writeTransfer} from './library.js';
+
+const textEncoder=new TextEncoder(),textDecoder=new TextDecoder('utf-8',{fatal:true});
+const sameBinding=(x,y)=>x&&y&&x.provider===y.provider&&x.accountId===y.accountId;
+const normalized=p=>p==='onedrive'?'microsoft':p==='gdrive'?'google':p;
+const docKey=id=>`binding:${id}`;
+export const inkDocumentId=doc=>doc.type==='pdf'?`${doc.id}:${doc.contentHash}`:doc.id;
+const assetPath=(doc,hash)=>`a/${doc.id}/${hash}`;
+const pdfPath=doc=>`p/${doc.id}/${doc.contentHash}.pdf`;
+const metadataPath=e=>`m/${e.docId}/${e.id}.json`;
+const opPath=(doc,page,hash)=>`i/${doc.id}/${page}/${hash.slice(0,32)}.bin`;
+const cleanSegment=s=>typeof s==='string'&&/^[-\w]{1,80}$/.test(s);
+const parsePath=path=>String(path).split('/');
+const safeEntry=e=>e&&typeof e.path==='string'&&typeof e.hash==='string'&&/^[a-f0-9]{64}$/.test(e.hash);
+const nativeBridge=()=>globalThis.Capacitor?.Plugins?.WorkspaceNative;
+async function parallelEach(items,limit,fn){let cursor=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(cursor<items.length){const i=cursor++;await fn(items[i]);}}));}
+function chunkOperations(ops){const chunks=[];let current=[],budget=0;for(const op of ops){const size=1024+(op.stroke?.points?.length||0)*24+(op.targets?.length||0)*100;if(current.length&&(current.length>=64||budget+size>4*1024*1024)){chunks.push(current);current=[];budget=0;}current.push(op);budget+=size;}if(current.length)chunks.push(current);return chunks;}
+function safeNativePath(path){if(!path.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..'))throw new Error('Invalid private storage path');return path.replaceAll('/','~');}
+
+export class SyncEngine {
+ constructor(library,inkStore,{cloudAdapter=cloud,onDiscovery=null}={}) {this.library=library;this.ink=inkStore;this.cloud=cloudAdapter;this.running=new Map();this.onDiscovery=onDiscovery;}
+ async _connection(provider){provider=normalized(provider);const found=(await this.cloud.listConnections()).find(c=>c.provider===provider);if(!found)throw new Error('Connect this cloud account first');return {provider,accountId:found.accountId};}
+ async _nativeBinding(folder,confirmed){if(!confirmed||!folder?.token)throw new Error('Select a dedicated private folder and confirm that it is not shared.');const accountId=await sha256(textEncoder.encode(folder.token));return {provider:'native',accountId,folder:{token:folder.token,name:folder.name||'Private folder'}};}
+ async bindDoc(id,provider){const binding=await this._connection(provider);return this._bind(id,binding);}
+ async bindNativeFolder(id,folder,confirmed=false){const binding=await this._nativeBinding(folder,confirmed);return this._bind(id,binding);}
+ async _bind(id,binding){const doc=await this.library.get(id);if(!doc||doc.deleted)throw new Error('Document not found');const old=await this.library.cacheState(docKey(id));if(old&&!sameBinding(old,binding))throw new Error('This document belongs to a different storage account. Export a copy instead.');await this.library.setCacheState(docKey(id),binding);if(doc.provider!==binding.provider)return this.library.update(id,{provider:binding.provider});return doc;}
+ async bindingFor(id){const value=await this.library.cacheState(docKey(id));return value?{provider:value.provider,accountId:value.accountId,name:value.folder?.name||null}:null;}
+ async _backend(binding){
+  if(binding.provider!=='native'){
+   const c=this.cloud,provider=binding.provider,options={accountId:binding.accountId};
+   const check=async()=>{if(!sameBinding(binding,await this._connection(provider)))throw new Error('Storage account changed during sync. Nothing further will be uploaded.');};
+   return {list:async prefix=>{await check();return c.listPrivate(provider,prefix,options);},read:async (path,entry)=>{await check();return c.readPrivate(provider,path,{...options,entry});},upload:async(path,bytes)=>{await check();return c.uploadPrivate(provider,path,bytes,{...options,knownAbsent:true});}};
+  }
+  const bridge=nativeBridge();if(!bridge?.listFolder||!bridge?.readFolder||!bridge?.writeFolder)throw new Error('Native cloud folder access is unavailable');
+  const token=binding.folder.token;
+  let nativeInventory;
+  const list=async prefix=>{if(!nativeInventory){const result=await bridge.listFolder({token,path:''});nativeInventory=(result.files||[]).filter(f=>!f.isFolder&&typeof f.name==='string').map(f=>{const match=f.name.match(/^somws~(.+)~([a-f0-9]{64})$/);if(!match)return null;const path=match[1].replaceAll('~','/');try{safeNativePath(path);}catch{return null;}return {path,hash:match[2],id:f.path||f.name,size:f.size};}).filter(Boolean);}return nativeInventory.filter(e=>e.path.startsWith(prefix));};
+  const read=async(path,entry)=>{const matches=entry?[entry]:(await list(path)).filter(e=>e.path===path);if(!matches.length)return null;if(matches.length>1)throw new Error('Conflicting private folder file');const response=bridge.openFolderFile?await bridge.openFolderFile({token,path:matches[0].id}):await bridge.readFolder({token,path:matches[0].id});const bytes=await readTransfer(bridge,response);if(await sha256(bytes)!==matches[0].hash)throw new Error('Private file integrity error');return bytes;};
+  const upload=async(path,bytes)=>{const hash=await sha256(bytes),matches=(await list(path)).filter(e=>e.path===path);if(matches.length){if(matches.some(x=>x.hash!==hash))throw new Error('Conflicting immutable private file');const old=await read(path);if(await sha256(old)!==hash)throw new Error('Private file integrity error');return matches[0];}const filename=`somws~${safeNativePath(path)}~${hash}`;if(bridge.createTransfer&&bridge.commitFolderFile){const transfer=await writeTransfer(bridge,filename,bytes);try{await bridge.commitFolderFile({token:transfer,folderToken:token,path:filename});}finally{await bridge.releaseTransfer?.({token:transfer}).catch(()=>{});}}else{await bridge.writeFolder({token,path:filename,base64:bytesBase64(bytes)});}const entry={path,hash,id:filename,size:bytes.length};nativeInventory.push(entry);return entry;};
+  return {list,read,upload};
+ }
+ async ensurePdf(id){const doc=await this.library.get(id);if(!doc||doc.type!=='pdf'||doc.deleted)throw new Error('PDF not found');const cached=await this.library.bytes(id);if(cached)return cached;const binding=await this.library.cacheState(docKey(id));if(!binding)throw new Error('This PDF is not available on this device.');const backend=await this._backend(binding),bytes=await backend.read(pdfPath(doc));if(!bytes)throw new Error('The private PDF copy is missing from cloud storage.');await this.library.putBytes(id,bytes);return bytes;}
+ async ensureAsset(id,object){const doc=await this.library.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Image not found');const cached=await this.library.asset(id,object.assetHash);if(cached)return cached;const binding=await this.library.cacheState(docKey(id));if(!binding)throw Error('Image is missing locally');const backend=await this._backend(binding),bytes=await backend.read(assetPath(doc,object.assetHash));if(!bytes)throw Error('Image is not available offline yet');await this.library.putAsset(id,object,bytes);return bytes;}
+ async listNativeBindings(){const unique=new Map();for(const doc of await this.library.list({includeDeleted:true})){const b=await this.library.cacheState(docKey(doc.id));if(b?.provider==='native'&&b.folder?.token)unique.set(b.accountId,b);}return [...unique.values()].map(b=>({accountId:b.accountId,name:b.folder.name}));}
+ async syncAll(){const bindings=new Map();for(const c of await this.cloud.listConnections()){const b={provider:c.provider,accountId:c.accountId};bindings.set(b.provider+':'+b.accountId,b);}for(const doc of await this.library.list({includeDeleted:true})){const b=await this.library.cacheState(docKey(doc.id));if(b?.provider==='native'&&b.folder?.token)bindings.set(b.provider+':'+b.accountId,b);}return Promise.all([...bindings.values()].map(async b=>{try{return {provider:b.provider,accountId:b.accountId,status:'fulfilled',result:await this._start(b)}}catch(e){return {provider:b.provider,accountId:b.accountId,status:'rejected',error:e.message||String(e)}}}));}
+ async sync(provider){const binding=await this._connection(provider);return this._start(binding);}
+ async syncNativeFolder(folder,confirmed=false){return this._start(await this._nativeBinding(folder,confirmed));}
+ async _start(binding){const key=`${binding.provider}:${binding.accountId}`;if(this.running.has(key))return this.running.get(key);const run=this._sync(binding).finally(()=>this.running.delete(key));this.running.set(key,run);return run;}
+ async _sync(binding){
+  const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0};
+  const inventory=async prefix=>{const entries=await backend.list(prefix),map=new Map();for(const e of entries){if(!safeEntry(e))continue;if(map.has(e.path)&&map.get(e.path).hash!==e.hash)throw new Error('Conflicting cloud data for '+e.path);map.set(e.path,e);}return map;};
+  const checkedRead=async entry=>{const bytes=await backend.read(entry.path,entry);if(!bytes||await sha256(bytes)!==entry.hash)throw new Error('Private cloud file failed integrity check');return bytes;};
+  const allEntries=await inventory('');const group=prefix=>new Map([...allEntries].filter(([path])=>path.startsWith(prefix)));
+  const meta=group('m/'),remoteGroups=new Map();
+  await parallelEach([...meta.values()],4,async e=>{
+   const [,docId,eventFile]=parsePath(e.path);if(!cleanSegment(docId)||!eventFile?.endsWith('.json')||!cleanSegment(eventFile.slice(0,-5)))return;
+   const current=await this.library.cacheState(docKey(docId)),local=await this.library.get(docId);
+   if((local&&!current)||(current&&!sameBinding(current,binding)))return; // isolate every account including local-only documents
+   if(await this.library.cacheState(key+e.path)===e.hash&&local)return;
+   if(e.size>2*1024*1024)throw new Error('Cloud metadata record is too large');const metadataBytes=await checkedRead(e);if(metadataBytes.length>2*1024*1024)throw new Error('Cloud metadata record is too large');let ev=JSON.parse(textDecoder.decode(metadataBytes));
+   if(ev.docId!==docId||metadataPath(ev)!==e.path)throw new Error('Metadata identity mismatch');
+   if(!remoteGroups.has(docId))remoteGroups.set(docId,[]);remoteGroups.get(docId).push({ev,e});
+  });
+  for(const [id,group] of remoteGroups){
+   await this.library.setCacheState(docKey(id),binding);
+   await this.library.mergeEvents(group.map(x=>x.ev));
+   const doc=await this.library.get(id);if(!doc)continue; // eventually visible create record can arrive next sync
+   await this.library.setCacheState(docKey(id),binding);for(const {e} of group){await this.library.setCacheState(key+e.path,e.hash);stats.downloaded++;}
+  }
+  const docs=(await this.library.list({includeDeleted:true}));const ours=[];for(const doc of docs){if(sameBinding(binding,await this.library.cacheState(docKey(doc.id))))ours.push(doc);}
+  stats.documents=ours.filter(d=>!d.deleted).length;if(remoteGroups.size&&this.onDiscovery)try{await this.onDiscovery();}catch{/* UI refresh failure must not interrupt durable sync */}
+  const originals=group('p/'),assets=group('a/');
+  for(const doc of ours){
+   if(doc.type==='pdf'&&!doc.deleted){
+    const entry=originals.get(pdfPath(doc));
+    if(entry&&entry.hash!==doc.contentHash)throw new Error('Remote original PDF version changed');
+    if(!entry){const bytes=await this.library.bytes(doc.id);if(!bytes)throw new Error('PDF original missing locally and remotely');if(await sha256(bytes)!==doc.contentHash)throw new Error('Local PDF version mismatch');await backend.upload(pdfPath(doc),bytes);stats.uploaded++;}
+   }
+   // Upload live immutable assets before metadata. Download new remote assets
+   // to make received page objects available offline, without duplicating
+   // image bytes on every position or style edit.
+   if(!doc.deleted){
+    const referenced=new Map((doc.objects||[]).filter(o=>o.kind==='image'||o.kind==='audio').map(o=>[o.assetHash,o]));
+    await parallelEach([...referenced.values()],3,async object=>{
+     const path=assetPath(doc,object.assetHash),entry=assets.get(path),cached=await this.library.asset(doc.id,object.assetHash);
+     if(entry&&entry.hash!==object.assetHash)throw Error('Remote image version changed');
+     if(cached){if(await sha256(cached)!==object.assetHash||cached.length!==object.assetSize)throw Error('Local image version changed');if(!entry){await backend.upload(path,cached);stats.uploaded++;}}
+     else if(entry){const bytes=await checkedRead(entry);await this.library.putAsset(doc.id,object,bytes);stats.downloaded++;}
+     // Remote inventories may become visible asynchronously; missing asset
+     // will be fetched on the next sync. Never fabricate image data.
+    });
+   }
+   for(const ev of (await this.library.events(doc.id)).sort((a,b)=>Number(b.kind==='create')-Number(a.kind==='create')||a.clock-b.clock||a.id.localeCompare(b.id))){const path=metadataPath(ev),bytes=textEncoder.encode(JSON.stringify(ev)),hash=await sha256(bytes),existing=meta.get(path);
+    if(existing&&existing.hash!==hash)throw new Error('Conflicting metadata event');if(!existing){await backend.upload(path,bytes);stats.uploaded++;}await this.library.setCacheState(key+path,hash);}
+  }
+  const docsById=new Map(ours.filter(x=>!x.deleted).map(d=>[d.id,d])),docByInk=new Map(ours.filter(x=>!x.deleted).map(d=>[inkDocumentId(d),d]));
+  const inkEntries=group('i/');
+  await parallelEach([...inkEntries.values()],4,async e=>{
+    const [,id,pageId,file]=parsePath(e.path),doc=docsById.get(id);if(!doc||!cleanSegment(pageId)||!file?.endsWith('.bin')||await this.library.cacheState(key+e.path)===e.hash)return;
+    if(file.slice(0,-4)!==e.hash.slice(0,32))throw new Error('Ink file hash mismatch');
+    const ops=await decodeOps(await checkedRead(e)),inkId=inkDocumentId(doc);if(ops.some(o=>o.doc!==inkId||String(o.page)!==pageId))throw new Error('Ink document or page identity mismatch');
+    await this.ink.mergeRemote(inkId,ops[0]?.page??pageId,ops);await this.library.setCacheState(key+e.path,e.hash);stats.downloaded++;
+  });
+  for(const {doc:inkId,page} of await this.ink.pendingPages()){
+    const doc=docByInk.get(inkId);if(!doc||!cleanSegment(String(page)))continue;
+    const ops=await this.ink.pending(inkId,page);
+    for(const chunk of chunkOperations(ops)){const bytes=await encodeOps(chunk),hash=await sha256(bytes),path=opPath(doc,page,hash);const existing=inkEntries.get(path);if(existing&&existing.hash!==hash)throw new Error('Ink file hash collision');if(!existing){await backend.upload(path,bytes);stats.uploaded++;}await this.library.setCacheState(key+path,hash);await this.ink.markSynced(inkId,page,chunk.map(o=>o.id));}
+  }
+  return stats;
+ }
+}

@@ -1,0 +1,14 @@
+# Typed objects, screenshots and voice notes
+
+- Text and handwriting can coexist on notebook and PDF pages. Text boxes support size, color, bold, italic, alignment and four font families, including bundled OFL Caveat. Text is editable in the source document; PDF export rasterizes the overlay (the source PDF retains its own original contents).
+- Type, Image and Voice create editable objects. The object selection tool moves/resizes an existing object; text can be edited and all object types deleted. The initial layout picks an unoccupied region with consistent margins; images can be scaled down proportionally if needed. A full page is reported rather than silently overlapping another object.
+- PNG/JPEG images can be picked from the device or pasted from the clipboard. Import validates raster dimensions and re-encodes a bounded raster without EXIF/network references (32 MiB input, 24 megapixels, up to 2400px per side, 8 MiB stored image). Unsupported formats can be converted to PNG/JPEG before import.
+- Voice notes start only after the explicit Record button and microphone permission. Stop and save creates a private clip; cancelling, closing or hiding the app cancels the capture and stops tracks. Limit: 10 minutes and 24 MiB per clip. MP4/AAC is preferred; WebM/Ogg fallback capture is converted locally to a standard 16 kHz mono WAV where available. Audio playback uses a mini player; PDF export includes a duration label, not the recording itself. Native microphone declarations are present but physical-device tests and native compilation remain release gates.
+- Image/audio content is stored once per document and SHA-256 hash as bounded binary assets under the selected cloud account's private app namespace. Metadata events reference those assets without embedding them; moving/resizing does not upload them again. A received remote asset is cached for offline playback/rendering. The original PDF is never rewritten.
+- Object insertion, edit, movement, resizing and deletion have session-local undo/redo while the object tool is active. Ink history is separate and durable. Object restore creates a fresh identity (delete tombstones still win); undo refuses to overwrite an intervening remote edit. Cloud metadata events converge deterministically.
+
+## Verification
+
+Run `node --test tests/objects.test.mjs tests/audio.test.mjs tests/object-history.test.mjs` and, with Chromium/Playwright installed, `python tests/object-browser.py` and `python tests/audio-browser.py`.
+
+The audio browser fixture uses Chromium's fake microphone and verifies explicit permission-triggering action, actual encoded clip and playback metadata, cancel cleanup, reopen, and PDF export. Real microphone hardware, iOS/Android WebViews, cloud provider network authentication and app-store review require separate release verification.

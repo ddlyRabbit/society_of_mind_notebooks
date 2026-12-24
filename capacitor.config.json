@@ -1,0 +1,7 @@
+{
+ "appId":"co.societyofmind.notebooks",
+ "appName":"SoM Notebooks",
+ "webDir":"web",
+ "plugins":{"CapacitorHttp":{"enabled":true}},
+ "server":{"androidScheme":"https","iosScheme":"capacitor"}
+}

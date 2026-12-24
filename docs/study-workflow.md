@@ -1,0 +1,13 @@
+# Studying with Notebooks
+
+- **Study sources** keeps private references and excerpts alongside a document. A reference can be attached to the current page or the whole document. Opening a source uses the device's browser (not an iframe inside the editor), so normal site authentication and video restrictions are respected. Nothing is fetched merely by pasting or saving a link.
+- Video source timestamps are accepted as seconds, minutes:seconds or hours:minutes:seconds. YouTube and Vimeo links open at that time when supported by the destination. Other video providers retain the timestamp beside the link rather than trying to guess the provider's URL format.
+- PDF sources can include a source page. Imported HTTPS PDFs remember their original URL; the copy itself does not depend on that source remaining online. PDF source fragments work where the browser/PDF provider supports them.
+- Capture a passage by pasting it into a study source or quote. The source title, link, excerpt and page association live in the document's private immutable event stream, alongside typed text and handwriting. Source deletions are synced tombstones; removing a source never deletes the original webpage or PDF. Organization (folder label, tags, pin) is also private and uses the latest deterministic metadata event.
+- Android supports the system Share action for one text item (including a web/video/PDF link), a PDF, or an image. The receiving app displays a confirmation preview before attachment/import. Shared images and PDFs use bounded temporary in-app transfers; canceled imports discard staged bytes. Open the destination notebook first for text or image shares. Sharing does not itself upload the document anywhere.
+- On iOS, use the existing document/image picker or paste the copied URL/excerpt into the same feature; an arbitrary Safari/Photos Share Extension is not included yet. That requires a signed native extension target, app-group entitlement and handoff testing on real Apple devices. Do not advertise it as a completed iOS share-sheet integration.
+- Use the OS split-screen/multitasking mode for reading a site or watching a video beside Notebooks where supported; there is no claim that arbitrary websites or media can be embedded, captured from protected content, or played with bypassed restrictions.
+
+## Verification
+
+The automated study tests exercise HTTPS validation, YouTube/Vimeo timestamp formatting, PDF anchors, shared-text parsing, tag bounds, deterministic event convergence, cross-device persistence via library events, and deletion. The native Android share intake and iOS/Android external browser launch require native CI and device verification before store release.

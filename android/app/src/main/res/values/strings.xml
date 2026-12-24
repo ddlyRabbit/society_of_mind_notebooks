@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SoM Notebooks</string>
+    <string name="title_activity_main">SoM Notebooks</string>
+    <string name="package_name">co.societyofmind.notebooks</string>
+    <string name="custom_url_scheme">co.societyofmind.notebooks</string>
+</resources>

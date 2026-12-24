@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Extended ink integration</title><pre id="result">RUNNING</pre><script type="module">
+import {InkStore,renderInk,encodeOps,decodeOps} from '../web/src/ink.js';
+import {erasePath,selectLasso,transformSelection,shapePoints} from '../web/src/ink-tools.js';
+const assert=(truth,msg)=>{if(!truth)throw Error(msg);};
+const point=(x,y,pressure=.5)=>({x,y,pressure});
+let ink;
+try{
+ const doc='extended-test-'+crypto.randomUUID(),page='page-one';ink=await InkStore.open();
+ const a=await ink.addStroke(doc,page,{tool:'fountain',color:'#000000',width:.03,points:[point(.1,.5,.2),point(.9,.5,.8)]});
+ let live=await ink.getPage(doc,page);await ink.replaceStrokes(doc,page,erasePath(live,[point(.5,.2),point(.5,.8)],12,{width:500,height:500}));
+ assert((await ink.getPage(doc,page)).length===2,'two partial eraser fragments');
+ await ink.undo(doc,page);await ink.undo(doc,page);assert((await ink.getPage(doc,page)).length===0,'both gestures undone without resurrection');
+ ink.close();ink=await InkStore.open();await ink.redo(doc,page);await ink.redo(doc,page);live=await ink.getPage(doc,page);assert(live.length===2,'both gestures redone after reopen');
+ const ids=selectLasso(live,[point(.02,.3),point(.45,.3),point(.45,.7),point(.02,.7)]);assert(ids.length===1,'select left fragment');
+ await ink.replaceStrokes(doc,page,transformSelection(live,ids,{dx:0,dy:.25,scale:1.1}));live=await ink.getPage(doc,page);
+ assert(live.some(s=>s.points.some(p=>p.y>.7)),'move and resize');
+ await ink.addStroke(doc,page,{tool:'highlighter',color:'#ffff00',width:.04,points:shapePoints('rectangle',point(.2,.2),point(.7,.4),{width:500,height:500})});
+ const ctx=Object.assign(document.createElement('canvas'),{width:500,height:500}).getContext('2d');renderInk(ctx,await ink.getPage(doc,page),500,500);
+ const pixels=ctx.getImageData(0,0,500,500).data;assert(pixels.some((v,i)=>i%4===3&&v>0&&v<255),'translucent marker rendering');assert(pixels.some((v,i)=>i%4===3&&v===255),'opaque ink rendering');
+ const pending=await ink.pending(doc,page);const bytes=await encodeOps(pending);await ink.mergeRemote(doc,page,await decodeOps(bytes));assert((await ink.getPage(doc,page)).length===3,'archives roundtrip and no duplicate strokes');
+ document.querySelector('#result').textContent='PASS: real browser canvas + IndexedDB, pressure nibs, partial eraser, multi-gesture undo/redo across reload, lasso selection, move/resize, shape and binary merge';
+}catch(e){document.querySelector('#result').textContent='FAIL: '+e.stack;}finally{ink?.close();}
+</script>

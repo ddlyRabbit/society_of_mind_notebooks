@@ -1,0 +1,99 @@
+import {AUDIO_TYPES,MAX_AUDIO_BYTES,MAX_AUDIO_MS,isAudioBytes} from './audio.js';
+// Page-scoped editable object manifests; image bytes are content-addressed separately.
+const ID=/^[-\w]{1,90}$/;
+const validId=v=>typeof v==='string'&&ID.test(v);
+const HASH=/^[a-f0-9]{64}$/;
+const HEX=/^#[\da-fA-F]{6}$/;
+const finite=v=>typeof v==='number'&&Number.isFinite(v);
+export const MAX_IMAGE_BYTES=8*1024*1024;
+export const MAX_IMAGE_INPUT_BYTES=32*1024*1024;
+export const MAX_IMAGE_PIXELS=24_000_000;
+export function objectGeometry(g){
+ const {x,y,w,h}=g??{};
+ if(![x,y,w,h].every(finite)||x<0||y<0||w<.01||h<.01||x+w>1.00000001||y+h>1.00000001)throw Error('Invalid object geometry');
+ return {x,y,w,h};
+}
+export function cleanObject(o){
+ if(!o||!validId(o.id)||!validId(o.pageId)||!['text','image','audio'].includes(o.kind))throw Error('Invalid page object');
+ const base={id:o.id,pageId:o.pageId,kind:o.kind,...objectGeometry(o)};
+ if(o.kind==='text'){
+   const {text,color,fontSize,fontFamily,bold,italic,align}=o;
+   if(typeof text!=='string'||text.length>16000||!HEX.test(color)||!finite(fontSize)||fontSize<.008||fontSize>.2||!['sans','serif','mono','handwriting'].includes(fontFamily)||typeof bold!=='boolean'||typeof italic!=='boolean'||!['left','center','right'].includes(align))throw Error('Invalid typed note');
+   return {...base,text,color,fontSize,fontFamily,bold,italic,align};
+ }
+ if(o.kind==='audio'){
+   if(!HASH.test(o.assetHash)||!AUDIO_TYPES.includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_AUDIO_BYTES||!Number.isSafeInteger(o.durationMs)||o.durationMs<1||o.durationMs>MAX_AUDIO_MS+5000||typeof o.name!=='string'||o.name.length>180)throw Error('Invalid voice recording manifest');
+   return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,durationMs:o.durationMs,name:o.name};
+ }
+ if(!HASH.test(o.assetHash)||!['image/png','image/jpeg'].includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_IMAGE_BYTES||!Number.isSafeInteger(o.pixelWidth)||!Number.isSafeInteger(o.pixelHeight)||o.pixelWidth<1||o.pixelHeight<1||o.pixelWidth*o.pixelHeight>MAX_IMAGE_PIXELS)throw Error('Invalid image manifest');
+ if(typeof o.name!=='string'||o.name.length>180)throw Error('Invalid image name');
+ return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name};
+}
+const patchKeys=new Set(['x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align']);
+export function cleanObjectPatch(patch){
+ if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Invalid object change');
+ const cleaned={};
+ for(const [key,value] of Object.entries(patch)){
+   if(!patchKeys.has(key))throw Error('Unknown page object field');
+   if(['x','y','w','h'].includes(key)&&(!finite(value)||value<0||value>1))throw Error('Invalid object geometry');
+   if(key==='text'&&(typeof value!=='string'||value.length>16000))throw Error('Invalid typed note');
+   if(key==='color'&&!HEX.test(value))throw Error('Invalid text color');
+   if(key==='fontSize'&&(!finite(value)||value<.008||value>.2))throw Error('Invalid font size');
+   if(key==='fontFamily'&&!['sans','serif','mono','handwriting'].includes(value))throw Error('Invalid typeface');
+   if(['bold','italic'].includes(key)&&typeof value!=='boolean')throw Error('Invalid text style');
+   if(key==='align'&&!['left','center','right'].includes(value))throw Error('Invalid text alignment');
+   cleaned[key]=value;
+ }
+ if(['x','y','w','h'].some(k=>k in cleaned))objectGeometry(cleaned);
+ return cleaned;
+}
+export function validateObjectEvent(e){
+ const q=e.payload;
+ if(e.kind==='object-add')cleanObject(q.object);
+ if(e.kind==='object-patch'){if(!validId(q.id))throw Error('Invalid object ID');cleanObjectPatch(q.patch);}
+ if(e.kind==='object-remove'&&!validId(q.id))throw Error('Invalid object ID');
+ return e;
+}
+export function reduceObjects(events,pages){
+ const gone=new Set(events.filter(e=>e.kind==='object-remove').map(e=>e.payload.id)),objects=new Map();
+ for(const e of events){
+   const q=e.payload;
+   if(e.kind==='object-add'){
+     const o=cleanObject(q.object);
+     if(!objects.has(o.id)&&!gone.has(o.id))objects.set(o.id,o);
+   }else if(e.kind==='object-patch'&&objects.has(q.id)&&!gone.has(q.id)){
+     const old=objects.get(q.id),p=cleanObjectPatch(q.patch);
+     // Geometry is written as one normalized box. Concurrent style edits merge
+     // field-wise while text edits use deterministic last-writer-wins ordering.
+     if(old.kind!=='text'&&Object.keys(p).some(k=>!['x','y','w','h'].includes(k)))throw Error('Invalid media edit');
+     objects.set(q.id,cleanObject({...old,...p}));
+   }
+ }
+ const activePages=new Set(pages.map(p=>p.id));
+ return [...objects.values()].filter(o=>activePages.has(o.pageId));
+}
+/** Parse dimensions before invoking an image decoder; allow only raster PNG/JPEG. */
+export function imageInfo(input){
+ const b=input instanceof Uint8Array?input:new Uint8Array(input);
+ if(b.length<16||b.length>MAX_IMAGE_INPUT_BYTES)throw Error('Image is empty or too large');
+ let width,height,mime;
+ if([137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v)){
+   if(b.length<24||b[12]!==73||b[13]!==72||b[14]!==68||b[15]!==82)throw Error('Invalid PNG');
+   const d=new DataView(b.buffer,b.byteOffset,b.byteLength);width=d.getUint32(16);height=d.getUint32(20);mime='image/png';
+ }else if(b[0]===255&&b[1]===216){
+   const d=new DataView(b.buffer,b.byteOffset,b.byteLength);let i=2;
+   while(i+3<b.length){if(b[i++]!==255)break;while(b[i]===255)i++;const marker=b[i++];if(marker===217||marker===218)break;if(marker===1||(marker>=208&&marker<=215))continue;if(i+2>b.length)break;const n=d.getUint16(i);if(n<2||i+n>b.length)break;
+     if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)){if(n<8)break;height=d.getUint16(i+3);width=d.getUint16(i+5);mime='image/jpeg';break;}i+=n;
+   }
+ }else throw Error('Use a PNG or JPEG image');
+ if(!width||!height||width*height>MAX_IMAGE_PIXELS)throw Error('Image dimensions exceed the safe limit');
+ return {width,height,mime};
+}
+export function validateAsset(bytes,object){
+ if(!(bytes instanceof Uint8Array))bytes=new Uint8Array(bytes);
+ if(object.kind==='audio'){if(bytes.length!==object.assetSize||!isAudioBytes(bytes,object.mime))throw Error('Audio size or format mismatch');return bytes;}
+ if(bytes.length>MAX_IMAGE_BYTES||bytes.length!==object.assetSize)throw Error('Image size mismatch');
+ const info=imageInfo(bytes);
+ if(info.mime!==object.mime||info.width!==object.pixelWidth||info.height!==object.pixelHeight)throw Error('Image dimensions or type mismatch');
+ return bytes;
+}

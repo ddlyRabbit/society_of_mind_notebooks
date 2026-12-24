@@ -1,0 +1,94 @@
+name: Mobile build checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  web-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/ui-smoke.py
+      - run: python tests/expanded-ui.py
+      - run: python tests/object-browser.py
+      - run: python tests/study-ui.py
+      - run: python tests/handwriting-browser.py
+      - run: python tests/audio-browser.py
+      - run: python tests/pdf-text-search.py
+      - run: python tests/touch-ui.py
+      - run: python tests/updates-ui.py
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npx cap sync android
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug bundleRelease assembleRelease assembleSideload lintSideload
+        working-directory: android
+      - run: python tests/manifest-generator.py
+      - name: Verify store/direct update channel separation
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          store_apk="$(find android/app/build/outputs/apk/release -name '*.apk' -print -quit)"
+          direct_apk="$(find android/app/build/outputs/apk/sideload -name '*.apk' -print -quit)"
+          test -f "$store_apk" && test -f "$direct_apk"
+          store_permissions="$("$tool" dump permissions "$store_apk")"
+          direct_permissions="$("$tool" dump permissions "$direct_apk")"
+          if grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$store_permissions"; then
+            echo 'Store build must not request installer permission' >&2
+            exit 1
+          fi
+          grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$direct_permissions"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-unsigned-qa
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-unsigned-direct-qa
+          path: android/app/build/outputs/apk/sideload/*.apk
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx cap sync ios
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
+      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-qa
+          path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/

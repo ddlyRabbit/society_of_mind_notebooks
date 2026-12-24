@@ -1,0 +1,128 @@
+import {STUDY_KINDS,cleanReference,cleanOrganization,validateStudyEvent,reduceStudy,sourceUrl} from './study.js';
+import {cleanObject,cleanObjectPatch,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
+const DB = 'workspace-library-v1';
+const allowedTemplate = new Set(['blank','ruled','grid','dot','cornell','isometric','music','blackboard']);
+const req = r => new Promise((ok, fail) => {r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
+const done = t => new Promise((ok,fail)=>{t.oncomplete=ok;t.onabort=()=>fail(t.error || new Error('Transaction aborted'));t.onerror=()=>fail(t.error);});
+export const uuid=()=>crypto.randomUUID();
+export const asBytes=value=>value instanceof Uint8Array?value:new Uint8Array(value);
+export async function sha256(bytes){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',asBytes(bytes)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+export const MAX_PDF_BYTES=200*1024*1024;
+export function validatePdf(bytes,maxBytes=MAX_PDF_BYTES){bytes=asBytes(bytes);if(!bytes.length||bytes.length>maxBytes)throw new Error('PDF is empty or exceeds the file limit');const head=new TextDecoder('ascii').decode(bytes.subarray(0,1024));if(!/%PDF-[12]\.\d/.test(head))throw new Error('This file is not a PDF');return bytes;}
+const safeTitle=s=>String(s||'Untitled').trim().slice(0,180)||'Untitled';
+const tpl=t=>allowedTemplate.has(t)?t:'blank';
+const page=(template='blank',id=uuid())=>({id,template:tpl(template)});
+const storedPage=p=>{if(!p||typeof p.id!=='string'||!/^[-\w]{1,80}$/.test(p.id))throw new Error('Invalid page ID');return page(p.template,p.id);};
+const sortEvents=(a,b)=>a.clock-b.clock||a.id.localeCompare(b.id);
+function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');return validateStudyEvent(validateObjectEvent(e));}
+export function reduceEvents(events){
+ const sorted=[...events].map(safeEvent).sort(sortEvents), create=sorted.find(e=>e.kind==='create');
+ if(!create)return null;
+ const p=create.payload; if(!['pdf','notebook'].includes(p.type))throw new Error('Invalid document type'); if(p.type==='pdf'&&(!/^[a-f0-9]{64}$/.test(p.contentHash)||!Number.isSafeInteger(p.size)||p.size<1||p.size>MAX_PDF_BYTES))throw new Error('Invalid PDF manifest');
+ const doc={id:create.docId,type:p.type,title:safeTitle(p.title),createdAt:create.clock,updatedAt:create.clock,provider:p.provider||null,source:p.source||null,pages:Array.isArray(p.pages)?p.pages.map(storedPage):[],contentHash:p.contentHash||null,size:p.size||0,deleted:false};
+ const removed=new Set(sorted.filter(e=>e.kind==='page-delete').map(e=>e.payload.id));
+ const known=new Set(doc.pages.map(x=>x.id)); doc.pages=doc.pages.filter(x=>!removed.has(x.id));
+ for(const e of sorted){doc.updatedAt=Math.max(doc.updatedAt,e.clock); const q=e.payload;
+ if(e.kind==='remove'){doc.deleted=true;continue;} // delete permanently wins, independent of ordering
+ if(e.kind==='patch'){
+   if('title'in q)doc.title=safeTitle(q.title);
+   if('provider'in q)doc.provider=q.provider||null;
+   if('source'in q)doc.source=q.source||null;
+   // Only initial PDF layout uses page assignment. Notebook page modifications are events.
+   if(doc.type==='pdf'&&Array.isArray(q.pages)&&doc.pages.length===0)doc.pages=q.pages.map(x=>storedPage({...x,template:'blank'})).filter(x=>!removed.has(x.id));
+ }
+ if(doc.type!=='notebook')continue;
+ if(e.kind==='page-add'&&q.page&&typeof q.page.id==='string'&&!known.has(q.page.id)&&!removed.has(q.page.id)){known.add(q.page.id);const pos=q.afterId==null?-1:doc.pages.findIndex(x=>x.id===q.afterId);doc.pages.splice(pos<0?doc.pages.length:pos+1,0,storedPage(q.page));}
+ if(e.kind==='page-template'){const target=doc.pages.find(x=>x.id===q.id);if(target&&allowedTemplate.has(q.template))target.template=q.template;}
+ if(e.kind==='page-move'&&Number.isInteger(q.index)){const index=doc.pages.findIndex(x=>x.id===q.id);if(index>=0){const [m]=doc.pages.splice(index,1);doc.pages.splice(Math.max(0,Math.min(doc.pages.length,q.index)),0,m);}}
+ }
+ doc.objects=reduceObjects(sorted,doc.pages);
+ doc.study=reduceStudy(sorted);
+ return doc;
+}
+
+// Chromium caps individual IndexedDB records at roughly 127 MiB. Store each
+// PDF as bounded records in one transaction, so a failed write commits neither
+// the library metadata nor incomplete original data.
+const ORIGINAL_CHUNK=4*1024*1024;
+const partKey=(id,n)=>id+':part:'+n;
+async function writeOriginal(store,id,bytes){const previous=await req(store.get(id));const count=Math.ceil(bytes.length/ORIGINAL_CHUNK);if(previous?.count>count){for(let i=count;i<previous.count;i++)await req(store.delete(partKey(id,i)));}for(let i=0;i<count;i++){await req(store.put({id:partKey(id,i),bytes:bytes.slice(i*ORIGINAL_CHUNK,Math.min(bytes.length,(i+1)*ORIGINAL_CHUNK))}));}await req(store.put({id,size:bytes.length,count}));}
+async function readOriginal(store,id){const meta=await req(store.get(id));if(!meta)return null;if(meta.bytes)return asBytes(meta.bytes);if(!Number.isInteger(meta.count)||meta.count<1||!Number.isInteger(meta.size)||meta.size>MAX_PDF_BYTES)throw new Error('Invalid cached PDF');const out=new Uint8Array(meta.size);let offset=0;for(let i=0;i<meta.count;i++){const row=await req(store.get(partKey(id,i)));if(!row?.bytes)throw new Error('Incomplete cached PDF');const part=asBytes(row.bytes);if(!part.length||offset+part.length>out.length)throw new Error('Corrupt cached PDF');out.set(part,offset);offset+=part.length;}if(offset!==out.length)throw new Error('Incomplete cached PDF');return out;}
+export class Library {
+ constructor({name=DB}={}) {this.name=name;this.db=null;}
+ async open(){if(this.db)return this;this.db=await new Promise((ok,fail)=>{const r=indexedDB.open(this.name,1);r.onupgradeneeded=()=>{const db=r.result;const ev=db.createObjectStore('events',{keyPath:'id'});ev.createIndex('doc','docId');db.createObjectStore('docs',{keyPath:'id'});db.createObjectStore('bytes',{keyPath:'id'});db.createObjectStore('state')};r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});return this;}
+ async _run(stores,mode,f){await this.open();const t=this.db.transaction(stores,mode);const finished=done(t);try{const result=await f(t);await finished;return result;}catch(e){try{t.abort();}catch{}try{await finished;}catch{}throw e;}}
+ async list({includeDeleted=false}={}){return this._run(['docs'],'readonly',async t=>(await req(t.objectStore('docs').getAll())).filter(x=>includeDeleted||!x.deleted).sort((a,b)=>b.updatedAt-a.updatedAt));}
+ async get(id){return this._run(['docs'],'readonly',t=>req(t.objectStore('docs').get(id)));}
+ async bytes(id){return this._run(['bytes'],'readonly',t=>readOriginal(t.objectStore('bytes'),id));}
+ async putBytes(id,bytes){const doc=await this.get(id);if(!doc||doc.type!=='pdf')throw new Error('No PDF document');bytes=validatePdf(bytes);if(await sha256(bytes)!==doc.contentHash||bytes.length!==doc.size)throw new Error('PDF version/hash mismatch');return this._run(['bytes'],'readwrite',t=>writeOriginal(t.objectStore('bytes'),id,bytes));}
+ async events(id){return this._run(['events'],'readonly',t=>id?req(t.objectStore('events').index('doc').getAll(id)):req(t.objectStore('events').getAll()));}
+ async _write(kind,docId,payload,bytes,asset){const e={id:uuid(),docId,kind,payload,clock:Date.now()};return this._run(['events','docs','bytes','state'],'readwrite',async t=>{const state=t.objectStore('state');const clock=await req(state.get('clock'))||0;e.clock=Math.max(e.clock,clock+1);await req(state.put(e.clock,'clock'));const ev=t.objectStore('events');await req(ev.add(e));const doc=reduceEvents(await req(ev.index('doc').getAll(docId)));if(!doc)throw new Error('Document not found');await req(t.objectStore('docs').put(doc));if(bytes)await writeOriginal(t.objectStore('bytes'),docId,bytes);if(asset)await req(t.objectStore('bytes').put({id:'asset:'+docId+':'+asset.hash,bytes:asset.bytes}));return doc;});}
+ async mergeEvents(events,{provider}={}){return this._run(['events','docs','state'],'readwrite',async t=>{const ev=t.objectStore('events'),docs=t.objectStore('docs'),state=t.objectStore('state'),affected=new Set();let clock=await req(state.get('clock'))||0;for(const raw of events){const e=safeEvent(raw);if(e.clock>Date.now()+86400000*7)throw new Error('Invalid future event clock');const old=await req(ev.get(e.id));if(old){if(JSON.stringify(old)!==JSON.stringify(e))throw new Error('Conflicting library event identity');continue;}await req(ev.add(e));affected.add(e.docId);clock=Math.max(clock,e.clock);}
+ for(const id of affected){const doc=reduceEvents(await req(ev.index('doc').getAll(id)));if(doc){await req(docs.put(doc));}}
+ await req(state.put(clock,'clock'));return [...affected];});}
+ async createNotebook(title,template='blank',{provider=null}={}){return this._write('create',uuid(),{type:'notebook',title,provider,pages:[page(template)]});}
+ async importPdf(name,bytes,{provider=null,source=null,webUrl=null}={}){bytes=validatePdf(bytes);if(webUrl)source={...(source||{}),webUrl:sourceUrl(webUrl)};const hash=await sha256(bytes);return this._write('create',uuid(),{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider,source,contentHash:hash,size:bytes.length,pages:[]},bytes);}
+ async update(id,patch){const doc=await this.get(id);if(!doc||doc.deleted)throw new Error('Document not found');const clean={};for(const key of ['title','provider','source'])if(key in patch)clean[key]=patch[key];if(doc.type==='pdf'&&'pages'in patch&&Array.isArray(patch.pages)&&doc.pages.length===0)clean.pages=patch.pages.map((p,i)=>({id:p.id||`pdf-${i+1}`,template:'blank'}));return this._write('patch',id,clean);}
+ async addPage(id,template='blank',afterId=null){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');return this._write('page-add',id,{page:page(template),afterId});}
+ async deletePage(id,pageId){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');if(doc.pages.length<=1)throw new Error('A notebook needs at least one page');return this._write('page-delete',id,{id:pageId});}
+ async setPageTemplate(id,pageId,template){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted||!doc.pages.some(p=>p.id===pageId)||!allowedTemplate.has(template))throw new Error('Invalid notebook page or template');return this._write('page-template',id,{id:pageId,template});}
+ async movePage(id,pageId,targetIndex){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');if(!Number.isInteger(targetIndex))throw new Error('Invalid page position');return this._write('page-move',id,{id:pageId,index:targetIndex});}
+ async addObject(id,pageId,object,{bytes}={}){const doc=await this.get(id);if(!doc||doc.deleted||!doc.pages.some(p=>p.id===pageId))throw Error('Page not found');const value=cleanObject({...object,id:uuid(),pageId});let asset;if(value.kind==='image'||value.kind==='audio'){if(!bytes)throw Error('Media bytes required');bytes=validateAsset(asBytes(bytes),value);if(await sha256(bytes)!==value.assetHash)throw Error('Media hash mismatch');asset={hash:value.assetHash,bytes};}return this._write('object-add',id,{object:value},null,asset);}
+ async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted)throw Error('Object not found');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
+ async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===objectId))return doc;return this._write('object-remove',id,{id:objectId});}
+ async asset(id,hash){const row=await this._run(['bytes'],'readonly',t=>req(t.objectStore('bytes').get('asset:'+id+':'+hash)));return row?.bytes?asBytes(row.bytes):null;}
+ async putAsset(id,object,bytes){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Media does not belong to this document');bytes=validateAsset(asBytes(bytes),object);if(await sha256(bytes)!==object.assetHash)throw Error('Media hash mismatch');return this._run(['bytes'],'readwrite',t=>req(t.objectStore('bytes').put({id:'asset:'+id+':'+object.assetHash,bytes})));}
+ async addStudyReference(id,ref){const doc=await this.get(id);if(!doc||doc.deleted)throw Error('Document not found');const reference=cleanReference({...ref,id:ref.id||uuid()});if(reference.pageId!=null&&!doc.pages.some(p=>p.id===reference.pageId))throw Error('Page not found');return this._write('study-add',id,{reference});}
+ async removeStudyReference(id,refId){const doc=await this.get(id);if(!doc||doc.deleted||!doc.study?.references?.some(r=>r.id===refId))return doc;return this._write('study-remove',id,{id:refId});}
+ async organizeStudy(id,organization){const doc=await this.get(id);if(!doc||doc.deleted)throw Error('Document not found');return this._write('study-organize',id,cleanOrganization(organization));}
+ async remove(id){const doc=await this.get(id);if(doc&&!doc.deleted)await this._write('remove',id,{});}
+ async cacheState(key){return this._run(['state'],'readonly',t=>req(t.objectStore('state').get(key)));}
+ async setCacheState(key,value){return this._run(['state'],'readwrite',t=>req(t.objectStore('state').put(value,key)));}
+}
+
+function checkPublicUrl(raw){let u;try{u=new URL(raw);}catch{throw new Error('Enter a valid PDF URL');}if(u.protocol!=='https:'||u.username||u.password||u.port)throw new Error('Only public HTTPS PDF links on the standard port are supported');const host=u.hostname.toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');if(host.includes(':')||!host.includes('.')||/(?:^|\.)(localhost|local|internal|lan|test|home|onion)$/.test(host)||/^\d+(?:\.\d+){3}$/.test(host))throw new Error('Private or IP-address PDF links are not allowed');return u;}
+export function base64Bytes(base64){if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(base64);const decoded=atob(base64),out=new Uint8Array(decoded.length);for(let i=0;i<decoded.length;i++)out[i]=decoded.charCodeAt(i);return out;}
+export function bytesBase64(bytes){bytes=asBytes(bytes);if(typeof bytes.toBase64==='function')return bytes.toBase64();let tmp='';for(let i=0;i<bytes.length;i+=0x8000)tmp+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(tmp);}
+export const TRANSFER_CHUNK=1024*1024;
+/** Native bridge transfers use bounded chunks; the PDF viewer still needs an in-memory byte array. */
+export async function readTransfer(bridge,response,maxBytes=MAX_PDF_BYTES,{signal}={}){
+ if(response?.base64){if(signal?.aborted)throw new DOMException('Aborted','AbortError');if(response.base64.length>Math.ceil(maxBytes/3)*4+4)throw new Error('File exceeds size limit');const bytes=base64Bytes(response.base64);if(bytes.length>maxBytes)throw new Error('File exceeds size limit');return bytes;}
+ const token=response?.token,size=response?.size;
+ if(!token)throw new Error('Invalid native transfer');
+ try{
+  if(!Number.isSafeInteger(size)||size<0||size>maxBytes)throw new Error('File exceeds size limit or has invalid size');
+  const bytes=new Uint8Array(size);
+  for(let offset=0;offset<size;){if(signal?.aborted)throw new DOMException('Aborted','AbortError');const length=Math.min(TRANSFER_CHUNK,size-offset);const result=await bridge.readChunk({token,offset,length});if(typeof result?.base64!=='string'||result.base64.length>Math.ceil(length/3)*4+4)throw new Error('Invalid native transfer chunk');const chunk=base64Bytes(result.base64);if(!chunk.length||chunk.length>length||offset+chunk.length>size)throw new Error('Truncated native transfer');bytes.set(chunk,offset);offset+=chunk.length;if(result.end===true&&offset!==size)throw new Error('Native transfer ended early');}
+  return bytes;
+ }finally{await bridge.releaseTransfer?.({token}).catch(()=>{});}
+}
+export async function writeTransfer(bridge,name,input){
+ const bytes=asBytes(input);if(bytes.length>MAX_PDF_BYTES)throw new Error('File exceeds size limit');
+ const {token}=await bridge.createTransfer({name:safeTitle(name),size:bytes.length});if(!token)throw new Error('Native transfer could not be created');
+ try{for(let offset=0;offset<bytes.length;offset+=TRANSFER_CHUNK){const part=bytes.subarray(offset,Math.min(bytes.length,offset+TRANSFER_CHUNK));await bridge.writeChunk({token,offset,base64:bytesBase64(part)});}return token;}
+ catch(e){await bridge.releaseTransfer?.({token}).catch(()=>{});throw e;}
+}
+function safeDecode(value){try{return decodeURIComponent(value);}catch{return value;}}
+export function responseFileName(header){if(typeof header!=='string')return '';const extended=header.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/i);if(extended)return safeDecode(extended[1].trim().replace(/^"|"$/g,''));const simple=header.match(/filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);return (simple?.[1]||simple?.[2]||'').trim();}
+function humanName(value){let name=safeDecode(String(value||'')).split(/[\\/]/).pop().replace(/\.pdf$/i,'').replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();return name.slice(0,180);}
+function genericName(value){return !value||/^(download(?:ed)?|document|file|pdf|view|content|attachment|index|export|resource)(?:\s+\d+)?$/i.test(value)||/^[0-9a-f]{8} [0-9a-f]{4} [0-9a-f]{4} [0-9a-f]{4} [0-9a-f]{12}$/i.test(value)||/^[a-f0-9]{16,}$/i.test(value)||/^\d{10,}$/.test(value);}
+export function publicPdfTitle(responseName,rawUrl,metadataTitle=''){
+ let url;try{url=new URL(rawUrl);}catch{}
+ const candidates=[humanName(responseName),humanName(url?.pathname.split('/').pop()),humanName(metadataTitle)];
+ // Prefer meaningful source file names; PDFs with generic attachment paths can
+ // often be named from their embedded metadata. Never display opaque UUIDs.
+ const chosen=candidates.find(x=>!genericName(x));return chosen||('PDF from '+(url?.hostname?.replace(/^www\./,'')||'web')).slice(0,180);
+}
+export async function fetchPdfUrl(raw,{maxBytes=MAX_PDF_BYTES,signal}={}){
+ const url=checkPublicUrl(raw);const bridge=globalThis.Capacitor?.Plugins?.WorkspaceNative;
+ if(bridge?.downloadPdf){if(signal?.aborted)throw new DOMException('Aborted','AbortError');const r=await bridge.downloadPdf({url:url.href,maxBytes});return {name:safeTitle(responseFileName(r.contentDisposition)||r.name||url.pathname.split('/').pop()||'Downloaded.pdf'),bytes:validatePdf(await readTransfer(bridge,r,maxBytes,{signal}),maxBytes)};}
+ let response;try{response=await fetch(url.href,{signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});}catch(e){if(e.name==='AbortError')throw e;throw new Error('The PDF link cannot be downloaded here. Open it in a browser and import the saved PDF instead.');}
+ if(!response.ok)throw new Error('PDF download failed ('+response.status+')');
+ const size=Number(response.headers.get('content-length'));if(size>maxBytes)throw new Error('PDF exceeds the file limit');
+ const reader=response.body?.getReader();if(!reader)throw new Error('Streaming download unavailable');
+ const parts=[];let total=0;try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes)throw new Error('PDF exceeds the file limit');parts.push(value);}}finally{try{await reader.cancel();}catch{}}
+ const bytes=new Uint8Array(total);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}
+ const path=responseFileName(response.headers.get('content-disposition'))||safeDecode(url.pathname.split('/').pop()||'Downloaded.pdf');
+ return {name:safeTitle(path.endsWith('.pdf')?path:path+'.pdf'),bytes:validatePdf(bytes,maxBytes)};
+}
