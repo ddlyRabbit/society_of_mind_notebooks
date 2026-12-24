@@ -177,7 +177,7 @@ export class ObjectEditor {
   this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
   this.bar.hidden=!!this.drag;
   this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=clamp((object.y+object.h)*100+1,1,91)+'%';
-  this.editButton.hidden=object.kind!=='text';this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
+  this.editButton.hidden=object.kind!=='text'||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
  }
  clearSelection(){if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;this.selected=null;this.outline.hidden=true;this.bar.hidden=true;}
  point(e){const r=this.canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
@@ -250,14 +250,7 @@ export class ObjectEditor {
  }
  addImage(file){return this.insertImage(file);}
  addText(text='',opts={}){const doc=this.getDoc(),page=this.getPage();if(doc&&page)this.openTextDialog(doc,page,createTextObject(text,opts));}
- async editSelected(){const o=this.getSelection(),doc=this.getDoc(),page=this.getPage();if(o?.kind==='text'&&doc&&page){if(o.cleanup&&!this.cleanupProjection?.fallback.has(o.id))return this.editCleanup(doc,page,o);this.openTextDialog(doc,page,o);}}
- editCleanup(doc,page,object){
-  const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Edit cleaned handwriting'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Optional corrections. Original ink remains available if you undo or delete the cleaned text.'));
-  const fields=object.cleanup.lines.map((line,i)=>{const input=html('input',{type:'text',maxlength:'500'});input.value=line.text;return addLabel(wrap,'Line '+(i+1),input);});
-  const controls=html('div',{class:'form-actions'});controls.append(formButton('Cancel',()=>this.dialog.close()),formButton('Save',async()=>{try{const lines=object.cleanup.lines.map((line,i)=>({...line,text:fields[i].value.trim()}));if(lines.some(l=>!l.text))throw Error('Leave recognized lines nonempty or restore the original handwriting.');
-   const updated=await this.library.updateObject(doc.id,object.id,{text:lines.map(l=>l.text).join('\n'),cleanup:{version:1,lines}});this.history.record(doc.id,page.id,object,updated.objects.find(o=>o.id===object.id));this.dialog.close();await this.onChange(updated);
-  }catch(e){this.report(e);}},'primary'));wrap.append(controls);this.dialog.replaceChildren(wrap);this.dialog.showModal();
- }
+ async editSelected(){const o=this.getSelection(),doc=this.getDoc(),page=this.getPage();if(o?.kind==='text'&&doc&&page){if(o.cleanup&&!this.cleanupProjection?.fallback.has(o.id))return;this.openTextDialog(doc,page,o);}}
  async deleteSelected(){const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
  openTextDialog(doc,page,object){
   const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'}),title=html('h2',{},object.id?'Edit typed text':'Type a note');head.append(title,formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head);

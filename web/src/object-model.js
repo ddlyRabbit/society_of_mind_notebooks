@@ -34,7 +34,7 @@ export function cleanObject(o){
  if(typeof o.name!=='string'||o.name.length>180)throw Error('Invalid image name');
  return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name};
 }
-const patchKeys=new Set(['x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align','cleanup']);
+const patchKeys=new Set(['x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align']);
 export function cleanObjectPatch(patch){
  if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Invalid object change');
  const cleaned={};
@@ -47,7 +47,7 @@ export function cleanObjectPatch(patch){
    if(key==='fontFamily'&&!['sans','serif','mono','handwriting'].includes(value))throw Error('Invalid typeface');
    if(['bold','italic'].includes(key)&&typeof value!=='boolean')throw Error('Invalid text style');
    if(key==='align'&&!['left','center','right'].includes(value))throw Error('Invalid text alignment');
-   cleaned[key]=key==='cleanup'?cleanCleanup(value):value;
+   cleaned[key]=value;
  }
  if(['x','y','w','h'].some(k=>k in cleaned))objectGeometry(cleaned);
  return cleaned;

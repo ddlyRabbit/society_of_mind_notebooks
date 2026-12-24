@@ -7,7 +7,7 @@ const same=(a,b)=>JSON.stringify(withoutId(a))===JSON.stringify(withoutId(b));
 function mutablePatch(o){
  const {x,y,w,h}=o;const geom={x,y,w,h};
  if(o.kind!=='text')return geom;
- const {text,color,fontSize,fontFamily,bold,italic,align}=o;return {...geom,text,color,fontSize,fontFamily,bold,italic,align,...(o.cleanup?{cleanup:o.cleanup}:{})};
+ const {text,color,fontSize,fontFamily,bold,italic,align}=o;return {...geom,text,color,fontSize,fontFamily,bold,italic,align};
 }
 export class ObjectHistory{
  constructor(library){this.library=library;this.pages=new Map();this.active=false;}

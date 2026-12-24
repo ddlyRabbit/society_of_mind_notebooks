@@ -53,3 +53,5 @@ test('two isolated devices deterministic cleanup/tombstones and remote ink erasu
  const history=new ObjectHistory(a.library);history.record(doc.id,page.id,null,current.objects[0]);await history.undo(doc.id,page.id);await a.sync.sync('google');await b.sync.sync('google');
  assert.equal((await b.library.get(doc.id)).objects.length,0);assert.deepEqual((await b.ink.getPage(doc.id,page.id)).map(s=>s.id).sort(),originals.filter(s=>s.id!==erased).map(s=>s.id).sort());
 });
+
+test('cleanup metadata never appears in legacy object-patch vocabulary',async()=>{const {cleanObjectPatch}=await import('../web/src/object-model.js');assert.throws(()=>cleanObjectPatch({cleanup:{version:1,lines:[]}}),/Unknown page object field/);assert.deepEqual(cleanObjectPatch({text:'Ordinary correction'}),{text:'Ordinary correction'});});
