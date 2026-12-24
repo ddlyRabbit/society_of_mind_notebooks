@@ -194,7 +194,8 @@ mkdir -p ios/App/LayoutUITests
 cp tests/ios-layout-ui.swift ios/App/LayoutUITests/NotebooksLayoutUITests.swift
 ruby -e 'require "xcodeproj"' 2>/dev/null || gem install --user-install xcodeproj -v 1.27.0 --no-document
 ruby tests/ios-layout-project.rb
-xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
+xcodebuild -list -project ios/App/App.xcodeproj
+xcodebuild -quiet -project ios/App/App.xcodeproj -scheme NotebooksLayoutCI -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
 sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
 app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
 codesign --verify --deep --strict "$app"
