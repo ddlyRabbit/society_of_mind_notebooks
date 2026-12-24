@@ -25,13 +25,21 @@ export function startTour({app,steps,version=1}){
  }
  function update(){
   frame=0;for(const b of document.querySelectorAll(replay))if(b.textContent!==(state.status==="paused"?"Resume tour":"Quick tour"))b.textContent=state.status==="paused"?"Resume tour":"Quick tour";if(state.status!=="active"||card.hidden){unmark();return;}
+  if([...document.querySelectorAll("dialog[open],[role=dialog][aria-modal=true]")].some(n=>!card.contains(n)&&visible(n))){finish("paused",false);return;}
   const selectors=steps[state.step].targets||[],candidate=selectors.flatMap(s=>Array.from(document.querySelectorAll(s))).find(n=>visible(n)&&!card.contains(n))||null;
   if(candidate!==target){unmark();target=candidate;target?.classList.add("som-tour-highlight");}
   // Avoid covering the highlighted control. No scrolling, resizing or
   // viewport interception; user can continue using the app at any time.
   const rect=target?.getBoundingClientRect();
-  const placement=rect&&rect.top+rect.height/2>innerHeight/2?"top":"bottom";
-  if(card.dataset.place!==placement)card.dataset.place=placement;
+  const preferred=rect&&rect.top+rect.height/2>innerHeight/2?"top":"bottom";
+  // The independent library can populate after the first-run tour has
+  // started. A newly discovered document must never be obscured by it.
+  const documents=[...document.querySelectorAll("#documents button.document")].filter(visible);
+  if(!documents.length){if(card.dataset.place!==preferred)card.dataset.place=preferred;return;}
+  const controls=[candidate,...documents].filter(n=>n&&visible(n)).map(n=>n.getBoundingClientRect());
+  const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+  const fits=place=>{if(card.dataset.place!==place)card.dataset.place=place;const r=card.getBoundingClientRect();return !controls.some(c=>overlaps(r,c));};
+  if(!fits(preferred)&&!fits(preferred==="top"?"bottom":"top"))finish("paused",false);
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(update);}
  function show({focus=false}={}){
@@ -65,7 +73,8 @@ export function startTour({app,steps,version=1}){
  document.addEventListener("focusin",e=>{
   if(started&&state.status==="active"&&!card.contains(e.target)&&e.target.matches?.("input,textarea,[contenteditable=true]"))finish("paused",false);
  });
- new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","class"]});
+ new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["hidden","class","open"]});
+ if(typeof ResizeObserver==="function")new ResizeObserver(schedule).observe(card);
  addEventListener("resize",schedule,{passive:true});addEventListener("scroll",schedule,{passive:true,capture:true});
  save();show();started=true;
  return {replay:begin,getState:()=>({...state})};

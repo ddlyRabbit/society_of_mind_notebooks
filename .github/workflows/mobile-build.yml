@@ -49,6 +49,7 @@ jobs:
       - run: python tests/search-account-browser.py
       - run: python tests/search-lock-browser.py
       - run: python tests/continuous-pages-browser.py
+      - run: python tests/writing-window-browser.py
       - run: python tests/continuous-pdf-browser.py
       - run: python tests/paper-quick-browser.py
       - run: python tests/embedded-quick-browser.py

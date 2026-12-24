@@ -60,9 +60,13 @@ with sync_playwright() as p:
   assert time.monotonic()<deadline,'Learn ink failed to sync';learn.wait_for_timeout(100)
  # New browser context stands in for independent installed app's local storage.
  c2=browser.new_context(viewport=viewport,is_mobile=mobile,has_touch=mobile,accept_downloads=True);init(c2);notes=c2.new_page();notes.on('pageerror',lambda e:errors.append(str(e)));notes.goto(base+'index.html')
+ # Stress actual first-run tour line wrapping; its optional panel may never cover a discovered document.
+ notes.add_style_tag(content='.som-tour{min-height:min(290px,calc(100dvh - 28px))}')
  if mobile:notes.locator('#libraryToggle').click()
- notes.get_by_role('button',name='Same slides alias',exact=False).wait_for(timeout=20000)
- notes.get_by_role('button',name='Same slides alias',exact=False).click();wait_ready(notes)
+ alias=notes.get_by_role('button',name='Same slides alias',exact=False);alias.wait_for(timeout=20000)
+ alias.scroll_into_view_if_needed()
+ alias.evaluate("async e=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const b=e.getBoundingClientRect();if(![.15,.5,.85].every(x=>[.15,.5,.85].every(y=>document.elementFromPoint(b.x+b.width*x,b.y+b.height*y)?.closest('button')===e)))throw Error('Tour obscures library document action');}")
+ alias.click();wait_ready(notes)
  assert notes.locator('#docName').inner_text()=='Same slides alias'
  notes.locator('#next').click();wait_ready(notes);assert notes.locator('#pageLabel').inner_text()=='2 / 2'
  assert notes.evaluate(ink_count,refs['docId'])==1

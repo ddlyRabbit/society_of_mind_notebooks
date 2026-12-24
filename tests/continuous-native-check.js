@@ -22,7 +22,12 @@ async function checkNativeContinuous({lib,ink,original,phase,wait,check,click}){
  click('pages');await wait(()=>[...document.querySelectorAll('#dialog[open] button')].find(x=>x.textContent==='Bookmarks'),'native bookmarks navigation');[...document.querySelectorAll('#dialog[open] button')].find(x=>x.textContent==='Bookmarks').click();
  await wait(()=>document.querySelector('#dialog[open] .page-nav-go')?.textContent.includes('Native page'),'native bookmark and outline');
  click('dialogClose');click('docActions');action=await wait(()=>[...document.querySelectorAll('#dialog[open] button')].find(x=>x.textContent==='Writing window'),'native writing window button');action.click();
- await wait(()=>!document.querySelector('#writingWindow').hidden&&document.querySelector('#pageFrame').dataset.pageReady==='true','native writing window mode');click('writingNext');check(document.querySelector('#pageArea').scrollTop>0,'Native magnified line stepping failed');click('writingDone');
+ await wait(()=>!document.querySelector('#writingWindow').hidden&&document.querySelector('#pageFrame').dataset.pageReady==='true','native writing window mode');
+ const area=document.querySelector('#pageArea'),canvas=document.querySelector('#inkCanvas'),before=area.scrollTop,maximum=area.scrollHeight-area.clientHeight,step=paper.spacing*document.querySelector('#pageFrame').clientHeight/paper.height;
+ check(before===0&&document.querySelector('#writingPrev').disabled&&!document.querySelector('#writingNext').disabled&&maximum>=step,'Native writing area lacks physical line room '+JSON.stringify({before,maximum,step,area:[area.clientWidth,area.clientHeight],canvas:[canvas.width,canvas.height]}));
+ check(Math.max(canvas.width,canvas.height)<=3200,'Native writing canvas exceeded raster cap');click('writingNext');
+ await wait(()=>area.scrollTop>before,'native magnified physical line step');check(Math.abs(area.scrollTop-before-step)<=2,'Native magnified line stepping did not follow physical paper spacing');
+ click('writingPrev');await wait(()=>area.scrollTop<=.5&&document.querySelector('#writingPrev').disabled,'native previous writing line and boundary');click('writingDone');
  await wait(()=>document.querySelector('#pageArea').classList.contains('continuous-mode')&&document.querySelector('#pageFrame').dataset.pageReady==='true','native resume continuous after writing window');
  // Return to original fixture so the existing real pointer test remains valid.
  const originalCard=await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(original.title)),'original library card');originalCard.click();
