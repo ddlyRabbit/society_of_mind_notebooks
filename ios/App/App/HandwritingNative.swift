@@ -78,7 +78,9 @@ public class HandwritingNative: CAPPlugin, CAPBridgedPlugin {
                             .compactMap { $0.topCandidates(1).first?.string }
                             .joined(separator: " ")
                     }.filter { !$0.isEmpty }.joined(separator: "\n")
-                    call.resolve(["candidates": text.isEmpty ? [] : [text]])
+                    let confidences = observations.compactMap { $0.topCandidates(1).first?.confidence }
+                    let confidence = confidences.min() ?? 0
+                    call.resolve(["candidates": text.isEmpty ? [] : [text], "confidence": confidence])
                 } catch { call.reject("Local OCR could not recognize this selection") }
             }
         }

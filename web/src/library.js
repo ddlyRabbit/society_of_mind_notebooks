@@ -166,6 +166,38 @@ export class Library {
  async movePage(id,pageId,targetIndex){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');if(!Number.isInteger(targetIndex))throw new Error('Invalid page position');
  if(doc.course){const from=doc.pages.find(p=>p.id===pageId),to=doc.pages[targetIndex];if(!from||!to||from.id.startsWith('section-')||to.id.startsWith('section-')||from.context?.dayId!==to.context?.dayId||from.context?.topicId!==to.context?.topicId)throw Error('Reorder additional pages within the same course section only');}
  return this._write('page-move',id,{id:pageId,index:targetIndex,...(doc.course?{targetId:doc.pages[targetIndex].id,direction:targetIndex>doc.pages.findIndex(p=>p.id===pageId)?'after':'before'}:{})});}
+ // Exact immutable source-set identity converges across devices. Prior
+ // object-add/remove event formats remain compatible with older clients.
+ async addCleanupObject(id,pageId,object){
+  const value=cleanObject({...object,id:'cleanup-placeholder',pageId});if(!value.cleanup)throw Error('Missing cleaned handwriting');
+  const source=value.cleanup.lines.flatMap(l=>l.ids).sort();
+  const base='clean-'+(await sha256(new TextEncoder().encode(JSON.stringify([id,pageId,source])))).slice(0,32);
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
+   if(!doc||doc.deleted||doc.type!=='notebook'||!doc.pages.some(p=>p.id===pageId))throw Error('Notebook page not found');
+   const existing=doc.objects.find(o=>o.id===base||o.id.startsWith(base+'-'));if(existing)return {document:doc,object:existing,created:false};
+   const prior=await req(events.index('doc').getAll(id)),used=new Set(prior.filter(e=>e.kind==='object-add'||e.kind==='object-remove').map(e=>e.kind==='object-add'?e.payload.object.id:e.payload.id));
+   let i=0,objectId=base;while(used.has(objectId))objectId=base+'-'+(++i);
+   const saved=cleanObject({...value,id:objectId}),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1),event={id:uuid(),docId:id,kind:'object-add',clock,payload:{object:saved}};
+   await req(state.put(clock,'clock'));await req(events.add(event));const updated=reduceEvents([...prior,event]);await req(docs.put(updated));return {document:updated,object:saved,created:true};
+  });
+ }
+ async removeCleanupObjects(id,pageId,ids){
+  if(!Array.isArray(ids)||!ids.length||ids.length>200)throw Error('Invalid cleanup restore');
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
+   if(!doc||doc.deleted||!doc.pages.some(p=>p.id===pageId))throw Error('Notebook page not found');
+   const targets=[...new Set(ids)].map(id=>doc.objects.find(o=>o.id===id));
+   for(const o of targets){
+    if(!o?.cleanup||o.pageId!==pageId||o.text!==o.cleanup.lines.map(l=>l.text).join('\n'))throw Error('Cleaned text changed elsewhere. Reopen the page first.');
+    const lines=o.cleanup.lines,x=Math.min(...lines.map(l=>l.x)),y=Math.min(...lines.map(l=>l.y)),w=Math.max(...lines.map(l=>l.x+l.w))-x,h=Math.max(...lines.map(l=>l.y+l.h))-y;
+    if(['x','y','w','h'].some(k=>Math.abs(o[k]-({x,y,w,h})[k])>1e-7))throw Error('Cleaned text moved elsewhere. Reopen the page first.');
+   }
+   const prior=await req(events.index('doc').getAll(id));let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
+   for(const o of targets){const event={id:uuid(),docId:id,kind:'object-remove',clock:clock++,payload:{id:o.id}};await req(events.add(event));prior.push(event);}
+   await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return updated;
+  });
+ }
  async addObject(id,pageId,object,{bytes}={}){const doc=await this.get(id);if(!doc||doc.deleted||!doc.pages.some(p=>p.id===pageId))throw Error('Page not found');const value=cleanObject({...object,id:uuid(),pageId});let asset;if(value.kind==='image'||value.kind==='audio'){if(!bytes)throw Error('Media bytes required');bytes=validateAsset(asBytes(bytes),value);if(await sha256(bytes)!==value.assetHash)throw Error('Media hash mismatch');asset={hash:value.assetHash,bytes};}return this._write('object-add',id,{object:value},null,asset);}
  async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted)throw Error('Object not found');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
  async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===objectId))return doc;return this._write('object-remove',id,{id:objectId});}

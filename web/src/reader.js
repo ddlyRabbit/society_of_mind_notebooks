@@ -2,6 +2,7 @@ import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 import {PDFDocument} from '../vendor/pdf-lib.mjs';
 import {drawObjects} from './objects.js';
 import {renderInk} from './ink.js';
+import {projectPageCleanup} from './page-cleanup.js';
 import {inkDocumentId} from './sync.js';
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 export const NOTE_SIZE={width:595.28,height:841.89};
@@ -37,8 +38,9 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset){
     const ratio=Math.min(2,2400/Math.max(viewW,viewH));const canvas=canvasOf(viewW*ratio,viewH*ratio);const ctx=canvas.getContext('2d');
     if(doc.type==='notebook')drawPaper(ctx,canvas.width,canvas.height,doc.pages[i]?.template);
     // Unrotated raster is transformed back from the displayed PDF orientation.
-    await drawObjects(ctx,doc,doc.pages[i]?.id||'pdf-'+(i+1),canvas.width,canvas.height,readAsset,{strict:true});
-    renderInk(ctx,stroke,canvas.width,canvas.height);
+    const pageId=doc.pages[i]?.id||'pdf-'+(i+1),projection=projectPageCleanup((doc.objects||[]).filter(o=>o.pageId===pageId),stroke);
+    await drawObjects(ctx,doc,pageId,canvas.width,canvas.height,readAsset,{strict:true,projection});
+    renderInk(ctx,projection.visible,canvas.width,canvas.height);
     const original=rotation===0?canvas:canvasOf(width*ratio,height*ratio);
     if(rotation){const c=original.getContext('2d');c.translate(original.width/2,original.height/2);c.rotate(-rotation*Math.PI/180);c.drawImage(canvas,-canvas.width/2,-canvas.height/2);}
     const image=await pdf.embedPng(await png(original));page.drawImage(image,{x,y,width,height});progress(i+1,pages.length);

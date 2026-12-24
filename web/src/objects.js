@@ -1,3 +1,4 @@
+import {projectPageCleanup} from './page-cleanup.js';
 import {sha256} from './library.js';
 import {ObjectHistory} from './object-history.js';
 import {MAX_AUDIO_BYTES,MAX_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
@@ -94,9 +95,12 @@ export function textLayout(ctx,object,width,height){
  const lines=wrapText(ctx,object.text,Math.max(size*.25,object.w*width-pad*2));
  return {size,pad,lineHeight,lines,requiredHeight:(lines.length*lineHeight+pad*2)/height};
 }
-function renderObject(ctx,o,w,h,image,placeholder=true){
+function renderObject(ctx,o,w,h,image,placeholder=true,projection=null){
  const x=o.x*w,y=o.y*h,bw=o.w*w,bh=o.h*h;ctx.save();ctx.beginPath();ctx.rect(x,y,bw,bh);ctx.clip();
- if(o.kind==='image'){if(image)ctx.drawImage(image,x,y,bw,bh);else if(placeholder){ctx.fillStyle='#efedf4';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#555467';ctx.font=Math.max(10,w*.025)+'px system-ui';ctx.fillText('Image unavailable offline',x+6,y+20,bw-12);}}
+ if(o.cleanup&&projection&&!projection.fallback.has(o.id)){
+  for(const line of projection.lines.get(o.id)||[]){let size=Math.max(1,line.h*h*.78);ctx.fillStyle=o.color;ctx.textBaseline='middle';ctx.textAlign='left';ctx.font='400 '+size+'px Caveat, cursive';const measured=ctx.measureText(line.text).width;if(measured>line.w*w&&measured>0){size*=line.w*w/measured;ctx.font='400 '+Math.max(1,size)+'px Caveat, cursive';}ctx.fillText(line.text,line.x*w,line.y*h+line.h*h*.5);}
+ }
+ else if(o.kind==='image'){if(image)ctx.drawImage(image,x,y,bw,bh);else if(placeholder){ctx.fillStyle='#efedf4';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#555467';ctx.font=Math.max(10,w*.025)+'px system-ui';ctx.fillText('Image unavailable offline',x+6,y+20,bw-12);}}
  else if(o.kind==='audio'){
   ctx.fillStyle='#eeebf8';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#54478b';ctx.font='600 '+Math.max(9,Math.min(w*.026,bh*.32))+'px system-ui';ctx.textBaseline='middle';
   ctx.fillText('▶ Voice note · '+durationText(o.durationMs),x+bw*.06,y+bh*.5,bw*.88);
@@ -114,12 +118,12 @@ async function imageFor(doc,o,readAsset){
  if(await sha256(bytes)!==o.assetHash)throw Error('Image hash mismatch');
  return decodeImage(bytes,o.mime);
 }
-export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false}={}){
+export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null}={}){
  if((doc.objects||[]).some(o=>o.pageId===pageId&&o.fontFamily==='handwriting'))await ensureHandwritingFont();
  for(const o of (doc.objects||[]).filter(o=>o.pageId===pageId)){
   let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
   catch(error){if(strict)throw error;}
-  try{renderObject(ctx,o,w,h,image,!strict);}finally{image?.close?.();}
+  try{renderObject(ctx,o,w,h,image,!strict,projection);}finally{image?.close?.();}
  }
 }
 function addLabel(parent,title,control){const label=html('label',{class:'field'});label.append(html('span',{},title),control);parent.append(label);return control;}
@@ -147,9 +151,9 @@ export class ObjectEditor {
   });
  }
  getSelection(){return this.objects.find(o=>o.id===this.selected);}
- async show(doc,page){
+ async show(doc,page,rawStrokes=[]){
   const version=++this.version,changed=this.docId!==doc.id||this.pageId!==page.id;if(changed)this.clearSelection();if(this.docId!==doc.id)this.closePlayer();
-  this.docId=doc.id;this.pageId=page.id;this.objects=(doc.objects||[]).filter(o=>o.pageId===page.id);this.drag=null;if(!this.getSelection())this.clearSelection();
+  this.docId=doc.id;this.pageId=page.id;this.objects=(doc.objects||[]).filter(o=>o.pageId===page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.drag=null;if(!this.getSelection())this.clearSelection();
   const wanted=new Set(this.objects.filter(o=>o.kind==='image').map(o=>o.assetHash));for(const [key,image] of this.images)if(changed||!wanted.has(key)){image.close?.();this.images.delete(key);}
   if(this.objects.some(o=>o.fontFamily==='handwriting'))await ensureHandwritingFont();if(version!==this.version)return;this.paint();
   await Promise.all(this.objects.filter(o=>o.kind==='image'&&!this.images.has(o.assetHash)).map(async o=>{
@@ -159,15 +163,21 @@ export class ObjectEditor {
  }
  paint(preview=null){
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
-  for(const o of this.objects){const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash));}
+  for(const o of this.objects){const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection);}
   this.positionSelection(preview||this.getSelection());
+ }
+ refreshCleanup(rawStrokes){
+  this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);const selected=this.getSelection();if(selected?.cleanup&&!this.cleanupProjection.fallback.has(selected.id)&&!(this.cleanupProjection.lines.get(selected.id)||[]).length)this.clearSelection();this.paint();return this.cleanupProjection.visible;
+ }
+ async addCleanup(doc,page,object){
+  const result=await this.library.addCleanupObject(doc.id,page.id,object);if(result.created)this.history.record(doc.id,page.id,null,result.object);this.selected=result.object.id;await this.onChange(result.document);return result;
  }
  positionSelection(object){
   if(!object){this.outline.hidden=true;this.bar.hidden=true;return;}
   this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
   this.bar.hidden=!!this.drag;
   this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=clamp((object.y+object.h)*100+1,1,91)+'%';
-  this.editButton.hidden=object.kind!=='text';this.playButton.hidden=object.kind!=='audio';
+  this.editButton.hidden=object.kind!=='text';this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
  }
  clearSelection(){if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;this.selected=null;this.outline.hidden=true;this.bar.hidden=true;}
  point(e){const r=this.canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
@@ -175,8 +185,9 @@ export class ObjectEditor {
   if(this.drag||this.history.active||e.button!==0)return;e.preventDefault();
   const p=this.point(e),selected=this.getSelection(),r=this.canvas.getBoundingClientRect();
   const handle=selected&&Math.abs(p.x-selected.x-selected.w)*r.width<25&&Math.abs(p.y-selected.y-selected.h)*r.height<25;
-  const found=handle?selected:objectAt(this.objects,p.x,p.y);
-  if(!found){this.clearSelection();return;}this.selected=found.id;const target=e.currentTarget;target.setPointerCapture?.(e.pointerId);
+  const selectable=this.objects.filter(o=>!o.cleanup||this.cleanupProjection?.fallback.has(o.id)||(this.cleanupProjection?.lines.get(o.id)||[]).length);
+  const found=handle?selected:objectAt(selectable,p.x,p.y);
+  if(!found){this.clearSelection();return;}this.selected=found.id;if(found.cleanup&&!this.cleanupProjection?.fallback.has(found.id)){this.positionSelection(found);return;}const target=e.currentTarget;target.setPointerCapture?.(e.pointerId);
   this.drag={pointerId:e.pointerId,target,object:found,start:p,mode:handle?'resize':'move',doc:this.docId,page:this.pageId,preview:found};this.positionSelection(found);
  }
  pointerMove(e){
@@ -239,7 +250,14 @@ export class ObjectEditor {
  }
  addImage(file){return this.insertImage(file);}
  addText(text='',opts={}){const doc=this.getDoc(),page=this.getPage();if(doc&&page)this.openTextDialog(doc,page,createTextObject(text,opts));}
- async editSelected(){const o=this.getSelection(),doc=this.getDoc(),page=this.getPage();if(o?.kind==='text'&&doc&&page)this.openTextDialog(doc,page,o);}
+ async editSelected(){const o=this.getSelection(),doc=this.getDoc(),page=this.getPage();if(o?.kind==='text'&&doc&&page){if(o.cleanup&&!this.cleanupProjection?.fallback.has(o.id))return this.editCleanup(doc,page,o);this.openTextDialog(doc,page,o);}}
+ editCleanup(doc,page,object){
+  const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Edit cleaned handwriting'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Optional corrections. Original ink remains available if you undo or delete the cleaned text.'));
+  const fields=object.cleanup.lines.map((line,i)=>{const input=html('input',{type:'text',maxlength:'500'});input.value=line.text;return addLabel(wrap,'Line '+(i+1),input);});
+  const controls=html('div',{class:'form-actions'});controls.append(formButton('Cancel',()=>this.dialog.close()),formButton('Save',async()=>{try{const lines=object.cleanup.lines.map((line,i)=>({...line,text:fields[i].value.trim()}));if(lines.some(l=>!l.text))throw Error('Leave recognized lines nonempty or restore the original handwriting.');
+   const updated=await this.library.updateObject(doc.id,object.id,{text:lines.map(l=>l.text).join('\n'),cleanup:{version:1,lines}});this.history.record(doc.id,page.id,object,updated.objects.find(o=>o.id===object.id));this.dialog.close();await this.onChange(updated);
+  }catch(e){this.report(e);}},'primary'));wrap.append(controls);this.dialog.replaceChildren(wrap);this.dialog.showModal();
+ }
  async deleteSelected(){const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
  openTextDialog(doc,page,object){
   const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'}),title=html('h2',{},object.id?'Edit typed text':'Type a note');head.append(title,formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head);

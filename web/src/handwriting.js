@@ -87,5 +87,5 @@ export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,languag
   }else throw Error('Unsupported local handwriting recognition engine.');
   const candidates=Array.isArray(result?.candidates)?[...new Set(result.candidates.filter(s=>typeof s==='string').map(s=>s.trim().slice(0,12000)).filter(Boolean))].slice(0,5):[];
   if(!candidates.length)throw Error('No handwriting was recognized. Try a smaller selection or enter the text manually.');
-  return {text:candidates[0],candidates,bounds:prepared.bounds,engine:status.engine};
+  return {text:candidates[0],candidates,bounds:prepared.bounds,engine:status.engine,...(Number.isFinite(result?.confidence)&&result.confidence>=0&&result.confidence<=1?{confidence:result.confidence}:{}),...(Array.isArray(result?.scores)?{scores:result.scores.slice(0,5).map(x=>Number.isFinite(x)?x:null)}:{})};
 }
