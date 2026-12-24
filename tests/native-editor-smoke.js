@@ -10,7 +10,7 @@ async function nativeEditorSmoke(){
  await wait(()=>document.querySelector('#newNotebook')?.onclick,'editor initialization');
  const platform=window.Capacitor?.getPlatform?.();check(['android','ios'].includes(platform),'Must run on a native platform');
  const native=window.Capacitor?.Plugins?.WorkspaceNative;check(native,'Workspace native plugin missing');
- phase('native-secret');const info=await native.getSecret({key:'notebooks-ci-runtime-check'});check(typeof info==='object','Workspace native bridge unavailable');
+ phase('native-secret');const key='notebooks-ci-runtime-check',value='synthetic-ci-keychain-roundtrip';await native.setSecret({key,value});const info=await native.getSecret({key});check(info?.value===value,'Workspace secure storage round trip failed');await native.deleteSecret({key});const cleared=await native.getSecret({key});check(cleared?.value===null,'Workspace secure storage delete failed');
  phase('new-notebook');click('newNotebook');
  const dialog=await wait(()=>document.querySelector('#dialog[open]'),'new notebook dialog');
  const name=dialog.querySelector('input[type=text]');name.value='Native runtime validation';

@@ -39,7 +39,7 @@ method=r'''
         Task { @MainActor in
             let data: [String: Any]
             do {
-                let value = try await webView.callAsyncJavaScript(script + "\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.stack||e?.message||e),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
+                let value = try await webView.callAsyncJavaScript(script + "\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.message||e)+\"\\n\"+String(e?.stack||\"\"),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
                 let result = value as? [String: Any] ?? [:]
                 data = ["ok": result["passed"] as? Bool ?? false, "result": result["result"] ?? NSNull(), "error": result["error"] ?? NSNull(), "phase": result["phase"] ?? NSNull()]
             } catch {
@@ -60,6 +60,25 @@ sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=js
 xcrun simctl boot "$sim" || true
 xcrun simctl bootstatus "$sim" -b
 app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
+# Simulator-only local ad-hoc signature. An unsigned app has no app-specific
+# Keychain access group. No developer signing identity or production profile is
+# used here; the separate device Release build remains unsigned.
+entitlements="$(mktemp)"
+cat > "$entitlements" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>application-identifier</key><string>TESTTEAM01.co.societyofmind.notebooks</string>
+<key>com.apple.developer.team-identifier</key><string>TESTTEAM01</string>
+<key>keychain-access-groups</key><array><string>TESTTEAM01.co.societyofmind.notebooks</string></array>
+</dict></plist>
+PLIST
+if [[ -d "$app/Frameworks" ]]; then
+  find "$app/Frameworks" -maxdepth 1 -type d -name '*.framework' -exec codesign --force --sign - --timestamp=none {} \;
+fi
+codesign --force --sign - --timestamp=none --entitlements "$entitlements" "$app"
+codesign -d --entitlements :- "$app"
+rm -f "$entitlements"
 xcrun simctl install "$sim" "$app"
 xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke
 data="$(xcrun simctl get_app_container "$sim" co.societyofmind.notebooks data)"
