@@ -1,5 +1,5 @@
 """Native Debug Android WebView smoke using its actual page-level CDP socket."""
-import json,subprocess,time,urllib.request,urllib.parse
+import json,subprocess,time,urllib.request,urllib.parse,re,threading
 from pathlib import Path
 import websocket
 APP='co.societyofmind.notebooks'
@@ -23,7 +23,7 @@ try:
     # context/download APIs. Talk directly to the inspected page instead of
     # Playwright's desktop-browser connect_over_cdp management protocol.
     socket_url=urllib.parse.urlsplit(target['webSocketDebuggerUrl']);forwarded=urllib.parse.urlunsplit((socket_url.scheme,'127.0.0.1:9222',socket_url.path,socket_url.query,''))
-    connection=websocket.create_connection(forwarded,timeout=180,suppress_origin=True)
+    connection=websocket.create_connection(forwarded,timeout=360,suppress_origin=True)
     serial=0
     def cdp(method,params=None):
         global serial
@@ -38,8 +38,30 @@ try:
         if 'exceptionDetails' in response:raise RuntimeError(str(response['exceptionDetails']))
         return response['result'].get('value')
     script=Path(__file__).with_name('native-editor-smoke.js').read_text()
-    result=evaluate('(async()=>{'+script+';return await nativeEditorSmoke();})()')
-    assert result['platform']=='android' and result['inkRendered'] and result['pages']==4 and result['handwriting']['verified'],result
+    # Sample actual Java/native + Chromium renderer PSS on the disposable emulator.
+    # Renderer processes are approximate (system WebViews may contribute); no private data.
+    def pss_for(target):
+        try:
+            match=re.search(r'TOTAL PSS:\s*(\d+)',adb('shell','dumpsys','meminfo',str(target)))
+            return int(match.group(1)) if match else None
+        except Exception:return None
+    def memory_sample():
+        app=pss_for(APP);renderer=0
+        try:
+            for line in adb('shell','ps','-A').splitlines()[1:]:
+                fields=line.split()
+                if len(fields)>2 and 'sandboxed_process' in fields[-1] and ('webview' in fields[-1] or 'chromium' in fields[-1]):
+                    renderer+=pss_for(fields[1]) or 0
+        except Exception:pass
+        return {'appPssKiB':app,'rendererPssKiB':renderer}
+    samples=[memory_sample()];stop=threading.Event()
+    def poll_memory():
+        while not stop.wait(2):samples.append(memory_sample())
+    monitor=threading.Thread(target=poll_memory,daemon=True);monitor.start()
+    try:result=evaluate('(async()=>{'+script+';return await nativeEditorSmoke();})()')
+    finally:stop.set();monitor.join(timeout=8);samples.append(memory_sample())
+    assert result['platform']=='android' and result['inkRendered'] and result['pages']==4 and result['handwriting']['verified'] and result['handwriting']['localAuto']['verified'],result
+    result['memory']={'initial':samples[0],'peakAppPssKiB':max((x['appPssKiB'] or 0 for x in samples),default=0),'peakRendererPssKiB':max((x['rendererPssKiB'] for x in samples),default=0),'after':samples[-1],'samples':len(samples)}
     # Actual pointer input through the running native WebView page target.
     rect=evaluate("""(()=>{const r=document.querySelector('#inkCanvas').getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}})()""")
     x0=rect['x']+rect['w']*.65;y0=rect['y']+rect['h']*.2
@@ -51,10 +73,10 @@ try:
     count=0
     for _ in range(30):
         count=evaluate("""(async()=>{const {InkStore}=await import('./src/ink.js');const {Library}=await import('./src/library.js');const library=await new Library().open(),doc=(await library.list()).find(d=>d.title==='Native runtime validation');const ink=await InkStore.open();return (await ink.getPage(doc.id,doc.pages[0].id)).length})()""")
-        if count>=2:break
+        if count>result['inkCountBeforePointer']:break
         time.sleep(.25)
-    assert count>=2,count
-    print(json.dumps(result),'PASS real Android WebView runtime including actual pointer input, Keystore and native Digital Ink model inference')
+    assert count==result['inkCountBeforePointer']+1,(count,result['inkCountBeforePointer'])
+    print(json.dumps(result),'PASS real Android WebView runtime including actual pointer input, Keystore and native Digital Ink and qualified local English OCR inference/cache')
 finally:
     if connection:connection.close()
     adb('forward','--remove','tcp:9222')

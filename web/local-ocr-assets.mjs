@@ -24,7 +24,10 @@ export async function loadOCRAssets({allowDownload=false,signal,progress=()=>{}}
   if(cached)try{data=await verifyOCRAsset(await cached.arrayBuffer(),a);}catch{await cache.delete(key(a));}
   if(!data){
    if(!allowDownload)throw Error("Download the optional handwriting model first.");
-   const response=await fetch(a.url,{credentials:"omit",referrerPolicy:"no-referrer",mode:"cors",signal});
+   // Capacitor Http proxies GET by default. Use its saved original browser fetch
+   // only for these immutable public assets, preserving streaming and no credentials.
+   const publicFetch=typeof globalThis.CapacitorWebFetch==="function"?globalThis.CapacitorWebFetch.bind(globalThis):globalThis.fetch.bind(globalThis);
+   const response=await publicFetch(a.url,{credentials:"omit",referrerPolicy:"no-referrer",mode:"cors",signal});
    if(!response.ok||!response.body)throw Error("Could not download the handwriting model.");
    const r=response.body.getReader(),buffer=new Uint8Array(a.size);let used=0;
    try{while(true){abort(signal);const {done,value}=await r.read();if(done)break;if(used+value.length>a.size)throw Error("OCR download exceeds expected size");buffer.set(value,used);used+=value.length;progress(total+used,DOWNLOAD_SIZE);}}finally{await r.cancel().catch(()=>{});}

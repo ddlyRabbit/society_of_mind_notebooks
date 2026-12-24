@@ -147,9 +147,17 @@ jobs:
           name: android-unsigned-direct-qa
           path: android/app/build/outputs/apk/sideload/*.apk
   ios:
-    runs-on: macos-26
+    # Standard free runner with explicit Xcode 26; the macos-26 queue has repeatedly cancelled before execution.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 26.3 and verify iOS 26.2 simulator
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcodebuild -showsdks
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = '26.2'
+          xcrun simctl list runtimes -j | python3 -c 'import json,sys; assert any(r["identifier"]=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" and r.get("isAvailable",False) for r in json.load(sys.stdin)["runtimes"])'
       - uses: actions/setup-node@v4
         with:
           node-version: 22

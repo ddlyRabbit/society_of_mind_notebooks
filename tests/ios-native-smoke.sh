@@ -57,7 +57,7 @@ s=s.replace(needle,needle+hook,1).replace('\n}\n\nclass SceneDelegate',method+'\
 p.write_text(s)
 PY
 xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
-sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if "iOS" in k for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
+sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
 xcrun simctl boot "$sim" || true
 xcrun simctl bootstatus "$sim" -b
 app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app

@@ -40,6 +40,9 @@ with sync_playwright() as p:
         else:raise AssertionError('Unexpected external request '+url)
         route.fulfill(path=path,headers={'access-control-allow-origin':'*'})
     page.route('https://**/*',asset_response)
+    # Simulate the actual Android engine with no installed model; auto English must
+    # choose local specialist directly, without a second native model download.
+    page.add_init_script("""window.__nativeModelReady=false;window.__nativeInstallCalls=0;window.__nativeRecognizeCalls=0;window.Capacitor={Plugins:{HandwritingNative:{status:async()=>({available:true,ready:window.__nativeModelReady,requiresDownload:!window.__nativeModelReady,engine:'android-digital-ink'}),installModel:async()=>{window.__nativeInstallCalls++;throw Error('Unexpected native English model download')},recognizeInk:async()=>{window.__nativeRecognizeCalls++;throw Error('Unexpected unscored native English automatic recognition')}}}};const original=window.fetch.bind(window);window.CapacitorWebFetch=async(resource,options)=>original(resource,options);window.fetch=(resource,options)=>{if(String(resource).includes('Pleias-OCR')||String(resource).includes('onnxruntime-web@1.22.0'))throw Error('Native proxy must not fetch model assets');return original(resource,options);};""")
     page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
     page.get_by_role('button',name='New notebook').click();page.get_by_label('Name').fill('Real local OCR fixture');page.get_by_role('button',name='Create',exact=True).click()
     page.locator('#inkCanvas').wait_for()
@@ -70,8 +73,10 @@ with sync_playwright() as p:
     assert len(fetched)==2,fetched
     page.locator('#docActions').click();page.get_by_role('button',name='Restore original handwriting').click();page.get_by_text('Original handwriting restored.',exact=True).wait_for()
     assert state()['objects']==[] and state()['ids']==ids
+    page.evaluate('window.__nativeModelReady=true')
     page.locator('#cleanInk').click();page.wait_for_function("""()=>/Cleaned \d+ line/.test(document.querySelector('#toast').textContent)""",timeout=120000)
     assert len(fetched)==2,'Cached model downloaded again'
+    assert page.evaluate('window.__nativeInstallCalls===0&&window.__nativeRecognizeCalls===0')
     assert verify(state())==found
     # Imported PDF page uses its real 600x792 viewport. The cached model must
     # annotate ink only, preserving original PDF bytes and searchable text.

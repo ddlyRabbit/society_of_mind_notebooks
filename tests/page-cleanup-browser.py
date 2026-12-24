@@ -10,7 +10,7 @@ with sync_playwright() as p:
     c=b.new_context(viewport={'width':1440,'height':980},accept_downloads=True)
     page=c.new_page(); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     # Native boundary fixture: OCR itself is mocked, actual UI, storage, canvas and PDF export are not.
-    page.add_init_script("""window.__ocrMode='good';window.__ocrCalls=0;window.Capacitor={Plugins:{HandwritingNative:{status:async()=>({available:true,ready:true,engine:'android-digital-ink'}),recognizeInk:async()=>{window.__ocrCalls++;if(window.__ocrMode==='fail')throw Error('fixture failure');return {candidates:['Hello world','Hella world'],scores:window.__ocrMode==='good'?[.1,4]:[.1,.2]};}}}};""")
+    page.add_init_script("""localStorage.setItem('workspace.handwriting-language','fr-FR');window.__ocrMode='good';window.__ocrCalls=0;window.Capacitor={Plugins:{HandwritingNative:{status:async()=>({available:true,ready:true,engine:'android-digital-ink'}),recognizeInk:async()=>{window.__ocrCalls++;if(window.__ocrMode==='fail')throw Error('fixture failure');return {candidates:['Hello world','Hella world'],scores:window.__ocrMode==='good'?[.1,4]:[.1,.2]};}}}};""")
     page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
     page.get_by_role('button',name='New notebook').click();page.get_by_label('Name').fill('Automatic cleanup fixture');page.get_by_role('button',name='Create',exact=True).click()
     page.locator('#inkCanvas').wait_for();page.wait_for_timeout(250)

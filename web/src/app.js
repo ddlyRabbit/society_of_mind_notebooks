@@ -108,6 +108,10 @@ async function autoCleanup(){
  finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=false;pencilAdapter?.refresh();}
  if(offerFallback&&check())await promptLocal();
  };
+ // The tested ML Kit en-US ordinary model returns unscored candidates.
+ // English automatic cleanup therefore uses the qualified local model on Android,
+ // even when native manual transcription is installed; never download both automatically.
+ if(state.engine==='android-digital-ink'&&/^en(?:-|$)/i.test(language)){if(await localModel())await promptLocal();else toast('Automatic English handwriting cleanup is unavailable on this device. Original ink unchanged.');return;}
  if(!state.available){await promptLocal();return;}
  if(state.requiresDownload&&!state.ready){modal('Install handwriting model',el('p','A one-time local language model download is needed (approximately 20 MB). Recognition runs on this device; your notes never leave it.'),actions(button('Cancel',close),button('Download and clean',async()=>{close();toast('Downloading local language model…');const installed=await installRecognitionModel(language);if(!installed.ready)throw Error('The language model is not ready. No ink changed.');await run();},'primary')));return;}
  await run();

@@ -4,7 +4,7 @@
 async function nativeEditorSmoke(){
  const phase=value=>{globalThis.__notebooksSmokePhase=value;};phase('bootstrap');
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
- const wait=async(fn,label)=>{for(let i=0;i<200;i++){const v=fn();if(v)return v;await sleep(100);}throw Error('Timed out: '+label);};
+ const wait=async(fn,label,attempts=200)=>{for(let i=0;i<attempts;i++){const v=fn();if(v)return v;await sleep(100);}throw Error('Timed out: '+label);};
  const check=(v,label)=>{if(!v)throw Error(label);};
  const click=id=>{const x=document.getElementById(id);check(x,'Missing '+id);x.click();};
  await wait(()=>document.querySelector('#newNotebook')?.onclick,'editor initialization');
@@ -49,6 +49,35 @@ async function nativeEditorSmoke(){
    check(r.candidates?.length>0,'Native Digital Ink returned no candidates');const accepted=acceptedText(r);
    check(!accepted||accepted.toLowerCase()==='robot notes','Native Digital Ink confidently misrecognized synthetic phrase');
    handwritingResult={engine:handwriting.engine,verified:true,syntheticText:r.text,exactCandidate:r.candidates.some(c=>c.trim().toLowerCase()==='robot notes'),scoreAvailable:r.scores?.filter(Number.isFinite).length||0,automaticAccepted:accepted!==null};
+   // Actual Android WebView automatic English route (native ML Kit is already
+   // installed above). Observe real original-fetch calls, never mock model bytes.
+   phase('android-local-model-ui');
+   const local=await import(new URL('./local-ocr.mjs',document.baseURI).href),{ASSETS}=await import(new URL('./local-ocr-assets.mjs',document.baseURI).href);
+   check(local.canLocalOCR(),'Android WebView does not support the qualified local OCR runtime');
+   check(!(await local.modelReady()),'Disposable emulator unexpectedly has the private model cached');
+   const savedFetch=window.CapacitorWebFetch;check(typeof savedFetch==='function','Original Capacitor browser fetch missing');
+   const requests=[];window.CapacitorWebFetch=(url,options)=>{if(ASSETS.some(a=>a.url===String(url))){check(options?.credentials==='omit'&&options?.referrerPolicy==='no-referrer'&&options?.mode==='cors'&&!options?.body,'Private model request options invalid');requests.push(String(url));}return savedFetch.call(window,url,options);};
+   try{
+    const alpha=()=>{const c=document.querySelector('#baseInkCanvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.reduce((n,v,i)=>n+(i%4===3&&v>0?1:0),0);};
+    const oldAlpha=alpha();for(const line of sample){await ink.addStroke(doc.id,doc.pages[0].id,{...line,color:'#222222',points:line.points.map(p=>({...p,y:p.y+.33,pressure:.5}))});}
+    const originalIds=(await ink.getPage(doc.id,doc.pages[0].id)).map(s=>s.id).sort();
+    const currentCard=await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'native handwriting notebook card');currentCard.click();
+    await wait(()=>alpha()>oldAlpha,'synthetic handwriting rendered in native notebook');click('cleanInk');
+    await wait(()=>document.querySelector('#dialog[open]')?.querySelector('h2')?.textContent==='Install private handwriting recognition','Android English local model consent');
+    const consent=[...document.querySelectorAll('#dialog button')].find(b=>b.textContent==='Download and clean');check(consent,'Missing local model consent action');
+    const started=performance.now();consent.click();
+    await wait(()=>/Cleaned \\d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'actual Android local handwriting recognition',1800);
+    const elapsed=performance.now()-started;
+    let actual=await lib.get(doc.id);check(actual.objects.length===1&&actual.objects[0].text==='robot notes','Android WebView local model did not recognize exact synthetic phrase: '+document.querySelector('#toast').textContent);
+    check(JSON.stringify((await ink.getPage(doc.id,doc.pages[0].id)).map(s=>s.id).sort())===JSON.stringify(originalIds),'Native local OCR altered raw source ink');
+    check(requests.length===2&&new Set(requests).size===2&&await local.modelReady(),'Actual Android local model assets/cache invalid');
+    const restored=async()=>{click('docActions');const button=await wait(()=>[...document.querySelectorAll('#dialog button')].find(b=>b.textContent==='Restore original handwriting'),'restore handwriting action');button.click();await wait(()=>document.querySelector('#toast').textContent==='Original handwriting restored.','restore exact native ink');};
+    await restored();requests.length=0;const cachedAt=performance.now();click('cleanInk');
+    await wait(()=>/Cleaned \\d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'cached actual Android local handwriting recognition',600);
+    actual=await lib.get(doc.id);check(actual.objects.length===1&&actual.objects[0].text==='robot notes'&&requests.length===0,'Android cached OCR repeat failed or redownloaded model');const cachedMs=performance.now()-cachedAt;
+    await restored();click('pen');handwritingResult.localAuto={verified:true,firstMs:Math.round(elapsed),cachedMs:Math.round(cachedMs),firstDownloads:2,cachedDownloads:0,heapUsed:performance.memory?.usedJSHeapSize??null};
+   }finally{window.CapacitorWebFetch=savedFetch;}
+
  }
  phase('drive-fixture');const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'native-fixture'}],
  listPrivate:async(p,prefix)=>[...files].filter(([k])=>k.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.data.length})),readPrivate:async(p,path)=>files.get(path)?.data,
@@ -59,5 +88,5 @@ async function nativeEditorSmoke(){
  phase('course-template');const created=await a.open(context,{online:false});check(created.document.pages.length===3,'Course template missing sections');
  phase('course-sync');await a.addPage(created.document.id,context,created.pageId,'blank');await a.sync.sync('google');await b.sync.sync('google');
  const copy=(await b.listDrive())[0];check(copy?.id===created.document.id&&copy.pages.length===4,'Native WebView shared course fixture sync failed');
- phase('complete');return {platform,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,pencilHost,handwriting:handwritingResult};
+ phase('complete');return {platform,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,pencilHost,handwriting:handwritingResult,inkCountBeforePointer:(await ink.getPage(doc.id,doc.pages[0].id)).length};
 }
