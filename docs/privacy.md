@@ -1,6 +1,6 @@
 # SoM Notebooks privacy notice — release draft
 
-This application helps you create handwritten notebooks and privately annotate PDFs. It does not require an account with Society of Mind, operate an annotation server, collect advertising identifiers, sell personal information, or send diagnostic telemetry to a developer-operated endpoint.
+This application helps you create handwritten notebooks and privately annotate PDFs. It does not require an account with Society of Mind to read or export your own files, operate an annotation server, collect advertising identifiers, sell personal information, or send diagnostic telemetry to a developer-operated endpoint.
 
 ## Data and storage
 Document files, titles, handwriting, typed text, inserted images, voice notes, saved source references, annotations, page order and local sync records are stored on your device so you can work offline. Connecting a supported storage provider allows the app to keep private copies and sync changes in your own account. Google Drive and Microsoft OneDrive account identifiers are used to prevent one account's files from being synced into a different account. Provider authorization credentials are stored through the device's secure storage. System folder access is limited by permissions granted through its file picker; if you choose a shared system folder, other users with that folder's permissions may have access. Use a private folder for annotation data.
@@ -17,6 +17,9 @@ When requested, handwriting cleanup recognizes selected strokes on the device an
 
 ## Microphone and study links
 Voice recording requires an explicit tap and microphone access. Recordings are stored locally and, if enabled, in your selected cloud storage. Recording stops on close or timeout; there is no background recording. Source links open in the system browser; the external site handles subsequent requests under its own terms.
+
+## Optional membership
+When shared Society of Mind membership is enabled, the app uses verified Society of Mind identity to check access with Learn. Apple or Google handles payments, not the developer. The membership service stores a random account identifier, encrypted store purchase references, product/store identifiers, verification and renewal state, dates, and notification identifiers. A signed short-lived access confirmation may be stored on the device. These records do not contain notebook contents, documents, handwriting, or payment card details. Their purpose is cross-app access, restore, duplicate purchase prevention, trial eligibility, and refund reconciliation; purchase records may be retained pseudonymously after deletion where necessary for verification and fraud prevention. Existing user files, export and final synchronization remain available after membership expires. See the [membership terms](https://learn.societyofmind.co/membership-terms/).
 
 ## Your choices
 You can use Notebooks offline without connecting an account. You can export PDFs at any time. Removing app data or uninstalling removes local copies, subject to your device's backup configuration; make sure unsynced documents are exported or backed up first. Cloud copies are managed in the connected provider account or selected folder. For iCloud Drive, Android support is not offered.

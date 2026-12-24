@@ -100,3 +100,9 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 
 /* Page input is unavailable until the selected document and ink finish rendering. */
 #pageLoading{position:absolute;inset:0;display:grid;place-items:center;padding:16px;color:var(--muted);background:var(--panel);font-size:15px;font-weight:600;z-index:6;cursor:wait;touch-action:none;text-align:center}#pageFrame[data-page-ready=false] #inkCanvas{pointer-events:none;cursor:wait}
+
+.membership-panel{padding:.5rem 0}
+.membership-panel[hidden]{display:none}
+.membership-options{display:grid;gap:.7rem}
+.membership-option{padding:.85rem;border:1px solid var(--line,#8884);border-radius:10px}
+.membership-option p,.membership-options p{margin:.35rem 0}

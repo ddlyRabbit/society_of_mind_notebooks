@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WorkspaceNative.class);
         registerPlugin(HandwritingNative.class);
         registerPlugin(UpdateNative.class);
+        registerPlugin(MembershipNative.class);
         super.onCreate(savedInstanceState);
         getBridge().getWebView().getSettings().setAllowFileAccess(false);
     }

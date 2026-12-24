@@ -5,11 +5,14 @@ import GoogleSignIn
 
 class NotebooksBridgeViewController: CAPBridgeViewController {
     private let pencil = NotebooksPencilBridge()
+    private let membership=MembershipNative(bundle:"co.societyofmind.notebooks",origin:"capacitor://localhost",trusted:{ frame in
+        frame.isMainFrame && frame.securityOrigin.protocol=="capacitor" && frame.securityOrigin.host=="localhost" && frame.request.url?.scheme=="capacitor" && frame.request.url?.host=="localhost"
+    })
     func cancelPencil() { pencil.cancel() }
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspaceNative())
         bridge?.registerPluginInstance(HandwritingNative())
-        if let webView { pencil.install(in:webView.configuration.userContentController);pencil.attach(webView:webView) }
+        if let webView { pencil.install(in:webView.configuration.userContentController);pencil.attach(webView:webView);membership.install(in:webView.configuration.userContentController) }
     }
 }
 
