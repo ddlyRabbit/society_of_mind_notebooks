@@ -31,6 +31,7 @@ with sync_playwright() as p:
  page.get_by_text('Local index ready',exact=False).wait_for(timeout=120000)
  elapsed=time.monotonic()-start;button.click()
  page.wait_for_function("document.querySelector('#pageLabel').textContent==='301 / 301'&&document.querySelector('#pageFrame').dataset.pageReady==='true'",timeout=30000)
+ page.locator('.search-hit-layer i').first.wait_for(timeout=5000)
  assert page.locator('.search-hit-layer i').count()>=1
  print(f'301-page actual cached PDF extraction with final page jump/highlight: {elapsed:.2f}s',flush=True)
  open_search();query('large-text-atlas');name_result=page.locator('.content-search-result').filter(has_text='large-text-atlas');name_result.wait_for(timeout=30000);assert name_result.get_by_text('Name or folder').is_visible();page.locator('#dialogClose').click()
@@ -42,6 +43,7 @@ with sync_playwright() as p:
  query('Covariance revised');r=page.locator('.content-search-result').filter(has_text='Covariance revised marker');r.wait_for(timeout=30000)
  assert page.evaluate('window.__ocrCount')==before_ocr,'Typed-only remote edit reran unchanged handwriting inference'
  r.click();page.wait_for_function("document.querySelector('#pageLabel').textContent==='2 / 2'&&document.querySelector('#pageFrame').dataset.pageReady==='true'")
+ page.locator('.search-hit-layer i').first.wait_for(timeout=5000)
  assert page.locator('.search-hit-layer i').count()>=1
  open_search();query('Robot notes');r=page.locator('.content-search-result').filter(has_text='Robot notes');r.wait_for(timeout=30000)
  assert r.get_by_text('Handwriting').is_visible();r.click();page.locator('.search-hit-layer i').first.wait_for()
