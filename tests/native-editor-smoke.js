@@ -21,7 +21,7 @@ async function nativeEditorSmoke(){
  const stroke={tool:'pen',color:'#112233',width:.01,points:[{x:.2,y:.2,pressure:.5},{x:.5,y:.5,pressure:.7}]};
  await ink.addStroke(doc.id,doc.pages[0].id,stroke);
  // Re-open from real library sidebar to render committed ink.
- const card=[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title));check(card,'Notebook missing from library');card.click();
+ const card=await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'persisted notebook visible in native library');card.click();
  await wait(()=>{const c=document.querySelector('#baseInkCanvas');return c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);},'native ink render');
  // Cloud provider fixture uses the same production SyncEngine (no network).
  const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'native-fixture'}],
