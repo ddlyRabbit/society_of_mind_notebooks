@@ -49,7 +49,12 @@ export class SyncEngine {
  async syncNativeFolder(folder,confirmed=false){return this._start(await this._nativeBinding(folder,confirmed));}
  async _start(binding){const key=`${binding.provider}:${binding.accountId}`;if(this.running.has(key))return this.running.get(key);const run=this._sync(binding).finally(()=>this.running.delete(key));this.running.set(key,run);return run;}
  async _sync(binding){
-  const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0};
+  const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0,changes:{documents:[],inkPages:[],assetPages:[]}};
+  // Only durable incoming changes can invalidate an already rendered page.
+  // Uploading local events does not change local content. Keep page identity
+  // in the summary instead of waking every open editor after each sync.
+  const impactKeys=new Set();
+  const pageImpact=(kind,docId,pageId)=>{const k=JSON.stringify([kind,docId,pageId]);if(!impactKeys.has(k)){impactKeys.add(k);stats.changes[kind].push({docId,pageId});}};
   const inventory=async prefix=>{const entries=await backend.list(prefix),map=new Map();for(const e of entries){if(!safeEntry(e))continue;if(map.has(e.path)&&map.get(e.path).hash!==e.hash)throw new Error('Conflicting cloud data for '+e.path);map.set(e.path,e);}return map;};
   const checkedRead=async entry=>{const bytes=await backend.read(entry.path,entry);if(!bytes||await sha256(bytes)!==entry.hash)throw new Error('Private cloud file failed integrity check');return bytes;};
   const allEntries=await inventory('');const snapshot=await this.library.syncSnapshot(key),states=snapshot.states;
@@ -71,7 +76,8 @@ export class SyncEngine {
    const live=await this.library.cacheState(docKey(id)),local=await this.library.get(id);
    if((local&&!live)||(live&&!sameBinding(live,binding)))continue;
    await this.library.setCacheState(docKey(id),binding);
-   await this.library.mergeEvents(group.map(x=>x.ev));
+   const affected=await this.library.mergeEvents(group.map(x=>x.ev));
+   if(!Array.isArray(affected)||affected.includes(id))stats.changes.documents.push(id);
    const doc=await this.library.get(id);if(!doc)continue; // eventually visible create record can arrive next sync
    const learned=[[docKey(id),binding]];for(const {e} of group){learned.push([key+e.path,e.hash]);states.set(key+e.path,e.hash);stats.downloaded++;}
    await this.library.setCacheStates(learned);
@@ -94,7 +100,7 @@ export class SyncEngine {
      const path=assetPath(doc,object.assetHash),entry=assets.get(path),cached=await this.library.asset(doc.id,object.assetHash);
      if(entry&&entry.hash!==object.assetHash)throw Error('Remote image version changed');
      if(cached){if(await sha256(cached)!==object.assetHash||cached.length!==object.assetSize)throw Error('Local image version changed');if(!entry){await backend.upload(path,cached);stats.uploaded++;}}
-     else if(entry){const bytes=await checkedRead(entry);await this.library.putAsset(doc.id,object,bytes);stats.downloaded++;}
+     else if(entry){const bytes=await checkedRead(entry);await this.library.putAsset(doc.id,object,bytes);stats.downloaded++;for(const item of doc.objects||[])if(item.kind==='image'&&item.assetHash===object.assetHash)pageImpact('assetPages',doc.id,item.pageId);}
      // Remote inventories may become visible asynchronously; missing asset
      // will be fetched on the next sync. Never fabricate image data.
     });
@@ -118,7 +124,7 @@ export class SyncEngine {
     const [,id,pageId,file]=parsePath(e.path),doc=docsById.get(id);if(!doc||!cleanSegment(pageId)||!file?.endsWith('.bin')||states.get(key+e.path)===e.hash)return;
     if(file.slice(0,-4)!==e.hash.slice(0,32))throw new Error('Ink file hash mismatch');
     const ops=await decodeOps(await checkedRead(e)),inkId=inkDocumentId(doc);if(ops.some(o=>o.doc!==inkId||String(o.page)!==pageId))throw new Error('Ink document or page identity mismatch');
-    await this.ink.mergeRemote(inkId,ops[0]?.page??pageId,ops);learnedInk.push([key+e.path,e.hash]);stats.downloaded++;
+    await this.ink.mergeRemote(inkId,ops[0]?.page??pageId,ops);pageImpact('inkPages',doc.id,pageId);learnedInk.push([key+e.path,e.hash]);stats.downloaded++;
   });
   await this.library.setCacheStates(learnedInk);
   for(const {doc:inkId,page} of await this.ink.pendingPages()){

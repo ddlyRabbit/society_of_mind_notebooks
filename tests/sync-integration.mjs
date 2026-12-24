@@ -22,7 +22,9 @@ test('two-device IndexedDB-compatible private sync, durable data, lazy originals
    const a=await new Library({name:'device-a'}).open(),b=await new Library({name:'device-b'}).open(),ia=ink(),ib=ink(),sa=new SyncEngine(a,ia,{cloudAdapter:adapter}),sb=new SyncEngine(b,ib,{cloudAdapter:adapter});
    let note=await a.createNotebook('Test','grid');await sa.bindDoc(note.id,'google');note=await a.addPage(note.id,'dot',note.pages[0].id);const pdfBytes=new TextEncoder().encode('%PDF-1.7\n%%EOF');const pdf=await a.importPdf('sample.pdf',pdfBytes);await sa.bindDoc(pdf.id,'google');
    const opId=crypto.randomUUID();const p=note.pages[1].id;ia.queue(inkDocumentId(note),p,{id:opId,doc:note.id,page:p,time:Date.now(),kind:'add',stroke:{id:opId,tool:'pen',color:'#112233',width:.01,points:[{x:.1,y:.2,pressure:.5}]}});
-   const first=await sa.sync('google');await sb.sync('google');
+   const first=await sa.sync('google');assert.deepEqual(first.changes,{documents:[],inkPages:[],assetPages:[]},'own uploads are not incoming view changes');const incoming=await sb.sync('google');
+   assert.deepEqual([...incoming.changes.documents].sort(),[note.id,pdf.id].sort());assert.deepEqual(incoming.changes.inkPages,[{docId:note.id,pageId:p}]);assert.deepEqual(incoming.changes.assetPages,[]);
+   assert.deepEqual((await sb.sync('google')).changes,{documents:[],inkPages:[],assetPages:[]},'verified archive retry is not a new view change');
    const copy=await b.get(note.id),lazy=(await b.bytes(pdf.id))===null,imported=await sb.ensurePdf(pdf.id);
    await b.movePage(note.id,p,0);await a.deletePage(note.id,p);await sb.sync('google');await sa.sync('google');await sb.sync('google');
    const same=JSON.stringify((await a.get(note.id)).pages)===JSON.stringify((await b.get(note.id)).pages);
