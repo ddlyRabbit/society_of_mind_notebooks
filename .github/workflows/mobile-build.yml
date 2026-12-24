@@ -28,6 +28,7 @@ jobs:
       - run: python tests/object-browser.py
       - run: python tests/study-ui.py
       - run: python tests/handwriting-browser.py
+      - run: python tests/page-cleanup-browser.py
       - run: python tests/audio-browser.py
       - run: python tests/pdf-text-search.py
       - run: python tests/touch-ui.py
