@@ -57,7 +57,7 @@ export class CourseNotebooks{
  async addPage(id,context,afterId=null,template='ruled'){
   const doc=await this.library.get(id);await this.assertAccess(doc);
   const clean=cleanCourseContext(context,{page:true});if(clean.courseId!==doc.course.courseId)throw Error('Course does not match');
-  const existing=pagesFor(doc,clean.dayId,clean.topicId);if(afterId&&!existing.some(p=>p.id===afterId))throw Error('Page belongs to a different section');
+  const existing=pagesFor(doc,clean.dayId,clean.topicId).filter(p=>p.context.topicId===clean.topicId);if(afterId&&!existing.some(p=>p.id===afterId))throw Error('Page belongs to a different section');
   return this.library.addPage(id,template,afterId||existing.at(-1)?.id||null,{context:clean});
  }
 }
