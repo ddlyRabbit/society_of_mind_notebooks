@@ -46,7 +46,10 @@ with sync_playwright() as p:
  page.locator('.search-hit-layer i').first.wait_for(timeout=5000)
  assert page.locator('.search-hit-layer i').count()>=1
  open_search();query('Robot notes');r=page.locator('.content-search-result').filter(has_text='Robot notes');r.wait_for(timeout=30000)
- assert r.get_by_text('Handwriting').is_visible();r.click();page.locator('.search-hit-layer i').first.wait_for()
+ assert r.get_by_text('Handwriting').is_visible()
+ page.locator('.search-hit-layer').evaluate('(e)=>e.dataset.qaPrior="1"')
+ r.click();page.locator('.search-hit-layer:not([data-qa-prior]) i').first.wait_for()
+ assert page.locator('.search-hit-layer i').first.evaluate('(e)=>parseFloat(e.style.top)')<30
  assert page.evaluate("""async ids=>{const {InkStore}=await import('/src/ink.js');const i=await InkStore.open();return JSON.stringify((await i.getPage(ids.doc,ids.page)).map(s=>s.id).sort())===JSON.stringify(ids.strokes.sort());}""",ids)
  # Erase the original strokes as an incoming remote operation from another store; stale indexed OCR must disappear.
  page.evaluate("""async ids=>{const {InkStore}=await import('/src/ink.js');const i=await InkStore.open();await i.mergeRemote(ids.doc,ids.page,[{id:crypto.randomUUID(),doc:ids.doc,page:ids.page,time:Date.now(),kind:'erase',targets:ids.strokes}]);}""",ids)

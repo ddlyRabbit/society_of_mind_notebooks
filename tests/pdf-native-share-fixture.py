@@ -12,13 +12,15 @@ with TemporaryDirectory() as tmp,sync_playwright() as p:
  for i in range(3):pg=doc.new_page();pg.insert_text((45,65),'Native synthetic page '+str(i+1))
  doc.save(str(f));doc.close();encoded=base64.b64encode(f.read_bytes()).decode()
  browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM','/tmp/chromium'),args=['--no-sandbox']);page=browser.new_page(viewport={'width':390,'height':844})
- page.add_init_script("("+"""source=>{const fixture=Uint8Array.from(atob(source),c=>c.charCodeAt(0)),transfers=new Map();const n=window.testNative={events:[],result:'cancelled',shareResult:{presented:true},shared:null};window.Capacitor={Plugins:{WorkspaceNative:{
+ page.add_init_script("("+"""source=>{const fixture=Uint8Array.from(atob(source),c=>c.charCodeAt(0)),transfers=new Map(),prepared=new Map();const n=window.testNative={events:[],result:'cancelled',shareResult:{presented:true},shared:null};window.Capacitor={Plugins:{WorkspaceNative:{
   getSecret:async()=>({value:null}),setSecret:async()=>({}),deleteSecret:async()=>({}),
   readChunk:async({token,offset,length})=>{if(token!=='scanner-fixture')throw Error('bad scanner token');n.events.push('read:'+offset);return {base64:btoa(String.fromCharCode(...fixture.subarray(offset,offset+length))),end:offset+length>=fixture.length};},
   releaseTransfer:async({token})=>{n.events.push('release:'+token);transfers.delete(token);},
   createTransfer:async({name,size})=>{const token='out-'+n.events.length;transfers.set(token,{name,size,value:new Uint8Array(size)});n.events.push('create:'+name);return {token};},
   writeChunk:async({token,offset,base64})=>{const t=transfers.get(token);if(!t)throw Error('unknown transfer');t.value.set(Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),offset);n.events.push('write:'+offset);},
-  shareTransfer:async({token,name,mimeType,mode})=>{const t=transfers.get(token);if(!t||t.name!==name||mimeType!=='application/pdf'||!['save','share'].includes(mode))throw Error('bad share transfer');n.events.push('chooser:'+mode);n.shared={name,mimeType,mode,data:btoa(String.fromCharCode(...t.value))};return n.shareResult;},
+  prepareTransferExport:async({token,name,mimeType,scope})=>{const t=transfers.get(token);if(!t||t.name!==name||mimeType!=='application/pdf'||!scope)throw Error('bad share transfer');const k='prepared-'+token;prepared.set(k,{t,name,mimeType,scope});return {token:k};},
+  presentTransferExport:async({token,scope,mode})=>{const p=prepared.get(token);if(!p||p.scope!==scope||!['save','share'].includes(mode))throw Error('bad prepared transfer');n.events.push('chooser:'+mode);n.shared={name:p.name,mimeType:p.mimeType,mode,data:btoa(String.fromCharCode(...p.t.value))};return n.shareResult;},
+  discardTransferExport:async({token,scope})=>{if(prepared.get(token)?.scope===scope)prepared.delete(token);},
  }}};window.notebooksDevice={scanDocument:async()=>{n.events.push('scan');if(n.result==='cancelled')return {cancelled:true};if(n.result==='unavailable')return {unavailable:true};return {token:'scanner-fixture',size:fixture.length,name:'Scan.pdf',pageCount:3,mimeType:'application/pdf'};}};}"""+")("+json.dumps(encoded)+")")
  page.goto(base);page.wait_for_function("Boolean(document.querySelector('#scanDocument').onclick)")
  page.locator('#scanDocument').click();page.get_by_role('button',name='Use document scanner').click();assert page.get_by_role('button',name='Use document scanner').is_visible()

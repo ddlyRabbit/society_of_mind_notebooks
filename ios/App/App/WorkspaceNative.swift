@@ -39,6 +39,9 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         .init(name: "releaseTransfer", returnType: CAPPluginReturnPromise),
         .init(name: "commitFolderFile", returnType: CAPPluginReturnPromise),
         .init(name: "shareTransfer", returnType: CAPPluginReturnPromise),
+        .init(name: "prepareTransferExport", returnType: CAPPluginReturnPromise),
+        .init(name: "presentTransferExport", returnType: CAPPluginReturnPromise),
+        .init(name: "discardTransferExport", returnType: CAPPluginReturnPromise),
         .init(name: "openExternalLink", returnType: CAPPluginReturnPromise),
         .init(name: "updateInfo", returnType: CAPPluginReturnPromise),
         .init(name: "openAppStore", returnType: CAPPluginReturnPromise)
@@ -46,6 +49,21 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
     private var folderCall: CAPPluginCall?
     private var exportCall: CAPPluginCall?
     private var exportDirectory: URL?
+    private struct PreparedExport {
+        let directory:URL,file:URL,scope:String,expiry:Date,epoch:Int
+    }
+    private var preparedExports:[String:PreparedExport]=[:]
+    private var exportEpoch=0
+    public override func load(){
+        NotificationCenter.default.addObserver(self,selector:#selector(invalidatePreparedExports),name:UIApplication.willResignActiveNotification,object:nil)
+    }
+    deinit{NotificationCenter.default.removeObserver(self)}
+    @objc private func invalidatePreparedExports(){
+        exportEpoch+=1
+        for entry in preparedExports.values{try? FileManager.default.removeItem(at:entry.directory)}
+        preparedExports.removeAll()
+    }
+    private func validExportScope(_ scope:String)->Bool{scope.range(of:"^[A-Za-z0-9_-]{16,128}$",options:.regularExpression) != nil}
     private var webSession: ASWebAuthenticationSession?
     private var googleBusy = false
     private let fileQueue = DispatchQueue(label: "notebooks.folder", qos: .userInitiated)
@@ -431,8 +449,15 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         exportDirectory=nil;exportCall=nil
         call.resolve(cancelled ? ["cancelled":true] : ["saved":true])
     }
-    @objc func shareTransfer(_ call: CAPPluginCall) {
-        fileQueue.async { do {
+    @objc func shareTransfer(_ call:CAPPluginCall){call.reject("Update Notebooks to use protected export")}
+    @objc func prepareTransferExport(_ call:CAPPluginCall){
+        guard let scope=call.getString("scope"),validExportScope(scope) else{call.reject("Invalid export scope");return}
+        DispatchQueue.main.async{
+            let now=Date()
+            for (token,entry) in self.preparedExports.filter({$0.value.expiry<=now}){self.preparedExports.removeValue(forKey:token);try? FileManager.default.removeItem(at:entry.directory)}
+            guard self.preparedExports.count<2 else{call.reject("Export already pending");return}
+            let epoch=self.exportEpoch
+        self.fileQueue.async { do {
             guard let token=call.getString("token") else {throw StorageError.invalid}
             let (source,size)=try TransferRegistry.shared.file(token)
             let handle=try FileHandle(forReadingFrom:source);defer {try? handle.close()}
@@ -444,7 +469,6 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
             }else if mime=="application/zip"{
                 guard (try handle.read(upToCount:4))==Data([0x50,0x4b,0x03,0x04]) else{throw StorageError.invalid};ext=".somnb"
             }else{throw StorageError.invalid}
-            let mode=call.getString("mode") ?? "share";guard mode=="share"||mode=="save" else{throw StorageError.invalid}
             var name=(call.getString("name") ?? "document").replacingOccurrences(of:"[^\\p{L}\\p{N}._ -]",with:"_",options:.regularExpression).trimmingCharacters(in:.whitespacesAndNewlines)
             if name.isEmpty||name.count>140||name=="."||name==".."{name="document"}
             if !name.lowercased().hasSuffix(ext) && !(mime=="application/zip"&&name.lowercased().hasSuffix(".zip")){name+=ext}
@@ -452,25 +476,49 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
             try FileManager.default.createDirectory(at:unique,withIntermediateDirectories:true)
             let file=unique.appendingPathComponent(name)
             do{try FileManager.default.copyItem(at:source,to:file)}catch{try? FileManager.default.removeItem(at:unique);throw error}
-            DispatchQueue.main.async {
-                guard let vc=self.bridge?.viewController,vc.presentedViewController==nil,self.folderCall==nil,self.exportCall==nil else {
-                    try? FileManager.default.removeItem(at:unique);call.reject("Export picker unavailable");return
+            DispatchQueue.main.async{
+                guard epoch==self.exportEpoch,self.preparedExports.count<2 else{try? FileManager.default.removeItem(at:unique);call.reject("Export expired");return}
+                let prepared=UUID().uuidString
+                self.preparedExports[prepared]=PreparedExport(directory:unique,file:file,scope:scope,expiry:Date().addingTimeInterval(60),epoch:epoch)
+                DispatchQueue.main.asyncAfter(deadline:.now()+60){[weak self] in
+                    if let expired=self?.preparedExports.removeValue(forKey:prepared){try? FileManager.default.removeItem(at:expired.directory)}
                 }
-                if mode=="save"{
-                    self.exportCall=call;self.exportDirectory=unique
-                    let picker=UIDocumentPickerViewController(forExporting:[file],asCopy:true);picker.delegate=self
-                    vc.present(picker,animated:true);return
-                }
-                let share=UIActivityViewController(activityItems:[file],applicationActivities:nil)
-                share.popoverPresentationController?.sourceView=vc.view
-                share.popoverPresentationController?.sourceRect=CGRect(x:vc.view.bounds.midX,y:vc.view.bounds.midY,width:1,height:1)
-                share.completionWithItemsHandler={_,completed,_,error in
-                    try? FileManager.default.removeItem(at:unique)
-                    if error != nil{call.reject("Share failed")}else{call.resolve(completed ? ["presented":true] : ["cancelled":true])}
-                }
-                vc.present(share,animated:true)
+                call.resolve(["token":prepared])
             }
         }catch{call.reject("Could not prepare exported file")}}
+        }
+    }
+    @objc func discardTransferExport(_ call:CAPPluginCall){
+        DispatchQueue.main.async{
+            if let token=call.getString("token"),let entry=self.preparedExports[token],entry.scope==call.getString("scope"){
+                self.preparedExports.removeValue(forKey:token);try? FileManager.default.removeItem(at:entry.directory)
+            }
+            call.resolve()
+        }
+    }
+    @objc func presentTransferExport(_ call:CAPPluginCall){
+        DispatchQueue.main.async{
+            guard let token=call.getString("token"),let entry=self.preparedExports[token],entry.scope==call.getString("scope"),
+                let mode=call.getString("mode"),mode=="share"||mode=="save" else{call.reject("Export expired");return}
+            self.preparedExports.removeValue(forKey:token)
+            guard entry.epoch==self.exportEpoch,entry.expiry>Date(),UIApplication.shared.applicationState == .active,
+                let vc=self.bridge?.viewController,vc.presentedViewController==nil,self.folderCall==nil,self.exportCall==nil else {
+                try? FileManager.default.removeItem(at:entry.directory);call.reject("Export picker unavailable");return
+            }
+            if mode=="save"{
+                self.exportCall=call;self.exportDirectory=entry.directory
+                let picker=UIDocumentPickerViewController(forExporting:[entry.file],asCopy:true);picker.delegate=self
+                vc.present(picker,animated:true);return
+            }
+            let share=UIActivityViewController(activityItems:[entry.file],applicationActivities:nil)
+            share.popoverPresentationController?.sourceView=vc.view
+            share.popoverPresentationController?.sourceRect=CGRect(x:vc.view.bounds.midX,y:vc.view.bounds.midY,width:1,height:1)
+            share.completionWithItemsHandler={_,completed,_,error in
+                try? FileManager.default.removeItem(at:entry.directory)
+                if error != nil{call.reject("Share failed")}else{call.resolve(completed ? ["presented":true] : ["cancelled":true])}
+            }
+            vc.present(share,animated:true)
+        }
     }
     @objc func downloadPdf(_ call: CAPPluginCall) {
         let limit = min(transferLimit, max(1024, call.getInt("maxBytes") ?? transferLimit))

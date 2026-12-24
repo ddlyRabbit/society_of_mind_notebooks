@@ -134,7 +134,7 @@ public class WorkspaceNative extends Plugin {
                     if(!session.equals(workspaceSession)){
                         if(seenWorkspaceSessions.contains(session))return;
                         if(seenWorkspaceSessions.size()>=1024)seenWorkspaceSessions.clear();
-                        workspaceSession=session;seenWorkspaceSessions.add(session);deviceTools.invalidateAuth();
+                        workspaceSession=session;seenWorkspaceSessions.add(session);deviceTools.invalidateAuth();invalidatePreparedExports();
                     }
                     java.util.function.Consumer<JSONObject> respond=value->sendDevice(reply,id,session,value);
                     switch(request.optString("method")){
@@ -266,7 +266,8 @@ public class WorkspaceNative extends Plugin {
             });
         }catch(Exception e){call.reject("Invalid authorization request");}
     }
-    @Override protected void handleOnDestroy(){if(deviceTools!=null)deviceTools.destroy();}
+    @Override protected void handleOnPause(){invalidatePreparedExports();}
+    @Override protected void handleOnDestroy(){invalidatePreparedExports();if(pendingExportSave!=null){pendingExportSave.discard();pendingExportSave=null;}if(deviceTools!=null)deviceTools.destroy();}
     @Override protected void handleOnNewIntent(Intent intent){
         if(Intent.ACTION_SEND.equals(intent.getAction())){enqueueShare(intent);return;}
         Uri r=intent.getData();
@@ -474,42 +475,78 @@ public class WorkspaceNative extends Plugin {
         if(!name.toLowerCase(Locale.ROOT).endsWith(ext)&&!("application/zip".equals(mime)&&name.toLowerCase(Locale.ROOT).endsWith(".zip")))name+=ext;
         return new ExportSpec(name,mime);
     }
-    @PluginMethod public void shareTransfer(PluginCall call){executor.execute(()->{File folder=null;try{
-        File source=completeTransfer(call.getString("token"));ExportSpec spec=exportSpec(call,source);
-        String mode=call.getString("mode","share");
-        if("save".equals(mode)){
-            Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(spec.mime).putExtra(Intent.EXTRA_TITLE,spec.name);
-            getActivity().runOnUiThread(()->{try{startActivityForResult(call,picker,"exportSelected");}catch(Exception e){call.reject("Save picker unavailable");}});
-            return;
+    private static final class PreparedExport{
+        final File folder,file;final ExportSpec spec;final String scope;final long epoch,expires;
+        PreparedExport(File folder,File file,ExportSpec spec,String scope,long epoch){
+            this.folder=folder;this.file=file;this.spec=spec;this.scope=scope;this.epoch=epoch;this.expires=android.os.SystemClock.elapsedRealtime()+60000L;
         }
-        if(!"share".equals(mode))throw new IOException("Invalid export action");
-        File shared=new File(getContext().getCacheDir(),"exports");if(!shared.exists()&&!shared.mkdirs())throw new IOException();
-        // A recipient may read after the chooser returns. Keep only the private
-        // grant-scoped copy for a bounded TTL; never expose the transfer journal.
-        File[] old=shared.listFiles();if(old!=null)for(File dir:old)if(System.currentTimeMillis()-dir.lastModified()>86400000L){File[] children=dir.listFiles();if(children!=null)for(File child:children)child.delete();dir.delete();}
-        folder=new File(shared,UUID.randomUUID().toString());if(!folder.mkdir())throw new IOException();
-        File file=new File(folder,spec.name);try(InputStream in=new FileInputStream(source);OutputStream out=new FileOutputStream(file)){copyBounded(in,out,MAX_TRANSFER);}
-        Uri uri=androidx.core.content.FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".fileprovider",file);
-        final File tempFolder=folder;
-        getActivity().runOnUiThread(()->{try{
-            Intent send=new Intent(Intent.ACTION_SEND).setType(spec.mime).putExtra(Intent.EXTRA_STREAM,uri)
-              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            send.setClipData(android.content.ClipData.newRawUri(spec.name,uri));
-            getActivity().startActivity(Intent.createChooser(send,"Share file"));
-            call.resolve(new JSObject().put("presented",true));
-        }catch(Exception e){file.delete();tempFolder.delete();call.reject("Share unavailable");}});
-    }catch(Exception e){if(folder!=null){File[] children=folder.listFiles();if(children!=null)for(File child:children)child.delete();folder.delete();}call.reject("Could not prepare export");}});}
+        void discard(){file.delete();folder.delete();}
+    }
+    private final Map<String,PreparedExport> preparedExports=new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong exportEpoch=new java.util.concurrent.atomic.AtomicLong();
+    private PreparedExport pendingExportSave;
+    private void invalidatePreparedExports(){
+        exportEpoch.incrementAndGet();
+        for(Map.Entry<String,PreparedExport> entry:preparedExports.entrySet())if(preparedExports.remove(entry.getKey(),entry.getValue()))entry.getValue().discard();
+    }
+    private boolean validExportScope(String scope){return scope!=null&&scope.matches("[A-Za-z0-9_-]{16,128}");}
+    @PluginMethod public void shareTransfer(PluginCall call){call.reject("Update Notebooks to use protected export");}
+    @PluginMethod public void prepareTransferExport(PluginCall call){
+        String scope=call.getString("scope");long epoch=exportEpoch.get();
+        if(!validExportScope(scope)){call.reject("Invalid export scope");return;}
+        executor.execute(()->{File folder=null;try{
+            File source=completeTransfer(call.getString("token"));ExportSpec spec=exportSpec(call,source);
+            for(Map.Entry<String,PreparedExport> entry:preparedExports.entrySet())if(android.os.SystemClock.elapsedRealtime()>entry.getValue().expires&&preparedExports.remove(entry.getKey(),entry.getValue()))entry.getValue().discard();
+            if(preparedExports.size()>=2)throw new IOException("Export already pending");
+            File shared=new File(getContext().getCacheDir(),"exports");if(!shared.exists()&&!shared.mkdirs())throw new IOException();
+            File[] old=shared.listFiles();if(old!=null)for(File dir:old)if(System.currentTimeMillis()-dir.lastModified()>86400000L){File[] children=dir.listFiles();if(children!=null)for(File child:children)child.delete();dir.delete();}
+            folder=new File(shared,UUID.randomUUID().toString());if(!folder.mkdir())throw new IOException();
+            File file=new File(folder,spec.name);try(InputStream in=new FileInputStream(source);OutputStream out=new FileOutputStream(file)){copyBounded(in,out,MAX_TRANSFER);}
+            String token=UUID.randomUUID().toString();PreparedExport prepared=new PreparedExport(folder,file,spec,scope,epoch);
+            preparedExports.put(token,prepared);
+            if(epoch!=exportEpoch.get()){if(preparedExports.remove(token,prepared))prepared.discard();throw new IOException("Export expired");}
+            handler.postDelayed(()->{if(preparedExports.remove(token,prepared))prepared.discard();},60000L);
+            call.resolve(new JSObject().put("token",token));
+        }catch(Exception e){if(folder!=null){File[] children=folder.listFiles();if(children!=null)for(File child:children)child.delete();folder.delete();}call.reject("Could not prepare export");}});
+    }
+    @PluginMethod public void discardTransferExport(PluginCall call){
+        String token=call.getString("token"),scope=call.getString("scope");PreparedExport entry=token==null?null:preparedExports.get(token);
+        if(entry!=null&&entry.scope.equals(scope)&&preparedExports.remove(token,entry))entry.discard();
+        call.resolve();
+    }
+    @PluginMethod public void presentTransferExport(PluginCall call){
+        String token=call.getString("token"),scope=call.getString("scope"),mode=call.getString("mode");
+        if(token==null||!validExportScope(scope)||!("share".equals(mode)||"save".equals(mode))){call.reject("Invalid export action");return;}
+        getActivity().runOnUiThread(()->{
+            PreparedExport entry=preparedExports.get(token);
+            if(entry==null||!entry.scope.equals(scope)||!preparedExports.remove(token,entry)){call.reject("Export expired");return;}
+            try{
+                if(entry.epoch!=exportEpoch.get()||android.os.SystemClock.elapsedRealtime()>entry.expires)throw new IOException("Export expired");
+                if("save".equals(mode)){
+                    if(pendingExportSave!=null)throw new IOException("Save picker already open");
+                    pendingExportSave=entry;
+                    Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(entry.spec.mime).putExtra(Intent.EXTRA_TITLE,entry.spec.name);
+                    startActivityForResult(call,picker,"exportSelected");
+                }else{
+                    Uri uri=androidx.core.content.FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".fileprovider",entry.file);
+                    Intent send=new Intent(Intent.ACTION_SEND).setType(entry.spec.mime).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(android.content.ClipData.newRawUri(entry.spec.name,uri));
+                    getActivity().startActivity(Intent.createChooser(send,"Share file"));call.resolve(new JSObject().put("presented",true));
+                }
+            }catch(Exception e){if(pendingExportSave==entry)pendingExportSave=null;entry.discard();call.reject("Export picker unavailable");}
+        });
+    }
     @ActivityCallback private void exportSelected(PluginCall call,ActivityResult result){
-        if(call==null)return;
-        if(result.getResultCode()!=Activity.RESULT_OK||result.getData()==null||result.getData().getData()==null){call.resolve(new JSObject().put("cancelled",true));return;}
+        PreparedExport entry=pendingExportSave;pendingExportSave=null;
+        if(entry==null){if(call!=null)call.reject("Export expired");return;}
+        if(call==null){entry.discard();return;}
+        if(result.getResultCode()!=Activity.RESULT_OK||result.getData()==null||result.getData().getData()==null){entry.discard();call.resolve(new JSObject().put("cancelled",true));return;}
         Uri destination=result.getData().getData();
         executor.execute(()->{try{
-            File source=completeTransfer(call.getString("token"));exportSpec(call,source);
             if(!"content".equals(destination.getScheme()))throw new IOException("Invalid destination");
-            try(InputStream in=new FileInputStream(source);OutputStream out=getContext().getContentResolver().openOutputStream(destination,"wt")){if(out==null)throw new IOException();copyBounded(in,out,MAX_TRANSFER);}
+            try(InputStream in=new FileInputStream(entry.file);OutputStream out=getContext().getContentResolver().openOutputStream(destination,"wt")){if(out==null)throw new IOException();copyBounded(in,out,MAX_TRANSFER);}
             call.resolve(new JSObject().put("saved",true));
-        }catch(Exception e){call.reject("Could not save exported file");}});
+        }catch(Exception e){call.reject("Could not save exported file");}finally{entry.discard();}});
     }
     private byte[] readBounded(InputStream stream,int limit)throws IOException{
         if(stream==null)throw new IOException();ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[32768];int n;

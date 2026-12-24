@@ -28,6 +28,22 @@ async function nativeEditorSmoke(){
  }
  child.remove();check(!childReply,'Same-origin child gained native device capability');
  phase('native-secret');const key='notebooks-ci-runtime-check',value='synthetic-ci-keychain-roundtrip';await native.setSecret({key,value});const info=await native.getSecret({key});check(info?.value===value,'Workspace secure storage round trip failed');await native.deleteSecret({key});const cleared=await native.getSecret({key});check(cleared?.value===null,'Workspace secure storage delete failed');
+ phase('native-export-stage');
+ const raw=btoa('%PDF-1.7'),scope=crypto.randomUUID(),other=crypto.randomUUID();
+ const {token:out}=await native.createTransfer({name:'native-fixture.pdf',size:8});
+ try{
+   await native.writeChunk({token:out,offset:0,base64:raw});
+   const {token:prepared}=await native.prepareTransferExport({token:out,name:'native-fixture.pdf',mimeType:'application/pdf',scope});
+   check(prepared,'Native prepared export token missing');
+   let wrong=false;try{await native.presentTransferExport({token:prepared,scope:other,mode:'share'});}catch{wrong=true;}
+   check(wrong,'Wrong export scope could present');
+   await native.discardTransferExport({token:prepared,scope});
+   let expired=false;try{await native.presentTransferExport({token:prepared,scope,mode:'save'});}catch{expired=true;}
+   check(expired,'Discarded native export could present');
+   const later=await native.prepareTransferExport({token:out,name:'native-fixture.pdf',mimeType:'application/pdf',scope:other});
+   check(later.token&&later.token!==prepared,'Fresh native export after cancellation failed');
+   await native.discardTransferExport({token:later.token,scope:other});
+ }finally{await native.releaseTransfer({token:out});}
  phase('new-notebook');click('newNotebook');
  const dialog=await wait(()=>document.querySelector('#dialog[open]'),'new notebook dialog');
  const name=dialog.querySelector('input[type=text]');name.value='Native runtime validation';
