@@ -1,3 +1,4 @@
+import {cleanPaper,cleanPageMeta,applyPageMeta,withoutBackground,NOTE_SIZE} from './paper.js';
 import {STUDY_KINDS,cleanReference,cleanOrganization,validateStudyEvent,reduceStudy,sourceUrl} from './study.js';
 import {cleanObject,cleanObjectPatch,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
 const DB = 'workspace-library-v1';
@@ -23,10 +24,10 @@ export function cleanCourseContext(raw,{page=false}={}){
  if(raw.conceptIds!=null){if(!Array.isArray(raw.conceptIds)||raw.conceptIds.length>100)throw Error('Invalid concept IDs');context.conceptIds=[...new Set(raw.conceptIds.map(v=>id(v,'concept')))];}}
  return context;
 }
-const page=(template='blank',id=uuid(),context=null)=>({id,template:tpl(template),...(context?{context:cleanCourseContext(context,{page:true})}:{})});
-const storedPage=p=>{if(!p||typeof p.id!=='string'||!/^[-\w]{1,80}$/.test(p.id))throw new Error('Invalid page ID');return page(p.template,p.id,p.context);};
+const page=(template='blank',id=uuid(),context=null,paper=null)=>({id,template:tpl(template),...(context?{context:cleanCourseContext(context,{page:true})}:{}),...(paper?{paper:cleanPaper(paper)}:{})});
+const storedPage=p=>{if(!p||typeof p.id!=='string'||!/^[-\w]{1,80}$/.test(p.id))throw new Error('Invalid page ID');return applyPageMeta(page(p.template,p.id,p.context,p.paper),cleanPageMeta({id:p.id,...('bookmarked'in p?{bookmarked:p.bookmarked}:{}),...('outlineTitle'in p?{outlineTitle:p.outlineTitle}:{})}));};
 const sortEvents=(a,b)=>a.clock-b.clock||a.id.localeCompare(b.id);
-function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','course-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');return validateStudyEvent(validateObjectEvent(e));}
+function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','course-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');if(e.kind==='patch'&&'pageMeta'in e.payload)cleanPageMeta(e.payload.pageMeta);return validateStudyEvent(validateObjectEvent(e));}
 export function reduceEvents(events){
  const sorted=[...events].map(safeEvent).sort(sortEvents), create=sorted.find(e=>e.kind==='create');
  if(!create)return null;
@@ -41,6 +42,7 @@ export function reduceEvents(events){
    if('title'in q)doc.title=safeTitle(q.title);
    if('provider'in q)doc.provider=q.provider||null;
    if('source'in q)doc.source=q.source||null;
+   if(q.pageMeta){const meta=cleanPageMeta(q.pageMeta),target=doc.pages.find(x=>x.id===meta.id);if(target)applyPageMeta(target,meta,{notebook:doc.type==='notebook'});}
    // Only initial PDF layout uses page assignment. Notebook page modifications are events.
    if(doc.type==='pdf'&&Array.isArray(q.pages)&&doc.pages.length===0)doc.pages=q.pages.map(x=>storedPage({...x,template:'blank'})).filter(x=>!removed.has(x.id));
  }
@@ -70,7 +72,7 @@ export function reduceEvents(events){
   }
  }
  }
- doc.objects=reduceObjects(sorted,doc.pages);
+ const backgrounds=new Map(doc.pages.filter(p=>p.paper?.backgroundId).map(p=>[p.id,p.paper.backgroundId]));doc.objects=reduceObjects(sorted,doc.pages).filter(o=>!o.paperBackground||backgrounds.get(o.pageId)===o.id);
  doc.study=reduceStudy(sorted);
  return doc;
 }
@@ -142,26 +144,55 @@ export class Library {
    await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return updated;
   });
  }
- async createBoundNotebook(title,template,binding){
+ // One user-invoked request may be delivered more than once by a launcher.
+ // The notebook and request receipt share a transaction. Retry opens the
+ // existing note, never silently creates a second one or changes its owner.
+ async createQuickNote(requestId,title,{binding=null,template='ruled'}={}){
+  if(typeof requestId!=='string'||!/^[-\w]{1,90}$/.test(requestId))throw Error('Invalid quick note request');
+  if(binding&&(!['google','microsoft'].includes(binding.provider)||typeof binding.accountId!=='string'||!binding.accountId))throw Error('Invalid quick note destination');
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const state=t.objectStore('state'),docs=t.objectStore('docs'),events=t.objectStore('events'),key='quick-note:'+requestId,prior=await req(state.get(key));
+   if(prior){const doc=await req(docs.get(prior.id)),stored=await req(state.get('binding:'+prior.id));if(!doc||doc.deleted||(binding?stored?.provider!==binding.provider||stored?.accountId!==binding.accountId:!!stored))throw Error('Quick note request already used by another notebook or account');return doc;}
+   const id=uuid(),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1),e={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title:safeTitle(title),provider:binding?.provider||null,pages:[page(template)]}};
+   await req(state.put(clock,'clock'));if(binding)await req(state.put({provider:binding.provider,accountId:binding.accountId},'binding:'+id));
+   await req(events.add(e));const doc=reduceEvents([e]);await req(docs.put(doc));await req(state.put({id},key));return doc;
+  });
+ }
+ async createBoundNotebook(title,template,binding,{paper=null}={}){
   if(binding?.provider!=='google'||!binding.accountId)throw Error('Connect Google Drive first');
   const id=uuid();
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const state=t.objectStore('state'),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
-   const event={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title,provider:binding.provider,pages:[page(template)]}};
+   const event={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title,provider:binding.provider,pages:[page(template,uuid(),null,paper)]}};
    await req(state.put(clock,'clock'));await req(state.put(binding,'binding:'+id));await req(t.objectStore('events').add(event));const doc=reduceEvents([event]);await req(t.objectStore('docs').put(doc));return doc;
   });
  }
- async createNotebook(title,template='blank',{provider=null}={}){return this._write('create',uuid(),{type:'notebook',title,provider,pages:[page(template)]});}
+ async createNotebook(title,template='blank',{provider=null,paper=null}={}){return this._write('create',uuid(),{type:'notebook',title,provider,pages:[page(template,uuid(),null,paper)]});}
  async importPdf(name,bytes,{provider=null,source=null,webUrl=null}={}){bytes=validatePdf(bytes);if(webUrl)source={...(source||{}),webUrl:sourceUrl(webUrl)};const hash=await sha256(bytes);return this._write('create',uuid(),{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider,source,contentHash:hash,size:bytes.length,pages:[]},bytes);}
  async update(id,patch){const doc=await this.get(id);if(!doc||doc.deleted)throw new Error('Document not found');const clean={};for(const key of ['title','provider','source'])if(key in patch)clean[key]=patch[key];if(doc.type==='pdf'&&'pages'in patch&&Array.isArray(patch.pages)&&doc.pages.length===0)clean.pages=patch.pages.map((p,i)=>({id:p.id||`pdf-${i+1}`,template:'blank'}));return this._write('patch',id,clean);}
- async addPage(id,template='blank',afterId=null,{context=null,pageId=uuid()}={}){
+ async addPage(id,template='blank',afterId=null,{context=null,pageId=uuid(),paper=null}={}){
  const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');
  if(doc.course&&(!context||context.courseId!==doc.course.courseId))throw Error('Select a course day and topic first');
  if(!doc.course&&context)throw Error('Not a course notebook');
  if(doc.pages.some(p=>p.id===pageId))return doc;
- return this._write('page-add',id,{page:page(template,pageId,context),afterId});
+ return this._write('page-add',id,{page:page(template,pageId,context,paper),afterId});
  }
  async deletePage(id,pageId){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');if(doc.course&&pageId.startsWith('section-'))throw Error('The first page of a course section cannot be deleted.');if(doc.pages.length<=1)throw new Error('A notebook needs at least one page');return this._write('page-delete',id,{id:pageId});}
+ // Backgrounds reuse normal content-addressed image objects. The patch and
+ // immutable asset write are atomic; concurrent choices retain non-selected
+ // source objects in history but only the current background is presented.
+ async setPaperBackground(id,pageId,paper,asset=null,template=null){
+  let base=withoutBackground(paper)||{...NOTE_SIZE,color:'#fffdf8',margin:NOTE_SIZE.width/16,spacing:NOTE_SIZE.width/24},value=null,bytes=null;
+  if(asset){bytes=validateAsset(asBytes(asset.bytes),asset.object);if(await sha256(bytes)!==asset.object.assetHash)throw Error('Paper image hash mismatch');value=cleanObject({...asset.object,id:uuid(),pageId,kind:'image',x:0,y:0,w:1,h:1,paperBackground:true});base=cleanPaper({...base,backgroundId:value.id});}
+  const meta=cleanPageMeta({id:pageId,paper:base,...(template?{template}:{})});
+  return this._run(['events','docs','bytes','state'],'readwrite',async t=>{
+   const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));if(!doc||doc.deleted||doc.type!=='notebook'||!doc.pages.some(p=>p.id===pageId))throw Error('Notebook page not found');
+   const prior=await req(events.index('doc').getAll(id));let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
+   if(value){const add={id:uuid(),docId:id,kind:'object-add',payload:{object:value},clock:clock++};await req(events.add(add));prior.push(add);await req(t.objectStore('bytes').put({id:'asset:'+id+':'+value.assetHash,bytes}));}
+   const patch={id:uuid(),docId:id,kind:'patch',payload:{pageMeta:meta},clock};await req(events.add(patch));prior.push(patch);await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return updated;
+  });
+ }
+ async setPageMeta(id,pageId,changes){const doc=await this.get(id),target=doc?.pages?.find(p=>p.id===pageId);if(!doc||doc.deleted||!target)throw Error('Page not found');const meta=cleanPageMeta({...changes,id:pageId});if(doc.type!=='notebook'&&('paper'in meta||'template'in meta))throw Error('PDF paper cannot be changed');const next=applyPageMeta({...target},meta,{notebook:doc.type==='notebook'});if(JSON.stringify(next)===JSON.stringify(target))return doc;return this._write('patch',id,{pageMeta:meta});}
  async setPageTemplate(id,pageId,template){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted||!doc.pages.some(p=>p.id===pageId)||!allowedTemplate.has(template))throw new Error('Invalid notebook page or template');return this._write('page-template',id,{id:pageId,template});}
  async movePage(id,pageId,targetIndex){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted)throw new Error('Not a notebook');if(!Number.isInteger(targetIndex))throw new Error('Invalid page position');
  if(doc.course){const from=doc.pages.find(p=>p.id===pageId),to=doc.pages[targetIndex];if(!from||!to||from.id.startsWith('section-')||to.id.startsWith('section-')||from.context?.dayId!==to.context?.dayId||from.context?.topicId!==to.context?.topicId)throw Error('Reorder additional pages within the same course section only');}
@@ -199,8 +230,8 @@ export class Library {
   });
  }
  async addObject(id,pageId,object,{bytes}={}){const doc=await this.get(id);if(!doc||doc.deleted||!doc.pages.some(p=>p.id===pageId))throw Error('Page not found');const value=cleanObject({...object,id:uuid(),pageId});let asset;if(value.kind==='image'||value.kind==='audio'){if(!bytes)throw Error('Media bytes required');bytes=validateAsset(asBytes(bytes),value);if(await sha256(bytes)!==value.assetHash)throw Error('Media hash mismatch');asset={hash:value.assetHash,bytes};}return this._write('object-add',id,{object:value},null,asset);}
- async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted)throw Error('Object not found');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
- async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===objectId))return doc;return this._write('object-remove',id,{id:objectId});}
+ async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted||object.paperBackground)throw Error('Object not found or locked as paper');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
+ async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===objectId&&!o.paperBackground))return doc;return this._write('object-remove',id,{id:objectId});}
  async asset(id,hash){const row=await this._run(['bytes'],'readonly',t=>req(t.objectStore('bytes').get('asset:'+id+':'+hash)));return row?.bytes?asBytes(row.bytes):null;}
  async putAsset(id,object,bytes){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Media does not belong to this document');bytes=validateAsset(asBytes(bytes),object);if(await sha256(bytes)!==object.assetHash)throw Error('Media hash mismatch');return this._run(['bytes'],'readwrite',t=>req(t.objectStore('bytes').put({id:'asset:'+id+':'+object.assetHash,bytes})));}
  async addStudyReference(id,ref){const doc=await this.get(id);if(!doc||doc.deleted)throw Error('Document not found');const reference=cleanReference({...ref,id:ref.id||uuid()});if(reference.pageId!=null&&!doc.pages.some(p=>p.id===reference.pageId))throw Error('Page not found');return this._write('study-add',id,{reference});}
@@ -288,3 +319,4 @@ export async function fetchPdfUrl(raw,{maxBytes=MAX_PDF_BYTES,signal}={}){
  const path=responseFileName(response.headers.get('content-disposition'))||safeDecode(url.pathname.split('/').pop()||'Downloaded.pdf');
  return {name:safeTitle(path.endsWith('.pdf')?path:path+'.pdf'),bytes:validatePdf(bytes,maxBytes)};
 }
+

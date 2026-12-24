@@ -16,7 +16,7 @@ export class CourseNotebooks{
  async list(){let b;try{b=await this.connection();}catch{return [];}const docs=await this.library.list();const out=[];for(const doc of docs)if(doc.course)try{await this.assertAccess(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
  async assertDriveNotebook(doc,binding){if(!doc||doc.deleted||doc.type!=='notebook')throw Error('Notebook unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId)throw Error('This notebook belongs to another storage account or is local-only.');if(doc.course)await this.assertAccess(doc,b);return b;}
  async listDrive(){let b;try{b=await this.connection();}catch{return [];}const out=[];for(const doc of await this.library.list())try{await this.assertDriveNotebook(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
- async createDriveNotebook(title,template='ruled',expectedAccountId=null){const binding=await this.connection();if(expectedAccountId&&binding.accountId!==expectedAccountId)throw Error('Drive account changed. Open New notebook again.');const doc=await this.library.createBoundNotebook(title,template,binding);await this.assertDriveNotebook(doc);return doc;}
+ async createDriveNotebook(title,template='ruled',expectedAccountId=null,{paper=null}={}){const binding=await this.connection();if(expectedAccountId&&binding.accountId!==expectedAccountId)throw Error('Drive account changed. Open New notebook again.');const doc=await this.library.createBoundNotebook(title,template,binding,{paper});await this.assertDriveNotebook(doc);return doc;}
  async open(raw,{online=globalThis.navigator?.onLine!==false}={}){
   const context=cleanCourseContext(raw,{page:true}),template=raw.sections||[];if(!Array.isArray(template)||template.length>2999)throw Error('Invalid course template');const sections=template.map(section=>cleanCourseContext({...section,courseId:context.courseId,courseTitle:context.courseTitle},{page:true}));const binding=await this.connection(),id=await courseNotebookId(binding.accountId,context.courseId);
   const key=id+':'+context.dayId+':'+(context.topicId||'');
@@ -59,10 +59,10 @@ export class CourseNotebooks{
   const reference={id:referenceId,pageId,kind,title,url:context.sourceUrl,pdfPage:context.sourcePage,timestamp:context.sourceTime,excerpt:context.sourceTime!=null?'Video timestamp: '+context.sourceTime+' seconds':context.sourcePage!=null?'PDF page '+context.sourcePage:''};
   return this.library.ensureStudyReference(id,reference,binding,{explicit});
  }
- async addPage(id,context,afterId=null,template='ruled'){
+ async addPage(id,context,afterId=null,template='ruled',{paper=null}={}){
   const doc=await this.library.get(id);await this.assertAccess(doc);
   const clean=cleanCourseContext(context,{page:true});if(clean.courseId!==doc.course.courseId)throw Error('Course does not match');
   const existing=pagesFor(doc,clean.dayId,clean.topicId).filter(p=>p.context.topicId===clean.topicId);if(afterId&&!existing.some(p=>p.id===afterId))throw Error('Page belongs to a different section');
-  return this.library.addPage(id,template,afterId||existing.at(-1)?.id||null,{context:clean});
+  return this.library.addPage(id,template,afterId||existing.at(-1)?.id||null,{context:clean,paper});
  }
 }

@@ -5,7 +5,7 @@ function trustedHost(){
  return null;
 }
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
-export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel,host=trustedHost(),report=()=>{}}={}){
+export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel,action,host=trustedHost(),report=()=>{}}={}){
  let gesture=null,disposed=false;
  const validSample=p=>p&&[p.x,p.y,p.pressure,p.time].every(finite)&&[p.x,p.y,p.pressure].every(v=>v>=0&&v<=1);
  function event(sample,g,type='pointermove',batch=[sample]){
@@ -43,7 +43,7 @@ export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel
   abort();
  }
  let dispose;
- try{dispose=host?.register?.(canvas,receive,{active,key});}catch{dispose=null;}
+ try{dispose=host?.register?.(canvas,receive,{active,key,action:value=>{if(!gesture&&captureEnabled()&&['switchEraser','switchPrevious','showColorPalette','showInkAttributes','showContextualPalette'].includes(value))action?.(value);}});}catch{dispose=null;}
  return {
   suppressDOM(event){return event?.pointerType==='pen'&&!event.nativePencil&&captureEnabled();},
   cancel:abort,
@@ -51,3 +51,4 @@ export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel
   dispose(){abort();disposed=true;try{dispose?.();}catch{}}
  };
 }
+

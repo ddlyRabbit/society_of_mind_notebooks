@@ -67,7 +67,7 @@ export function findPlacement(objects,w,h,{margin=.055,gap=.027}={}){
  return null;
 }
 function placeObject(doc,page,object){
- const objects=(doc.objects||[]).filter(o=>o.pageId===page.id);let geom=findPlacement(objects,object.w,object.h),shrank=false;
+ const objects=(doc.objects||[]).filter(o=>o.pageId===page.id&&!o.paperBackground);let geom=findPlacement(objects,object.w,object.h),shrank=false;
  if(!geom&&object.kind==='image'){let w=object.w,h=object.h;for(let i=0;i<5&&!geom;i++){w*=.84;h*=.84;if(w<.12||h<.065)break;geom=findPlacement(objects,w,h);if(geom)shrank=true;}}
  if(!geom)throw Error('No room on this page. Move an existing item or select a different page, then try again.');
  return {value:{...object,...geom},shrank};
@@ -118,9 +118,10 @@ async function imageFor(doc,o,readAsset){
  if(await sha256(bytes)!==o.assetHash)throw Error('Image hash mismatch');
  return decodeImage(bytes,o.mime);
 }
+function pageObjects(doc,pageId){const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),background=doc.pages?.find(p=>p.id===pageId)?.paper?.backgroundId;return objects.filter(o=>!o.paperBackground||o.id===background).sort((a,b)=>Number(b.paperBackground===true)-Number(a.paperBackground===true));}
 export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null}={}){
  if((doc.objects||[]).some(o=>o.pageId===pageId&&o.fontFamily==='handwriting'))await ensureHandwritingFont();
- for(const o of (doc.objects||[]).filter(o=>o.pageId===pageId)){
+ for(const o of pageObjects(doc,pageId)){
   let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
   catch(error){if(strict)throw error;}
   try{renderObject(ctx,o,w,h,image,!strict,projection);}finally{image?.close?.();}
@@ -150,10 +151,10 @@ export class ObjectEditor {
    if(item){e.preventDefault();const file=item.getAsFile();if(file)this.insertImage(file).catch(report);}
   });
  }
- getSelection(){return this.objects.find(o=>o.id===this.selected);}
+ getSelection(){return this.objects.find(o=>o.id===this.selected&&!o.paperBackground);}
  async show(doc,page,rawStrokes=[]){
   const version=++this.version,changed=this.docId!==doc.id||this.pageId!==page.id;if(changed)this.clearSelection();if(this.docId!==doc.id)this.closePlayer();
-  this.docId=doc.id;this.pageId=page.id;this.objects=(doc.objects||[]).filter(o=>o.pageId===page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.drag=null;if(!this.getSelection())this.clearSelection();
+  this.docId=doc.id;this.pageId=page.id;this.objects=pageObjects(doc,page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.drag=null;if(!this.getSelection())this.clearSelection();
   const wanted=new Set(this.objects.filter(o=>o.kind==='image').map(o=>o.assetHash));for(const [key,image] of this.images)if(changed||!wanted.has(key)){image.close?.();this.images.delete(key);}
   if(this.objects.some(o=>o.fontFamily==='handwriting'))await ensureHandwritingFont();if(version!==this.version)return;this.paint();
   await Promise.all(this.objects.filter(o=>o.kind==='image'&&!this.images.has(o.assetHash)).map(async o=>{
@@ -185,7 +186,7 @@ export class ObjectEditor {
   if(this.drag||this.history.active||e.button!==0)return;e.preventDefault();
   const p=this.point(e),selected=this.getSelection(),r=this.canvas.getBoundingClientRect();
   const handle=selected&&Math.abs(p.x-selected.x-selected.w)*r.width<25&&Math.abs(p.y-selected.y-selected.h)*r.height<25;
-  const selectable=this.objects.filter(o=>!o.cleanup||this.cleanupProjection?.fallback.has(o.id)||(this.cleanupProjection?.lines.get(o.id)||[]).length);
+  const selectable=this.objects.filter(o=>!o.paperBackground&&(!o.cleanup||this.cleanupProjection?.fallback.has(o.id)||(this.cleanupProjection?.lines.get(o.id)||[]).length));
   const found=handle?selected:objectAt(selectable,p.x,p.y);
   if(!found){this.clearSelection();return;}this.selected=found.id;if(found.cleanup&&!this.cleanupProjection?.fallback.has(found.id)){this.positionSelection(found);return;}const target=e.currentTarget;target.setPointerCapture?.(e.pointerId);
   this.drag={pointerId:e.pointerId,target,object:found,start:p,mode:handle?'resize':'move',doc:this.docId,page:this.pageId,preview:found};this.positionSelection(found);
@@ -279,3 +280,4 @@ export class ObjectEditor {
   controls.append(formButton('Cancel',()=>this.dialog.close()),save);wrap.append(controls);this.dialog.replaceChildren(wrap);this.dialog.showModal();textarea.focus();
  }
 }
+

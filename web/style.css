@@ -100,3 +100,30 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 
 /* Page input is unavailable until the selected document and ink finish rendering. */
 #pageLoading{position:absolute;inset:0;display:grid;place-items:center;padding:16px;color:var(--muted);background:var(--panel);font-size:15px;font-weight:600;z-index:6;cursor:wait;touch-action:none;text-align:center}#pageFrame[data-page-ready=false] #inkCanvas{pointer-events:none;cursor:wait}
+
+/* Optional continuous mode. The one authoritative canvas remains active;
+   neighboring previews are bounded, noneditable until explicitly activated. */
+#pageArea.continuous-mode{display:block;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;touch-action:pan-y}
+.continuous-pages{position:relative;margin:0 auto;min-height:0;isolation:isolate;touch-action:pan-y}
+.continuous-mode #pageFrame{position:absolute;z-index:2;outline:1px solid var(--accent);outline-offset:-1px;margin:0}
+.continuous-preview{position:absolute;display:block;overflow:hidden;padding:0;border:0;border-radius:0;background:#fffdf8;box-shadow:var(--shadow);touch-action:pan-y;white-space:normal}
+.continuous-preview canvas{display:block;width:100%;height:100%;pointer-events:none}
+.continuous-page-label{position:absolute;bottom:5px;right:5px;padding:2px 9px;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:8px;font-size:12px;opacity:.86;pointer-events:none}
+.continuous-preview:not(.rendered) canvas{opacity:0}
+.continuous-preview.failed{background:var(--panel)}
+.writing-window-controls{display:flex;align-items:center;gap:6px;overflow:auto;padding:5px 10px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0}
+.writing-window-controls button{min-height:36px;padding:4px 9px}
+.writing-window-controls label{font-size:12px;white-space:nowrap;display:flex;gap:4px;align-items:center}
+.paper-custom{border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:14px}
+.paper-custom summary{cursor:pointer;font-weight:600}
+.page-nav-tabs{display:flex;gap:5px;overflow:auto;padding:4px 0}
+.page-nav-tabs button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.page-nav-row{align-items:stretch;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:5px 0}
+.page-nav-go{display:flex;align-items:center;gap:8px;min-width:130px;white-space:normal!important;overflow-wrap:anywhere}
+.page-thumb{display:block;flex:0 0 51px;width:51px;height:72px;background:#fffdf8;border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.page-thumb canvas{width:100%;height:100%;object-fit:contain;display:block}
+.page-nav-actions{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.page-nav-actions button{padding:4px 7px;min-height:36px;font-size:12px}
+.quick-note{display:inline-flex;align-items:center;gap:4px;padding:4px 6px;font-size:12px;color:var(--accent);white-space:nowrap;min-height:40px}
+.quick-note .ui-icon{width:16px;height:16px}
+@media(max-width:350px){.quick-note span{display:none}.quick-note{width:42px;justify-content:center}}
