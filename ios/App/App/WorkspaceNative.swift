@@ -1,4 +1,7 @@
 import UIKit
+import VisionKit
+import WebKit
+import LocalAuthentication
 import Capacitor
 import UniformTypeIdentifiers
 import Security
@@ -41,6 +44,8 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         .init(name: "openAppStore", returnType: CAPPluginReturnPromise)
     ]
     private var folderCall: CAPPluginCall?
+    private var exportCall: CAPPluginCall?
+    private var exportDirectory: URL?
     private var webSession: ASWebAuthenticationSession?
     private var googleBusy = false
     private let fileQueue = DispatchQueue(label: "notebooks.folder", qos: .userInitiated)
@@ -199,7 +204,7 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
     }
     @objc func pickFolder(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard self.folderCall == nil, let vc = self.bridge?.viewController else { call.reject("Folder picker unavailable"); return }
+            guard self.folderCall == nil, self.exportCall == nil, let vc = self.bridge?.viewController else { call.reject("Folder picker unavailable"); return }
             self.folderCall = call
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
             picker.allowsMultipleSelection = false
@@ -208,9 +213,11 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         }
     }
     public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        if let call=exportCall {finishExportPicker(call,cancelled:true);return}
         folderCall?.reject("Folder selection canceled"); folderCall = nil
     }
     public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let call=exportCall {finishExportPicker(call,cancelled:urls.isEmpty);return}
         guard let call = folderCall else { return }
         folderCall = nil
         guard let url = urls.first, url.startAccessingSecurityScopedResource() else { call.reject("Could not access selected folder"); return }
@@ -419,26 +426,51 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
             call.resolve(["path":path])
         } catch { call.reject("Could not write transferred file") } }
     }
+    private func finishExportPicker(_ call:CAPPluginCall,cancelled:Bool){
+        if let dir=exportDirectory{try? FileManager.default.removeItem(at:dir)}
+        exportDirectory=nil;exportCall=nil
+        call.resolve(cancelled ? ["cancelled":true] : ["saved":true])
+    }
     @objc func shareTransfer(_ call: CAPPluginCall) {
         fileQueue.async { do {
             guard let token=call.getString("token") else {throw StorageError.invalid}
             let (source,size)=try TransferRegistry.shared.file(token)
             let handle=try FileHandle(forReadingFrom:source);defer {try? handle.close()}
-            guard (try source.resourceValues(forKeys:[.fileSizeKey]).fileSize)==size, (try handle.read(upToCount:5))==Data("%PDF-".utf8) else {throw StorageError.invalid}
-            var name=(call.getString("name") ?? "document").replacingOccurrences(of:"[^a-zA-Z0-9._-]",with:"_",options:.regularExpression)
-            if name.isEmpty||name.count>100{name="document"};if !name.lowercased().hasSuffix(".pdf"){name+=".pdf"}
+            guard size>0,size<=transferLimit,(try source.resourceValues(forKeys:[.fileSizeKey]).fileSize)==size else{throw StorageError.invalid}
+            let mime=call.getString("mimeType") ?? "application/pdf"
+            let ext:String
+            if mime=="application/pdf" {
+                guard (try handle.read(upToCount:5))==Data("%PDF-".utf8) else{throw StorageError.invalid};ext=".pdf"
+            }else if mime=="application/zip"{
+                guard (try handle.read(upToCount:4))==Data([0x50,0x4b,0x03,0x04]) else{throw StorageError.invalid};ext=".somnb"
+            }else{throw StorageError.invalid}
+            let mode=call.getString("mode") ?? "share";guard mode=="share"||mode=="save" else{throw StorageError.invalid}
+            var name=(call.getString("name") ?? "document").replacingOccurrences(of:"[^\\p{L}\\p{N}._ -]",with:"_",options:.regularExpression).trimmingCharacters(in:.whitespacesAndNewlines)
+            if name.isEmpty||name.count>140||name=="."||name==".."{name="document"}
+            if !name.lowercased().hasSuffix(ext) && !(mime=="application/zip"&&name.lowercased().hasSuffix(".zip")){name+=ext}
             let unique=FileManager.default.temporaryDirectory.appendingPathComponent("exports/"+UUID().uuidString,isDirectory:true)
             try FileManager.default.createDirectory(at:unique,withIntermediateDirectories:true)
-            let file=unique.appendingPathComponent(name);try FileManager.default.copyItem(at:source,to:file)
+            let file=unique.appendingPathComponent(name)
+            do{try FileManager.default.copyItem(at:source,to:file)}catch{try? FileManager.default.removeItem(at:unique);throw error}
             DispatchQueue.main.async {
-                guard let vc=self.bridge?.viewController else {call.reject("Share unavailable");return}
+                guard let vc=self.bridge?.viewController,vc.presentedViewController==nil,self.folderCall==nil,self.exportCall==nil else {
+                    try? FileManager.default.removeItem(at:unique);call.reject("Export picker unavailable");return
+                }
+                if mode=="save"{
+                    self.exportCall=call;self.exportDirectory=unique
+                    let picker=UIDocumentPickerViewController(forExporting:[file],asCopy:true);picker.delegate=self
+                    vc.present(picker,animated:true);return
+                }
                 let share=UIActivityViewController(activityItems:[file],applicationActivities:nil)
                 share.popoverPresentationController?.sourceView=vc.view
                 share.popoverPresentationController?.sourceRect=CGRect(x:vc.view.bounds.midX,y:vc.view.bounds.midY,width:1,height:1)
-                share.completionWithItemsHandler={_,_,_,_ in try? FileManager.default.removeItem(at:unique)}
-                vc.present(share,animated:true,completion:{call.resolve()})
+                share.completionWithItemsHandler={_,completed,_,error in
+                    try? FileManager.default.removeItem(at:unique)
+                    if error != nil{call.reject("Share failed")}else{call.resolve(completed ? ["presented":true] : ["cancelled":true])}
+                }
+                vc.present(share,animated:true)
             }
-        }catch{call.reject("Could not share transferred PDF")}}
+        }catch{call.reject("Could not prepare exported file")}}
     }
     @objc func downloadPdf(_ call: CAPPluginCall) {
         let limit = min(transferLimit, max(1024, call.getInt("maxBytes") ?? transferLimit))
@@ -570,5 +602,161 @@ private final class PDFDownload: NSObject, URLSessionDataDelegate {
         var result: [String: Any] = ["token":token,"size":transferred,"name":name,"mimeType":"application/pdf"]
         if let disposition=finalDisposition,disposition.count<=4096 {result["contentDisposition"]=disposition}
         call.resolve(result)
+    }
+}
+
+
+// Native camera and device credentials are requested only from explicit UI.
+// No image data, biometric information or passcodes leave this device.
+@MainActor
+final class WorkspaceDeviceTools: NSObject, VNDocumentCameraViewControllerDelegate {
+    private var scanReply: ((URL?,Int,[String:Any])->Void)?
+    private var authentication: LAContext?
+    private var authReply: (([String:Any])->Void)?
+    static func validScope(challenge:String,doc:String,owner:String)->Bool{
+        challenge.range(of:"^[A-Za-z0-9_-]{16,128}$",options:.regularExpression) != nil &&
+        !doc.isEmpty&&doc.count<=180 && !owner.isEmpty&&owner.count<=240 &&
+        doc.unicodeScalars.allSatisfy{!CharacterSet.controlCharacters.contains($0)} &&
+        owner.unicodeScalars.allSatisfy{!CharacterSet.controlCharacters.contains($0)}
+    }
+    func scan(presenter:UIViewController,reply:@escaping (URL?,Int,[String:Any])->Void){
+        guard scanReply==nil,authReply==nil,presenter.presentedViewController==nil else{reply(nil,0,["error":"Another device prompt is open"]);return}
+        guard VNDocumentCameraViewController.isSupported else{reply(nil,0,["unavailable":true]);return}
+        scanReply=reply
+        let camera=VNDocumentCameraViewController();camera.delegate=self;presenter.present(camera,animated:true)
+    }
+    func documentCameraViewControllerDidCancel(_ controller:VNDocumentCameraViewController){
+        let reply=scanReply;scanReply=nil;controller.dismiss(animated:true){reply?(nil,0,["cancelled":true])}
+    }
+    func documentCameraViewController(_ controller:VNDocumentCameraViewController,didFailWithError error:Error){
+        let reply=scanReply;scanReply=nil;controller.dismiss(animated:true){reply?(nil,0,["unavailable":true])}
+    }
+    func documentCameraViewController(_ controller:VNDocumentCameraViewController,didFinishWith scan:VNDocumentCameraScan){
+        let reply=scanReply;scanReply=nil
+        controller.dismiss(animated:true){
+            guard (1...30).contains(scan.pageCount) else{reply?(nil,0,["error":"Scan up to 30 pages at a time"]);return}
+            let file=FileManager.default.temporaryDirectory.appendingPathComponent("scan-"+UUID().uuidString+".pdf")
+            do{
+                let renderer=UIGraphicsPDFRenderer(bounds:CGRect(x:0,y:0,width:612,height:792))
+                try renderer.writePDF(to:file){context in
+                    for index in 0..<scan.pageCount {
+                        autoreleasepool{
+                            let image=scan.imageOfPage(at:index)
+                            let longest=max(image.size.width,image.size.height),scale=min(1,1800/max(1,longest))
+                            let pixels=CGSize(width:max(1,image.size.width*scale),height:max(1,image.size.height*scale))
+                            let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=true
+                            let down=UIGraphicsImageRenderer(size:pixels,format:format).image{_ in image.draw(in:CGRect(origin:.zero,size:pixels))}
+                            let compressed=down.jpegData(compressionQuality:0.88).flatMap{UIImage(data:$0)} ?? down
+                            let ratio=min(612/pixels.width,792/pixels.height),size=CGSize(width:pixels.width*ratio,height:pixels.height*ratio)
+                            context.beginPage(withBounds:CGRect(origin:.zero,size:size),pageInfo:[:])
+                            compressed.draw(in:CGRect(origin:.zero,size:size))
+                        }
+                    }
+                }
+                let size=(try file.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0
+                guard size>0,size<=200*1024*1024 else{throw NSError(domain:"Scan",code:1,userInfo:nil)}
+                reply?(file,scan.pageCount,[:])
+            }catch{try? FileManager.default.removeItem(at:file);reply?(nil,0,["error":"Could not prepare scanned PDF"])}
+        }
+    }
+    func authenticate(challenge:String,doc:String,owner:String,reply:@escaping ([String:Any])->Void){
+        guard Self.validScope(challenge:challenge,doc:doc,owner:owner) else{reply(["error":"Invalid notebook unlock request"]);return}
+        guard authReply==nil,scanReply==nil else{reply(["error":"Another device prompt is open"]);return}
+        let context=LAContext();context.localizedCancelTitle="Cancel"
+        var error:NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:&error) else{reply(["unavailable":true]);return}
+        authentication=context;authReply=reply
+        context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"Verify on this device to unlock your notebook"){[weak self] success,error in
+            DispatchQueue.main.async{
+                guard let self,self.authentication===context,let callback=self.authReply else{return}
+                self.authentication=nil;self.authReply=nil;context.invalidate()
+                if success{
+                    callback(["verified":true,"challenge":challenge,"docId":doc,"owner":owner,"expiresAt":Int64(Date().timeIntervalSince1970*1000)+60000])
+                }else{
+                    let code=(error as? LAError)?.code
+                    callback(["verified":false,"cancelled":code == .userCancel || code == .systemCancel || code == .appCancel])
+                }
+            }
+        }
+    }
+    func invalidate(){let reply=authReply;authReply=nil;authentication?.invalidate();authentication=nil;reply?(["verified":false,"cancelled":true])}
+}
+
+@MainActor final class NativeQuickNoteQueue {
+    static let shared=NativeQuickNoteQueue()
+    static let event=Notification.Name("SoMNativeQuickNoteRequested")
+    private var pending:String?
+    @discardableResult func receive(_ item:UIApplicationShortcutItem)->Bool{
+        guard item.type=="co.societyofmind.notebooks.quick-note" else{return false}
+        pending=UUID().uuidString;NotificationCenter.default.post(name:Self.event,object:nil);return true
+    }
+    func take()->String?{let id=pending;pending=nil;return id}
+}
+
+@MainActor final class NotebooksDeviceBridge:NSObject,WKScriptMessageHandlerWithReply {
+    private let tools=WorkspaceDeviceTools()
+    private weak var webView:WKWebView?
+    private weak var presenter:UIViewController?
+    private var observer:NSObjectProtocol?
+    private var session=""
+    private var seenSessions=Set<String>()
+    private let io=DispatchQueue(label:"notebooks.scan.transfer",qos:.userInitiated)
+    private func trusted(_ url:URL?)->Bool{
+        guard let url else{return false}
+        return url.scheme=="capacitor"&&url.host=="localhost"&&url.port==nil&&url.user==nil&&url.password==nil&&["","/","/index.html"].contains(url.path)
+    }
+    func install(webView:WKWebView,presenter:UIViewController){
+        self.webView=webView;self.presenter=presenter
+        webView.configuration.userContentController.addScriptMessageHandler(self,contentWorld:.page,name:"notebooksDevice")
+        observer=NotificationCenter.default.addObserver(forName:NativeQuickNoteQueue.event,object:nil,queue:.main){[weak self] _ in
+            Task{@MainActor [weak self] in
+                guard let self,let webView=self.webView,self.trusted(webView.url) else{return}
+                webView.evaluateJavaScript("window.dispatchEvent(new Event('quickNoteRequested'))",completionHandler:nil)
+            }
+        }
+    }
+    deinit{if let observer{NotificationCenter.default.removeObserver(observer)}}
+    func background(){tools.invalidate()}
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,replyHandler:@escaping (Any?,String?)->Void){
+        guard message.name=="notebooksDevice",message.frameInfo.isMainFrame,trusted(message.frameInfo.request.url),trusted(webView?.url),
+              let request=message.body as? [String:Any],let method=request["method"] as? String,let requestedSession=request["session"] as? String,UUID(uuidString:requestedSession) != nil,
+              let bytes=try? JSONSerialization.data(withJSONObject:request),bytes.count<=4096 else{replyHandler(nil,"Native device action denied");return}
+        if requestedSession != session {
+            guard !seenSessions.contains(requestedSession) else{replyHandler(nil,"Device action expired");return}
+            if seenSessions.count>=1024{seenSessions.removeAll()}
+            session=requestedSession;seenSessions.insert(requestedSession);tools.invalidate()
+        }
+        let respond:([String:Any])->Void={[weak self] value in
+            guard let self,self.trusted(self.webView?.url),self.session==requestedSession else{
+                if let token=value["token"] as? String{try? TransferRegistry.shared.release(token)}
+                replyHandler(nil,"Device action expired");return
+            }
+            if let error=value["error"] as? String{replyHandler(nil,error)}else{replyHandler(value,nil)}
+        }
+        switch method{
+        case "probe":respond(["ready":true])
+        case "takeQuickNote":respond(NativeQuickNoteQueue.shared.take().map{["requestId":$0]} ?? [:])
+        case "authenticateNotebook":
+            guard let challenge=request["challenge"] as? String,let doc=request["docId"] as? String,let owner=request["owner"] as? String else{respond(["error":"Invalid unlock request"]);return}
+            tools.authenticate(challenge:challenge,doc:doc,owner:owner,reply:respond)
+        case "scanDocument":
+            guard let presenter else{respond(["unavailable":true]);return}
+            tools.scan(presenter:presenter){[weak self] file,pages,result in
+                guard let file else{respond(result);return}
+                guard let self else{try? FileManager.default.removeItem(at:file);respond(["error":"Scan expired"]);return}
+                self.io.async{
+                    var token:String?
+                    defer{try? FileManager.default.removeItem(at:file)}
+                    do{
+                        let (id,dest)=try TransferRegistry.shared.create();token=id
+                        let size=try copyBounded(file,dest,max:transferLimit)
+                        guard size>0 else{throw StorageError.invalid}
+                        TransferRegistry.shared.complete(id,size)
+                        DispatchQueue.main.async{respond(["token":id,"size":size,"name":"Scan.pdf","pageCount":pages,"mimeType":"application/pdf"])}
+                    }catch{if let token{try? TransferRegistry.shared.release(token)};DispatchQueue.main.async{respond(["error":"Could not read scanned PDF"])}}
+                }
+            }
+        default:replyHandler(nil,"Unknown native device action")
+        }
     }
 }

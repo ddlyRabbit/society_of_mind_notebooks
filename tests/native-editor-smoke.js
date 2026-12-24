@@ -10,6 +10,23 @@ async function nativeEditorSmoke(){
  await wait(()=>document.querySelector('#newNotebook')?.onclick,'editor initialization');
  const platform=window.Capacitor?.getPlatform?.();check(['android','ios'].includes(platform),'Must run on a native platform');
  const native=window.Capacitor?.Plugins?.WorkspaceNative;check(native,'Workspace native plugin missing');
+ phase('native-device-channel');
+ await import(new URL('./src/native-device.js',document.baseURI).href);
+ const device=window.notebooksDevice;check(device,'Trusted native device channel missing');
+ check((await device.probe()).ready===true,'Native main-frame device probe failed');
+ check(!(await device.takeQuickNote()).requestId,'No launcher action should create a quick note');
+ let rejected=false;try{const denied=await device.authenticateNotebook({challenge:'bad',docId:'fixture',owner:'fixture'});rejected=!denied?.verified;}catch{rejected=true;}
+ check(rejected,'Invalid notebook challenge was accepted');
+ const child=document.createElement('iframe');child.hidden=true;child.srcdoc='<html><body></body></html>';document.body.append(child);
+ await new Promise(r=>{if(child.contentDocument?.readyState==='complete')r();else child.onload=r;});
+ let childReply=false;
+ if(platform==='ios'){
+   try{const value=await child.contentWindow.webkit?.messageHandlers?.notebooksDevice?.postMessage({method:'probe',session:crypto.randomUUID()});childReply=!!value?.ready;}catch{}
+ }else{
+   const channel=child.contentWindow.notebooksDeviceBridge;
+   if(channel){channel.onmessage=()=>{childReply=true;};channel.postMessage(JSON.stringify({method:'probe',id:'child-probe',session:crypto.randomUUID()}));await sleep(1000);}
+ }
+ child.remove();check(!childReply,'Same-origin child gained native device capability');
  phase('native-secret');const key='notebooks-ci-runtime-check',value='synthetic-ci-keychain-roundtrip';await native.setSecret({key,value});const info=await native.getSecret({key});check(info?.value===value,'Workspace secure storage round trip failed');await native.deleteSecret({key});const cleared=await native.getSecret({key});check(cleared?.value===null,'Workspace secure storage delete failed');
  phase('new-notebook');click('newNotebook');
  const dialog=await wait(()=>document.querySelector('#dialog[open]'),'new notebook dialog');

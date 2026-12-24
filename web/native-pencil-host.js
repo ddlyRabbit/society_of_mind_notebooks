@@ -83,11 +83,11 @@
     scope.visualViewport?.addEventListener("scroll",listener,{passive:true});
     observed.set(scope,listener);
   }
-  function register(canvas,callback,{active=()=>true,key=()=>""}={}){
+  function register(canvas,callback,{active=()=>true,key=()=>"",action=null}={}){
     const scope=ownerFor(canvas);
     if(!scope||canvas?.tagName!=="CANVAS"||typeof callback!=="function")return ()=>{};
     entries.get(canvas)?.dispose();
-    const id="pencil-"+session+"-"+(++serial),e={canvas,callback,active,key,scope,id,epoch:1,ack:0,signature:"",pointer:null};
+    const id="pencil-"+session+"-"+(++serial),e={canvas,callback,active,key,action,scope,id,epoch:1,ack:0,signature:"",pointer:null};
     const observer=new scope.ResizeObserver(schedule);
     observer.observe(canvas);
     const frameObserver=scope!==window&&scope.frameElement?new ResizeObserver(schedule):null;
@@ -99,6 +99,10 @@
   function receive(batch){
     if(batch?.session!==session)return false;
     const e=byId.get(batch?.regionId);
+    if(batch?.phase==="action"){
+      if(!e||e.pointer||typeof e.action!=="function"||batch.epoch!==e.epoch||e.ack!==e.epoch||JSON.stringify(geometry(e))!==e.signature||!["switchEraser","switchPrevious","showColorPalette","showInkAttributes","showContextualPalette"].includes(batch.action))return false;
+      try{return e.action(batch.action)!==false;}catch{return false;}
+    }
     if(!e||!Number.isSafeInteger(batch.epoch)||!Number.isSafeInteger(batch.pointerId)||batch.pointerId>=0||
        !["begin","move","end","cancel"].includes(batch.phase)||!Array.isArray(batch.samples)||batch.samples.length>256)return false;
     if(batch.phase==="begin"){

@@ -10,6 +10,10 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.JavaScriptReplyProxy;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -51,6 +55,9 @@ public class WorkspaceNative extends Plugin {
     private String googleAccessToken;
     private Uri oauthRedirect;
     private ActivityResultLauncher<IntentSenderRequest> googleLauncher;
+    private WorkspaceDeviceTools deviceTools;
+    private String workspaceSession="";
+    private final Set<String> seenWorkspaceSessions=new HashSet<>();
     private final ArrayDeque<Intent> incomingShares = new ArrayDeque<>();
     private void enqueueShare(Intent intent) {
         if(intent==null || !Intent.ACTION_SEND.equals(intent.getAction()))return;
@@ -106,6 +113,39 @@ public class WorkspaceNative extends Plugin {
     }
 
     @Override public void load() {
+        MainActivity activity=(MainActivity)getActivity();
+        activity.quickNote.listen(()->{if(trustedWorkspace())bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('quickNoteRequested'))",null);});
+        deviceTools=new WorkspaceDeviceTools(activity,(uri,pages,reply)->executor.execute(()->{
+            String token=null;
+            try{
+                if(!"content".equals(uri.getScheme()))throw new IOException();
+                token=newTransfer();File file=transfer(token);long size;
+                try(InputStream in=getContext().getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(file)){size=copyBounded(in,out,MAX_TRANSFER);}
+                if(size<=0||!isPdf(file))throw new IOException();
+                expectedSizes.put(token,size);JSONObject response=new JSONObject().put("token",token).put("size",size).put("name","Scan.pdf").put("pageCount",pages).put("mimeType","application/pdf");reply.accept(response);
+            }catch(Exception e){if(token!=null){expectedSizes.remove(token);try{transfer(token).delete();}catch(Exception ignored){}}reply.accept(WorkspaceDeviceTools.result("error","Could not read scanned PDF"));}
+        }));
+        if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))try{
+            WebViewCompat.addWebMessageListener(bridge.getWebView(),"notebooksDeviceBridge",Collections.singleton("https://localhost"),(view,message,origin,main,reply)->{
+                if(!main||!"https".equals(origin.getScheme())||!"localhost".equals(origin.getHost())||(origin.getPort()!=-1&&origin.getPort()!=443)||!trustedWorkspace()||message.getType()!=WebMessageCompat.TYPE_STRING||message.getData()==null||message.getData().length()>4096)return;
+                try{
+                    JSONObject request=new JSONObject(message.getData());String id=request.optString("id",""),session=request.optString("session","");
+                    if(!id.matches("[A-Za-z0-9_-]{1,64}")||!session.matches("[0-9a-fA-F-]{36}"))return;
+                    if(!session.equals(workspaceSession)){
+                        if(seenWorkspaceSessions.contains(session))return;
+                        if(seenWorkspaceSessions.size()>=1024)seenWorkspaceSessions.clear();
+                        workspaceSession=session;seenWorkspaceSessions.add(session);deviceTools.invalidateAuth();
+                    }
+                    java.util.function.Consumer<JSONObject> respond=value->sendDevice(reply,id,session,value);
+                    switch(request.optString("method")){
+                        case "probe":respond.accept(WorkspaceDeviceTools.result("ready",true));break;
+                        case "takeQuickNote":String note=activity.quickNote.take();respond.accept(note==null?new JSONObject():WorkspaceDeviceTools.result("requestId",note));break;
+                        case "scanDocument":deviceTools.scan(respond);break;
+                        case "authenticateNotebook":deviceTools.authenticate(request.optString("challenge",null),request.optString("docId",null),request.optString("owner",null),respond);break;
+                    }
+                }catch(Exception ignored){}
+            });
+        }catch(Exception ignored){/* fail closed; no legacy device bridge */}
         Intent initial=getActivity().getIntent();
         enqueueShare(initial);
         // Avoid re-reading the initial share after a rotation/plugin recreation.
@@ -119,6 +159,22 @@ public class WorkspaceNative extends Plugin {
                 try { resolveGoogle(call, Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(result.getData())); }
                 catch (Exception e) { call.reject("Google authorization failed"); }
             });
+    }
+
+    private boolean trustedWorkspace(){
+        try{Uri url=Uri.parse(bridge.getWebView().getUrl());return "https".equals(url.getScheme())&&"localhost".equals(url.getHost())&&(url.getPort()==-1||url.getPort()==443)&&(url.getPath()==null||url.getPath().equals("/")||url.getPath().equals("/index.html"));}
+        catch(Exception e){return false;}
+    }
+    private void sendDevice(JavaScriptReplyProxy reply,String id,String session,JSONObject value){
+        getActivity().runOnUiThread(()->{
+            if(!trustedWorkspace()||!session.equals(workspaceSession)){discardScanResult(value);return;}
+            try{reply.postMessage(new JSONObject().put("id",id).put("result",value).toString());}
+            catch(Exception ignored){discardScanResult(value);}
+        });
+    }
+    private void discardScanResult(JSONObject value){
+        String token=value.optString("token","");
+        if(!token.isEmpty())executor.execute(()->{expectedSizes.remove(token);try{transfer(token).delete();}catch(Exception ignored){}});
     }
 
     @PluginMethod public void googleAuthorize(PluginCall call) {
@@ -210,6 +266,7 @@ public class WorkspaceNative extends Plugin {
             });
         }catch(Exception e){call.reject("Invalid authorization request");}
     }
+    @Override protected void handleOnDestroy(){if(deviceTools!=null)deviceTools.destroy();}
     @Override protected void handleOnNewIntent(Intent intent){
         if(Intent.ACTION_SEND.equals(intent.getAction())){enqueueShare(intent);return;}
         Uri r=intent.getData();
@@ -397,21 +454,63 @@ public class WorkspaceNative extends Plugin {
         try(InputStream in=new FileInputStream(source);OutputStream out=getContext().getContentResolver().openOutputStream(f.getUri(),"wt")){copyBounded(in,out,MAX_TRANSFER);}
         JSObject response=new JSObject();response.put("path",relative);call.resolve(response);
     }catch(Exception e){call.reject("Could not write transferred file");}});}
-    @PluginMethod public void shareTransfer(PluginCall call){executor.execute(()->{try{
-        File source=completeTransfer(call.getString("token"));if(!isPdf(source))throw new IOException();String name=call.getString("name","document.pdf").replaceAll("[^a-zA-Z0-9._-]","_");
-        if(name.isEmpty()||name.length()>100)name="document.pdf";if(!name.toLowerCase(Locale.ROOT).endsWith(".pdf"))name+=".pdf";
+    private static final class ExportSpec {
+        final String name,mime;
+        ExportSpec(String name,String mime){this.name=name;this.mime=mime;}
+    }
+    private ExportSpec exportSpec(PluginCall call,File source)throws IOException {
+        String mime=call.getString("mimeType","application/pdf");
+        String ext;
+        if("application/pdf".equals(mime)){if(!isPdf(source))throw new IOException("Invalid PDF");ext=".pdf";}
+        else if("application/zip".equals(mime)){
+            try(InputStream in=new FileInputStream(source)){
+                if(in.read()!=0x50||in.read()!=0x4b||in.read()!=0x03||in.read()!=0x04)throw new IOException("Invalid archive");
+            }
+            ext=".somnb";
+        }else throw new IOException("Unsupported export type");
+        if(source.length()<=0||source.length()>MAX_TRANSFER)throw new IOException("Invalid export size");
+        String name=call.getString("name","document"+ext).replaceAll("[^\\p{L}\\p{N}._ -]","_").trim();
+        if(name.isEmpty()||name.length()>140||name.equals(".")||name.equals(".."))name="document"+ext;
+        if(!name.toLowerCase(Locale.ROOT).endsWith(ext)&&!("application/zip".equals(mime)&&name.toLowerCase(Locale.ROOT).endsWith(".zip")))name+=ext;
+        return new ExportSpec(name,mime);
+    }
+    @PluginMethod public void shareTransfer(PluginCall call){executor.execute(()->{File folder=null;try{
+        File source=completeTransfer(call.getString("token"));ExportSpec spec=exportSpec(call,source);
+        String mode=call.getString("mode","share");
+        if("save".equals(mode)){
+            Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(spec.mime).putExtra(Intent.EXTRA_TITLE,spec.name);
+            getActivity().runOnUiThread(()->{try{startActivityForResult(call,picker,"exportSelected");}catch(Exception e){call.reject("Save picker unavailable");}});
+            return;
+        }
+        if(!"share".equals(mode))throw new IOException("Invalid export action");
         File shared=new File(getContext().getCacheDir(),"exports");if(!shared.exists()&&!shared.mkdirs())throw new IOException();
+        // A recipient may read after the chooser returns. Keep only the private
+        // grant-scoped copy for a bounded TTL; never expose the transfer journal.
         File[] old=shared.listFiles();if(old!=null)for(File dir:old)if(System.currentTimeMillis()-dir.lastModified()>86400000L){File[] children=dir.listFiles();if(children!=null)for(File child:children)child.delete();dir.delete();}
-        File folder=new File(shared,UUID.randomUUID().toString());if(!folder.mkdir())throw new IOException();
-        File file=new File(folder,name);try(InputStream in=new FileInputStream(source);OutputStream out=new FileOutputStream(file)){copyBounded(in,out,MAX_TRANSFER);}
+        folder=new File(shared,UUID.randomUUID().toString());if(!folder.mkdir())throw new IOException();
+        File file=new File(folder,spec.name);try(InputStream in=new FileInputStream(source);OutputStream out=new FileOutputStream(file)){copyBounded(in,out,MAX_TRANSFER);}
         Uri uri=androidx.core.content.FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".fileprovider",file);
+        final File tempFolder=folder;
         getActivity().runOnUiThread(()->{try{
-            Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri)
+            Intent send=new Intent(Intent.ACTION_SEND).setType(spec.mime).putExtra(Intent.EXTRA_STREAM,uri)
               .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            send.setClipData(android.content.ClipData.newRawUri("PDF",uri));
-            getActivity().startActivity(Intent.createChooser(send,"Share PDF"));call.resolve();
-        }catch(Exception e){call.reject("Share unavailable");}});
-    }catch(Exception e){call.reject("Could not share transferred PDF");}});}
+            send.setClipData(android.content.ClipData.newRawUri(spec.name,uri));
+            getActivity().startActivity(Intent.createChooser(send,"Share file"));
+            call.resolve(new JSObject().put("presented",true));
+        }catch(Exception e){file.delete();tempFolder.delete();call.reject("Share unavailable");}});
+    }catch(Exception e){if(folder!=null){File[] children=folder.listFiles();if(children!=null)for(File child:children)child.delete();folder.delete();}call.reject("Could not prepare export");}});}
+    @ActivityCallback private void exportSelected(PluginCall call,ActivityResult result){
+        if(call==null)return;
+        if(result.getResultCode()!=Activity.RESULT_OK||result.getData()==null||result.getData().getData()==null){call.resolve(new JSObject().put("cancelled",true));return;}
+        Uri destination=result.getData().getData();
+        executor.execute(()->{try{
+            File source=completeTransfer(call.getString("token"));exportSpec(call,source);
+            if(!"content".equals(destination.getScheme()))throw new IOException("Invalid destination");
+            try(InputStream in=new FileInputStream(source);OutputStream out=getContext().getContentResolver().openOutputStream(destination,"wt")){if(out==null)throw new IOException();copyBounded(in,out,MAX_TRANSFER);}
+            call.resolve(new JSObject().put("saved",true));
+        }catch(Exception e){call.reject("Could not save exported file");}});
+    }
     private byte[] readBounded(InputStream stream,int limit)throws IOException{
         if(stream==null)throw new IOException();ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[32768];int n;
         while((n=stream.read(buffer))!=-1){if(bytes.size()+n>limit)throw new IOException("File too large");bytes.write(buffer,0,n);}

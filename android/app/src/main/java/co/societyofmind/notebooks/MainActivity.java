@@ -1,13 +1,17 @@
 package co.societyofmind.notebooks;
 import android.os.Bundle;
+import android.content.Intent;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    final NativeQuickNote quickNote=new NativeQuickNote(this);
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WorkspaceNative.class);
         registerPlugin(HandwritingNative.class);
         registerPlugin(UpdateNative.class);
         super.onCreate(savedInstanceState);
         getBridge().getWebView().getSettings().setAllowFileAccess(false);
+        quickNote.install();quickNote.accept(getIntent());
     }
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);quickNote.accept(intent);}
 }
