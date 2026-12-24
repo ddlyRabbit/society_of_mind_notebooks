@@ -1,0 +1,47 @@
+// Shared course notebook identity and durable local-first engine. The cloud
+// adapter stores identical immutable events in each learner's own private Drive.
+import {cleanCourseContext,sha256} from './library.js';
+import {SyncEngine} from './sync.js';
+const bytes=s=>new TextEncoder().encode(s);
+const hash=(parts)=>sha256(bytes(parts.join('\0')));
+export const courseNotebookId=async(accountId,courseId)=>'course-'+(await hash(['som-course-v1',accountId,courseId])).slice(0,32);
+export const courseSectionPageId=async(context)=>'section-'+(await hash(['som-course-section-v1',context.courseId,context.dayId,context.topicId||''])).slice(0,32);
+export const pagesFor=(doc,dayId,topicId)=>doc.pages.filter(p=>p.context?.dayId===dayId&&(topicId===undefined||p.context.topicId===topicId));
+export class CourseNotebooks{
+ constructor({library,ink,cloudAdapter,sync}){
+  this.library=library;this.cloud=cloudAdapter;this.sync=sync||new SyncEngine(library,ink,{cloudAdapter});this.opens=new Map();
+ }
+ async connection(){const c=(await this.cloud.listConnections()).find(c=>c.provider==='google');if(!c?.accountId)throw Error('Connect your private Google Drive to open course notes.');return {provider:'google',accountId:c.accountId};}
+ async assertAccess(doc,binding){if(!doc?.course||doc.deleted)throw Error('Course notebook is unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId||doc.id!==await courseNotebookId(b.accountId,doc.course.courseId))throw Error('Connect the Drive account that owns these course notes.');return b;}
+ async list(){let b;try{b=await this.connection();}catch{return [];}const docs=await this.library.list();const out=[];for(const doc of docs)if(doc.course)try{await this.assertAccess(doc,b);out.push(doc);}catch{}return out;}
+ async assertDriveNotebook(doc,binding){if(!doc||doc.deleted||doc.type!=='notebook')throw Error('Notebook unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId)throw Error('This notebook belongs to another storage account or is local-only.');if(doc.course)await this.assertAccess(doc,b);return b;}
+ async listDrive(){let b;try{b=await this.connection();}catch{return [];}const out=[];for(const doc of await this.library.list())try{await this.assertDriveNotebook(doc,b);out.push(doc);}catch{}return out;}
+ async createDriveNotebook(title,template='ruled',expectedAccountId=null){const binding=await this.connection();if(expectedAccountId&&binding.accountId!==expectedAccountId)throw Error('Drive account changed. Open New notebook again.');const doc=await this.library.createBoundNotebook(title,template,binding);await this.assertDriveNotebook(doc);return doc;}
+ async open(raw,{online=globalThis.navigator?.onLine!==false}={}){
+  const context=cleanCourseContext(raw,{page:true}),template=raw.sections||[];if(!Array.isArray(template)||template.length>2999)throw Error('Invalid course template');const sections=template.map(section=>cleanCourseContext({...section,courseId:context.courseId,courseTitle:context.courseTitle},{page:true}));const binding=await this.connection(),id=await courseNotebookId(binding.accountId,context.courseId);
+  const key=id+':'+context.dayId+':'+(context.topicId||'');
+  if(this.opens.has(key))return this.opens.get(key);
+  const task=this._open(id,binding,context,online,sections).finally(()=>this.opens.delete(key));this.opens.set(key,task);return task;
+ }
+ async _open(id,b,context,online,sections){
+  let doc=await this.library.get(id),pending=false;
+  if(online){try{await this.sync.sync('google');}catch{pending=true;}}
+  const active=await this.connection();if(active.accountId!==b.accountId)throw Error('Drive account changed; reopen course notes.');
+  doc=await this.library.get(id);
+  if(!doc)doc=await this.library.createCourseNotebook(id,context,b);
+  await this.assertAccess(doc,b);
+  const pageId=await courseSectionPageId(context);
+  const entries=await Promise.all([...sections,context].map(async section=>({context:section,pageId:await courseSectionPageId(section)})));
+  const previousCount=doc.pages.length;
+  doc=await this.library.ensureCoursePages(id,entries,b);
+  if(!doc.pages.some(p=>p.id===pageId))throw Error('The original section was deleted. It will not be recreated.');
+  pending||=doc.pages.length!==previousCount;
+  return {document:doc,pageId,pending:pending||!online};
+ }
+ async addPage(id,context,afterId=null,template='ruled'){
+  const doc=await this.library.get(id);await this.assertAccess(doc);
+  const clean=cleanCourseContext(context,{page:true});if(clean.courseId!==doc.course.courseId)throw Error('Course does not match');
+  const existing=pagesFor(doc,clean.dayId,clean.topicId);if(afterId&&!existing.some(p=>p.id===afterId))throw Error('Page belongs to a different section');
+  return this.library.addPage(id,template,afterId||existing.at(-1)?.id||null,{context:clean});
+ }
+}
