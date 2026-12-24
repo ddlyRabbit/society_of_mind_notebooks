@@ -184,6 +184,9 @@ jobs:
             /tmp/notebooks-ios-runtime.png
             /tmp/notebooks-ios-log.txt
             /tmp/notebooks-ios-soak.jsonl
+            /tmp/notebooks-ios-memory.txt
+            /tmp/notebooks-ipad-layout.png
+            /tmp/notebooks-ipad-layout.json
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa

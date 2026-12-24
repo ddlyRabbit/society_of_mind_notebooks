@@ -35,6 +35,71 @@ method=r'''
             else { DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { self?.runNotebooksCISmoke(attempt: attempt + 1) } }
         }
     }
+    @MainActor private func verifyNotebooksSafeLayout(_ webView: WKWebView) async throws -> [[String:Any]] {
+        func fail(_ message:String) -> NSError { NSError(domain:"NotebooksCILayout",code:1,userInfo:[NSLocalizedDescriptionKey:message]) }
+        guard let scene = view.window?.windowScene else { throw fail("Native app scene unavailable") }
+        var results:[[String:Any]] = []
+        let probes:[(String,UIInterfaceOrientationMask,Bool,UIUserInterfaceStyle)] = [
+            ("portrait-light",.portrait,false,.light),("portrait-dark",.portrait,false,.dark),
+            ("landscape-dark",.landscapeLeft,true,.dark),("landscape-light",.landscapeLeft,true,.light)
+        ]
+        for (label,orientation,landscape,style) in probes {
+            overrideUserInterfaceStyle = style
+            if #available(iOS 16.0, *) {
+                setNeedsUpdateOfSupportedInterfaceOrientations()
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations:orientation))
+            }
+            var metrics:[String:Any] = [:]
+            var matched = false
+            for _ in 0..<80 {
+                try await Task.sleep(nanoseconds:100_000_000)
+                view.layoutIfNeeded()
+                guard scene.interfaceOrientation.isLandscape == landscape,
+                      landscape == (webView.bounds.width > webView.bounds.height),
+                      webView.bounds.width > 0,webView.bounds.height > 0 else { continue }
+                let value = try await webView.callAsyncJavaScript("""
+                const top=document.querySelector('.top'),brand=document.querySelector('.brand'),storage=document.querySelector('#cloudOpen'),shell=document.querySelector('.shell');
+                const t=top.getBoundingClientRect(),b=brand.getBoundingClientRect(),s=storage.getBoundingClientRect(),sh=shell.getBoundingClientRect(),css=getComputedStyle(top);
+                return {w:innerWidth,h:innerHeight,top:t.top,headerHeight:t.height,paddingTop:parseFloat(css.paddingTop),brandLeft:b.left,brandRight:b.right,brandTop:b.top,storageRight:s.right,shellBottom:sh.bottom,background:css.backgroundColor,dark:matchMedia('(prefers-color-scheme: dark)').matches};
+                """,arguments:[:],in:nil,contentWorld:.page)
+                metrics = value as? [String:Any] ?? [:]
+                guard metrics["dark"] as? Bool == (style == .dark),
+                      let w=metrics["w"] as? Double,let h=metrics["h"] as? Double,
+                      abs(w-Double(webView.bounds.width))<3,abs(h-Double(webView.bounds.height))<3 else { continue }
+                matched=true;break
+            }
+            guard matched else { throw fail("Actual orientation/appearance/viewport did not settle: "+label+" "+String(describing:metrics)) }
+            let safe = view.safeAreaLayoutGuide.layoutFrame, actual=webView.frame, insets=view.safeAreaInsets, scroll=webView.scrollView.adjustedContentInset
+            guard abs(actual.minX-safe.minX)<1,abs(actual.minY-safe.minY)<1,
+                  abs(actual.maxX-safe.maxX)<1,abs(actual.maxY-safe.maxY)<1,
+                  abs(scroll.top)<1,abs(scroll.bottom)<1,abs(scroll.left)<1,abs(scroll.right)<1 else { throw fail("WebView outside actual UIKit safe area or duplicated scroll inset: "+label) }
+            guard insets.top>0 || insets.bottom>0 || insets.left>0 || insets.right>0 else { throw fail("Simulator safe area unexpectedly zero: "+label) }
+            let w=metrics["w"] as? Double ?? -1,h=metrics["h"] as? Double ?? -1
+            let expectedHeader:Double = w<=720 ? 56 : 66
+            guard abs(metrics["top"] as? Double ?? -100)<1,
+                  abs((metrics["headerHeight"] as? Double ?? -100)-expectedHeader)<1,
+                  abs(metrics["paddingTop"] as? Double ?? -100)<1,
+                  (metrics["brandTop"] as? Double ?? -1)>=0,
+                  (metrics["brandLeft"] as? Double ?? -1)>=0,
+                  (metrics["brandRight"] as? Double ?? 1e6)<=w+1,
+                  (metrics["storageRight"] as? Double ?? 1e6)<=w+1,
+                  abs((metrics["shellBottom"] as? Double ?? -100)-h)<3 else { throw fail("HTML top controls clipped or double safe padding: "+label+" "+String(describing:metrics)) }
+            let expectedBackground = style == .dark ? "rgb(32, 32, 39)" : "rgb(255, 253, 248)"
+            guard metrics["background"] as? String == expectedBackground, preferredStatusBarStyle == (style == .dark ? .lightContent : .darkContent) else { throw fail("Native/web appearance mismatch: "+label) }
+            var red:CGFloat=0,green:CGFloat=0,blue:CGFloat=0,alpha:CGFloat=0
+            guard view.backgroundColor?.resolvedColor(with:traitCollection).getRed(&red,green:&green,blue:&blue,alpha:&alpha)==true,
+                  abs(red-(style == .dark ? 32.0/255.0 : 1.0))<0.01,
+                  abs(green-(style == .dark ? 32.0/255.0 : 253.0/255.0))<0.01,
+                  abs(blue-(style == .dark ? 39.0/255.0 : 248.0/255.0))<0.01 else { throw fail("Safe-area surface theme mismatch: "+label) }
+            var record=metrics;record["label"]=label;record["nativeSafeInsets"]=[insets.top,insets.left,insets.bottom,insets.right];record["nativeFrame"]=[actual.minX,actual.minY,actual.width,actual.height]
+            results.append(record)
+        }
+        overrideUserInterfaceStyle = .light
+        if #available(iOS 16.0, *) { setNeedsUpdateOfSupportedInterfaceOrientations();scene.requestGeometryUpdate(.iOS(interfaceOrientations:.portrait)) }
+        for _ in 0..<80 { try await Task.sleep(nanoseconds:100_000_000);if !scene.interfaceOrientation.isLandscape && webView.bounds.height>webView.bounds.width { break } }
+        guard !scene.interfaceOrientation.isLandscape,webView.bounds.height>webView.bounds.width else { throw fail("Failed to restore portrait after layout test") }
+        return results
+    }
     private func executeNotebooksCISmoke() {
         guard let scriptURL = Bundle.main.url(forResource: "native-editor-smoke", withExtension: "js", subdirectory: "public"),
               let script = try? String(contentsOf: scriptURL, encoding: .utf8),
@@ -43,9 +108,15 @@ method=r'''
         Task { @MainActor in
             var data: [String: Any]
             do {
+                let layout=try await verifyNotebooksSafeLayout(webView)
+                if ProcessInfo.processInfo.arguments.contains("--notebooks-ci-layout-only") {
+                    data=["ok":true,"layout":layout,"layoutOnly":true]
+                    if let json=try? JSONSerialization.data(withJSONObject:data){try? json.write(to:output)}
+                    return
+                }
                 let value = try await webView.callAsyncJavaScript(script + "\nif(typeof nativeSoakWave==='function'){window.__qaWave=nativeSoakWave;}\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.message||e)+\"\\n\"+String(e?.stack||\"\"),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
                 let result = value as? [String: Any] ?? [:]
-                data = ["ok": result["passed"] as? Bool ?? false, "result": result["result"] ?? NSNull(), "error": result["error"] ?? NSNull(), "phase": result["phase"] ?? NSNull()]
+                data = ["ok": result["passed"] as? Bool ?? false, "result": result["result"] ?? NSNull(), "error": result["error"] ?? NSNull(), "phase": result["phase"] ?? NSNull(), "layout":layout]
                 if result["passed"] as? Bool == true,
                    let index = ProcessInfo.processInfo.arguments.firstIndex(of: "--notebooks-ci-soak-minutes"),
                    ProcessInfo.processInfo.arguments.count > index + 1,
@@ -59,7 +130,7 @@ method=r'''
                     defer { try? log.close() }
                     var wave = 0, cloud = 0, pdf = 0, ocr = 0
                     while ProcessInfo.processInfo.systemUptime - start < Double(minutes * 60) {
-                        let value = try await webView.callAsyncJavaScript("try { return {passed:true,result:await window.__qaWave(wave)}; } catch(e) { return {passed:false,error:String(e?.message||e),phase:globalThis.__notebooksSmokePhase||'unknown'}; }", arguments: ["wave":wave], in: nil, contentWorld: .page)
+                        let value = try await webView.callAsyncJavaScript("try { return {passed:true,result:await window.__qaWave(wave)}; } catch(e) { return {passed:false,error:String(e?.message||e),phase:globalThis.__notebooksSmokePhase||'unknown',diagnostic:globalThis.__notebooksSoakDiagnostic||null}; }", arguments: ["wave":wave], in: nil, contentWorld: .page)
                         let envelope = value as? [String: Any] ?? [:]
                         guard envelope["passed"] as? Bool == true, let r = envelope["result"] as? [String: Any] else {
                             data["ok"] = false
@@ -118,12 +189,33 @@ p.write_text(head+rest)
 PY
 xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
 sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
-xcrun simctl boot "$sim" || true
-xcrun simctl bootstatus "$sim" -b
 app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
 codesign --verify --deep --strict "$app"
 codesign -d --entitlements :- "$app"
 xcrun simctl spawn "$sim" log show --last 1m --style compact --predicate 'process == "SpringBoard" && eventMessage CONTAINS "co.societyofmind.notebooks"' >/tmp/notebooks-ios-log.txt || true
+ipad="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPad" in x["name"]))')"
+xcrun simctl boot "$ipad" || true
+xcrun simctl bootstatus "$ipad" -b
+xcrun simctl install "$ipad" "$app"
+xcrun simctl launch "$ipad" co.societyofmind.notebooks --notebooks-ci-smoke --notebooks-ci-layout-only
+ipad_data="$(xcrun simctl get_app_container "$ipad" co.societyofmind.notebooks data)"
+for k in $(seq 1 120); do
+  if [[ -f "$ipad_data/Documents/notebooks-ci-smoke-result.json" ]]; then break; fi
+  sleep 1
+done
+xcrun simctl io "$ipad" screenshot /tmp/notebooks-ipad-layout.png || true
+cp "$ipad_data/Documents/notebooks-ci-smoke-result.json" /tmp/notebooks-ipad-layout.json
+cat /tmp/notebooks-ipad-layout.json
+python3 - <<'PYIPAD'
+import json
+r=json.load(open('/tmp/notebooks-ipad-layout.json'))
+assert r['ok'] and r['layoutOnly'] and len(r['layout'])==4,r
+print('PASS actual iPad native safe layout in portrait/landscape and light/dark')
+PYIPAD
+xcrun simctl terminate "$ipad" co.societyofmind.notebooks || true
+xcrun simctl shutdown "$ipad" || true
+xcrun simctl boot "$sim" || true
+xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" "$app"
 if ! xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke --notebooks-ci-soak-minutes "${SOM_NATIVE_SOAK_MINUTES:-0}"; then
   xcrun simctl spawn "$sim" log show --last 3m --style compact --predicate '(process == "SpringBoard" || process == "runningboardd" || process == "amfid" || process == "securityd" || process == "kernel") && (eventMessage CONTAINS[c] "co.societyofmind.notebooks" || eventMessage CONTAINS[c] "signature" || eventMessage CONTAINS[c] "entitlement")' > /tmp/notebooks-ios-log.txt || true
@@ -134,7 +226,7 @@ data="$(xcrun simctl get_app_container "$sim" co.societyofmind.notebooks data)"
 for k in $(seq 1 $((240 + ${SOM_NATIVE_SOAK_MINUTES:-0} * 60))); do
   if [[ -f "$data/Documents/notebooks-ios-soak.jsonl" ]]; then
     cp "$data/Documents/notebooks-ios-soak.jsonl" /tmp/notebooks-ios-soak.jsonl
-    if (( k % 30 == 0 )); then tail -1 /tmp/notebooks-ios-soak.jsonl; fi
+    if (( k % 30 == 0 )); then tail -1 /tmp/notebooks-ios-soak.jsonl; ps -axo rss,comm | grep -E "App.app/App|WebKit.WebContent|WebKit.Networking" | head -12 >> /tmp/notebooks-ios-memory.txt || true; fi
   fi
   if [[ -f "$data/Documents/notebooks-ci-smoke-result.json" ]]; then
     xcrun simctl io "$sim" screenshot /tmp/notebooks-ios-runtime.png || true
@@ -142,7 +234,7 @@ for k in $(seq 1 $((240 + ${SOM_NATIVE_SOAK_MINUTES:-0} * 60))); do
     python3 - "$data/Documents/notebooks-ci-smoke-result.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1]))
-assert r.get('ok') and r['result']['platform']=='ios' and r['result']['inkRendered'] and r['result']['pages']==4 and r['result']['pencilHost'] and r['result']['handwriting']['verified'],r
+assert r.get('ok') and len(r['layout'])==4 and r['result']['platform']=='ios' and r['result']['inkRendered'] and r['result']['pages']==4 and r['result']['pencilHost'] and r['result']['handwriting']['verified'],r
 print('PASS native iOS Simulator WebView runtime, Keychain, Pencil host acknowledgement, actual Vision synthetic OCR, notebook persistence, ink rendering, course fixture sync')
 PY
     exit 0

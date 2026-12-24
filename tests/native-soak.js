@@ -5,20 +5,32 @@ async function nativeSoakWave(wave,{leaveForPointer=false}={}){
  const started=performance.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const phase=v=>{globalThis.__notebooksSmokePhase='soak-'+wave+'-'+v;};
  const check=(v,label)=>{if(!v)throw Error(label);};
- const wait=async(fn,label,attempts=220)=>{for(let i=0;i<attempts;i++){const v=await fn();if(v)return v;await sleep(50);}throw Error('Timed out: '+label);};
+ const wait=async(fn,label,attempts=220)=>{const begin=performance.now();for(let i=0;i<attempts;i++){const v=await fn();if(v)return v;await sleep(50);}const last=await fn();if(last)return last;globalThis.__notebooksSoakDiagnostic={...globalThis.__notebooksSoakDiagnostic,waitLabel:label,waitMs:Math.round(performance.now()-begin),snapshot:diagnosticSnapshot()};throw Error('Timed out: '+label);};
  const $=id=>document.getElementById(id),click=id=>{check($(id),'Missing '+id);$(id).click();};
  const dialog=()=>document.querySelector('#dialog[open]');
  const action=(root,label)=>[...root.querySelectorAll('button')].find(b=>b.textContent.trim()===label);
  const module=path=>import(new URL(path,document.baseURI).href);
  const {Library,sha256}=await module('./src/library.js'),{InkStore}=await module('./src/ink.js'),{SyncEngine,inkDocumentId}=await module('./src/sync.js'),{CourseNotebooks}=await module('./src/course-notebooks.js'),{exportAnnotated,loadPdf}=await module('./src/reader.js'),{PDFDocument}=await module('./vendor/pdf-lib.mjs');
  const lib=await new Library().open(),ink=await InkStore.open(),title='QA native soak '+wave+' '+Date.now();
+ // Instrument only this disposable test, not production. Capture the exact
+ // authority marker/title/loading and the local storage calls during create.
+ const began=performance.now(),events=[],timings={},originals=[];
+ const diagnosticSnapshot=()=>({title:$('docName')?.textContent,expectedTitle:title,editorHidden:$('editor')?.hidden,ready:$('pageFrame')?.dataset.pageReady,busy:$('pageArea')?.getAttribute('aria-busy'),loadingHidden:$('pageLoading')?.hidden,loadingText:$('pageLoading')?.textContent,dialog:$('dialog[open]')?.querySelector('h2')?.textContent,toast:$('toast')?.textContent,visibility:document.visibilityState,viewport:[innerWidth,innerHeight],frame:[$('pageFrame')?.clientWidth,$('pageFrame')?.clientHeight]});
+ const diagnostic=()=>({wave,phase:globalThis.__notebooksSmokePhase,elapsedMs:Math.round(performance.now()-began),snapshot:diagnosticSnapshot(),timings,events:events.slice(-20)});
+ globalThis.__notebooksSoakDiagnostic=diagnostic();
+ const changes=new MutationObserver(()=>{if(globalThis.__notebooksSmokePhase==='soak-'+wave+'-create'&&events.length<60)events.push({ms:Math.round(performance.now()-began),...diagnosticSnapshot()});});
+ for(const node of [$('pageFrame'),$('pageLoading'),$('docName'),$('editor'),$('dialog')])if(node)changes.observe(node,{attributes:true,childList:true,characterData:true,subtree:true});
+ for(const [prototype,name] of [[Library.prototype,'list'],[Library.prototype,'get'],[Library.prototype,'cacheState'],[InkStore.prototype,'getPage']]){
+  const original=prototype[name];originals.push([prototype,name,original]);prototype[name]=async function(...args){const track=globalThis.__notebooksSmokePhase==='soak-'+wave+'-create',at=performance.now();try{const result=await original.apply(this,args);if(track){const row=timings[name]??={count:0,maxMs:0,lastMs:0};row.count++;row.lastMs=Math.round(performance.now()-at);row.maxMs=Math.max(row.maxMs,row.lastMs);if(name==='list')row.lastLength=result?.length??null;}return result;}catch(error){if(track)timings[name]={...timings[name],error:String(error.message)};throw error;}};
+ }
+ let createMs=0;
  let noteId,second,exportSize=0,cloudChecks=0,pdfChecks=0,ocrChecks=0;
  function alpha(id){const c=$(id);if(!c||!c.width)return 0;const v=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let count=0;for(let i=3;i<v.length;i+=4)if(v[i])count++;return count;}
  const openCard=async name=>{const card=await wait(()=>[...$('documents').querySelectorAll('button')].find(b=>b.textContent.includes(name)),'library card '+name);card.click();await wait(()=>$('docName')?.textContent===name&&!$('editor').hidden&&$('pageFrame').dataset.pageReady==='true','editor open '+name);};
  const stroke=(i)=>({tool:i%5===0?'fountain':'pen',color:i%2?'#193456':'#553322',width:.003+i%3*.001,points:[{x:.12+(i%4)*.13,y:.13+Math.floor(i/4)*.12,pressure:.15},{x:.15+(i%4)*.13,y:.16+Math.floor(i/4)*.12,pressure:.55},{x:.19+(i%4)*.13,y:.14+Math.floor(i/4)*.12,pressure:.9}]});
  try{
   phase('create');click('newNotebook');const create=await wait(dialog,'new notebook dialog');create.querySelector('input[type=text]').value=title;create.querySelector('select').value=['grid','dot','ruled'][wave%3];action(create,'Create').click();
-  await wait(()=>$('docName')?.textContent===title&&!$('editor').hidden&&$('pageFrame').dataset.pageReady==='true','notebook creation');let doc=await wait(async()=>(await lib.list()).find(x=>x.title===title),'persisted notebook');noteId=doc.id;const first=doc.pages[0].id;
+  await wait(()=>$('docName')?.textContent===title&&!$('editor').hidden&&$('pageFrame').dataset.pageReady==='true','notebook creation');createMs=Math.round(performance.now()-began);globalThis.__notebooksSoakDiagnostic=diagnostic();let doc=await wait(async()=>(await lib.list()).find(x=>x.title===title),'persisted notebook');noteId=doc.id;const first=doc.pages[0].id;
   phase('ink');for(let i=0;i<12;i++)await ink.addStroke(inkDocumentId(doc),first,stroke(i));await openCard(title);await wait(()=>alpha('baseInkCanvas')>0,'native ink raster');check((await ink.getPage(inkDocumentId(doc),first)).length===12,'durable ink count');
   phase('page');click('addPage');const add=await wait(dialog,'add page dialog');add.querySelector('select').value='dot';action(add,'Add').click();await wait(()=>$('pageLabel').textContent==='2 / 2'&&$('pageFrame').dataset.pageReady==='true','second page');doc=await lib.get(noteId);second=doc.pages[1].id;check(doc.pages[1].template==='dot','page template persisted');
   click('insertText');const textDialog=await wait(()=>document.querySelector('dialog.object-dialog[open]'),'object editor');textDialog.querySelector('textarea').value='Synthetic study note '+wave;action(textDialog,'Insert').click();
@@ -62,8 +74,9 @@ async function nativeSoakWave(wave,{leaveForPointer=false}={}){
   }
   phase('complete');const current=await lib.get(noteId);check(current.pages.length===2&&current.study.references.length===1&&current.objects.length===2,'wave final notebook shape');click('pen');const before=(await ink.getPage(inkDocumentId(current),second)).length;
   if(!leaveForPointer)await nativeSoakFinish(noteId,title);
-  return {wave,noteId,title,pageId:second,before,exportSize,cloudChecks,pdfChecks,ocrChecks,ms:Math.round(performance.now()-started)};
- }finally{lib.db.close();ink.close();}
+  return {wave,noteId,title,pageId:second,before,exportSize,cloudChecks,pdfChecks,ocrChecks,createMs,createTimings:timings,ms:Math.round(performance.now()-started)};
+ }catch(error){globalThis.__notebooksSoakDiagnostic={...globalThis.__notebooksSoakDiagnostic,...diagnostic()};throw error;}
+ finally{changes.disconnect();for(const [prototype,name,original] of originals)prototype[name]=original;lib.db.close();ink.close();}
 }
 async function nativeSoakFinish(id,title){
  const {Library}=await import(new URL('./src/library.js',document.baseURI).href),lib=await new Library().open(),sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));

@@ -1,15 +1,48 @@
 import UIKit
-import WebKit
 import Capacitor
 import GoogleSignIn
 
 class NotebooksBridgeViewController: CAPBridgeViewController {
     private let pencil = NotebooksPencilBridge()
     func cancelPencil() { pencil.cancel() }
+    // Capacitor's default root view is the WKWebView itself, so a notch
+    // can overlap its HTML controls even when WebKit reports zero CSS safe
+    // insets. Constrain the actual native viewport once, never add both
+    // native and CSS padding. The surrounding surface matches the web panel.
+    private let safeSurfaceColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 32.0/255.0, green: 32.0/255.0, blue: 39.0/255.0, alpha: 1)
+            : UIColor(red: 255.0/255.0, green: 253.0/255.0, blue: 248.0/255.0, alpha: 1)
+    }
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+    }
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle {
+            setNeedsStatusBarAppearanceUpdate()
+        }
+    }
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspaceNative())
         bridge?.registerPluginInstance(HandwritingNative())
-        if let webView { pencil.install(in:webView.configuration.userContentController);pencil.attach(webView:webView) }
+        if let webView {
+            let safeRoot = UIView(frame: .zero)
+            safeRoot.backgroundColor = safeSurfaceColor
+            webView.removeFromSuperview()
+            view = safeRoot
+            webView.translatesAutoresizingMaskIntoConstraints = false
+            webView.scrollView.contentInsetAdjustmentBehavior = .never
+            safeRoot.addSubview(webView)
+            NSLayoutConstraint.activate([
+                webView.topAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.topAnchor),
+                webView.bottomAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.bottomAnchor),
+                webView.leadingAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.leadingAnchor),
+                webView.trailingAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.trailingAnchor)
+            ])
+            pencil.install(in: webView.configuration.userContentController)
+            pencil.attach(webView: webView)
+        }
     }
 }
 
@@ -32,3 +65,4 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 }
+
