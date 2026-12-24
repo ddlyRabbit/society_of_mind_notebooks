@@ -1,5 +1,6 @@
 import * as cloud from './cloud.js';
 import {encodeOps,decodeOps} from './ink.js';
+import {isCoursePdfId,isCoursePdf,coursePdfRecord,invalidPrivateWorkspace} from './course-pdfs.js';
 import {sha256,base64Bytes,bytesBase64,readTransfer,writeTransfer} from './library.js';
 
 const textEncoder=new TextEncoder(),textDecoder=new TextDecoder('utf-8',{fatal:true});
@@ -41,7 +42,7 @@ export class SyncEngine {
   const upload=async(path,bytes)=>{const hash=await sha256(bytes),matches=(await list(path)).filter(e=>e.path===path);if(matches.length){if(matches.some(x=>x.hash!==hash))throw new Error('Conflicting immutable private file');const old=await read(path);if(await sha256(old)!==hash)throw new Error('Private file integrity error');return matches[0];}const filename=`somws~${safeNativePath(path)}~${hash}`;if(bridge.createTransfer&&bridge.commitFolderFile){const transfer=await writeTransfer(bridge,filename,bytes);try{await bridge.commitFolderFile({token:transfer,folderToken:token,path:filename});}finally{await bridge.releaseTransfer?.({token:transfer}).catch(()=>{});}}else{await bridge.writeFolder({token,path:filename,base64:bytesBase64(bytes)});}const entry={path,hash,id:filename,size:bytes.length};nativeInventory.push(entry);return entry;};
   return {list,read,upload};
  }
- async ensurePdf(id){const doc=await this.library.get(id);if(!doc||doc.type!=='pdf'||doc.deleted)throw new Error('PDF not found');const cached=await this.library.bytes(id);if(cached)return cached;const binding=await this.library.cacheState(docKey(id));if(!binding)throw new Error('This PDF is not available on this device.');const backend=await this._backend(binding),bytes=await backend.read(pdfPath(doc));if(!bytes)throw new Error('The private PDF copy is missing from cloud storage.');await this.library.putBytes(id,bytes);return bytes;}
+ async ensurePdf(id){const doc=await this.library.get(id);if(!doc||doc.type!=='pdf'||doc.deleted)throw new Error('PDF not found');if(isCoursePdf(doc)){if(!this.coursePdfs)throw Error('Private course PDF access unavailable');await this.coursePdfs.assertAccess(doc);}const cached=await this.library.bytes(id);if(cached){if(isCoursePdf(doc))await this.coursePdfs.assertAccess(doc);return cached;}const binding=await this.library.cacheState(docKey(id));if(!binding)throw new Error('This PDF is not available on this device.');const backend=await this._backend(binding),bytes=await backend.read(pdfPath(doc));if(!bytes)throw new Error('The private PDF copy is missing from cloud storage.');if(isCoursePdf(doc))await this.coursePdfs.assertAccess(doc);await this.library.putBytes(id,bytes);if(isCoursePdf(doc))await this.coursePdfs.assertAccess(doc);return bytes;}
  async ensureAsset(id,object){const doc=await this.library.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Image not found');const cached=await this.library.asset(id,object.assetHash);if(cached)return cached;const binding=await this.library.cacheState(docKey(id));if(!binding)throw Error('Image is missing locally');const backend=await this._backend(binding),bytes=await backend.read(assetPath(doc,object.assetHash));if(!bytes)throw Error('Image is not available offline yet');await this.library.putAsset(id,object,bytes);return bytes;}
  async listNativeBindings(){const unique=new Map();for(const doc of await this.library.list({includeDeleted:true})){const b=await this.library.cacheState(docKey(doc.id));if(b?.provider==='native'&&b.folder?.token)unique.set(b.accountId,b);}return [...unique.values()].map(b=>({accountId:b.accountId,name:b.folder.name}));}
  async syncAll(){const bindings=new Map();for(const c of await this.cloud.listConnections()){const b={provider:c.provider,accountId:c.accountId};bindings.set(b.provider+':'+b.accountId,b);}for(const doc of await this.library.list({includeDeleted:true})){const b=await this.library.cacheState(docKey(doc.id));if(b?.provider==='native'&&b.folder?.token)bindings.set(b.provider+':'+b.accountId,b);}return Promise.all([...bindings.values()].map(async b=>{try{return {provider:b.provider,accountId:b.accountId,status:'fulfilled',result:await this._start(b)}}catch(e){return {provider:b.provider,accountId:b.accountId,status:'rejected',error:e.message||String(e)}}}));}
@@ -52,11 +53,18 @@ export class SyncEngine {
   const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0};
   const inventory=async prefix=>{const entries=await backend.list(prefix),map=new Map();for(const e of entries){if(!safeEntry(e))continue;if(map.has(e.path)&&map.get(e.path).hash!==e.hash)throw new Error('Conflicting cloud data for '+e.path);map.set(e.path,e);}return map;};
   const checkedRead=async entry=>{const bytes=await backend.read(entry.path,entry);if(!bytes||await sha256(bytes)!==entry.hash)throw new Error('Private cloud file failed integrity check');return bytes;};
-  const allEntries=await inventory('');const snapshot=await this.library.syncSnapshot(key),states=snapshot.states;
+  let allEntries;try{allEntries=await inventory('');}catch(error){if(binding.provider==='google'&&this.coursePdfs&&invalidPrivateWorkspace(error))await this.coursePdfs.invalidate(binding);throw error;}
+  // Course manifests are authoritative membership, not independent copies.
+  // On removal or missing original, exclude that canonical PDF from both
+  // incoming/outgoing sync without deleting its previously saved local ink.
+  const courseRegistry=binding.provider==='google'&&this.coursePdfs?await this.coursePdfs.refreshInventory(binding,[...allEntries.values()]):null;
+  const canSyncDoc=id=>!isCoursePdfId(id)||(binding.provider==='google'&&!!courseRegistry?.allowed.has(id));
+  if(courseRegistry?.changed)stats.courseCatalogChanged=true;if(courseRegistry?.issues.length)stats.coursePdfIssues=courseRegistry.issues.length;
+  const snapshot=await this.library.syncSnapshot(key),states=snapshot.states;
   const group=prefix=>new Map([...allEntries].filter(([path])=>path.startsWith(prefix)));
   const meta=group('m/'),remoteGroups=new Map();
   await parallelEach([...meta.values()],4,async e=>{
-   const [,docId,eventFile]=parsePath(e.path);if(!cleanSegment(docId)||!eventFile?.endsWith('.json')||!cleanSegment(eventFile.slice(0,-5)))return;
+   const [,docId,eventFile]=parsePath(e.path);if(!canSyncDoc(docId)||!cleanSegment(docId)||!eventFile?.endsWith('.json')||!cleanSegment(eventFile.slice(0,-5)))return;
    const current=states.get(docKey(docId)),local=snapshot.docs.get(docId);
    if((local&&!current)||(current&&!sameBinding(current,binding)))return; // isolate every account including local-only documents
    if(states.get(key+e.path)===e.hash&&local)return;
@@ -76,13 +84,14 @@ export class SyncEngine {
    const learned=[[docKey(id),binding]];for(const {e} of group){learned.push([key+e.path,e.hash]);states.set(key+e.path,e.hash);stats.downloaded++;}
    await this.library.setCacheStates(learned);
   }
-  const docs=(await this.library.list({includeDeleted:true}));const ours=[];for(const doc of docs){if(sameBinding(binding,await this.library.cacheState(docKey(doc.id))))ours.push(doc);}
+  const docs=(await this.library.list({includeDeleted:true}));const ours=[];for(const doc of docs){if(canSyncDoc(doc.id)&&sameBinding(binding,await this.library.cacheState(docKey(doc.id))))ours.push(doc);}
   stats.documents=ours.filter(d=>!d.deleted).length;if(remoteGroups.size&&this.onDiscovery)try{await this.onDiscovery();}catch{/* UI refresh failure must not interrupt durable sync */}
   const originals=group('p/'),assets=group('a/');
   for(const doc of ours){
    if(doc.type==='pdf'&&!doc.deleted){
     const entry=originals.get(pdfPath(doc));
     if(entry&&entry.hash!==doc.contentHash)throw new Error('Remote original PDF version changed');
+    if(!entry&&isCoursePdf(doc))throw Error('Private course PDF original is no longer available');
     if(!entry){const bytes=await this.library.bytes(doc.id);if(!bytes)throw new Error('PDF original missing locally and remotely');if(await sha256(bytes)!==doc.contentHash)throw new Error('Local PDF version mismatch');await backend.upload(pdfPath(doc),bytes);stats.uploaded++;}
    }
    // Upload live immutable assets before metadata. Download new remote assets
