@@ -1,5 +1,5 @@
 """Native Debug Android WebView smoke using its actual page-level CDP socket."""
-import json,subprocess,time,urllib.request,urllib.parse,re,threading
+import json,subprocess,time,urllib.request,urllib.parse,re,threading,os
 from pathlib import Path
 import websocket
 APP='co.societyofmind.notebooks'
@@ -116,6 +116,38 @@ try:
     assert perform_pointer('Native runtime validation',post)==post+1
     print('PASS native actual pointer after OCR and after reopen',flush=True)
     print(json.dumps(result),'PASS real Android WebView runtime including actual pointer input, Keystore and native Digital Ink and qualified local English OCR inference/cache')
+    minutes=int(os.environ.get('SOM_NATIVE_SOAK_MINUTES','0'))
+    assert 0<=minutes<=60
+    if minutes:
+        script=Path(__file__).with_name('native-soak.js').read_text()
+        evaluate('(function(){'+script+';window.__qaWave=nativeSoakWave;window.__qaFinish=nativeSoakFinish;return true;})()')
+        deadline=time.monotonic()+minutes*60;start=time.monotonic();wave=0;cloud=pdf=ocr=0
+        with open('/tmp/notebooks-android-soak.jsonl','w',buffering=1) as checkpoint:
+            while time.monotonic()<deadline:
+                r=evaluate(f'window.__qaWave({wave},{{leaveForPointer:true}})')
+                bounds=evaluate("""(()=>{const c=document.querySelector('#inkCanvas'),r=c.getBoundingClientRect(),a=document.querySelector('#pageArea').getBoundingClientRect();const l=Math.max(0,r.left,a.left),t=Math.max(0,r.top,a.top),right=Math.min(innerWidth,r.right,a.right),bottom=Math.min(innerHeight,r.bottom,a.bottom),w=right-l,h=bottom-t,x=l+w*.5,y=t+h*.5;return{x,y,w,h,hit:document.elementFromPoint(x,y)?.id,hitEnd:document.elementFromPoint(x+w*.08,y+h*.1)?.id,tool:document.querySelector('#pen').getAttribute('aria-pressed'),dialog:document.querySelector('dialog[open]')?.id||null};})()""")
+                assert bounds['w']>40 and bounds['h']>40 and bounds['hit']==bounds['hitEnd']=='inkCanvas' and bounds['tool']=='true' and bounds['dialog'] is None,(wave,bounds)
+                x=bounds['x'];y=bounds['y']
+                cdp('Input.dispatchMouseEvent',{'type':'mouseMoved','x':x,'y':y,'button':'none','buttons':0})
+                cdp('Input.dispatchMouseEvent',{'type':'mousePressed','x':x,'y':y,'button':'left','buttons':1,'clickCount':1})
+                for k in range(1,13):cdp('Input.dispatchMouseEvent',{'type':'mouseMoved','x':x+bounds['w']*.08*k/12,'y':y+bounds['h']*.1*k/12,'button':'left','buttons':1})
+                cdp('Input.dispatchMouseEvent',{'type':'mouseReleased','x':x+bounds['w']*.08,'y':y+bounds['h']*.1,'button':'left','buttons':0,'clickCount':1})
+                query='(async()=>{const {InkStore}=await import("./src/ink.js"),i=await InkStore.open();try{return (await i.getPage('+json.dumps(r['noteId'])+','+json.dumps(r['pageId'])+')).length;}finally{i.close();}})()'
+                for _ in range(30):
+                    count=evaluate(query)
+                    if count>r['before']: break
+                    time.sleep(.1)
+                assert count==r['before']+1,(wave,count,r['before'])
+                evaluate('window.__qaFinish('+json.dumps(r['noteId'])+','+json.dumps(r['title'])+')')
+                cloud+=r['cloudChecks'];pdf+=r['pdfChecks'];ocr+=r['ocrChecks'];wave+=1
+                record={k:v for k,v in r.items() if k not in ('noteId','pageId','title')}
+                record['elapsedSeconds']=round(time.monotonic()-start,2);record['pointer']=True
+                if wave%10==0:record['memory']=memory_sample()
+                checkpoint.write(json.dumps(record)+'\n')
+                print('Native timed wave',json.dumps(record),flush=True)
+        elapsed=time.monotonic()-start
+        assert elapsed>=minutes*60 and wave>=minutes and cloud>0 and pdf>0 and ocr>0,(elapsed,wave,cloud,pdf,ocr)
+        print('PASS Android actual timed native editor:',json.dumps({'elapsedSeconds':elapsed,'waves':wave,'cloudChecks':cloud,'pdfChecks':pdf,'ocrChecks':ocr}),flush=True)
 finally:
     if connection:connection.close()
     adb('forward','--remove','tcp:9222')

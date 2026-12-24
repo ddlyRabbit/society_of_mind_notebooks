@@ -84,7 +84,9 @@ jobs:
           grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$direct_permissions"
       - name: Boot Android API 36 emulator and exercise native editor
         shell: bash
-        timeout-minutes: 20
+        timeout-minutes: 80
+        env:
+          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && '45' || '0' }}
         run: |
           set -euo pipefail
           test -e /dev/kvm
@@ -127,7 +129,7 @@ jobs:
           timeout -k 3s 10s adb shell input keyevent 82
           timeout -k 5s 120s adb install -r "$(find android/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           python -m pip install websocket-client
-          PYTHONUNBUFFERED=1 timeout -k 5s 8m python tests/android-native-smoke.py
+          PYTHONUNBUFFERED=1 timeout -k 5s "$((8 + SOM_NATIVE_SOAK_MINUTES + 5))m" python tests/android-native-smoke.py
           adb exec-out screencap -p > /tmp/notebooks-android-runtime.png
       - uses: actions/upload-artifact@v4
         if: always()
@@ -137,6 +139,7 @@ jobs:
             /tmp/notebooks-android-runtime.png
             /tmp/notebooks-emulator.log
             /tmp/notebooks-android-logcat.log
+            /tmp/notebooks-android-soak.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-qa
@@ -169,7 +172,9 @@ jobs:
         run: python3 -c "import json; assert json.load(open('ios/App/App/capacitor.config.json'))['loggingBehavior']=='none'"
       - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
       - name: Native iOS Simulator editor smoke
-        timeout-minutes: 20
+        timeout-minutes: 80
+        env:
+          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && '45' || '0' }}
         run: bash tests/ios-native-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -178,6 +183,7 @@ jobs:
           path: |
             /tmp/notebooks-ios-runtime.png
             /tmp/notebooks-ios-log.txt
+            /tmp/notebooks-ios-soak.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa

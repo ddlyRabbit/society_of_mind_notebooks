@@ -10,6 +10,7 @@ cp "$src" "$original"
 cp "$project" "$original_project"
 trap 'cp "$original" "$src"; cp "$original_project" "$project"; rm -f "$original" "$original_project" ios/App/App/public/native-editor-smoke.js ios/App/App/CISimulator.entitlements' EXIT
 cp tests/native-editor-smoke.js ios/App/App/public/native-editor-smoke.js
+if (( ${SOM_NATIVE_SOAK_MINUTES:-0} > 0 )); then cat tests/native-soak.js >> ios/App/App/public/native-editor-smoke.js; fi
 python3 - <<'PY'
 from pathlib import Path
 p=Path('ios/App/App/SceneDelegate.swift')
@@ -40,11 +41,44 @@ method=r'''
               let webView = self.webView else { return }
         let output = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("notebooks-ci-smoke-result.json")
         Task { @MainActor in
-            let data: [String: Any]
+            var data: [String: Any]
             do {
-                let value = try await webView.callAsyncJavaScript(script + "\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.message||e)+\"\\n\"+String(e?.stack||\"\"),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
+                let value = try await webView.callAsyncJavaScript(script + "\nif(typeof nativeSoakWave==='function'){window.__qaWave=nativeSoakWave;}\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.message||e)+\"\\n\"+String(e?.stack||\"\"),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
                 let result = value as? [String: Any] ?? [:]
                 data = ["ok": result["passed"] as? Bool ?? false, "result": result["result"] ?? NSNull(), "error": result["error"] ?? NSNull(), "phase": result["phase"] ?? NSNull()]
+                if result["passed"] as? Bool == true,
+                   let index = ProcessInfo.processInfo.arguments.firstIndex(of: "--notebooks-ci-soak-minutes"),
+                   ProcessInfo.processInfo.arguments.count > index + 1,
+                   let minutes = Int(ProcessInfo.processInfo.arguments[index + 1]), minutes > 0 && minutes <= 60 {
+                    UIApplication.shared.isIdleTimerDisabled = true
+                    defer { UIApplication.shared.isIdleTimerDisabled = false }
+                    let start = ProcessInfo.processInfo.systemUptime
+                    let checkpoint = output.deletingLastPathComponent().appendingPathComponent("notebooks-ios-soak.jsonl")
+                    FileManager.default.createFile(atPath: checkpoint.path, contents: nil)
+                    let log = try FileHandle(forWritingTo: checkpoint)
+                    defer { try? log.close() }
+                    var wave = 0, cloud = 0, pdf = 0, ocr = 0
+                    while ProcessInfo.processInfo.systemUptime - start < Double(minutes * 60) {
+                        let value = try await webView.callAsyncJavaScript("try { return {passed:true,result:await window.__qaWave(wave)}; } catch(e) { return {passed:false,error:String(e?.message||e),phase:globalThis.__notebooksSmokePhase||'unknown'}; }", arguments: ["wave":wave], in: nil, contentWorld: .page)
+                        let envelope = value as? [String: Any] ?? [:]
+                        guard envelope["passed"] as? Bool == true, let r = envelope["result"] as? [String: Any] else {
+                            data["ok"] = false
+                            data["soakError"] = envelope
+                            break
+                        }
+                        wave += 1
+                        cloud += r["cloudChecks"] as? Int ?? 0
+                        pdf += r["pdfChecks"] as? Int ?? 0
+                        ocr += r["ocrChecks"] as? Int ?? 0
+                        var record = r.filter { !["noteId","pageId","title"].contains($0.key) }
+                        record["elapsedSeconds"] = ProcessInfo.processInfo.systemUptime - start
+                        try log.write(contentsOf: JSONSerialization.data(withJSONObject: record))
+                        try log.write(contentsOf: Data([10]))
+                    }
+                    let elapsed = ProcessInfo.processInfo.systemUptime - start
+                    data["soak"] = ["elapsedSeconds":elapsed,"waves":wave,"cloudChecks":cloud,"pdfChecks":pdf,"ocrChecks":ocr]
+                    if elapsed < Double(minutes * 60) || wave < minutes || cloud == 0 || pdf == 0 || ocr == 0 { data["ok"] = false }
+                }
             } catch {
                 let ns = error as NSError
                 data = ["ok": false, "error": error.localizedDescription, "domain": ns.domain, "code": ns.code, "javascriptMessage": String(describing: ns.userInfo["WKJavaScriptExceptionMessage"] ?? ""), "javascriptLine": String(describing: ns.userInfo["WKJavaScriptExceptionLineNumber"] ?? "")]
@@ -91,13 +125,17 @@ codesign --verify --deep --strict "$app"
 codesign -d --entitlements :- "$app"
 xcrun simctl spawn "$sim" log show --last 1m --style compact --predicate 'process == "SpringBoard" && eventMessage CONTAINS "co.societyofmind.notebooks"' >/tmp/notebooks-ios-log.txt || true
 xcrun simctl install "$sim" "$app"
-if ! xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke; then
+if ! xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke --notebooks-ci-soak-minutes "${SOM_NATIVE_SOAK_MINUTES:-0}"; then
   xcrun simctl spawn "$sim" log show --last 3m --style compact --predicate '(process == "SpringBoard" || process == "runningboardd" || process == "amfid" || process == "securityd" || process == "kernel") && (eventMessage CONTAINS[c] "co.societyofmind.notebooks" || eventMessage CONTAINS[c] "signature" || eventMessage CONTAINS[c] "entitlement")' > /tmp/notebooks-ios-log.txt || true
   tail -100 /tmp/notebooks-ios-log.txt
   exit 1
 fi
 data="$(xcrun simctl get_app_container "$sim" co.societyofmind.notebooks data)"
-for _ in $(seq 1 120); do
+for k in $(seq 1 $((240 + ${SOM_NATIVE_SOAK_MINUTES:-0} * 60))); do
+  if [[ -f "$data/Documents/notebooks-ios-soak.jsonl" ]]; then
+    cp "$data/Documents/notebooks-ios-soak.jsonl" /tmp/notebooks-ios-soak.jsonl
+    if (( k % 30 == 0 )); then tail -1 /tmp/notebooks-ios-soak.jsonl; fi
+  fi
   if [[ -f "$data/Documents/notebooks-ci-smoke-result.json" ]]; then
     xcrun simctl io "$sim" screenshot /tmp/notebooks-ios-runtime.png || true
     cat "$data/Documents/notebooks-ci-smoke-result.json"
