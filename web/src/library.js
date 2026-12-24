@@ -174,7 +174,7 @@ export class Library {
   const base='clean-'+(await sha256(new TextEncoder().encode(JSON.stringify([id,pageId,source])))).slice(0,32);
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
-   if(!doc||doc.deleted||doc.type!=='notebook'||!doc.pages.some(p=>p.id===pageId))throw Error('Notebook page not found');
+   if(!doc||doc.deleted||!['notebook','pdf'].includes(doc.type)||!doc.pages.some(p=>p.id===pageId))throw Error('Document page not found');
    const existing=doc.objects.find(o=>o.id===base||o.id.startsWith(base+'-'));if(existing)return {document:doc,object:existing,created:false};
    const prior=await req(events.index('doc').getAll(id)),used=new Set(prior.filter(e=>e.kind==='object-add'||e.kind==='object-remove').map(e=>e.kind==='object-add'?e.payload.object.id:e.payload.id));
    let i=0,objectId=base;while(used.has(objectId))objectId=base+'-'+(++i);
@@ -186,7 +186,7 @@ export class Library {
   if(!Array.isArray(ids)||!ids.length||ids.length>200)throw Error('Invalid cleanup restore');
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
-   if(!doc||doc.deleted||!doc.pages.some(p=>p.id===pageId))throw Error('Notebook page not found');
+   if(!doc||doc.deleted||!['notebook','pdf'].includes(doc.type)||!doc.pages.some(p=>p.id===pageId))throw Error('Document page not found');
    const targets=[...new Set(ids)].map(id=>doc.objects.find(o=>o.id===id));
    for(const o of targets){
     if(!o?.cleanup||o.pageId!==pageId||o.text!==o.cleanup.lines.map(l=>l.text).join('\n'))throw Error('Cleaned text changed elsewhere. Reopen the page first.');

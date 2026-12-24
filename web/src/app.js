@@ -67,9 +67,11 @@ async function restoreCleanup(){
 }
 function abortCleanup(){cleanupTask?.controller.abort();}
 async function autoCleanup(){
- if(!currentPage()||busy)return;if(current.type!=='notebook')return manualCleanup();
+ if(!currentPage()||busy)return;
  const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;
  const check=()=>current?.id===d&&currentPage()?.id===pg;
+ let geometry=NOTE_SIZE;
+ if(doc.type==='pdf'){if(!pdf){toast('Wait for the PDF page to load.');return;}const pdfPage=await pdf.getPage(pageIndex+1);if(!check())return;geometry=pdfPage.getViewport({scale:1});}
  if(!strokes.length){toast('No visible handwriting on this page.');return;}
  if(!planTextRegions(strokes,{objects:(doc.objects||[]).filter(o=>o.pageId===pg)}).length){toast('No confidently recognized text lines. Original handwriting unchanged.');return;}
  const state=await recognitionStatus(language).catch(()=>({available:false}));if(!check())return;
@@ -86,7 +88,7 @@ async function autoCleanup(){
  try{toast('Cleaning handwriting on this page…');
   const raw=await ink.getPage(inkDocumentId(doc),pg),latest=await library.get(d);if(!live()||latest?.deleted||!latest.pages.some(p=>p.id===pg))return;
   const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;
-  const options={objects,pageWidth:NOTE_SIZE.width,pageHeight:NOTE_SIZE.height,language,check:live,onProgress:(n,total)=>toast('Cleaning handwriting ('+n+'/'+total+')…')};
+  const options={objects,pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>toast('Cleaning handwriting ('+n+'/'+total+')…')};
   const localRun=async(m,download)=>{session=await m.startLocalOCR({allowDownload:download,signal:controller.signal,progress:(done,total)=>toast('Preparing private handwriting model · '+Math.round(done/total*100)+'%')});return buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>session.recognize(prepareRecognition(lines,geometry))});};
   let result,missingScores=false;
   if(mode==='browser'){const m=await localModel();if(!m)throw Error('Local recognition is unavailable here.');result=await localRun(m,allowDownload);}

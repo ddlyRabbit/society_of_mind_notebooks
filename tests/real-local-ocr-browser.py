@@ -73,6 +73,38 @@ with sync_playwright() as p:
     page.locator('#cleanInk').click();page.wait_for_function("""()=>/Cleaned \d+ line/.test(document.querySelector('#toast').textContent)""",timeout=120000)
     assert len(fetched)==2,'Cached model downloaded again'
     assert verify(state())==found
+    # Imported PDF page uses its real 600x792 viewport. The cached model must
+    # annotate ink only, preserving original PDF bytes and searchable text.
+    pdf_bytes=page.evaluate("""async()=>{const {PDFDocument}=await import('/vendor/pdf-lib.mjs'),pdf=await PDFDocument.create();pdf.addPage([600,792]).drawText('Original PDF content one');pdf.addPage([600,792]).drawText('Original PDF content two');return Array.from(await pdf.save());}""")
+    page.locator('#pdfInput').set_input_files({'name':'Imported OCR fixture.pdf','mimeType':'application/pdf','buffer':bytes(pdf_bytes)})
+    page.get_by_text('PDF · original unchanged',exact=False).wait_for()
+    page.wait_for_function("document.querySelector('#docName')?.textContent==='Imported OCR fixture'")
+    # Same physical synthetic phrase, this time on its original letter ratio.
+    pdf_marks=vector('robot notes','phrase',1,.22)
+    for mark in pdf_marks:
+        for point in mark['points']:point['y']/=ratio
+    pdf_marks.append(dict(row='diagram',tool='pen',width=.004,color='#222222',points=[dict(x=.1,y=.5,pressure=.5),dict(x=.7,y=.5,pressure=.5)]))
+    pdf_labels=page.evaluate("""async marks=>{const {Library}=await import('/src/library.js'),{InkStore}=await import('/src/ink.js'),{inkDocumentId}=await import('/src/sync.js'),lib=await new Library().open(),ink=await InkStore.open(),doc=(await lib.list()).find(d=>d.title==='Imported OCR fixture');const labels={};for(const s of marks)labels[(await ink.addStroke(inkDocumentId(doc),doc.pages[0].id,s)).id]=s.row;await ink.addStroke(inkDocumentId(doc),doc.pages[1].id,{tool:'pen',width:.003,color:'#112233',points:[{x:.15,y:.2,pressure:.5},{x:.3,y:.4,pressure:.5}]});return labels;}""",pdf_marks)
+    page.reload();page.locator('#inkCanvas').wait_for();page.wait_for_function("document.querySelector('#docName')?.textContent==='Imported OCR fixture'");page.wait_for_timeout(500)
+    def pdf_state():
+        return page.evaluate("""async()=>{const {Library,sha256}=await import('/src/library.js'),{InkStore}=await import('/src/ink.js'),{inkDocumentId}=await import('/src/sync.js'),{projectPageCleanup}=await import('/src/page-cleanup.js'),lib=await new Library().open(),ink=await InkStore.open(),doc=(await lib.list()).find(d=>d.title==='Imported OCR fixture'),raw=await ink.getPage(inkDocumentId(doc),doc.pages[0].id);return{original:await sha256(await lib.bytes(doc.id)),contentHash:doc.contentHash,ids:raw.map(s=>s.id).sort(),visible:projectPageCleanup(doc.objects.filter(o=>o.pageId===doc.pages[0].id),raw).visible.map(s=>s.id),second:(await ink.getPage(inkDocumentId(doc),doc.pages[1].id)).map(s=>s.id),objects:doc.objects};}""")
+    original_pdf=pdf_state();assert original_pdf['original']==original_pdf['contentHash'] and len(original_pdf['second'])==1
+    page.locator('#cleanInk').click();page.wait_for_function("""()=>/Cleaned 1 line/.test(document.querySelector('#toast').textContent)""",timeout=120000)
+    cleaned_pdf=pdf_state();assert len(cleaned_pdf['objects'])==1 and cleaned_pdf['objects'][0]['text']=='robot notes',cleaned_pdf
+    assert cleaned_pdf['ids']==original_pdf['ids'] and cleaned_pdf['second']==original_pdf['second'] and cleaned_pdf['original']==original_pdf['original']
+    assert len(cleaned_pdf['visible'])==1 and pdf_labels[cleaned_pdf['visible'][0]]=='diagram'
+    assert len(fetched)==2,'PDF page downloaded a cached model again'
+    page.locator('#undo').click();page.wait_for_timeout(300);assert not pdf_state()['objects'] and pdf_state()['ids']==original_pdf['ids']
+    page.locator('#redo').click();page.wait_for_timeout(300);assert len(pdf_state()['objects'])==1
+    with page.expect_download() as download:page.locator('#exportPDF').click()
+    exported=Path(download.value.path()).read_bytes();assert exported.startswith(b'%PDF-') and exported!=bytes(pdf_bytes)
+    exported_text=page.evaluate("""async bytes=>{const {loadPdf}=await import('/src/reader.js'),doc=await loadPdf(new Uint8Array(bytes));const out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i),t=await p.getTextContent();out.push(t.items.map(v=>v.str).join(' '));}await doc.destroy();return out;}""",list(exported))
+    assert exported_text==['Original PDF content one','Original PDF content two'],exported_text
+    page.reload();page.locator('#inkCanvas').wait_for();page.wait_for_function("document.querySelector('#docName')?.textContent==='Imported OCR fixture'");page.wait_for_timeout(300)
+    assert len(pdf_state()['objects'])==1 and pdf_state()['original']==original_pdf['original']
+    page.locator('#docActions').click();page.get_by_role('button',name='Restore original handwriting').click();page.get_by_text('Original handwriting restored.',exact=True).wait_for()
+    final_pdf=pdf_state();assert not final_pdf['objects'] and final_pdf['ids']==original_pdf['ids'] and len(final_pdf['visible'])==len(original_pdf['ids']) and final_pdf['second']==original_pdf['second'] and final_pdf['original']==original_pdf['original']
+    print('PASS imported PDF automatic OCR, same cached model, exact original/searchable pages, undo/redo, export, durable reopen and full raw restoration')
     assert not errors,errors
     print('PASS real local OCR UI, explicit consent/cancel, two credential-less verified public assets, exact text incl punctuation:',found,'first run seconds',round(elapsed,2),'no redownload; uncertain/diagram/highlighter/shape and all original raw ink preserved')
     b.close()
