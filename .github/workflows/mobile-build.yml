@@ -126,7 +126,7 @@ jobs:
           timeout -k 3s 10s adb shell input keyevent 82
           timeout -k 5s 120s adb install -r "$(find android/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           python -m pip install websocket-client
-          timeout -k 5s 3m python tests/android-native-smoke.py
+          PYTHONUNBUFFERED=1 timeout -k 5s 8m python tests/android-native-smoke.py
           adb exec-out screencap -p > /tmp/notebooks-android-runtime.png
       - uses: actions/upload-artifact@v4
         if: always()

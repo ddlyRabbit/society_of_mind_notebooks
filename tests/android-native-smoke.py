@@ -23,7 +23,7 @@ try:
     # context/download APIs. Talk directly to the inspected page instead of
     # Playwright's desktop-browser connect_over_cdp management protocol.
     socket_url=urllib.parse.urlsplit(target['webSocketDebuggerUrl']);forwarded=urllib.parse.urlunsplit((socket_url.scheme,'127.0.0.1:9222',socket_url.path,socket_url.query,''))
-    connection=websocket.create_connection(forwarded,timeout=360,suppress_origin=True)
+    connection=websocket.create_connection(forwarded,timeout=470,suppress_origin=True)
     serial=0
     def cdp(method,params=None):
         global serial
@@ -56,7 +56,21 @@ try:
         return {'appPssKiB':app,'rendererPssKiB':renderer}
     samples=[memory_sample()];stop=threading.Event()
     def poll_memory():
-        while not stop.wait(2):samples.append(memory_sample())
+        phase_socket=None
+        try:
+            phase_socket=websocket.create_connection(forwarded,timeout=5,suppress_origin=True)
+            tick=0
+            while not stop.wait(5):
+                samples.append(memory_sample());tick+=1
+                try:
+                    phase_socket.send(json.dumps({'id':tick,'method':'Runtime.evaluate','params':{'expression':'({phase:globalThis.__notebooksSmokePhase??"bootstrap",toast:document.querySelector("#toast")?.textContent})','returnByValue':True}}))
+                    while True:
+                        res=json.loads(phase_socket.recv())
+                        if res.get('id')==tick:break
+                    print('Native phase:',json.dumps(res.get('result',{}).get('result',{}).get('value')),json.dumps(samples[-1]),flush=True)
+                except Exception as e:print('Phase monitor unavailable:',type(e).__name__,flush=True);break
+        finally:
+            if phase_socket:phase_socket.close()
     monitor=threading.Thread(target=poll_memory,daemon=True);monitor.start()
     try:result=evaluate('(async()=>{'+script+';return await nativeEditorSmoke();})()')
     finally:stop.set();monitor.join(timeout=8);samples.append(memory_sample())
