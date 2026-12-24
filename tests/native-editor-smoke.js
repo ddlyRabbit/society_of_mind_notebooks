@@ -66,14 +66,14 @@ async function nativeEditorSmoke(){
     await wait(()=>document.querySelector('#dialog[open]')?.querySelector('h2')?.textContent==='Install private handwriting recognition','Android English local model consent');
     const consent=[...document.querySelectorAll('#dialog button')].find(b=>b.textContent==='Download and clean');check(consent,'Missing local model consent action');
     const started=performance.now();consent.click();
-    await wait(()=>/Cleaned \\d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'actual Android local handwriting recognition',1800);
+    await wait(()=>/Cleaned \d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'actual Android local handwriting recognition',1800);
     const elapsed=performance.now()-started;
     let actual=await lib.get(doc.id);check(actual.objects.length===1&&actual.objects[0].text==='robot notes','Android WebView local model did not recognize exact synthetic phrase: '+document.querySelector('#toast').textContent);
     check(JSON.stringify((await ink.getPage(doc.id,doc.pages[0].id)).map(s=>s.id).sort())===JSON.stringify(originalIds),'Native local OCR altered raw source ink');
     check(requests.length===2&&new Set(requests).size===2&&await local.modelReady(),'Actual Android local model assets/cache invalid');
     const restored=async()=>{click('docActions');const button=await wait(()=>[...document.querySelectorAll('#dialog button')].find(b=>b.textContent==='Restore original handwriting'),'restore handwriting action');button.click();await wait(()=>document.querySelector('#toast').textContent==='Original handwriting restored.','restore exact native ink');};
     await restored();requests.length=0;const cachedAt=performance.now();click('cleanInk');
-    await wait(()=>/Cleaned \\d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'cached actual Android local handwriting recognition',600);
+    await wait(()=>/Cleaned \d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'cached actual Android local handwriting recognition',600);
     actual=await lib.get(doc.id);check(actual.objects.length===1&&actual.objects[0].text==='robot notes'&&requests.length===0,'Android cached OCR repeat failed or redownloaded model');const cachedMs=performance.now()-cachedAt;
     await restored();click('pen');handwritingResult.localAuto={verified:true,firstMs:Math.round(elapsed),cachedMs:Math.round(cachedMs),firstDownloads:2,cachedDownloads:0,heapUsed:performance.memory?.usedJSHeapSize??null};
    }finally{window.CapacitorWebFetch=savedFetch;}
