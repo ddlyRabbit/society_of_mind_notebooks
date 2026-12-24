@@ -60,7 +60,7 @@ public final class AccountNative extends Plugin {
       try{String provider=call.getString("provider","google");if(!provider.equals("google")&&!provider.equals("apple"))throw new Exception();
        if(pending!=null){pending.call.reject("Sign-in replaced.");pending=null;}
        boolean link=Boolean.TRUE.equals(call.getBoolean("link",false));String linkCode="";
-       if(link){String t=token();if(t==null||!provider.equals("google"))throw new Exception();String c=request("/account/link/google","POST",new JSONObject().put("confirm","LINK GOOGLE"),t).getString("code");if(!proof(c,43))throw new Exception();linkCode="&link="+c;}
+       if(link){String t=token();if(t==null)throw new Exception();String c=request("/account/link/"+provider,"POST",new JSONObject().put("confirm",provider.equals("apple")?"LINK APPLE":"LINK GOOGLE"),t).getString("code");if(!proof(c,43))throw new Exception();linkCode="&link="+c;}
        String nonce=random(),verifier=random(),challenge=b64(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.UTF_8)));
        pending=new Pending(nonce,verifier,provider,System.currentTimeMillis(),call);
        Uri uri=Uri.parse(API+(provider.equals("apple")?"/notebooks-apple-login":"/notebooks-android-login")+"?state="+nonce+"&challenge="+challenge+linkCode);

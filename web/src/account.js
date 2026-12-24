@@ -23,7 +23,7 @@ export function installAccountUI({entry,modal,actions,button,el,close,report}){
    const user=session.user||{};status.textContent='Signed in: '+(user.login||'Society of Mind account');
    const platform=globalThis.Capacitor?.getPlatform?.();
    if(!user.googleSub)controls.append(button('Link Google sign-in',run(()=>native().signIn({provider:'google',link:true}))));
-   if(!user.appleLinked&&platform==='ios')controls.append(button('Link Apple sign-in',run(()=>native().signIn({provider:'apple',link:true}))));
+   if(!user.appleLinked&&['ios','android'].includes(platform))controls.append(button('Link Apple sign-in',run(()=>native().signIn({provider:'apple',link:true}))));
    controls.append(button('Sign out',run(()=>native().signOut())));
    const deletion=el('details');deletion.append(el('summary','Delete account'),el('p','Permanent deletion removes your shared account and hosted Learn progress, quizzes, annotations and PDF copies. Your private cloud files and device-local exports remain yours. Cancel your store subscription separately. Export work first.'));
    const input=el('input','',{type:'text',placeholder:'DELETE MY ACCOUNT',autocomplete:'off','aria-label':'Type DELETE MY ACCOUNT'});

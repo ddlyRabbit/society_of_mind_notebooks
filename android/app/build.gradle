@@ -25,8 +25,22 @@ android {
         }
     }
     buildFeatures { buildConfig true }
+    signingConfigs {
+        if (System.getenv('SOM_PLAY_SIGNING_ENABLED') == '1') {
+            def required = ['SOM_PLAY_UPLOAD_KEYSTORE','SOM_PLAY_UPLOAD_STORE_PASSWORD','SOM_PLAY_UPLOAD_KEY_ALIAS','SOM_PLAY_UPLOAD_KEY_PASSWORD']
+            if (required.any { !System.getenv(it) }) throw new GradleException('Play upload signing configuration incomplete')
+            if (!file(System.getenv('SOM_PLAY_UPLOAD_KEYSTORE')).isFile()) throw new GradleException('Play upload keystore unavailable')
+            playUpload {
+                storeFile file(System.getenv('SOM_PLAY_UPLOAD_KEYSTORE'))
+                storePassword System.getenv('SOM_PLAY_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('SOM_PLAY_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('SOM_PLAY_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('SOM_PLAY_SIGNING_ENABLED') == '1') signingConfig signingConfigs.playUpload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -34,6 +48,7 @@ android {
         // and direct download code must never enter the Play AAB.
         sideload {
             initWith release
+            signingConfig null // Direct APK uses its existing independent verified signer.
             matchingFallbacks = ['release']
         }
     }
