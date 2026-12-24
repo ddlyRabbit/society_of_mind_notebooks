@@ -24,6 +24,8 @@ export function timestampLabel(seconds){
 export function referenceUrl(reference){
  if(!reference.url)return null;
  const u=new URL(sourceUrl(reference.url)),t=reference.timestamp;
+ // Learn already encodes its source position in a canonical SPA deep link.
+ if(u.origin==='https://learn.societyofmind.co'&&u.pathname==='/c++/')return u.href;
  if(t!=null&&reference.kind==='video'){
   if(['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(u.hostname)){
    if(u.pathname==='/watch'||u.hostname==='youtu.be'||u.pathname.startsWith('/shorts/'))u.searchParams.set('t',String(t)+'s');
