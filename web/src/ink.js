@@ -38,6 +38,9 @@ export class InkStore{
  close(){this.db.close()}
  async _records(doc,page){const key=pageKey(doc,page);const tx=this.db.transaction('ops');const done=transactionDone(tx);const rows=await request(tx.objectStore('ops').index('byPage').getAll(key));await done;return rows}
  async getPage(doc,page){return materialize((await this._records(doc,page)).map(x=>x.op))}
+ // Page identities only: avoids loading or decoding ink across a notebook at startup.
+ async pageIds(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=this.db.transaction('ops'),done=transactionDone(tx),pages=new Set();await new Promise((ok,no)=>{const r=tx.objectStore('ops').index('byPage').openKeyCursor(IDBKeyRange.bound([doc,''],[doc,'\uffff']), 'nextunique');r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}pages.add(c.key[1]);c.continue();};});await done;return [...pages];}
+
  async _apply(doc,page,make){
  const key=pageKey(doc,page), tx=this.db.transaction(['ops','history'],'readwrite'), done=transactionDone(tx), os=tx.objectStore('ops'), hs=tx.objectStore('history');
  try{
@@ -55,7 +58,7 @@ export class InkStore{
  if(changed)hs.put(next);
  }
  if(out.newHistory)hs.put({...out.newHistory,doc,page});
- await done;return out.result;
+ await done;if(byId.size>rows.length&&this.onChange){const change={doc,page};queueMicrotask(()=>{try{this.onChange?.(change);}catch{}});}return out.result;
  }catch(e){try{tx.abort()}catch{} await done.catch(()=>{});throw e}
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}

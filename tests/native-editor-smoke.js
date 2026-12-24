@@ -80,6 +80,15 @@ async function nativeEditorSmoke(){
    }finally{window.CapacitorWebFetch=savedFetch;}
 
  }
+
+ // Real packaged Worker + IndexedDB search from a persisted local typed note.
+ phase('native-content-search');
+ await lib.addObject(doc.id,doc.pages[0].id,{kind:'text',text:'Native search anchor marker',x:.15,y:.65,w:.5,h:.15,color:'#222222',fontSize:.03,fontFamily:'sans',bold:false,italic:false,align:'left'});
+ (await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'search marker notebook card')).click();await wait(()=>document.querySelector('#docName')?.textContent===doc.title&&document.querySelector('#pageFrame').dataset.pageReady==='true','ready notebook with search marker');
+ click('searchContent');await wait(()=>document.querySelector('#dialog[open] input[type=search]'),'content search dialog');
+ const term=document.querySelector('#dialog input[type=search]');term.value='Native search anchor marker';term.dispatchEvent(new Event('input',{bubbles:true}));
+ const hit=await wait(()=>[...document.querySelectorAll('.content-search-result')].find(x=>x.textContent.includes('Native search anchor marker')&&x.textContent.includes('Typed note')),'native worker index result');
+ hit.click();await wait(()=>document.querySelector('#pageFrame').dataset.pageReady==='true'&&document.querySelector('.search-hit-layer i'),'native anchored search highlight');
  phase('drive-fixture');const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'native-fixture'}],
  listPrivate:async(p,prefix)=>[...files].filter(([k])=>k.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.data.length})),readPrivate:async(p,path)=>files.get(path)?.data,
  uploadPrivate:async(p,path,data)=>{const hash=await sha256(data);files.set(path,{data,hash});return{path,hash};}};
@@ -89,5 +98,5 @@ async function nativeEditorSmoke(){
  phase('course-template');const created=await a.open(context,{online:false});check(created.document.pages.length===3,'Course template missing sections');
  phase('course-sync');await a.addPage(created.document.id,context,created.pageId,'blank');await a.sync.sync('google');await b.sync.sync('google');
  const copy=(await b.listDrive())[0];check(copy?.id===created.document.id&&copy.pages.length===4,'Native WebView shared course fixture sync failed');
- phase('complete');return {platform,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,pencilHost,handwriting:handwritingResult,inkCountBeforePointer:(await ink.getPage(doc.id,doc.pages[0].id)).length};
+ phase('complete');return {platform,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,contentSearch:true,pencilHost,handwriting:handwritingResult,inkCountBeforePointer:(await ink.getPage(doc.id,doc.pages[0].id)).length};
 }

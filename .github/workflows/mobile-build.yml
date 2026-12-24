@@ -34,6 +34,10 @@ jobs:
       - run: python tests/native-pencil-browser.py
       - run: python tests/audio-browser.py
       - run: python tests/pdf-text-search.py
+      - run: python tests/content-search-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/content-search-browser.py
+      - run: python tests/search-account-browser.py
+      - run: python tests/search-lock-browser.py
       - run: python tests/touch-ui.py
       - run: python tests/updates-ui.py
       - run: python tests/course-notebooks-browser.py

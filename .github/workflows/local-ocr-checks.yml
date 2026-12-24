@@ -8,6 +8,8 @@ on:
       - 'web/src/page-cleanup.js'
       - 'web/src/handwriting.js'
       - 'web/src/app.js'
+      - 'web/src/search-*.js'
+      - 'tests/search-real-ocr-browser.py'
       - 'tests/real-local-ocr-browser.py'
       - 'tests/local-ocr-robustness.py'
       - '.github/workflows/local-ocr-checks.yml'
@@ -42,3 +44,6 @@ jobs:
         run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/real-local-ocr-browser.py
       - name: Real model robustness across handwriting and punctuation variations
         run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/local-ocr-robustness.py
+
+      - name: Real local handwritten search without changing ink
+        run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/search-real-ocr-browser.py
