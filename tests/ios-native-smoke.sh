@@ -99,11 +99,60 @@ method=r'''
         label.font=UIFont.systemFont(ofSize:11);label.numberOfLines=1;label.text=message;label.backgroundColor = .systemBackground
         label.isAccessibilityElement=true;label.accessibilityIdentifier="NotebooksCILayoutResult";label.accessibilityLabel=message;view.addSubview(label)
     }
+    @MainActor private func verifyNativeExportPicker(_ webView:WKWebView,mode:String) async throws {
+        func fail(_ text:String)->NSError{NSError(domain:"NotebooksCIExport",code:1,userInfo:[NSLocalizedDescriptionKey:text])}
+        guard ["share","save"].contains(mode),presentedViewController==nil else{throw fail("Invalid or busy native export presenter")}
+        // Produce a real synthetic PDF, no user content or provider data.
+        let renderer=UIGraphicsPDFRenderer(bounds:CGRect(x:0,y:0,width:100,height:100))
+        let bytes=renderer.pdfData{context in context.beginPage();UIColor.black.setFill();context.cgContext.fill(CGRect(x:10,y:10,width:20,height:20))}
+        let probe=try await webView.callAsyncJavaScript("""
+          const n=window.Capacitor.Plugins.WorkspaceNative,scope=crypto.randomUUID(),foreign=crypto.randomUUID();
+          const {token}=await n.createTransfer({name:'ci-synthetic.pdf',size:size});
+          const chunk=await n.writeChunk({token,offset:0,base64:base64});
+          const stale=(await n.prepareTransferExport({token,name:'ci-synthetic.pdf',mimeType:'application/pdf',scope})).token;
+          let foreignDenied=false,staleDenied=false;
+          try{await n.presentTransferExport({token:stale,scope:foreign,mode})}catch{foreignDenied=true}
+          await n.discardTransferExport({token:stale,scope});
+          try{await n.presentTransferExport({token:stale,scope,mode})}catch{staleDenied=true}
+          if(!foreignDenied||!staleDenied)throw Error('Invalid scoped token could present');
+          const prepared=(await n.prepareTransferExport({token,name:'ci-synthetic.pdf',mimeType:'application/pdf',scope})).token;
+          window.__ciExport={token,prepared,scope};
+          window.__ciExportResult=null;
+          n.presentTransferExport({token:prepared,scope,mode}).then(value=>{window.__ciExportResult=value}).catch(error=>{window.__ciExportResult={error:String(error)}});
+          return {foreignDenied,staleDenied};
+          """,arguments:["size":bytes.count,"base64":bytes.base64EncodedString(),"mode":mode],in:nil,contentWorld:.page) as? [String:Any]
+        guard probe?["foreignDenied"] as? Bool==true,probe?["staleDenied"] as? Bool==true else{throw fail("Scoped token denial failed")}
+        for _ in 0..<80 {
+            if let sheet=presentedViewController,sheet.viewIfLoaded?.window != nil,!sheet.isBeingPresented{break}
+            try await Task.sleep(nanoseconds:100_000_000)
+        }
+        guard let sheet=presentedViewController,sheet.viewIfLoaded?.window != nil else{throw fail("Native picker did not actually appear")}
+        guard mode=="share" ? sheet is UIActivityViewController : sheet is UIDocumentPickerViewController else{throw fail("Wrong UIKit picker type")}
+        // Evidence before dismissal: real controller attached to screen.
+        // No recipient or destination is selected and nothing is transmitted.
+        await withCheckedContinuation{(done:CheckedContinuation<Void,Never>) in sheet.dismiss(animated:false){done.resume()}}
+        guard presentedViewController==nil else{throw fail("Native picker did not dismiss")}
+        let consumed=try await webView.callAsyncJavaScript("""
+          const n=window.Capacitor.Plugins.WorkspaceNative,{token,prepared,scope}=window.__ciExport;
+          let denied=false;try{await n.presentTransferExport({token:prepared,scope,mode})}catch{denied=true}
+          await n.discardTransferExport({token:prepared,scope});await n.releaseTransfer({token});
+          return denied;
+          """,arguments:["mode":mode],in:nil,contentWorld:.page) as? Bool
+        guard consumed==true,presentedViewController==nil else{throw fail("Presented export token was reusable")}
+    }
     private func executeNotebooksCISmoke() {
         guard let scriptURL = Bundle.main.url(forResource: "native-editor-smoke", withExtension: "js", subdirectory: "public"),
               let script = try? String(contentsOf: scriptURL, encoding: .utf8),
               let webView = self.webView else { return }
         let args=ProcessInfo.processInfo.arguments,layoutOnly=args.contains("--notebooks-ci-layout-only")
+        if let index=args.firstIndex(of:"--notebooks-ci-export-only"),args.count>index+1{
+            let mode=args[index+1]
+            Task{@MainActor in
+                do{try await verifyNativeExportPicker(webView,mode:mode);publishLayoutMarker("PASS native export "+mode)}
+                catch{publishLayoutMarker("FAIL native export "+mode+": "+error.localizedDescription)}
+            }
+            return
+        }
         let variant: String
         if let i=args.firstIndex(of:"--notebooks-ci-layout-variant"),args.count>i+1{variant=args[i+1]}else{variant="portrait-light"}
         let output = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(layoutOnly ? "notebooks-ios-layout-"+variant+".json" : "notebooks-ci-smoke-result.json")
@@ -214,13 +263,20 @@ run_layout_tests() {
   # Real XCTest device orientation drives UIKit; use the exact selected
   # simulator and disable parallel cloning. Four variants are mandatory.
   local result=0
-  xcodebuild -quiet -project ios/App/App.xcodeproj -scheme NotebooksLayoutCI -destination "platform=iOS Simulator,id=$device" -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios -parallel-testing-enabled NO -resultBundlePath "/tmp/notebooks-$label-layout.xcresult" test || result=$?
+  local filter=()
+  if [[ "${SOM_NATIVE_EXPORT_ONLY:-0}" == 1 ]]; then filter=(-only-testing:NotebooksLayoutUITests/NotebooksLayoutUITests/testActualSyntheticNativeShareAndSavePickers); fi
+  xcodebuild -quiet -project ios/App/App.xcodeproj -scheme NotebooksLayoutCI -destination "platform=iOS Simulator,id=$device" -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios -parallel-testing-enabled NO -resultBundlePath "/tmp/notebooks-$label-layout.xcresult" "${filter[@]}" test || result=$?
   local data
   data="$(xcrun simctl get_app_container "$device" co.societyofmind.notebooks data || true)"
   mkdir -p "/tmp/notebooks-$label-layout-results"
   if [[ -n "$data" ]]; then cp "$data/Documents"/notebooks-ios-layout-*.json "/tmp/notebooks-$label-layout-results/" 2>/dev/null || true; fi
   xcrun simctl io "$device" screenshot "/tmp/notebooks-$label-layout.png" || true
   if (( result != 0 )); then cat "/tmp/notebooks-$label-layout-results/"*.json 2>/dev/null || true; return "$result"; fi
+  if [[ "${SOM_NATIVE_EXPORT_ONLY:-0}" == 1 ]]; then
+    xcrun xcresulttool get test-results summary --path "/tmp/notebooks-$label-layout.xcresult" | python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["passedTests"]==1 and r["failedTests"]==0 and r["skippedTests"]==0,r;print(r)'
+    echo "PASS actual $label native share and Save picker presentation/dismissal"
+    return
+  fi
   python3 - "$label" <<'PYLAYOUT'
 import json,sys,pathlib
 label=sys.argv[1];base=pathlib.Path('/tmp/notebooks-'+label+'-layout-results')
@@ -239,6 +295,7 @@ xcrun simctl io "$ipad" screenshot /tmp/notebooks-ipad-layout.png || true
 xcrun simctl terminate "$ipad" co.societyofmind.notebooks || true
 xcrun simctl shutdown "$ipad" || true
 run_layout_tests "$sim" iphone
+if [[ "${SOM_NATIVE_EXPORT_ONLY:-0}" == 1 ]]; then exit 0; fi
 xcrun simctl io "$sim" screenshot /tmp/notebooks-iphone-layout.png || true
 # Remove only the disposable simulator test installation; fresh app short
 # smoke must not observe stale diagnostic files or state.

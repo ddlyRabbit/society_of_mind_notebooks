@@ -29,4 +29,21 @@ final class NotebooksLayoutUITests: XCTestCase {
             add(attachment)
         }
     }
+    func testActualSyntheticNativeShareAndSavePickers() throws {
+        let app=XCUIApplication()
+        defer{if app.state != .notRunning{app.terminate()};XCUIDevice.shared.orientation = .portrait}
+        for mode in ["share","save"]{
+            if app.state != .notRunning {app.terminate()}
+            XCUIDevice.shared.orientation = .portrait
+            app.launchArguments=["--notebooks-ci-smoke","--notebooks-ci-export-only",mode]
+            app.launch()
+            let marker=app.staticTexts["NotebooksCILayoutResult"]
+            XCTAssertTrue(marker.waitForExistence(timeout:45),"Native export fixture did not finish: "+mode)
+            XCTAssertEqual(marker.label,"PASS native export "+mode)
+            let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+            attachment.name="Native synthetic "+mode+" picker dismissed"
+            attachment.lifetime = .keepAlways;add(attachment)
+        }
+    }
+
 }

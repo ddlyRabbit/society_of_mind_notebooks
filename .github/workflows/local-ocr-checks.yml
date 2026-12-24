@@ -1,7 +1,7 @@
 name: Real private handwriting model checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dot/integrated-store-notebooks]
     paths:
       - 'web/local-ocr*.mjs'
       - 'web/vendor/ocr/**'

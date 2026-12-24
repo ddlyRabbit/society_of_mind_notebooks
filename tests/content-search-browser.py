@@ -20,7 +20,7 @@ with sync_playwright() as p:
  data=page.evaluate("""async()=>{const {PDFDocument}=await import('./vendor/pdf-lib.mjs');const d=await PDFDocument.create();for(let k=1;k<=301;k++){const page=d.addPage();for(let l=0;l<20;l++)page.drawText('Chapter '+k+' · Section '+l+' · A robot estimates its position and transforms sensor coordinates.',{x:50,y:780-l*25,size:11});page.drawText(k===301?'Orbital sentinel coordinates':'Ordinary appendix',{x:50,y:220,size:18});}return Array.from(await d.save());}""")
  if mobile:page.locator('#libraryToggle').click()
  page.locator('#pdfInput').set_input_files({'name':'large-text-atlas.pdf','mimeType':'application/pdf','buffer':bytes(data)})
- page.locator('#pageFrame[data-page-ready=true]').wait_for();page.wait_for_function("document.querySelector('#pageLabel').textContent.includes('301')")
+ page.wait_for_function("document.querySelector('#pageLabel').textContent.includes('301')&&document.querySelector('#pageFrame').dataset.pageReady==='true'&&!document.querySelector('#dialog').open")
  def open_search():
   if mobile and not page.locator('#searchContent').is_visible():page.locator('#libraryToggle').click()
   page.locator('#searchContent').click();page.get_by_role('heading',name='Search notebook and PDF content').wait_for()
@@ -38,6 +38,10 @@ with sync_playwright() as p:
  open_search();query('Kalman covariance');r=page.locator('.content-search-result').filter(has_text='Kalman covariance marker');r.wait_for(timeout=30000)
  assert r.get_by_text('Typed note').is_visible()
  # A lower-clock remote object edit can change content without advancing max doc.updatedAt.
+ # Initial typed/PDF indexing intentionally does not wait for optional OCR.
+ # Establish a real indexed handwriting baseline before checking incremental inference.
+ query('Robot notes');page.locator('.content-search-result').filter(has_text='Robot notes').first.wait_for(timeout=30000)
+ page.get_by_text('Local index ready',exact=False).wait_for(timeout=30000)
  before_ocr=page.evaluate('window.__ocrCount')
  page.evaluate("""async ids=>{const {Library}=await import('/src/library.js'),{SyncEngine}=await import('/src/sync.js'),lib=await new Library().open(),before=await lib.get(ids.doc),event=(await lib.events(ids.doc)).find(e=>e.kind==='object-add');await lib.mergeEvents([{id:'zz-'+crypto.randomUUID(),docId:ids.doc,kind:'object-patch',clock:event.clock,payload:{id:event.payload.object.id,patch:{text:'Covariance revised marker'}}}]);const after=await lib.get(ids.doc);if(after.updatedAt!==before.updatedAt||!after.objects.some(o=>o.text==='Covariance revised marker'))throw Error('Fixture must change content with same document clock');const prior=SyncEngine.prototype.syncAll;SyncEngine.prototype.syncAll=async function(...args){SyncEngine.prototype.syncAll=prior;return[{status:'fulfilled',result:{uploaded:0,downloaded:1,changes:{documents:[ids.doc],inkPages:[],assetPages:[]}}}]};window.dispatchEvent(new Event('online'));}""",ids)
  query('Covariance revised');r=page.locator('.content-search-result').filter(has_text='Covariance revised marker');r.wait_for(timeout=30000)

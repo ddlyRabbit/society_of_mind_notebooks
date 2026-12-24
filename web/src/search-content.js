@@ -36,17 +36,39 @@ export async function extractPdfPage(pdf,pageNumber){
  const page=await pdf.getPage(pageNumber),viewport=page.getViewport({scale:1}),content=await page.getTextContent();
  return {entries:pdfEntries(content,viewport),geometry:{width:viewport.width,height:viewport.height}};
 }
+// Optional search recognition is never allowed to hold the mandatory index.
+// One stalled native inference trips a circuit breaker; late values are discarded.
+async function bounded(task,signal,ms){
+ if(signal?.aborted)return null;let timer,abort;
+ const cancelled=new Promise(resolve=>{abort=()=>resolve(null);signal?.addEventListener('abort',abort,{once:true});timer=setTimeout(abort,ms);});
+ try{return await Promise.race([Promise.resolve().then(task),cancelled]);}
+ finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+function boundedRecognizer(raw){
+ let controller=null,stopped=false;
+ const stop=()=>{if(stopped)return;stopped=true;controller?.abort();raw.stop();};
+ return {kind:raw.kind,get failed(){return stopped;},stop,async recognize(group,geometry){
+  if(stopped||controller)throw Error('Optional search recognition unavailable');
+  controller=new AbortController();const active=controller;
+  try{const result=await bounded(()=>raw.recognize(group,geometry,active.signal),active.signal,8000);
+   if(result===null||active.signal.aborted){stop();throw Error('Optional search recognition timed out');}return result;
+  }finally{if(controller===active)controller=null;}
+ }};
+}
 // Never downloads a recognizer unless the learner explicitly requests it.
 export async function searchRecognizer(language,signal,{download=false,progress=()=>{}}={}){
- const native=await recognitionStatus(language).catch(()=>({available:false}));
+ if(signal?.aborted)return null;
+ const native=await bounded(()=>recognitionStatus(language).catch(()=>({available:false})),signal,1200)||{available:false};
+ if(signal?.aborted)return null;
  // Native Vision has real confidence. Android Digital Ink scores are often
  // absent; English uses the separately qualified local model when installed.
- if(native.ready&&native.engine==='ios-vision')return {recognize:(group,geometry)=>recognizeHandwriting(group,{...geometry,language}),stop(){},kind:'ios-vision'};
- if(!/^en(?:-|$)/i.test(language)){let state=native;if(download&&native.available&&!native.ready&&native.requiresDownload)state=await installRecognitionModel(language);if(state.ready&&state.engine==='android-digital-ink')return {recognize:(group,geometry)=>recognizeHandwriting(group,{...geometry,language}),stop(){},kind:'android-digital-ink'};return null;}
+ if(native.ready&&native.engine==='ios-vision')return boundedRecognizer({recognize:(group,geometry,signal)=>recognizeHandwriting(group,{...geometry,language,signal}),stop(){},kind:'ios-vision'});
+ if(!/^en(?:-|$)/i.test(language)){let state=native;if(download&&native.available&&!native.ready&&native.requiresDownload)state=await installRecognitionModel(language);if(signal?.aborted)return null;if(state.ready&&state.engine==='android-digital-ink')return boundedRecognizer({recognize:(group,geometry,signal)=>recognizeHandwriting(group,{...geometry,language,signal}),stop(){},kind:'android-digital-ink'});return null;}
  let m;try{m=await import('../local-ocr.mjs');}catch{return null;}
- if(!m.canLocalOCR()||(!download&&!await m.modelReady().catch(()=>false)))return null;
+ if(signal?.aborted||!m.canLocalOCR()||(!download&&!await m.modelReady().catch(()=>false))||signal?.aborted)return null;
  const model=await m.startLocalOCR({allowDownload:download,signal,progress});
- return {recognize:(group,geometry)=>model.recognize(prepareRecognition(group,geometry)),stop:()=>model.stop(),kind:'pleias-local'};
+ if(signal?.aborted){model.stop();return null;}
+ return boundedRecognizer({recognize:(group,geometry)=>model.recognize(prepareRecognition(group,geometry)),stop:()=>model.stop(),kind:'pleias-local'});
 }
 export async function recognisePage(visible,objects,geometry,language,recognizer,check){
  if(!recognizer||!visible.length)return [];

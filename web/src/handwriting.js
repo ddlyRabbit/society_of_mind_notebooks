@@ -71,8 +71,9 @@ function rasterize(prepared){
   if(!png||png.length>4*1024*1024)throw Error('Select a smaller area for recognition');
   return png;
 }
-export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,language='en-US',bridge=bridgeDefault()}={}){
-  const status=await recognitionStatus(language,bridge);
+export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,language='en-US',bridge=bridgeDefault(),signal}={}){
+  const check=()=>{if(signal?.aborted)throw new DOMException('Recognition cancelled','AbortError');};check();
+  const status=await recognitionStatus(language,bridge);check();
   if(!status.available)throw Error('Automatic handwriting recognition is unavailable here. Enter the transcription manually.');
   if(!status.ready)throw Error('Install the optional handwriting language model first.');
   const prepared=prepareRecognition(strokes,{pageWidth,pageHeight});
@@ -85,7 +86,7 @@ export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,languag
     if(!bridge?.recognizeImage)throw Error('Handwriting recognition is not installed.');
     result=await bridge.recognizeImage({...args,png:rasterize(prepared)});
   }else throw Error('Unsupported local handwriting recognition engine.');
-  const entries=[];
+  check();const entries=[];
   for(let i=0;i<Math.min(5,result?.candidates?.length||0);i++){
     const text=typeof result.candidates[i]==="string"?result.candidates[i].trim().slice(0,12000):"";
     if(text&&!entries.some(e=>e.text===text))entries.push({text,score:result.scores?.[i]});

@@ -31,14 +31,14 @@ export class SearchUI{
  active(session){return this.session===session&&!session.controller.signal.aborted&&this.dialog.open&&session.results?.isConnected;}
  close({purge=false}={}){
   const s=this.session;this.session=null;this.generation++;
-  if(s){clearTimeout(s.resultTimer);s.controller.abort();s.recognizer?.stop();s.results?.replaceChildren();}
+  if(s){clearTimeout(s.resultTimer);s.controller.abort();s.recognizer?.stop();s.pendingRecognizer?.stop();s.results?.replaceChildren();}
   if(purge){
    const scopes=[...this.scopes].filter(x=>x!=='local-device-v1');this.scopes.clear();
    // Ordered after any already posted writes; new account results always use a new scope.
    for(const scope of scopes)this.client.send('clearScope',{scope}).catch(()=>{});
   }
  }
- refresh(){const live=new Set(this.getDocs().filter(d=>!d.deleted&&!d.trashed).map(d=>d.id));for(const id of this.indexedKnown)if(!live.has(id)){this.indexedKnown.delete(id);this.invalidateDoc(id);}const s=this.session;if(s){s.needsRefresh=true;s.queryGeneration++;s.results?.replaceChildren();if(!s.scanning){s.needsRefresh=false;void this.scan(s);}this.scheduleResults(s,0);}}
+ refresh(){const live=new Set(this.getDocs().filter(d=>!d.deleted&&!d.trashed).map(d=>d.id));for(const id of this.indexedKnown)if(!live.has(id)){this.indexedKnown.delete(id);this.invalidateDoc(id);}const s=this.session;if(s){if(s.recognizing)s.recognizer?.stop();s.needsRefresh=true;s.queryGeneration++;s.results?.replaceChildren();if(!s.scanning){s.needsRefresh=false;void this.scan(s);}this.scheduleResults(s,0);}}
  invalidateDoc(docId){if(this.session){this.session.results.replaceChildren();this.session.seen.delete(docId);this.session.needsRefresh=true;}void this.client.send('clearDoc',{docId}).catch(()=>{});}
  // Lock policy is owned by the shared notebook authority. Relock cancels
  // recognition and navigation synchronously, then forgets derived text.
@@ -132,16 +132,16 @@ export class SearchUI{
        if(old?.revision!==note.handwriting||session.forceInk){
         let entries=note.content.cleaned;
         if(note.content.visible.length){
-         if(session.recognizer){
+         if(session.recognizer&&!session.recognizer.failed){
           let geometry=NOTE_SIZE;
           if(doc.type==='pdf'){
            if(!attemptedPdf){attemptedPdf=true;loaded=await getCachedPdf(this.library,doc,this.getActivePdf(),session.controller.signal);}
            if(loaded){const p=await loaded.pdf.getPage(i+1);const v=p.getViewport({scale:1});geometry={width:v.width,height:v.height};}
            else geometry=null;
           }
-          if(geometry){const recognized=await recognisePage(note.content.visible,(fresh.objects||[]).filter(o=>o.pageId===page.id),geometry,session.language,session.recognizer,()=>this.active(session));entries=normalizeEntries([...entries,...recognized]);}
+          if(geometry){session.recognizing=true;try{const recognized=await recognisePage(note.content.visible,(fresh.objects||[]).filter(o=>o.pageId===page.id),geometry,session.language,session.recognizer,()=>this.active(session));entries=normalizeEntries([...entries,...recognized]);}finally{session.recognizing=false;}if(session.recognizer.failed){inkUnavailable++;session.inkPending.add(pageKey(inkDocumentId(doc),page.id));session.enable.hidden=false;session.recognizer=null;}}
           else inkUnavailable++;
-         }else inkUnavailable++;
+         }else {inkUnavailable++;session.inkPending.add(pageKey(inkDocumentId(doc),page.id));}
         }
         // A missing model is not a complete raw-ink index. Keep cleaned text
         // searchable, and allow installed model to reprocess this page later.
@@ -173,10 +173,36 @@ export class SearchUI{
     session.forceInk=false;this.scheduleResults(session,0);
    }
   }catch(e){if(this.active(session))session.status.textContent='Index paused: '+e.message;}
-  finally{session.scanning=false;if(this.active(session)&&session.needsRefresh){session.needsRefresh=false;setTimeout(()=>this.scan(session),300);}else if(this.session===session&&!this.active(session))this.close();}
+  finally{session.scanning=false;if(this.active(session)&&session.pendingRecognizer){const recognizer=session.pendingRecognizer;session.pendingRecognizer=null;this.installOptionalRecognizer(session,recognizer);}
+   if(this.active(session)&&session.needsRefresh){session.needsRefresh=false;setTimeout(()=>this.scan(session),300);}else if(this.session===session&&!this.active(session))this.close();}
+ }
+ installOptionalRecognizer(session,recognizer){
+  if(!this.active(session)){recognizer.stop();return;}
+  if(session.scanning){session.pendingRecognizer?.stop();session.pendingRecognizer=recognizer;return;}
+  session.recognizer?.stop();session.recognizer=recognizer;
+  // Only revisit the raw ink pages which lacked a recognizer. Typed/PDF
+  // indices remain usable and are not re-read for an optional model check.
+  if(session.inkPending.size){for(const key of session.inkPending)this.dirty.add(key);session.inkPending.clear();session.needsRefresh=true;}
+ }
+ async discoverOptionalRecognizer(session,enable){
+  // Native capability discovery and local model initialization are optional.
+  // A suspended native bridge must not hold typed/PDF indexing or navigation.
+  const controller=new AbortController(),cancel=()=>controller.abort();
+  session.controller.signal.addEventListener('abort',cancel,{once:true});
+  let timer;session.probe=controller;
+  const cancelled=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+  const task=searchRecognizer(session.language,controller.signal).then(recognizer=>{
+   if(controller.signal.aborted||session.probe!==controller||!this.active(session)){recognizer?.stop();return null;}
+   return recognizer;
+  }).catch(()=>null);
+  timer=setTimeout(cancel,2500);
+  try{const recognizer=await Promise.race([task,cancelled]);if(!recognizer||session.probe!==controller||!this.active(session)){recognizer?.stop();return;}
+   enable.hidden=true;this.installOptionalRecognizer(session,recognizer);
+   if(!session.scanning&&session.needsRefresh){session.needsRefresh=false;void this.scan(session);}
+  }finally{clearTimeout(timer);session.controller.signal.removeEventListener('abort',cancel);if(session.probe===controller)session.probe=null;}
  }
  async open(docId=null){
-  this.close();const session={controller:new AbortController(),queryGeneration:0,language:this.getLanguage(),scanning:false,needsRefresh:false,forceInk:false,seen:new Map()};this.session=session;
+  this.close();const session={controller:new AbortController(),queryGeneration:0,language:this.getLanguage(),scanning:false,needsRefresh:false,forceInk:false,seen:new Map(),inkPending:new Set()};this.session=session;
   session.query=this.el('input',undefined,{type:'search',placeholder:'Search words and phrases','aria-label':'Search term'});
   session.scope=this.el('select',undefined,{'aria-label':'Search scope'});session.scope.append(new Option('All notebooks and PDFs',''));
   const docs=await this.authorized();if(this.session!==session)return;for(const r of docs)session.scope.append(new Option(r.doc.title,r.docId));if(docId&&docs.some(r=>r.docId===docId))session.scope.value=docId;
@@ -186,15 +212,15 @@ export class SearchUI{
   const enable=this.button('Enable local handwriting search',async()=>{
    if(!this.active(session))return;
    if(session.scanning){session.status.textContent='Wait for the current local index pass, then enable handwriting search.';return;}
-   enable.disabled=true;session.status.textContent='Preparing private on-device model…';
+   session.probe?.abort();session.probe=null;enable.disabled=true;session.status.textContent='Preparing private on-device model…';
    try{session.recognizer?.stop();session.recognizer=await searchRecognizer(session.language,session.controller.signal,{download:true,progress:(n,t)=>{if(this.active(session))session.status.textContent='Downloading model · '+Math.round(n/t*100)+'%';}});if(!this.active(session)){session.recognizer?.stop();return;}
     if(!session.recognizer){session.status.textContent='Qualified local handwriting recognition is unavailable for this device or language.';return;}
     session.forceInk=true;enable.hidden=true;await this.scan(session);
    }catch(e){if(this.active(session))session.status.textContent='Handwriting model unavailable: '+e.message;}finally{enable.disabled=false;}
   });
+  session.enable=enable;
   this.modal(docId?'Find in PDF':'Search notebook and PDF content',this.el('p','Search stays on this device. Typed notes, PDF text and confidently recognized handwriting are indexed without changing your original ink. Optional on-device recognition can download a language model (up to 47 MB). Scanned PDFs may have no searchable text.',{class:'muted'}),session.scope,session.query,this.button('Search',()=>this.renderResults(session),'primary'),enable,session.status,session.resultStatus,session.results);
   session.query.addEventListener('input',()=>this.scheduleResults(session));session.scope.addEventListener('change',()=>{session.needsRefresh=true;if(!session.scanning){session.needsRefresh=false;void this.scan(session);}this.scheduleResults(session,0);});session.query.focus();
-  try{session.recognizer=await searchRecognizer(session.language,session.controller.signal);if(!this.active(session)){session.recognizer?.stop();return;}enable.hidden=Boolean(session.recognizer);}catch{}
-  if(this.active(session)){this.scheduleResults(session,0);await this.scan(session);}
+  if(this.active(session)){this.scheduleResults(session,0);const indexing=this.scan(session);void this.discoverOptionalRecognizer(session,enable);await indexing;}
  }
 }
