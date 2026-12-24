@@ -56,7 +56,7 @@ if 'import WebKit' not in s: s=s.replace('import UIKit','import UIKit\nimport We
 s=s.replace(needle,needle+hook,1).replace('\n}\n\nclass SceneDelegate',method+'\n}\n\nclass SceneDelegate',1)
 p.write_text(s)
 PY
-xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
+xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
 sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
 xcrun simctl boot "$sim" || true
 xcrun simctl bootstatus "$sim" -b
@@ -74,10 +74,12 @@ cat > "$entitlements" <<'PLIST'
 <key>keychain-access-groups</key><array><string>TESTTEAM01.co.societyofmind.notebooks</string></array>
 </dict></plist>
 PLIST
+find "$app" -type f -name '*.dylib' -exec codesign --force --sign - --timestamp=none {} \;
 if [[ -d "$app/Frameworks" ]]; then
-  find "$app/Frameworks" -maxdepth 1 -type d -name '*.framework' -exec codesign --force --sign - --timestamp=none {} \;
+  find "$app/Frameworks" -depth -type d -name '*.framework' -exec codesign --force --sign - --timestamp=none {} \;
 fi
 codesign --force --sign - --timestamp=none --entitlements "$entitlements" "$app"
+codesign --verify --deep --strict "$app"
 codesign -d --entitlements :- "$app"
 rm -f "$entitlements"
 xcrun simctl install "$sim" "$app"
