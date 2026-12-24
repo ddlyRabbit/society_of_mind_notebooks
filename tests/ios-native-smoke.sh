@@ -36,11 +36,13 @@ method=r'''
               let script = try? String(contentsOf: scriptURL, encoding: .utf8),
               let webView = self.webView else { return }
         let output = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("notebooks-ci-smoke-result.json")
-        webView.callAsyncJavaScript(script + "\nreturn await nativeEditorSmoke();", arguments: [:], in: nil, contentWorld: .page) { result in
+        Task { @MainActor in
             let data: [String: Any]
-            switch result {
-            case .success(let value): data = ["ok": true, "result": value]
-            case .failure(let error): data = ["ok": false, "error": error.localizedDescription]
+            do {
+                let value = try await webView.callAsyncJavaScript(script + "\nreturn await nativeEditorSmoke();", arguments: [:], in: nil, contentWorld: .page)
+                data = ["ok": true, "result": value ?? NSNull()]
+            } catch {
+                data = ["ok": false, "error": error.localizedDescription]
             }
             if let json = try? JSONSerialization.data(withJSONObject: data) { try? json.write(to: output) }
         }
