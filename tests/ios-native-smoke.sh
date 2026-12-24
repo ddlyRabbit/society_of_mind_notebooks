@@ -188,7 +188,12 @@ assert needle in s
 i=s.index(needle)
 head=s[:i];rest=s[i:]
 assert 'CODE_SIGN_STYLE = Automatic;' in rest
-rest=rest.replace('CODE_SIGN_STYLE = Automatic;','CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/CISimulator.entitlements;',1)
+end=rest.index('/* Release */ = {')
+debug,tail=rest[:end],rest[end:]
+assert debug.count('CODE_SIGN_ENTITLEMENTS = App/App.entitlements;')==1
+debug=debug.replace('CODE_SIGN_STYLE = Automatic;','CODE_SIGN_STYLE = Manual;',1)
+debug=debug.replace('CODE_SIGN_ENTITLEMENTS = App/App.entitlements;','CODE_SIGN_ENTITLEMENTS = App/CISimulator.entitlements;',1)
+rest=debug+tail
 p.write_text(head+rest)
 PY
 mkdir -p ios/App/LayoutUITests
