@@ -284,7 +284,8 @@ public class WorkspaceNative extends Plugin {
         Uri uri=androidx.core.content.FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".fileprovider",file);
         getActivity().runOnUiThread(()->{try{
             Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri)
-              .setClipData(android.content.ClipData.newRawUri("PDF",uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(android.content.ClipData.newRawUri("PDF",uri));
             getActivity().startActivity(Intent.createChooser(send,"Share PDF"));call.resolve();
         }catch(Exception e){call.reject("Share unavailable");}});
     }catch(Exception e){call.reject("Could not export PDF (30 MB limit)");}});}
@@ -361,7 +362,9 @@ public class WorkspaceNative extends Plugin {
         File file=new File(folder,name);try(InputStream in=new FileInputStream(source);OutputStream out=new FileOutputStream(file)){copyBounded(in,out,MAX_TRANSFER);}
         Uri uri=androidx.core.content.FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".fileprovider",file);
         getActivity().runOnUiThread(()->{try{
-            Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri).setClipData(android.content.ClipData.newRawUri("PDF",uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent send=new Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM,uri)
+              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(android.content.ClipData.newRawUri("PDF",uri));
             getActivity().startActivity(Intent.createChooser(send,"Share PDF"));call.resolve();
         }catch(Exception e){call.reject("Share unavailable");}});
     }catch(Exception e){call.reject("Could not share transferred PDF");}});}
