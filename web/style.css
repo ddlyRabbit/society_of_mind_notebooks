@@ -92,3 +92,8 @@ button:has(.ui-icon){display:inline-flex;align-items:center;justify-content:cent
 .update-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12rem;overflow:auto}
 
 aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:wrap}
+
+.course-context{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;padding:.5rem .9rem;border-bottom:1px solid var(--border);font-size:.86rem}
+.course-context[hidden]{display:none}
+.course-section-title{margin:.75rem 0 .25rem;font-size:1rem}
+.embedded-notebooks #newNotebook[hidden],.embedded-notebooks #importPdf[hidden],.embedded-notebooks #importUrl[hidden],.embedded-notebooks #updatesOpen[hidden]{display:none}
