@@ -1,3 +1,4 @@
+import {installAccountUI} from './account.js';
 import {createUpdatesUI} from './updates.js';
 import {Library,fetchPdfUrl,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle} from './library.js';
 import {InkStore,renderInk,INK_TOOLS} from './ink.js';
@@ -38,6 +39,7 @@ $('dialogClose').onclick=close;
 function actions(...buttons){const d=el('div',undefined,{class:'form-actions'});d.append(...buttons);return d;}
 const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report});
 $('updatesOpen').onclick=updatesUI.open;
+if(!embedded)installAccountUI({entry:$('accountOpen'),modal,actions,button,el,close,report});
 updatesUI.startForegroundChecks();
 function currentPage(){return current?.pages?.[pageIndex];}
 const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},report,toast});
@@ -370,7 +372,7 @@ async function cloudDialog(){if(embedded){hostSend({type:'som-notebooks:connect'
 $('cloudOpen').onclick=safe(cloudDialog);
 async function browse(provider,folderId){const list=await cloud.listFiles(provider,folderId);const body=el('div',undefined,{class:'page-list'});for(const f of list){if(!f.isFolder&&!f.folder&&f.mimeType!=='application/vnd.google-apps.folder'&&!/\.pdf$/i.test(f.name))continue;const isDir=f.isFolder||f.folder||f.mimeType==='application/vnd.google-apps.folder';body.append(button((isDir?'▱ ':'PDF ')+f.name,async()=>{if(isDir)return browse(provider,f.id);const bytes=await cloud.download(provider,f.id);close();const d=await importBytes(f.name,bytes,{source:{provider,id:f.id}});current=await sync.bindDoc(d.id,provider);scheduleSync(true);}));}if(!list.length)body.append(el('p','No files in this folder.',{class:'muted'}));body.append(button('Back to storage',cloudDialog));modal(providerName(provider),body);}
 async function browseNative(token,name,path){const {files}=await native.listFolder({token,path});const body=el('div',undefined,{class:'page-list'});for(const f of files){if(!f.isFolder&&!/\.pdf$/i.test(f.name))continue;body.append(button((f.isFolder?'▱ ':'PDF ')+f.name,async()=>{if(f.isFolder)return browseNative(token,name,f.path);const bytes=native?.openFolderFile?await readTransfer(native,await native.openFolderFile({token,path:f.path}),MAX_PDF_BYTES):await readTransfer(native,await native.readFolder({token,path:f.path}),MAX_PDF_BYTES);close();await importBytes(f.name,bytes); }));}if(!body.childElementCount)body.append(el('p','No PDFs in this folder.'));body.append(button('Back to storage',cloudDialog));modal(name,body);}
-$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server.'),actions(button('Done',close,'primary')));
+$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),actions(button('Done',close,'primary')));
 async function reconcileDriveView(){
  const doc=current;if(!doc||(!embedded&&!doc.course))return true;
  try{const updated=await library.get(doc.id);if(!updated||updated.deleted){if(current?.id===doc.id){await clearCourseView();toast('This notebook was deleted on another device.');hostSend({type:'som-notebooks:error',message:'This notebook was deleted on another device.'});}return false;}
@@ -416,7 +418,7 @@ async function openCourseContext(context){
  });return routeQueue;
 }
 if(embedded){
- document.body.classList.add('embedded-notebooks');$('newNotebook').hidden=false;$('importPdf').hidden=true;$('importUrl').hidden=true;$('updatesOpen').hidden=true;$('welcomeCreate').textContent='New Drive notebook';$('welcomeCreate').onclick=safe(newNotebook);
+ document.body.classList.add('embedded-notebooks');$('newNotebook').hidden=false;$('importPdf').hidden=true;$('importUrl').hidden=true;$('updatesOpen').hidden=true;$('accountOpen').hidden=true;$('welcomeCreate').textContent='New Drive notebook';$('welcomeCreate').onclick=safe(newNotebook);
  window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent||!event.data||typeof event.data!=='object')return;
  if(event.data.type==='som-notebooks:open')openCourseContext(event.data.context);
  else if(event.data.type==='som-notebooks:reference'){const doc=current,page=currentPage(),context=event.data.context,generation=routeGeneration;void(async()=>{try{if(!doc||!page)throw Error('Open a notebook page before adding a source.');const updated=await courses.addReference(doc.id,page.id,context,{explicit:true});if(generation!==routeGeneration)return;if(current?.id===doc.id){current=updated;updateHead();}scheduleSync();hostSend({type:'som-notebooks:referenced',docId:doc.id,pageId:page.id});}catch(e){if(generation===routeGeneration){report(e);hostSend({type:'som-notebooks:error',message:e.message});}}})();}

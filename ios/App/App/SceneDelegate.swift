@@ -8,6 +8,7 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
     func cancelPencil() { pencil.cancel() }
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspaceNative())
+        bridge?.registerPluginInstance(AccountNative())
         bridge?.registerPluginInstance(HandwritingNative())
         if let webView { pencil.install(in:webView.configuration.userContentController);pencil.attach(webView:webView) }
     }

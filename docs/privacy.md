@@ -23,3 +23,6 @@ You can use Notebooks offline without connecting an account. You can export PDFs
 
 ## Contact and effective date
 Before public release, the publisher must set an effective date, a working support/privacy contact or support page, and confirm the final platform privacy disclosures, privacy manifest and data safety questionnaire reflect the shipped binary and the provider SDKs. This draft is not yet a published privacy policy.
+
+## Optional Society of Mind account
+The shared Learn/Notebooks identity service receives a provider identifier and limited display metadata, and membership receipt/status when purchased. It is separate from storage provider access; no notebook content travels through it. Delete the shared account in Account settings or at https://learn.societyofmind.co/account/delete/. User-owned cloud provider files are not deleted. Cancel subscriptions in your store separately; required financial records may be retained. Support: https://learn.societyofmind.co/support/.

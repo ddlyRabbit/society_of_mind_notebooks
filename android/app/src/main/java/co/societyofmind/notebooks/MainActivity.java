@@ -5,6 +5,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WorkspaceNative.class);
+        registerPlugin(AccountNative.class);
         registerPlugin(HandwritingNative.class);
         registerPlugin(UpdateNative.class);
         super.onCreate(savedInstanceState);
