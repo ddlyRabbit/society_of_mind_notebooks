@@ -311,6 +311,8 @@ export class Library {
    return {states,docs:new Map(docs.map(d=>[d.id,d]))};
   });
  }
+ async importStages(){return this._run(['state'],'readonly',async t=>{const store=t.objectStore('state'),keys=await req(store.getAllKeys()),out=[];for(const key of keys.filter(k=>typeof k==='string'&&k.startsWith('archive-stage:'))){out.push([key,await req(store.get(key))]);}return out;});}
+ async removeCacheState(key){return this._run(['state'],'readwrite',t=>req(t.objectStore('state').delete(key)));}
  async setCacheStates(entries){
   if(!entries.length)return;
   return this._run(['state'],'readwrite',async t=>{const store=t.objectStore('state');for(const [key,value] of entries)await req(store.put(value,key));});

@@ -48,6 +48,7 @@ export class CourseNotebooks{
   if(!doc)doc=await this.library.createCourseNotebook(id,{...context,generation},b);
   await this.assertAccess(doc,b);
   const pageId=await courseSectionPageId(context);
+  if(doc.locked&&(!this.canReadLocked||!await this.canReadLocked(doc.id)))return {document:doc,pageId,pending,locked:true};
   const entries=await Promise.all([...sections,context].map(async section=>({context:section,pageId:await courseSectionPageId(section)})));
   const previousCount=doc.pages.length;
   doc=await this.library.ensureCoursePages(id,entries,b);

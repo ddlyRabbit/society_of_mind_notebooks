@@ -1,8 +1,8 @@
-import {createEditableArchive,importEditableArchive} from './editable-archive.js';
+import {createEditableArchive,importEditableArchive,recoverInterruptedArchives} from './editable-archive.js';
 import {shareOutput,exportResultMessage} from './share-output.js';
 import {MAX_ARCHIVE_BYTES} from './stored-zip.js';
 export function createReliabilityUI({library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent,openDoc,getCurrent,scheduleSync,refreshCurrent,canRead=async()=>true,unlock=null}){
- let task=null;
+ let task=null;void recoverInterruptedArchives({library,ink}).catch(()=>{});
  // Snapshot scope, then recheck after every async phase and before exposing data.
  async function authority(doc){
   const binding=await sync.bindingFor(doc.id);

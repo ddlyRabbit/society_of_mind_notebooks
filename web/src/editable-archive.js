@@ -23,12 +23,12 @@ export async function createEditableArchive(doc,{library,ink,ensurePdf=id=>libra
  const entries=[],descriptors=[];let total=0;
  const add=async(name,bytes)=>{abort(signal);check(bytes instanceof Uint8Array&&bytes.length<=MAX_ARCHIVE_BYTES);total+=bytes.length;check(total<=MAX_ARCHIVE_BYTES,'Archive exceeds 200 MiB');entries.push({name,bytes});descriptors.push({name,size:bytes.length,sha256:await sha256(bytes)});};
  const before=JSON.stringify(await library.events(doc.id));await authorize();
- let points=0;
- for(const [i,page] of pages.entries()){abort(signal);await authorize();const ops=await ink.getOperations(inkDocumentId(doc),page.id);for(const op of ops)if(op.kind==='add')points+=op.stroke.points.length;check(points<=MAX_TOTAL_POINTS,'Archive has too much ink for a safe export');if(ops.length)await add('ink/'+page.id+'.wink',await encodeOps(ops));onProgress(i+1,pages.length);}
+ let points=0;const inkVersions=new Map();
+ for(const [i,page] of pages.entries()){abort(signal);await authorize();const ops=await ink.getOperations(inkDocumentId(doc),page.id);inkVersions.set(page.id,ops.map(o=>o.id).sort());for(const op of ops)if(op.kind==='add')points+=op.stroke.points.length;check(points<=MAX_TOTAL_POINTS,'Archive has too much ink for a safe export');if(ops.length)await add('ink/'+page.id+'.wink',await encodeOps(ops));onProgress(i+1,pages.length);}
  const objects=doc.objects.map(cleanObject),refs=refsOf(doc).map(cleanReference),seen=new Set();
  for(const o of objects){if(!o.assetHash||seen.has(o.assetHash))continue;abort(signal);await authorize();const bytes=validateAsset(await ensureAsset(doc.id,o),o);check(await sha256(bytes)===o.assetHash,'Media failed integrity verification');await add('media/'+o.assetHash+'.bin',bytes);seen.add(o.assetHash);}
  if(doc.type==='pdf'){await authorize();const bytes=validatePdf(await ensurePdf(doc.id));check(await sha256(bytes)===doc.contentHash&&bytes.length===doc.size,'PDF failed integrity verification');await add('pdf/original.pdf',bytes);}
- await authorize();check(before===JSON.stringify(await library.events(doc.id)),'Document changed during export. Please retry.');
+ await authorize();for(const [pageId,ids] of inkVersions){abort(signal);check(JSON.stringify(ids)===JSON.stringify(await ink.operationIds(inkDocumentId(doc),pageId)),'Ink changed during export. Please retry.');}check(before===JSON.stringify(await library.events(doc.id)),'Document changed during export. Please retry.');
  const manifest={format:'som-notebook',version:1,document:{type:doc.type,title:doc.title,pages,objects,references:refs,organization:cleanOrganization(doc.study),...(doc.course||doc.archiveCourse?{archiveCourse:cleanCourseContext(doc.course||doc.archiveCourse)}:{}),trash:[...(doc.trashed?[{scope:'document'}]:[]),...(doc.trashPages||[]).map(p=>({scope:'page',id:p.id})),...(doc.trashReferences||[]).map(r=>({scope:'reference',id:r.id}))]},entries:descriptors};
  const data=utf8.encode(JSON.stringify(manifest));check(data.length<=MAX_MANIFEST,'Archive metadata exceeds size limit');
  return packStoredZip([{name:'manifest.json',bytes:data},{name:'manifest.sha256',bytes:utf8.encode(await sha256(data))},...entries]);
@@ -55,9 +55,21 @@ export async function inspectEditableArchive(file,{signal,onProgress=()=>{}}={})
  if(d.type==='pdf')check(pages.every((p,i)=>p.id==='pdf-'+(i+1)&&p.template==='blank'),'Invalid PDF page order');
  return {type:d.type,title:d.title,pages,objects,references,organization:cleanOrganization(d.organization||{}),archiveCourse:d.archiveCourse?cleanCourseContext(d.archiveCourse):null,trash,bytes,assets,pageOps};
 }
+// Older than 24 hours: never clean an active multi-tab import. A published
+// document (even if subsequently trashed) is never removed by stage recovery.
+export async function recoverInterruptedArchives({library,ink,now=Date.now()}){
+ for(const [key,stage] of await library.importStages()){
+  if(!stage||key!=='archive-stage:'+stage.id||!Number.isFinite(stage.time)||now-stage.time<86400000)continue;
+  if(!await library.get(stage.id))await ink.discardImportStage(stage.inkId,stage.pages);
+  await library.removeCacheState(key);
+ }
+}
 export async function importEditableArchive(file,{library,ink,signal,onProgress,authorize=async()=>{}}={}){
  const snapshot=await inspectEditableArchive(file,{signal,onProgress});abort(signal);await authorize();
- const id=uuid(),inkId=snapshot.type==='pdf'?id+':'+await sha256(snapshot.bytes):id;
- for(const [pageId,ops] of snapshot.pageOps){abort(signal);await authorize();await ink.importPageOperations(inkId,pageId,ops.map(op=>({...op,doc:inkId})));}
- abort(signal);await authorize();return library.importArchiveSnapshot(id,snapshot);
+ const id=uuid(),inkId=snapshot.type==='pdf'?id+':'+await sha256(snapshot.bytes):id,key='archive-stage:'+id,pages=[...snapshot.pageOps.keys()];
+ await library.setCacheState(key,{id,inkId,pages,time:Date.now()});
+ try{
+  for(const [pageId,ops] of snapshot.pageOps){abort(signal);await authorize();await ink.importPageOperations(inkId,pageId,ops.map(op=>({...op,doc:inkId})));}
+  abort(signal);await authorize();const doc=await library.importArchiveSnapshot(id,snapshot);await library.removeCacheState(key).catch(()=>{});return doc;
+ }catch(error){if(!await library.get(id)){try{await ink.discardImportStage(inkId,pages);await library.removeCacheState(key);}catch{/* Keep marker for later recovery. */}}throw error;}
 }

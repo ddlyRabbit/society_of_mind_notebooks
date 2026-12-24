@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {Library,sha256,reduceEvents} from '../web/src/library.js';
 import {InkStore} from '../web/src/ink.js';
-import {createEditableArchive,inspectEditableArchive,importEditableArchive} from '../web/src/editable-archive.js';
+import {createEditableArchive,inspectEditableArchive,importEditableArchive,recoverInterruptedArchives} from '../web/src/editable-archive.js';
 import {packStoredZip,readStoredZip} from '../web/src/stored-zip.js';
 import {CourseNotebooks} from '../web/src/course-notebooks.js';
 import {SyncEngine,inkDocumentId} from '../web/src/sync.js';
@@ -66,4 +66,17 @@ test('lock is optional, native proof exact scoped and expiring, web fail-closed,
  await bdb.mergeEvents(await a.events(doc.id));await lock.disable(doc.id);assert.equal((await a.get(doc.id)).locked,undefined);const current=await bdb.get(doc.id);
  // A concurrent lock addition that a disabling client had not observed wins.
  await bdb.mergeEvents([{id:'lock-concurrent',docId:doc.id,kind:'patch',clock:Date.now()+1,payload:{lock:{action:'lock'}}}]);await a.mergeEvents(await bdb.events(doc.id));assert.equal((await a.get(doc.id)).locked,true);assert.deepEqual((await a.get(doc.id)).lockTokens,['lock-concurrent']);assert.equal(await lock.canRead(doc.id),false);lock.relock();
+});
+
+test('interrupted unpublished ink stage is cleaned without touching published document or active import',async()=>{
+ const library=await new Library({name:'stage-test'}).open(),ink=await InkStore.open();const published=await library.createNotebook('Published'),page=published.pages[0].id,old=crypto.randomUUID(),active=crypto.randomUUID();
+ for(const id of [published.id,old,active]){await ink.addStroke(id,page,stroke);await library.setCacheState('archive-stage:'+id,{id,inkId:id,pages:[page],time:id===active?Date.now():Date.now()-90000000});}
+ await recoverInterruptedArchives({library,ink});assert.equal((await ink.getPage(old,page)).length,0);assert.equal((await ink.getPage(published.id,page)).length,1);assert.equal((await ink.getPage(active,page)).length,1);assert.equal((await library.importStages()).length,1);ink.close();
+});
+test('locked course does not add unseen sections or source until verified',async()=>{
+ const library=await new Library({name:'course-locked'}).open(),ink=await InkStore.open(),cloud={listConnections:async()=>[{provider:'google',accountId:'a'}]},sync={bindingFor:async id=>library.cacheState('binding:'+id)},courses=new CourseNotebooks({library,ink,cloudAdapter:cloud,sync});
+ const ctx={courseId:'course',courseTitle:'Course',dayId:'day1',dayTitle:'Day 1'},first=await courses.open(ctx,{online:false});await library.setNotebookLock(first.document.id,true,[]);
+ const locked=await courses.open({...ctx,dayId:'day2',dayTitle:'Day 2',sourceUrl:'https://learn.societyofmind.co/c++/?course=course'},{online:false});
+ assert.equal(locked.locked,true);assert.equal((await library.get(first.document.id)).pages.length,1);assert.equal((await library.get(first.document.id)).study.references.length,0);
+ courses.canReadLocked=async()=>true;const unlocked=await courses.open({...ctx,dayId:'day2',dayTitle:'Day 2',sourceUrl:'https://learn.societyofmind.co/c++/?course=course'},{online:false});assert.equal(unlocked.document.pages.length,2);assert.equal(unlocked.document.study.references.length,1);ink.close();
 });
