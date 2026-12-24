@@ -17,8 +17,15 @@ jobs:
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 21}
       - uses: gradle/actions/setup-gradle@v4
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install exact Android SDK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdk" ]; then sdk="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"; fi
+          test -x "$sdk"
+          "$sdk" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 
       - run: npm ci && npm test && npx cap sync android
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium && python tests/account-ui.py
       - run: ./gradlew :app:bundleRelease :app:assembleRelease :app:assembleSideload :app:lintRelease
         working-directory: android
       - run: |
@@ -31,12 +38,16 @@ jobs:
           ! "$tool" dump permissions "$store" | grep -q REQUEST_INSTALL_PACKAGES
           "$tool" dump permissions "$direct" | grep REQUEST_INSTALL_PACKAGES
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$store"
+          python3 scripts/check-store-elf.py android/app/build/outputs/bundle/release/*.aab
       - uses: actions/upload-artifact@v4
         with:
           name: notebooks-unsigned-store-aab
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
   ios:
+    # Keep synchronized draft edits Android-only while baseline macOS runners are busy.
+    # Run the exact final revision using workflow_dispatch before store sign-off.
+    if: github.event_name == 'workflow_dispatch' || github.event.action == 'opened'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4

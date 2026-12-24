@@ -4,7 +4,7 @@ const native=()=>globalThis.Capacitor?.isNativePlatform?.()?globalThis.Capacitor
 export function installAccountUI({entry,modal,actions,button,el,close,report}){
  const api={
   async getMembershipSession(){if(!native())return null;const value=await native().getSession();return value?.canonicalId?value:null;},
-  async requestMembership(path,{method='GET',body}={}){if(!native()||!/^\/membership\/v1\/[a-z0-9-]{1,40}$/.test(path))throw Error('Sign in in the installed app first.');return native().requestMembership({path,method,body:typeof body==='string'?JSON.parse(body):body});},
+  async requestMembership(path,{method='GET',body}={}){if(!native()||!/^\/membership\/v1\/(status|begin|pending|cancel|verify)$/.test(path))throw Error('Sign in in the installed app first.');return native().requestMembership({path,method,body:typeof body==='string'?JSON.parse(body):body});},
   signIn:()=>open()
  };
  globalThis.somAccount=api;
