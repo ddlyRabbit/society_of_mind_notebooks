@@ -40,7 +40,7 @@ with sync_playwright() as p:
     with page.expect_download() as dl:page.locator('#exportPDF').click()
     output=dl.value.path();assert open(output,'rb').read(5)==b'%PDF-'
     page.locator('#pdfInput').set_input_files(output);page.get_by_text('PDF · original unchanged').wait_for();page.wait_for_timeout(500)
-    page.locator('#capturePdf').click();page.get_by_role('button',name='Capture',exact=True).click();page.wait_for_timeout(900);assert page.get_by_text('2 / 2',exact=True).is_visible()
+    page.locator('#capturePdf').click();page.get_by_role('button',name='Capture',exact=True).click();page.get_by_text('2 / 2',exact=True).wait_for(timeout=15000);page.get_by_text('PDF page captured in your notebook.',exact=True).wait_for(timeout=15000)
     # Actual handheld layout with visible primary writing tools.
     mobile=browser.new_context(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,device_scale_factor=2,color_scheme='dark');m=mobile.new_page();m.on('pageerror',lambda e:errors.append(str(e)));m.goto(base)
     m.get_by_role('button',name='New notebook').click();m.get_by_label('Name').fill('Study notebook');m.get_by_role('button',name='Create',exact=True).click();m.locator('#inkCanvas').wait_for();m.wait_for_timeout(300)

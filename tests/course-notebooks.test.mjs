@@ -128,3 +128,17 @@ test('source references dedupe by exact page/time, preserve canonical SPA route,
  await assert.rejects(a.courses.open({...context,sourceUrl:'https://evil.example/a'}),/canonical/);
  await assert.rejects(a.courses.open({...context,sourceUrl:'https://learn.societyofmind.co/c++/?token=secret'}),/canonical/);
 });
+test('cached contextual open never waits for Drive, background sync discovers tombstone, uncached open checks remote before creating',async()=>{
+ const srv=server(),base=srv.adapter;let inventories=0,block=false,release;
+ const adapter={...base,listPrivate:async(...args)=>{inventories++;if(block)await new Promise(resolve=>release=resolve);return base.listPrivate(...args);}};
+ const a=await device('cached-open-a',adapter),b=await device('cached-open-b',adapter);
+ const r=await a.courses.open({...context,sections});assert.ok(inventories>0);
+ await a.sync.sync('google');await b.sync.sync('google');const id=r.document.id;
+ const prior=inventories;block=true;
+ const opened=await Promise.race([a.courses.open(context),new Promise((_,reject)=>setTimeout(()=>reject(Error('cached open blocked by Drive')),500))]);
+ assert.equal(opened.document.id,id);assert.equal(inventories,prior,'cached open must not perform cloud inventory');
+ block=false;
+ await b.library.remove(id);await b.sync.sync('google');await a.sync.sync('google');
+ assert.equal((await a.library.get(id)).deleted,true);await assert.rejects(a.courses.open(context),/unavailable/);
+ const fresh=await device('cached-open-fresh',adapter);await assert.rejects(fresh.courses.open(context),/unavailable/);assert.equal((await fresh.library.get(id)).deleted,true);assert.deepEqual(await fresh.courses.listDrive(),[]);
+});

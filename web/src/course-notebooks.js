@@ -25,7 +25,12 @@ export class CourseNotebooks{
  }
  async _open(id,b,context,online,sections){
   let doc=await this.library.get(id),pending=false;
-  if(online){try{await this.sync.sync('google');}catch{pending=true;}}
+  // Existing verified local journals are immediately usable, including when
+  // Drive is slow or temporarily offline. The UI schedules a fresh sync after
+  // opening. Discover first only for an uncached identity (including remote
+  // deletion tombstones), before deterministic creation.
+  if(online&&!doc){try{await this.sync.sync('google');}catch{pending=true;}}
+  else if(doc)pending=true;
   const active=await this.connection();if(active.accountId!==b.accountId)throw Error('Drive account changed; reopen course notes.');
   doc=await this.library.get(id);
   if(!doc)doc=await this.library.createCourseNotebook(id,context,b);
