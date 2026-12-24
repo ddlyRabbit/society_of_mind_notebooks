@@ -102,7 +102,7 @@ export function sharedText(text){
 
 // Modal surface using the editor's existing design system. The host supplies
 // the current document and callbacks; study data never touches global storage.
-export function createStudyUI({library,modal,close,report,getCurrent,getPage,onChange,onJump,onInsertText}){
+export function createStudyUI({library,modal,close,report,getCurrent,getPage,onChange,onJump,onInsertText,canEdit=()=>true}){
  const node=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
  const run=fn=>async(...args)=>{try{await fn(...args);}catch(e){report(e);}};
  const btn=(text,fn,klass='')=>{const b=node('button',text,{type:'button',class:klass});b.addEventListener('click',run(fn));return b;};
@@ -114,7 +114,7 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
  async function changed(doc){await onChange?.(doc);}
  async function showSources(){
   const doc=await live(),body=node('div',null,{class:'page-list study-list'});
-  body.append(node('p','Save a link beside your notes, capture a passage, or remember the exact moment in a video. Sources sync privately with this document.',{class:'muted'}),btn('Add a source or excerpt',()=>showAdd(),'primary'));
+  body.append(node('p',canEdit()?'Save a link beside your notes, capture a passage, or remember the exact moment in a video. Sources sync privately with this document.':'Read your saved sources and excerpts.',{class:'muted'}));if(canEdit())body.append(btn('Add a source or excerpt',()=>showAdd(),'primary'));
   // Imported web PDFs remember their original URL in the private manifest.
   if(doc.type==='pdf'&&doc.source?.webUrl){
    try{
@@ -122,7 +122,7 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
     const card=node('section',null,{class:'study-card storage-row'});
     card.append(node('strong','Original PDF source'),node('p',new URL(url).hostname,{class:'muted small'}),actions(
       btn('Open source',()=>openReference({kind:'pdf',url,pdfPage:pageNumber||null})),
-      btn('Save reference',()=>showAdd({kind:'pdf',url,title:doc.title,pdfPage:pageNumber||''}))
+      ...(canEdit()?[btn('Save reference',()=>showAdd({kind:'pdf',url,title:doc.title,pdfPage:pageNumber||''}))]:[])
     ));body.append(card);
    }catch{/* Unsupported legacy URL is not presented as an active link. */}
   }
@@ -135,14 +135,15 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
    const controls=[];
    if(ref.url)controls.push(btn('Open source',()=>openReference(ref)));
    if(page>=0&&onJump)controls.push(btn('Go to page',async()=>{close();await onJump(page);}));
-   if(ref.excerpt&&onInsertText)controls.push(btn('Insert excerpt',async()=>{close();await onInsertText(ref.excerpt+(ref.url?'\n'+ref.url:''));}));
-   controls.push(btn('Remove',()=>modal('Remove source?',node('p','This removes the reference from the document, not the source itself.'),actions(btn('Cancel',showSources),btn('Remove',async()=>{await changed(await library.removeStudyReference(doc.id,ref.id));await showSources();},'danger')))));
+   if(canEdit()&&ref.excerpt&&onInsertText)controls.push(btn('Insert excerpt',async()=>{close();await onInsertText(ref.excerpt+(ref.url?'\n'+ref.url:''));}));
+   if(canEdit())controls.push(btn('Remove',()=>modal('Remove source?',node('p','This removes the reference from the document, not the source itself.'),actions(btn('Cancel',showSources),btn('Remove',async()=>{await changed(await library.removeStudyReference(doc.id,ref.id));await showSources();},'danger')))));
    card.append(actions(...controls));body.append(card);
   }
   if(!(doc.study?.references||[]).length)body.append(node('p','No sources saved yet.',{class:'muted'}));
   modal('Study sources',body);
  }
  async function showAdd(prefill={}){
+  if(!canEdit())throw Error('Workspace is read-only.');
   const doc=await live(),page=getPage?.(),title=input(prefill.title||'',{maxlength:'180',placeholder:'Optional title'}),url=input(prefill.url||'',{type:'url',placeholder:'https://…',maxlength:'4096'});
   const kind=select([['web','Web page'],['pdf','PDF'],['video','Video'],['quote','Excerpt / quote']]);kind.value=kinds.has(prefill.kind)?prefill.kind:'web';
   const excerpt=node('textarea',null,{rows:'5',maxlength:'12000',placeholder:'Paste an important passage or write a note…'});excerpt.value=prefill.excerpt||'';
@@ -151,11 +152,12 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
   const timeField=field('Video timestamp (optional)',timestamp),pdfField=field('Source PDF page (optional)',pdfPage);
   const scope=select([['document','Whole document'],...(page?.id?[['page','Current page']]:[])]);if(page?.id)scope.value='page';
   const kindChanged=()=>{timeField.hidden=kind.value!=='video';pdfField.hidden=kind.value!=='pdf';url.required=kind.value!=='quote';};kind.onchange=kindChanged;kindChanged();
-  const save=async()=>{const ref=cleanReference({id:crypto.randomUUID(),pageId:scope.value==='page'?page?.id:null,kind:kind.value,title:title.value,url:url.value,excerpt:excerpt.value,timestamp:timestamp.value,pdfPage:pdfPage.value});await changed(await library.addStudyReference(doc.id,ref));await showSources();};
+  const save=async()=>{if(!canEdit())throw Error('Workspace is read-only.');const ref=cleanReference({id:crypto.randomUUID(),pageId:scope.value==='page'?page?.id:null,kind:kind.value,title:title.value,url:url.value,excerpt:excerpt.value,timestamp:timestamp.value,pdfPage:pdfPage.value});await changed(await library.addStudyReference(doc.id,ref));await showSources();};
   const controls=[btn('Cancel',showSources),btn('Save source',save,'primary')];
   modal('Capture study material',field('Type',kind),field('Source title',title),field('Source link',url),timeField,pdfField,field('Attach to',scope),field('Excerpt or note',excerpt),actions(...controls));
  }
  async function showOrganize(){
+  if(!canEdit())throw Error('Workspace is read-only.');
   const doc=await live(),s=doc.study||{},folder=input(s.folder||'',{maxlength:'80',placeholder:'e.g. Robotics'}),tags=input((s.tags||[]).join(', '),{placeholder:'Comma-separated labels',maxlength:'900'}),pin=node('input',null,{type:'checkbox'});pin.checked=!!s.pinned;
   const toggle=node('label',null,{class:'study-pin'});toggle.append(pin,node('span','Pin to top of library'));
   modal('Organize document',node('p','Folders and searchable tags are private and sync with the document.',{class:'muted'}),field('Folder',folder),field('Tags',tags),toggle,actions(btn('Cancel',close),btn('Save',async()=>{await changed(await library.organizeStudy(doc.id,cleanOrganization({folder:folder.value,tags:tags.value,pinned:pin.checked})));close();},'primary')));

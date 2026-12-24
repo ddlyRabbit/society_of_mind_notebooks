@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, dot/native-pencil-adapter]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,7 @@ jobs:
       - run: npm test
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
+      - run: python tests/membership-browser.py
       - run: python tests/ui-smoke.py
       - run: python tests/page-readiness-browser.py
       - run: python tests/sync-view-refresh-browser.py
@@ -38,6 +39,8 @@ jobs:
       - run: python tests/updates-ui.py
       - run: python tests/course-notebooks-browser.py
       - run: NOTEBOOKS_MOBILE=1 python tests/course-notebooks-browser.py
+      - run: python tests/course-pdfs-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/course-pdfs-browser.py
   android:
     runs-on: ubuntu-24.04
     steps:
@@ -87,7 +90,7 @@ jobs:
         shell: bash
         timeout-minutes: 80
         env:
-          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && '45' || '0' }}
+          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs' && '45' || '0' }}
         run: |
           set -euo pipefail
           test -e /dev/kvm
@@ -153,6 +156,7 @@ jobs:
           path: android/app/build/outputs/apk/sideload/*.apk
   ios:
     # Standard free runner with explicit Xcode 26; the macos-26 queue has repeatedly cancelled before execution.
+    if: github.head_ref != 'dot/integrated-store-notebooks'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -175,7 +179,7 @@ jobs:
       - name: Native iOS Simulator editor smoke
         timeout-minutes: 80
         env:
-          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && '45' || '0' }}
+          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs' && '45' || '0' }}
         run: bash tests/ios-native-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()

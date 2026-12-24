@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        AAAAAAAA0000000000000071 /* AccountNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000072 /* AccountNative.swift */; };
+        DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDDDDDD0000000000000010 /* MembershipNative.swift */; };
         CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */; };
         BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBB0000000000000002 /* HandwritingNative.swift */; };
         AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000002 /* WorkspaceNative.swift */; };
@@ -24,6 +26,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        AAAAAAAA0000000000000072 /* AccountNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountNative.swift; sourceTree = "<group>"; };
+        DDDDDDDD0000000000000010 /* MembershipNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MembershipNative.swift; sourceTree = "<group>"; };
         CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebooksPencilBridge.swift; sourceTree = "<group>"; };
         BBBBBBBB0000000000000002 /* HandwritingNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingNative.swift; sourceTree = "<group>"; };
         AAAAAAAA0000000000000002 /* WorkspaceNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceNative.swift; sourceTree = "<group>"; };
@@ -76,7 +80,9 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
                 AAAAAAAA0000000000000002 /* WorkspaceNative.swift */,
+                AAAAAAAA0000000000000072 /* AccountNative.swift */,
                 BBBBBBBB0000000000000002 /* HandwritingNative.swift */,
+                DDDDDDDD0000000000000010 /* MembershipNative.swift */,
                 CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */,
                 AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -178,7 +184,9 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
                 AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */,
+                AAAAAAAA0000000000000071 /* AccountNative.swift in Sources */,
                 BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */,
+                DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */,
                 CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -329,7 +337,8 @@
 				);
 				MARKETING_VERSION = 1.0.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
-				PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
@@ -350,7 +359,8 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;

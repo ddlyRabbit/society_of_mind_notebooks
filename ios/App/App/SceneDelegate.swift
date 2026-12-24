@@ -4,6 +4,9 @@ import GoogleSignIn
 
 class NotebooksBridgeViewController: CAPBridgeViewController {
     private let pencil = NotebooksPencilBridge()
+    private let membership=MembershipNative(bundle:"co.societyofmind.notebooks",origin:"capacitor://localhost",trusted:{ frame in
+        frame.isMainFrame && frame.securityOrigin.protocol=="capacitor" && frame.securityOrigin.host=="localhost" && frame.request.url?.scheme=="capacitor" && frame.request.url?.host=="localhost"
+    })
     func cancelPencil() { pencil.cancel() }
     // Capacitor's default root view is the WKWebView itself, so a notch
     // can overlap its HTML controls even when WebKit reports zero CSS safe
@@ -25,6 +28,7 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
     }
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspaceNative())
+        bridge?.registerPluginInstance(AccountNative())
         bridge?.registerPluginInstance(HandwritingNative())
         if let webView {
             let safeRoot = UIView(frame: .zero)
@@ -42,6 +46,7 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
             ])
             pencil.install(in: webView.configuration.userContentController)
             pencil.attach(webView: webView)
+            membership.install(in: webView.configuration.userContentController)
         }
     }
 }

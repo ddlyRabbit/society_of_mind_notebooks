@@ -17,13 +17,13 @@ export class CourseNotebooks{
  async assertDriveNotebook(doc,binding){if(!doc||doc.deleted||doc.type!=='notebook')throw Error('Notebook unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId)throw Error('This notebook belongs to another storage account or is local-only.');if(doc.course)await this.assertAccess(doc,b);return b;}
  async listDrive(){let b;try{b=await this.connection();}catch{return [];}const out=[];for(const doc of await this.library.list())try{await this.assertDriveNotebook(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
  async createDriveNotebook(title,template='ruled',expectedAccountId=null){const binding=await this.connection();if(expectedAccountId&&binding.accountId!==expectedAccountId)throw Error('Drive account changed. Open New notebook again.');const doc=await this.library.createBoundNotebook(title,template,binding);await this.assertDriveNotebook(doc);return doc;}
- async open(raw,{online=globalThis.navigator?.onLine!==false}={}){
+ async open(raw,{online=globalThis.navigator?.onLine!==false,readOnly=false}={}){
   const context=cleanCourseContext(raw,{page:true}),template=raw.sections||[];if(!Array.isArray(template)||template.length>2999)throw Error('Invalid course template');const sections=template.map(section=>cleanCourseContext({...section,courseId:context.courseId,courseTitle:context.courseTitle},{page:true}));const binding=await this.connection(),id=await courseNotebookId(binding.accountId,context.courseId);
-  const key=id+':'+context.dayId+':'+(context.topicId||'');
+  const key=id+':'+context.dayId+':'+(context.topicId||'')+':'+readOnly;
   if(this.opens.has(key))return this.opens.get(key);
-  const task=this._open(id,binding,context,online,sections).finally(()=>this.opens.delete(key));this.opens.set(key,task);return task;
+  const task=this._open(id,binding,context,online,sections,readOnly).finally(()=>this.opens.delete(key));this.opens.set(key,task);return task;
  }
- async _open(id,b,context,online,sections){
+ async _open(id,b,context,online,sections,readOnly=false){
   let doc=await this.library.get(id),pending=false;
   // Existing verified local journals are immediately usable, including when
   // Drive is slow or temporarily offline. The UI schedules a fresh sync after
@@ -33,9 +33,10 @@ export class CourseNotebooks{
   else if(doc)pending=true;
   const active=await this.connection();if(active.accountId!==b.accountId)throw Error('Drive account changed; reopen course notes.');
   doc=await this.library.get(id);
-  if(!doc)doc=await this.library.createCourseNotebook(id,context,b);
+  if(!doc){if(readOnly)throw Error('No existing notebook for this course. Membership is required to create one.');doc=await this.library.createCourseNotebook(id,context,b);}
   await this.assertAccess(doc,b);
   const pageId=await courseSectionPageId(context);
+  if(readOnly){if(!doc.pages.some(p=>p.id===pageId))throw Error('No existing notes for this section. Open another existing notebook page from the library.');return {document:doc,pageId,pending:!online};}
   const entries=await Promise.all([...sections,context].map(async section=>({context:section,pageId:await courseSectionPageId(section)})));
   const previousCount=doc.pages.length;
   doc=await this.library.ensureCoursePages(id,entries,b);

@@ -24,6 +24,18 @@ test('Google native limited grant; private folder, immutable writes and account 
  let path='docs/a/p1/ink';await uploadPrivate('google',path,bytes,{accountId:conn.accountId});assert.equal(n,1);
  assert.deepEqual(await readPrivate('google',path),bytes);assert.equal((await listPrivate('google','docs/a/')).length,1);
  await uploadPrivate('google',path,bytes);assert.equal(n,1);
+ // Drive filenames are not unique. Concurrent exact logical course PDF
+ // copies must resolve the same stable original and never delete anything.
+ const hash=await sha256(bytes),pdfPath='p/pdf-'+'1'.repeat(40)+'/'+hash+'.pdf',name=physicalName(pdfPath,hash);
+ const mk=(id,body)=>({id,name,size:String(body.length),ownedByMe:true,shared:false,body});
+ rows.set('z-copy',mk('z-copy',bytes));rows.set('a-copy',mk('a-copy',bytes));
+ let duplicate=(await listPrivate('google',pdfPath))[0];assert.equal(duplicate.id,'a-copy');assert.deepEqual(duplicate.alternateIds,['z-copy']);assert.deepEqual(await readPrivate('google',pdfPath),bytes);
+ // Reverse provider listing order; canonical choice remains stable. A corrupt
+ // same-sized copy cannot be rendered; the next exact verified copy is used.
+ rows.delete('a-copy');rows.set('a-copy',mk('a-copy',new Uint8Array(bytes.length)));
+ duplicate=(await listPrivate('google',pdfPath))[0];assert.equal(duplicate.id,'a-copy');assert.deepEqual(await readPrivate('google',pdfPath,{entry:duplicate}),bytes);
+ const reused=await uploadPrivate('google',pdfPath,bytes);assert.equal(reused.id,'z-copy');assert.equal(n,1);assert.ok(rows.has('a-copy')&&rows.has('z-copy'));
+ rows.delete('a-copy');rows.delete('z-copy');
  await assert.rejects(()=>uploadPrivate('google',path,new Uint8Array([1])),/different bytes/);
  let before=calls.length;await assert.rejects(()=>listPrivate('google','',{accountId:'wrong'}),/account mismatch/);assert.equal(calls.length,before);
  shared=true;await assert.rejects(()=>uploadPrivate('google','docs/a/p2/ink',bytes),/shared/);assert.equal(n,1);
