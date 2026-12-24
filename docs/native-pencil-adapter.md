@@ -1,0 +1,5 @@
+# Shared native Pencil adapter (stacked draft)
+
+The optional same-origin trusted host registers the current visible editor canvas and stable document/page key, supplies normalized coalesced Pencil samples, and acknowledges native capture. The editor feeds samples directly through its existing pointer begin/move/finish and InkStore, without a second renderer or persistence model. Finger gestures and unacknowledged browser Pencil input remain unchanged. Native cancellation/context invalidation removes only the transient gesture, never committed ink. Duplicate DOM pen events are suppressed only while capture is acknowledged; an ongoing fallback browser pointer completes even if native acknowledgement arrives mid-stroke.
+
+CI's browser fixture tests exact point count/pressure, duplicate suppression, cancel, epoch/modal invalidation and fallback through actual CDP pen events. Actual iOS UIKit host and physical Apple Pencil accuracy/latency are separate release gates; no claim of hardware validation from this mock.
