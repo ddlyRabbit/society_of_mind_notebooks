@@ -39,8 +39,8 @@ public final class AccountNative: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticati
         guard (200..<300).contains(status.statusCode),data.count<=262144 else{throw Failure.unavailable}
         if data.isEmpty{return [:]};guard let json=try JSONSerialization.jsonObject(with:data) as? [String:Any]else{throw Failure.invalid};return json
     }
-    private func metadata(_ json:[String:Any])throws->JSObject{
-        guard let user=json["user"] as? JSObject,let id=user["canonicalId"] as? String,UUID(uuidString:id) != nil else{throw Failure.invalid}
+    private func metadata(_ json:[String:Any])throws->[String:Any]{
+        guard let user=json["user"] as? [String:Any],let id=user["canonicalId"] as? String,UUID(uuidString:id) != nil else{throw Failure.invalid}
         return ["canonicalId":id,"user":user]
     }
     private func finish(_ json:[String:Any],call:CAPPluginCall)throws{let meta=try metadata(json);guard let t=json["token"] as? String else{throw Failure.invalid};try save(t);call.resolve(meta)}
@@ -92,7 +92,7 @@ public final class AccountNative: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticati
     }
     public func authorizationController(controller:ASAuthorizationController,didCompleteWithError error:Error){DispatchQueue.main.async{self.active?.reject("Apple sign-in cancelled.");self.active=nil;self.apple=nil;self.appleChallenge=nil;self.appleBearer=nil}}
     @objc func getSession(_ call:CAPPluginCall){Task{@MainActor in do{guard let t=readToken()else{call.resolve();return};call.resolve(try metadata(await request("/account/me",bearer:t)))}catch{if readToken()==nil{call.resolve()}else{call.reject("Account status unavailable.")}}}}
-    @objc func requestMembership(_ call:CAPPluginCall){Task{@MainActor in do{guard let t=readToken(),let path=call.getString("path"),path.range(of:"^/membership/v1/(status|begin|pending|cancel|verify)$",options:.regularExpression) != nil else{throw Failure.invalid};let method=call.getString("method") ?? "GET";guard ["GET","POST"].contains(method)else{throw Failure.invalid};call.resolve(try await request(path,method:method,body:call.getObject("body"),bearer:t) as JSObject)}catch{call.reject("Membership request failed.")}}}
+    @objc func requestMembership(_ call:CAPPluginCall){Task{@MainActor in do{guard let t=readToken(),let path=call.getString("path"),path.range(of:"^/membership/v1/(status|begin|pending|cancel|verify)$",options:.regularExpression) != nil else{throw Failure.invalid};let method=call.getString("method") ?? "GET";guard ["GET","POST"].contains(method)else{throw Failure.invalid};call.resolve(try await request(path,method:method,body:call.getObject("body")?.mapValues{$0 as Any},bearer:t))}catch{call.reject("Membership request failed.")}}}
     @objc func signOut(_ call:CAPPluginCall){Task{@MainActor in if let t=readToken(){_ = try? await request("/logout",method:"POST",bearer:t)};clear();call.resolve()}}
-    @objc func deleteAccount(_ call:CAPPluginCall){Task{@MainActor in do{guard let t=readToken(),call.getString("confirm")=="DELETE MY ACCOUNT"else{throw Failure.invalid};let result=try await request("/account/delete",method:"POST",body:["confirm":"DELETE MY ACCOUNT"],bearer:t);clear();call.resolve(result as JSObject)}catch{call.reject("Deletion request failed. Your account was not confirmed deleted.")}}}
+    @objc func deleteAccount(_ call:CAPPluginCall){Task{@MainActor in do{guard let t=readToken(),call.getString("confirm")=="DELETE MY ACCOUNT"else{throw Failure.invalid};let result=try await request("/account/delete",method:"POST",body:["confirm":"DELETE MY ACCOUNT"],bearer:t);clear();call.resolve(result)}catch{call.reject("Deletion request failed. Your account was not confirmed deleted.")}}}
 }
