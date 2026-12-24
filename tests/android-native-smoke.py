@@ -23,7 +23,7 @@ try:
     # context/download APIs. Talk directly to the inspected page instead of
     # Playwright's desktop-browser connect_over_cdp management protocol.
     socket_url=urllib.parse.urlsplit(target['webSocketDebuggerUrl']);forwarded=urllib.parse.urlunsplit((socket_url.scheme,'127.0.0.1:9222',socket_url.path,socket_url.query,''))
-    connection=websocket.create_connection(forwarded,timeout=90,suppress_origin=True)
+    connection=websocket.create_connection(forwarded,timeout=180,suppress_origin=True)
     serial=0
     def cdp(method,params=None):
         global serial
@@ -39,7 +39,7 @@ try:
         return response['result'].get('value')
     script=Path(__file__).with_name('native-editor-smoke.js').read_text()
     result=evaluate('(async()=>{'+script+';return await nativeEditorSmoke();})()')
-    assert result['platform']=='android' and result['inkRendered'] and result['pages']==4,result
+    assert result['platform']=='android' and result['inkRendered'] and result['pages']==4 and result['handwriting']['verified'],result
     # Actual pointer input through the running native WebView page target.
     rect=evaluate("""(()=>{const r=document.querySelector('#inkCanvas').getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}})()""")
     x0=rect['x']+rect['w']*.65;y0=rect['y']+rect['h']*.2
@@ -54,7 +54,7 @@ try:
         if count>=2:break
         time.sleep(.25)
     assert count>=2,count
-    print(json.dumps(result),'PASS real Android WebView runtime including actual pointer input')
+    print(json.dumps(result),'PASS real Android WebView runtime including actual pointer input, Keystore and native Digital Ink model inference')
 finally:
     if connection:connection.close()
     adb('forward','--remove','tcp:9222')

@@ -1,11 +1,15 @@
 import UIKit
+import WebKit
 import Capacitor
 import GoogleSignIn
 
 class NotebooksBridgeViewController: CAPBridgeViewController {
+    private let pencil = NotebooksPencilBridge()
+    func cancelPencil() { pencil.cancel() }
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspaceNative())
         bridge?.registerPluginInstance(HandwritingNative())
+        if let webView { pencil.install(in:webView.configuration.userContentController);pencil.attach(webView:webView) }
     }
 }
 
@@ -19,6 +23,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         for context in connectionOptions.urlContexts { _ = GIDSignIn.sharedInstance.handle(context.url) }
     }
+    func sceneWillResignActive(_ scene: UIScene) { (window?.rootViewController as? NotebooksBridgeViewController)?.cancelPencil() }
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         for context in URLContexts { _ = GIDSignIn.sharedInstance.handle(context.url) }
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)

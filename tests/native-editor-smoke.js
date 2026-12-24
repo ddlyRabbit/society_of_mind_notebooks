@@ -2,6 +2,7 @@
 // Uses packaged production modules, local data, deterministic in-memory Drive
 // fixture. No live provider credentials, mic, model download or store actions.
 async function nativeEditorSmoke(){
+ const phase=value=>{globalThis.__notebooksSmokePhase=value;};phase('bootstrap');
  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const wait=async(fn,label)=>{for(let i=0;i<200;i++){const v=fn();if(v)return v;await sleep(100);}throw Error('Timed out: '+label);};
  const check=(v,label)=>{if(!v)throw Error(label);};
@@ -9,29 +10,54 @@ async function nativeEditorSmoke(){
  await wait(()=>document.querySelector('#newNotebook')?.onclick,'editor initialization');
  const platform=window.Capacitor?.getPlatform?.();check(['android','ios'].includes(platform),'Must run on a native platform');
  const native=window.Capacitor?.Plugins?.WorkspaceNative;check(native,'Workspace native plugin missing');
- const info=await native.getSecret({key:'notebooks-ci-runtime-check'});check(typeof info==='object','Workspace native bridge unavailable');
- click('newNotebook');
+ phase('native-secret');const key='notebooks-ci-runtime-check',value='synthetic-ci-keychain-roundtrip';await native.setSecret({key,value});const info=await native.getSecret({key});check(info?.value===value,'Workspace secure storage round trip failed');await native.deleteSecret({key});const cleared=await native.getSecret({key});check(cleared?.value===null,'Workspace secure storage delete failed');
+ phase('new-notebook');click('newNotebook');
  const dialog=await wait(()=>document.querySelector('#dialog[open]'),'new notebook dialog');
  const name=dialog.querySelector('input[type=text]');name.value='Native runtime validation';
  dialog.querySelector('select').value='grid';[...dialog.querySelectorAll('button')].find(b=>b.textContent==='Create').click();
  await wait(()=>document.querySelector('#docName')?.textContent==='Native runtime validation'&&!document.querySelector('#editor').hidden,'create actual notebook');
- const {Library,sha256}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),{CourseNotebooks}=await import('./src/course-notebooks.js'),{SyncEngine}=await import('./src/sync.js');
- const lib=await new Library().open(),ink=await InkStore.open(),doc=(await lib.list()).find(d=>d.title==='Native runtime validation');
+ phase('import-packaged-modules');const {Library,sha256}=await import(new URL('./src/library.js',document.baseURI).href),{InkStore}=await import(new URL('./src/ink.js',document.baseURI).href),{CourseNotebooks}=await import(new URL('./src/course-notebooks.js',document.baseURI).href),{SyncEngine}=await import(new URL('./src/sync.js',document.baseURI).href);
+ phase('persisted-library');const lib=await new Library().open(),ink=await InkStore.open(),doc=(await lib.list()).find(d=>d.title==='Native runtime validation');
  check(doc?.pages?.length===1,'Actual native notebook not persisted');
  const stroke={tool:'pen',color:'#112233',width:.01,points:[{x:.2,y:.2,pressure:.5},{x:.5,y:.5,pressure:.7}]};
- await ink.addStroke(doc.id,doc.pages[0].id,stroke);
+ phase('ink-add');await ink.addStroke(doc.id,doc.pages[0].id,stroke);
  // Re-open from real library sidebar to render committed ink.
- const card=await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'persisted notebook visible in native library');card.click();
- await wait(()=>{const c=document.querySelector('#baseInkCanvas');return c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);},'native ink render');
+ phase('reopen-library-card');const card=await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'persisted notebook visible in native library');card.click();
+ phase('ink-render');await wait(()=>{const c=document.querySelector('#baseInkCanvas');return c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);},'native ink render');
  // Cloud provider fixture uses the same production SyncEngine (no network).
- const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'native-fixture'}],
+ phase('native-handwriting-status');
+ const {recognitionStatus,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont}=await import(new URL('./src/handwriting.js',document.baseURI).href),{acceptedText}=await import(new URL('./src/page-cleanup.js',document.baseURI).href);
+ let handwriting=await recognitionStatus('en-US');check(handwriting.available&&handwriting.engine===(platform==='ios'?'ios-vision':'android-digital-ink'),'Native handwriting recognizer unavailable');
+ const timeout=(promise,ms,label)=>Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(Error(label)),ms))]);
+ let handwritingResult,pencilHost=false;
+ if(platform==='ios'){
+   phase('native-pencil-host');
+   await wait(()=>window.learnPencilHost?.isCaptureEnabled(document.querySelector('#inkCanvas'))===true,'actual iOS Pencil host acknowledgement');
+   pencilHost=true;
+   phase('native-vision-ocr');check(await ensureHandwritingFont(),'Bundled handwriting font unavailable');
+   const cv=document.createElement('canvas');cv.width=900;cv.height=220;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='#111';ctx.font='100px Caveat';ctx.fillText('Robot notes.',25,150);
+   const r=await timeout(window.Capacitor.Plugins.HandwritingNative.recognizeImage({language:'en-US',png:cv.toDataURL('image/png').split(',')[1]}),30000,'Native Vision OCR timed out');
+   const text=String(r?.candidates?.[0]||'').trim().toLowerCase();check(text==='robot notes.','Native Vision synthetic phrase not recognized exactly');check(Number.isFinite(r.confidence)&&r.confidence>=0&&r.confidence<=1,'Native Vision confidence missing');
+   handwritingResult={engine:handwriting.engine,verified:true,syntheticText:text,confidence:r.confidence,automaticAccepted:acceptedText({text,confidence:r.confidence})!==null};
+ }else{
+   phase('native-digital-ink-model');
+   if(!handwriting.ready)handwriting=await timeout(installRecognitionModel('en-US'),90000,'Native Digital Ink public model download timed out');
+   check(handwriting.ready,'Native Digital Ink model not installed');
+   phase('native-digital-ink-ocr');
+   const sample=[{"tool":"pen","width":0.0045,"points":[{"x":0.0536,"y":0.27066859565976553},{"x":0.051800000000000006,"y":0.2516284599650786}]},{"tool":"pen","width":0.0045,"points":[{"x":0.052700000000000004,"y":0.25760183586929414},{"x":0.0599,"y":0.25088178797705163},{"x":0.0716,"y":0.25349513993514594}]},{"tool":"pen","width":0.0045,"points":[{"x":0.11885,"y":0.2516284599650786},{"x":0.1058,"y":0.25088178797705163},{"x":0.0959,"y":0.2579751718633076},{"x":0.0977,"y":0.2669352357196309},{"x":0.1076,"y":0.27066859565976553},{"x":0.11975,"y":0.26469521975555005},{"x":0.12065,"y":0.2557351558992268},{"x":0.11885,"y":0.2516284599650786}]},{"tool":"pen","width":0.0045,"points":[{"x":0.1418,"y":0.23408166824644555},{"x":0.1418,"y":0.27066859565976553}]},{"tool":"pen","width":0.0045,"points":[{"x":0.14225000000000002,"y":0.25461514791718637},{"x":0.1562,"y":0.25050845198303817},{"x":0.1652,"y":0.2549884839111998},{"x":0.16655,"y":0.26469521975555005},{"x":0.1544,"y":0.27066859565976553},{"x":0.14225000000000002,"y":0.2680552437016713}]},{"tool":"pen","width":0.0045,"points":[{"x":0.20885,"y":0.2516284599650786},{"x":0.1958,"y":0.25088178797705163},{"x":0.1859,"y":0.2579751718633076},{"x":0.1877,"y":0.2669352357196309},{"x":0.1976,"y":0.27066859565976553},{"x":0.20975,"y":0.26469521975555005},{"x":0.21065,"y":0.2557351558992268},{"x":0.20885,"y":0.2516284599650786}]},{"tool":"pen","width":0.0045,"points":[{"x":0.23989999999999997,"y":0.23706835619855327},{"x":0.239,"y":0.26208186779745574},{"x":0.24214999999999998,"y":0.26917525168371165},{"x":0.2507,"y":0.2676819077076578}]},{"tool":"pen","width":0.0045,"points":[{"x":0.22999999999999998,"y":0.2512551239710651},{"x":0.25429999999999997,"y":0.2501351159890247}]},{"tool":"pen","width":0.0045,"points":[{"x":0.3218,"y":0.27066859565976553},{"x":0.32134999999999997,"y":0.2512551239710651}]},{"tool":"pen","width":0.0045,"points":[{"x":0.3222499999999999,"y":0.2579751718633076},{"x":0.33214999999999995,"y":0.2516284599650786},{"x":0.34474999999999995,"y":0.2531218039411325},{"x":0.347,"y":0.27029525966575213}]},{"tool":"pen","width":0.0045,"points":[{"x":0.3888499999999999,"y":0.2516284599650786},{"x":0.3757999999999999,"y":0.25088178797705163},{"x":0.36589999999999995,"y":0.2579751718633076},{"x":0.3676999999999999,"y":0.2669352357196309},{"x":0.37759999999999994,"y":0.27066859565976553},{"x":0.38974999999999993,"y":0.26469521975555005},{"x":0.39064999999999994,"y":0.2557351558992268},{"x":0.3888499999999999,"y":0.2516284599650786}]},{"tool":"pen","width":0.0045,"points":[{"x":0.41989999999999994,"y":0.23706835619855327},{"x":0.41899999999999993,"y":0.26208186779745574},{"x":0.4221499999999999,"y":0.26917525168371165},{"x":0.4306999999999999,"y":0.2676819077076578}]},{"tool":"pen","width":0.0045,"points":[{"x":0.4099999999999999,"y":0.2512551239710651},{"x":0.4342999999999999,"y":0.2501351159890247}]},{"tool":"pen","width":0.0045,"points":[{"x":0.4806499999999999,"y":0.2594685158393615},{"x":0.4558999999999999,"y":0.2594685158393615},{"x":0.4599499999999999,"y":0.2512551239710651},{"x":0.4720999999999999,"y":0.2501351159890247},{"x":0.4801999999999999,"y":0.25685516388126717},{"x":0.4765999999999999,"y":0.2650685557495635},{"x":0.4666999999999999,"y":0.27066859565976553},{"x":0.45679999999999993,"y":0.2650685557495635},{"x":0.45679999999999993,"y":0.2587218438513345}]},{"tool":"pen","width":0.0045,"points":[{"x":0.5238499999999999,"y":0.2538684759291594},{"x":0.5143999999999999,"y":0.2501351159890247},{"x":0.5035999999999999,"y":0.2523751319531055},{"x":0.5017999999999999,"y":0.25685516388126717},{"x":0.5152999999999999,"y":0.2613351958094288},{"x":0.5251999999999999,"y":0.2650685557495635},{"x":0.5220499999999999,"y":0.2688019156896982},{"x":0.5080999999999999,"y":0.27066859565976553},{"x":0.5008999999999999,"y":0.2680552437016713}]}];
+   const r=await timeout(recognizeHandwriting(sample,{pageWidth:595.28,pageHeight:841.89,language:'en-US'}),30000,'Native Digital Ink recognition timed out');
+   check(r.candidates?.length>0,'Native Digital Ink returned no candidates');const accepted=acceptedText(r);
+   check(!accepted||accepted.toLowerCase()==='robot notes','Native Digital Ink confidently misrecognized synthetic phrase');
+   handwritingResult={engine:handwriting.engine,verified:true,syntheticText:r.text,exactCandidate:r.candidates.some(c=>c.trim().toLowerCase()==='robot notes'),scoreAvailable:r.scores?.filter(Number.isFinite).length||0,automaticAccepted:accepted!==null};
+ }
+ phase('drive-fixture');const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'native-fixture'}],
  listPrivate:async(p,prefix)=>[...files].filter(([k])=>k.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.data.length})),readPrivate:async(p,path)=>files.get(path)?.data,
  uploadPrivate:async(p,path,data)=>{const hash=await sha256(data);files.set(path,{data,hash});return{path,hash};}};
  const l1=await new Library({name:'native-course-fixture-'+Date.now()}).open(),l2=await new Library({name:'native-receiver-fixture-'+Date.now()}).open(),quietInk={pendingPages:async()=>[],mergeRemote:async()=>{}};
  const a=new CourseNotebooks({library:l1,ink:quietInk,cloudAdapter:adapter}),b=new CourseNotebooks({library:l2,ink:quietInk,cloudAdapter:adapter});
  const context={courseId:'fixture',courseTitle:'Native course',dayId:'day-2',dayTitle:'Day 2',topicId:'topic',topicTitle:'Topic',sections:[{dayId:'day-1',dayTitle:'Day 1'},{dayId:'day-2',dayTitle:'Day 2'}]};
- const created=await a.open(context,{online:false});check(created.document.pages.length===3,'Course template missing sections');
- await a.addPage(created.document.id,context,created.pageId,'blank');await a.sync.sync('google');await b.sync.sync('google');
+ phase('course-template');const created=await a.open(context,{online:false});check(created.document.pages.length===3,'Course template missing sections');
+ phase('course-sync');await a.addPage(created.document.id,context,created.pageId,'blank');await a.sync.sync('google');await b.sync.sync('google');
  const copy=(await b.listDrive())[0];check(copy?.id===created.document.id&&copy.pages.length===4,'Native WebView shared course fixture sync failed');
- return {platform,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true};
+ phase('complete');return {platform,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,pencilHost,handwriting:handwritingResult};
 }

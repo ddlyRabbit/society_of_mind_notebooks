@@ -17,13 +17,15 @@ export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel
  const captureEnabled=()=>{try{return !disposed&&active()&&host?.isCaptureEnabled?.(canvas)===true;}catch{return false;}};
  function receive(message){
   if(disposed||!message)return;
-  const {phase,regionId,epoch,pointerId,samples}=message;
+  let {phase,regionId,epoch,pointerId,samples}=message;
   if(phase==='cancel'){if(gesture&&gesture.regionId===regionId&&gesture.epoch===epoch&&gesture.pointerId===pointerId)abort();return;}
-  if(!captureEnabled()||!Number.isSafeInteger(pointerId)||pointerId<0||pointerId>=Number.MAX_SAFE_INTEGER||!Array.isArray(samples)||!samples.length||samples.length>512||!samples.every(validSample)||samples.some((p,i)=>i&&p.time<samples[i-1].time)){abort();return;}
+  if(phase==='move'&&Array.isArray(samples)&&samples.length===0)return;
+  if(phase==='end'&&Array.isArray(samples)&&samples.length===0&&gesture?.regionId===regionId&&gesture.epoch===epoch&&gesture.pointerId===pointerId)samples=[gesture.lastSample];
+  if(!captureEnabled()||!Number.isSafeInteger(pointerId)||Math.abs(pointerId)>=Number.MAX_SAFE_INTEGER||!Array.isArray(samples)||!samples.length||samples.length>512||!samples.every(validSample)||samples.some((p,i)=>i&&p.time<samples[i-1].time)){abort();return;}
   const current=key();
   if(phase==='begin'){
    abort();if(!current)return;
-   const g={regionId,epoch,pointerId,id:-pointerId-1,key:current,lastTime:samples.at(-1).time};gesture=g;
+   const g={regionId,epoch,pointerId,id:pointerId<0?pointerId:-pointerId-1,key:current,lastTime:samples.at(-1).time,lastSample:samples.at(-1)};gesture=g;
    begin(event(samples[0],g,'pointerdown'));
    if(samples.length>1)move(event(samples.at(-1),g,'pointermove',samples.slice(1)));
    return;
@@ -31,7 +33,7 @@ export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel
   const g=gesture;
   if(!g||g.regionId!==regionId||g.epoch!==epoch||g.pointerId!==pointerId)return;
   if(g.key!==current){abort();return;}
-  if(samples[0].time<g.lastTime)return;g.lastTime=samples.at(-1).time;
+  if(samples[0].time<g.lastTime)return;g.lastTime=samples.at(-1).time;g.lastSample=samples.at(-1);
   if(phase==='move'){move(event(samples.at(-1),g,'pointermove',samples));return;}
   if(phase==='end'){
    gesture=null;

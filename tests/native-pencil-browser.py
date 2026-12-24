@@ -11,7 +11,7 @@ with sync_playwright() as p:
     page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
     page.get_by_role('button',name='New notebook').click();page.get_by_label('Name').fill('Native pencil fixture');page.get_by_role('button',name='Create',exact=True).click()
     page.locator('#inkCanvas').wait_for();page.wait_for_function('window.__pencil.options.active()')
-    def send(phase,samples,epoch=1,pointer=12):
+    def send(phase,samples,epoch=1,pointer=-1001):
         page.evaluate("""([phase,samples,epoch,pointer])=>window.__pencil.callback({phase,regionId:'fixture',epoch,pointerId:pointer,samples:samples.map(([x,y,pressure,time])=>({x,y,pressure,time,altitude:.6,azimuth:0}))})""",[phase,samples,epoch,pointer])
     def docstate():
         return page.evaluate("""async()=>{const {Library}=await import('/src/library.js'),{InkStore}=await import('/src/ink.js'),lib=await new Library().open(),ink=await InkStore.open(),doc=(await lib.list()).find(d=>d.title==='Native pencil fixture');return doc?await ink.getPage(doc.id,doc.pages[0].id):[];}""")
@@ -48,6 +48,9 @@ with sync_playwright() as p:
     cdp.send('Input.dispatchMouseEvent',{'type':'mouseMoved','x':x+70,'y':y+50,'button':'left','buttons':1,'pointerType':'pen','force':.8})
     cdp.send('Input.dispatchMouseEvent',{'type':'mouseReleased','x':x+85,'y':y+60,'button':'left','buttons':0,'clickCount':1,'pointerType':'pen'})
     page.wait_for_timeout(400);assert len(docstate())==3,docstate()
+    # UIKit can deliver an empty coalesced end after the last sample.
+    send('begin',[[.7,.2,.4,30]],4,-1004);send('move',[[.72,.23,.8,31]],4,-1004);send('end',[],4,-1004)
+    page.wait_for_timeout(350);assert len(docstate())==4,docstate()
     assert not errors,errors
     print('PASS native Pencil bridge coalesced samples, exact pressure, duplicate DOM suppression, cancel/epoch/modal invalidation and real DOM pen fallback')
     b.close()

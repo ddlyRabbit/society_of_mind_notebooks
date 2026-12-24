@@ -1,0 +1,44 @@
+name: Real private handwriting model checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'web/local-ocr*.mjs'
+      - 'web/vendor/ocr/**'
+      - 'web/src/page-cleanup.js'
+      - 'web/src/handwriting.js'
+      - 'web/src/app.js'
+      - 'tests/real-local-ocr-browser.py'
+      - 'tests/local-ocr-robustness.py'
+      - '.github/workflows/local-ocr-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-ocr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  real-local-ocr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - name: Download public immutable model fixtures, no user data or signing secrets
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/local-ocr"
+          curl --fail --location --retry 3 --max-time 120 'https://huggingface.co/PleIAs/Pleias-OCR/resolve/62cdc1b3e666d80e03c27183315808670ab22a9c/onnx/rec_hw_latin.onnx' -o "$RUNNER_TEMP/local-ocr/inference.onnx"
+          curl --fail --location --retry 3 --max-time 120 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm' -o "$RUNNER_TEMP/local-ocr/ort-wasm-simd-threaded.wasm"
+          cd "$RUNNER_TEMP/local-ocr"
+          echo 'aac8821e08f16c465e492ca8c74e2a19ef1a99d6713c1f4f8fe90b3303aeb87f  inference.onnx' | sha256sum -c -
+          echo '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4  ort-wasm-simd-threaded.wasm' | sha256sum -c -
+      - name: Real notebook UI OCR, exact source IDs and cached repeat
+        run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/real-local-ocr-browser.py
+      - name: Real model robustness across handwriting and punctuation variations
+        run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/local-ocr-robustness.py

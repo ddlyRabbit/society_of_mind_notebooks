@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */; };
         BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBB0000000000000002 /* HandwritingNative.swift */; };
         AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000002 /* WorkspaceNative.swift */; };
         AAAAAAAA0000000000000003 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = AAAAAAAA0000000000000005 /* GoogleSignIn */; };
@@ -23,6 +24,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebooksPencilBridge.swift; sourceTree = "<group>"; };
         BBBBBBBB0000000000000002 /* HandwritingNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingNative.swift; sourceTree = "<group>"; };
         AAAAAAAA0000000000000002 /* WorkspaceNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceNative.swift; sourceTree = "<group>"; };
         AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -75,6 +77,7 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
                 AAAAAAAA0000000000000002 /* WorkspaceNative.swift */,
                 BBBBBBBB0000000000000002 /* HandwritingNative.swift */,
+                CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */,
                 AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -176,6 +179,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
                 AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */,
                 BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */,
+                CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
