@@ -4,7 +4,7 @@ import {cleanCourseContext,sha256} from './library.js';
 import {SyncEngine} from './sync.js';
 const bytes=s=>new TextEncoder().encode(s);
 const hash=(parts)=>sha256(bytes(parts.join('\0')));
-export const courseNotebookId=async(accountId,courseId)=>'course-'+(await hash(['som-course-v1',accountId,courseId])).slice(0,32);
+export const courseNotebookId=async(accountId,courseId,generation=0)=>'course-'+(await hash(generation?['som-course-v2-generation',accountId,courseId,String(generation)]:['som-course-v1',accountId,courseId])).slice(0,32);
 export const courseSectionPageId=async(context)=>'section-'+(await hash(['som-course-section-v1',context.courseId,context.dayId,context.topicId||''])).slice(0,32);
 export const pagesFor=(doc,dayId,topicId)=>doc.pages.filter(p=>p.context?.dayId===dayId&&(topicId===undefined||p.context.topicId===topicId));
 export class CourseNotebooks{
@@ -12,9 +12,9 @@ export class CourseNotebooks{
   this.library=library;this.cloud=cloudAdapter;this.sync=sync||new SyncEngine(library,ink,{cloudAdapter});this.opens=new Map();
  }
  async connection(){const c=(await this.cloud.listConnections()).find(c=>c.provider==='google');if(!c?.accountId)throw Error('Connect your private Google Drive to open course notes.');return {provider:'google',accountId:c.accountId};}
- async assertAccess(doc,binding){if(!doc?.course||doc.deleted)throw Error('Course notebook is unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId||doc.id!==await courseNotebookId(b.accountId,doc.course.courseId))throw Error('Connect the Drive account that owns these course notes.');return b;}
+ async assertAccess(doc,binding){if(!doc?.course||doc.deleted||doc.trashed)throw Error('Course notebook is unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId||doc.id!==await courseNotebookId(b.accountId,doc.course.courseId,doc.course.generation||0))throw Error('Connect the Drive account that owns these course notes.');return b;}
  async list(){let b;try{b=await this.connection();}catch{return [];}const docs=await this.library.list();const out=[];for(const doc of docs)if(doc.course)try{await this.assertAccess(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
- async assertDriveNotebook(doc,binding){if(!doc||doc.deleted||doc.type!=='notebook')throw Error('Notebook unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId)throw Error('This notebook belongs to another storage account or is local-only.');if(doc.course)await this.assertAccess(doc,b);return b;}
+ async assertDriveNotebook(doc,binding){if(!doc||doc.deleted||doc.trashed||doc.type!=='notebook')throw Error('Notebook unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId)throw Error('This notebook belongs to another storage account or is local-only.');if(doc.course)await this.assertAccess(doc,b);return b;}
  async listDrive(){let b;try{b=await this.connection();}catch{return [];}const out=[];for(const doc of await this.library.list())try{await this.assertDriveNotebook(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
  async createDriveNotebook(title,template='ruled',expectedAccountId=null){const binding=await this.connection();if(expectedAccountId&&binding.accountId!==expectedAccountId)throw Error('Drive account changed. Open New notebook again.');const doc=await this.library.createBoundNotebook(title,template,binding);await this.assertDriveNotebook(doc);return doc;}
  async open(raw,{online=globalThis.navigator?.onLine!==false}={}){
@@ -33,7 +33,19 @@ export class CourseNotebooks{
   else if(doc)pending=true;
   const active=await this.connection();if(active.accountId!==b.accountId)throw Error('Drive account changed; reopen course notes.');
   doc=await this.library.get(id);
-  if(!doc)doc=await this.library.createCourseNotebook(id,context,b);
+  // A soft-trashed course notebook is intentionally not recreated. An
+  // irreversible tombstone can start a deterministic *new* generation only
+  // after discovery, so every device selects the same new journal.
+  if(doc?.trashed)throw Error('Course notebook is in Trash. Restore it from the library.');
+  let generation=0;
+  if(doc?.deleted){
+   if(!doc.purged)throw Error("Course notebook unavailable; no duplicate created.");
+   if(online){await this.sync.sync('google');if((await this.connection()).accountId!==b.accountId)throw Error('Drive account changed.');}
+   do {generation++;if(generation>1000)throw Error('Notebook generation limit reached.');id=await courseNotebookId(b.accountId,context.courseId,generation);doc=await this.library.get(id);if(doc?.deleted&&!doc.purged)throw Error("Course notebook unavailable; no duplicate created.");}while(doc?.deleted);
+   if(doc?.trashed)throw Error('Course notebook is in Trash. Restore it from the library.');
+   if(!doc&&!online)throw Error('Connect to storage before recreating a permanently removed notebook.');
+  }
+  if(!doc)doc=await this.library.createCourseNotebook(id,{...context,generation},b);
   await this.assertAccess(doc,b);
   const pageId=await courseSectionPageId(context);
   const entries=await Promise.all([...sections,context].map(async section=>({context:section,pageId:await courseSectionPageId(section)})));

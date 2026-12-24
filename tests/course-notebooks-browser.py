@@ -37,7 +37,7 @@ with sync_playwright() as p:
  source={**ctx,'sourceUrl':'https://learn.societyofmind.co/c++/?course=robotics&item=t1&source=0&notePage=2#/day/2','sourceLabel':'Lecture PDF','sourcePage':2}
  page.evaluate("ctx=>send('som-notebooks:reference',ctx)",source)
  page.wait_for_function("messages.filter(m=>m.type==='som-notebooks:referenced').length===1")
- open_sources(f);f.get_by_text('Lecture PDF',exact=True).wait_for();f.get_by_role('button',name='Remove',exact=True).click();f.get_by_role('button',name='Remove',exact=True).click();f.get_by_text('No sources saved yet.').wait_for();f.locator('#dialogClose').click()
+ open_sources(f);f.get_by_text('Lecture PDF',exact=True).wait_for();f.get_by_role('button',name='Move to Trash',exact=True).click();f.get_by_role('button',name='Move to Trash',exact=True).click();f.get_by_text('No sources saved yet.').wait_for();f.locator('#dialogClose').click()
  page.evaluate("ctx=>send('som-notebooks:reference',ctx)",source);page.wait_for_function("messages.filter(m=>m.type==='som-notebooks:referenced').length===2")
  open_sources(f);f.get_by_text('Lecture PDF',exact=True).wait_for();assert f.get_by_text('Lecture PDF',exact=True).count()==1;f.locator('#dialogClose').click()
  frame=page.frames[-1];assert frame.evaluate("document.querySelector('#baseInkCanvas').getContext('2d').getImageData(0,0,document.querySelector('#baseInkCanvas').width,document.querySelector('#baseInkCanvas').height).data.some((v,i)=>i%4===3&&v>0)")

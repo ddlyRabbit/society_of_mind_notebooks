@@ -97,6 +97,7 @@ export class InkStore{
  async pendingPages(){const tx=this.db.transaction('ops'), done=transactionDone(tx), result=new Map();await new Promise((resolve,reject)=>{const req=tx.objectStore('ops').index('pending').openKeyCursor(IDBKeyRange.only(1));req.onerror=()=>reject(req.error);req.onsuccess=()=>{const c=req.result;if(!c){resolve();return;}const [doc,page]=c.primaryKey;result.set(JSON.stringify([doc,page]),{doc,page});c.continue()}});await done;return [...result.values()]}
  async getOperations(doc,page){return (await this._records(doc,page)).map(r=>r.op)}
  async markSynced(doc,page,ids){pageKey(doc,page);const idSet=new Set(ids),tx=this.db.transaction('ops','readwrite'),done=transactionDone(tx),store=tx.objectStore('ops');const rows=await request(store.index('byPage').getAll([doc,page]));for(const row of rows){if(idSet.has(row.id)&&row.pending===1){row.pending=0;store.put(row)}}await done}
+ async importPageOperations(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>{if(existing.length)throw Error('Archive destination already contains ink');return {ops,remote:false,result:materialize(ops)};});}
  async mergeRemote(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>({ops,remote:true,result:materialize([...existing,...ops])}))}
 }
 // Compact, exact Float64 coordinate blocks; metadata is UTF-8. Optionally gzip,

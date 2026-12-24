@@ -136,7 +136,7 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
    if(ref.url)controls.push(btn('Open source',()=>openReference(ref)));
    if(page>=0&&onJump)controls.push(btn('Go to page',async()=>{close();await onJump(page);}));
    if(ref.excerpt&&onInsertText)controls.push(btn('Insert excerpt',async()=>{close();await onInsertText(ref.excerpt+(ref.url?'\n'+ref.url:''));}));
-   controls.push(btn('Remove',()=>modal('Remove source?',node('p','This removes the reference from the document, not the source itself.'),actions(btn('Cancel',showSources),btn('Remove',async()=>{await changed(await library.removeStudyReference(doc.id,ref.id));await showSources();},'danger')))));
+   controls.push(btn('Move to Trash',()=>modal('Move source to Trash?',node('p','You can restore the reference later. The original source stays unchanged.'),actions(btn('Cancel',showSources),btn('Move to Trash',async()=>{if(getCurrent()?.id!==doc.id)throw Error('Document changed. Reopen the source.');await changed(await library.trashReference(doc.id,ref.id));await showSources();},'danger')))));
    card.append(actions(...controls));body.append(card);
   }
   if(!(doc.study?.references||[]).length)body.append(node('p','No sources saved yet.',{class:'muted'}));
