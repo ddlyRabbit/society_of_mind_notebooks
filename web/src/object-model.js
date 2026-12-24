@@ -32,7 +32,7 @@ export function cleanObject(o){
  }
  if(!HASH.test(o.assetHash)||!['image/png','image/jpeg'].includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_IMAGE_BYTES||!Number.isSafeInteger(o.pixelWidth)||!Number.isSafeInteger(o.pixelHeight)||o.pixelWidth<1||o.pixelHeight<1||o.pixelWidth*o.pixelHeight>MAX_IMAGE_PIXELS)throw Error('Invalid image manifest');
  if(typeof o.name!=='string'||o.name.length>180)throw Error('Invalid image name');
- return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name};
+ return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name,...(o.paperBackground===true&&o.x===0&&o.y===0&&o.w===1&&o.h===1?{paperBackground:true}:{})};
 }
 const patchKeys=new Set(['x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align']);
 export function cleanObjectPatch(patch){

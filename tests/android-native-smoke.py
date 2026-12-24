@@ -72,7 +72,7 @@ try:
     evaluate("""(async()=>{const wait=async(fn)=>{for(let i=0;i<200;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50));}throw Error('Initial pointer notebook timeout');};await wait(()=>Boolean(document.querySelector('#newNotebook')?.onclick));document.querySelector('#newNotebook').click();await wait(()=>document.querySelector('#dialog[open]'));const d=document.querySelector('#dialog[open]');d.querySelector('input[type=text]').value='Native pointer before OCR';[...d.querySelectorAll('button')].find(b=>b.textContent==='Create').click();await wait(()=>document.querySelector('#docName').textContent==='Native pointer before OCR'&&!document.querySelector('#editor').hidden&&document.querySelector('#pageFrame').dataset.pageReady==='true');document.querySelector('#pen').click();return true;})()""")
     assert perform_pointer(initial_title,0)==1
     print('PASS native actual pointer before OCR',flush=True)
-    script=Path(__file__).with_name('native-editor-smoke.js').read_text()
+    script=Path(__file__).with_name('native-editor-smoke.js').read_text()+'\n'+Path(__file__).with_name('continuous-native-check.js').read_text()
     # Sample actual Java/native + Chromium renderer PSS on the disposable emulator.
     # Renderer processes are approximate (system WebViews may contribute); no private data.
     def pss_for(target):
@@ -109,7 +109,7 @@ try:
     monitor=threading.Thread(target=poll_memory,daemon=True);monitor.start()
     try:result=evaluate('(async()=>{'+script+';return await nativeEditorSmoke();})()')
     finally:stop.set();monitor.join(timeout=8);samples.append(memory_sample())
-    assert result['platform']=='android' and result['inkRendered'] and result['pages']==4 and result['handwriting']['verified'] and result['handwriting']['localAuto']['verified'],result
+    assert result['platform']=='android' and all(result['continuousResult'].values()) and result['inkRendered'] and result['pages']==4 and result['handwriting']['verified'] and result['handwriting']['localAuto']['verified'],result
     result['memory']={'initial':samples[0],'peakAppPssKiB':max((x['appPssKiB'] or 0 for x in samples),default=0),'peakRendererPssKiB':max((x['rendererPssKiB'] for x in samples),default=0),'after':samples[-1],'samples':len(samples)}
     post=perform_pointer('Native runtime validation',result['inkCountBeforePointer'])
     evaluate("""(async()=>{const open=async title=>{const card=[...document.querySelectorAll('#documents button')].find(b=>b.textContent.includes(title));if(!card)throw Error('Missing notebook '+title);card.click();for(let i=0;i<100;i++){if(document.querySelector('#docName').textContent===title&&document.querySelector('#pageFrame').dataset.pageReady==='true'&&!document.querySelector('dialog[open]')){await new Promise(r=>setTimeout(r,200));return;}await new Promise(r=>setTimeout(r,50));}throw Error('Native notebook reopen timeout: '+title);};await open('Native pointer before OCR');await open('Native runtime validation');document.querySelector('#pen').click();return true;})()""")

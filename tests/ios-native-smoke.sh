@@ -10,6 +10,7 @@ cp "$src" "$original"
 cp "$project" "$original_project"
 trap 'cp "$original" "$src"; cp "$original_project" "$project"; rm -f "$original" "$original_project" ios/App/App/public/native-editor-smoke.js ios/App/App/CISimulator.entitlements ios/App/App.xcodeproj/xcshareddata/xcschemes/NotebooksLayoutCI.xcscheme; rm -rf ios/App/LayoutUITests' EXIT
 cp tests/native-editor-smoke.js ios/App/App/public/native-editor-smoke.js
+cat tests/continuous-native-check.js >> ios/App/App/public/native-editor-smoke.js
 if (( ${SOM_NATIVE_SOAK_MINUTES:-0} > 0 )); then cat tests/native-soak.js >> ios/App/App/public/native-editor-smoke.js; fi
 python3 - <<'PY'
 from pathlib import Path
@@ -194,7 +195,8 @@ mkdir -p ios/App/LayoutUITests
 cp tests/ios-layout-ui.swift ios/App/LayoutUITests/NotebooksLayoutUITests.swift
 ruby -e 'require "xcodeproj"' 2>/dev/null || gem install --user-install xcodeproj -v 1.27.0 --no-document
 ruby tests/ios-layout-project.rb
-xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
+xcodebuild -list -project ios/App/App.xcodeproj
+xcodebuild -quiet -project ios/App/App.xcodeproj -scheme NotebooksLayoutCI -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
 sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
 app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
 codesign --verify --deep --strict "$app"
@@ -255,7 +257,7 @@ for k in $(seq 1 $((240 + ${SOM_NATIVE_SOAK_MINUTES:-0} * 60))); do
     python3 - "$data/Documents/notebooks-ci-smoke-result.json" <<'PY'
 import json,sys
 r=json.load(open(sys.argv[1]))
-assert r.get('ok') and len(r['layout'])==1 and r['result']['platform']=='ios' and r['result']['inkRendered'] and r['result']['pages']==4 and r['result']['pencilHost'] and r['result']['handwriting']['verified'],r
+assert r.get('ok') and len(r['layout'])==1 and r['result']['platform']=='ios' and all(r['result']['continuousResult'].values()) and r['result']['inkRendered'] and r['result']['pages']==4 and r['result']['pencilHost'] and r['result']['handwriting']['verified'],r
 print('PASS native iOS Simulator WebView runtime, Keychain, Pencil host acknowledgement, actual Vision synthetic OCR, notebook persistence, ink rendering, course fixture sync')
 PY
     exit 0

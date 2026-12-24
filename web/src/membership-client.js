@@ -157,7 +157,7 @@ export function createMembershipClient({app,request,identity=()=>null,scope=()=>
  return {refresh,canWrite,beginWriteSession,requiresVerification:featureKnown,products,purchase,recover,manage,native:!!native,nativeStore:native?.store||null,get state(){clearScope();return current;},clearScope};
 }
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;}
-export function membershipPanel(client,{signIn,privacyURL='https://learn.societyofmind.co/privacy/',onClose=null}={}){
+export function membershipPanel(client,{signIn,privacyURL='https://learn.societyofmind.co/privacy/#notebooks',onClose=null}={}){
  const section=node('section',undefined,'membership-panel');
  section.setAttribute('aria-label','Society of Mind membership');section.append(node('h3','Society of Mind membership'));
  const info=node('p','Checking membership…','muted');info.setAttribute('role','status');section.append(info);

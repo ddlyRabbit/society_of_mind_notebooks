@@ -7,6 +7,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
     private let membership=MembershipNative(bundle:"co.societyofmind.notebooks",origin:"capacitor://localhost",trusted:{ frame in
         frame.isMainFrame && frame.securityOrigin.protocol=="capacitor" && frame.securityOrigin.host=="localhost" && frame.request.url?.scheme=="capacitor" && frame.request.url?.host=="localhost"
     })
+    private let workspaceDevice=NotebooksDeviceBridge()
+    func deviceBackground(){workspaceDevice.background()}
     func cancelPencil() { pencil.cancel() }
     // Capacitor's default root view is the WKWebView itself, so a notch
     // can overlap its HTML controls even when WebKit reports zero CSS safe
@@ -47,6 +49,7 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
             pencil.install(in: webView.configuration.userContentController)
             pencil.attach(webView: webView)
             membership.install(in: webView.configuration.userContentController)
+            workspaceDevice.install(webView:webView,presenter:self)
         }
     }
 }
@@ -60,7 +63,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         for context in connectionOptions.urlContexts { _ = GIDSignIn.sharedInstance.handle(context.url) }
+        if let shortcut=connectionOptions.shortcutItem{NativeQuickNoteQueue.shared.receive(shortcut)}
     }
+    func windowScene(_ windowScene:UIWindowScene,performActionFor shortcutItem:UIApplicationShortcutItem,completionHandler:@escaping (Bool)->Void){
+        completionHandler(NativeQuickNoteQueue.shared.receive(shortcutItem))
+    }
+    func sceneDidEnterBackground(_ scene:UIScene){(window?.rootViewController as? NotebooksBridgeViewController)?.deviceBackground()}
     func sceneWillResignActive(_ scene: UIScene) { (window?.rootViewController as? NotebooksBridgeViewController)?.cancelPencil() }
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         for context in URLContexts { _ = GIDSignIn.sharedInstance.handle(context.url) }

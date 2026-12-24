@@ -95,7 +95,7 @@ export class CoursePdfs {
   if(!courses.some(c=>(!context||c.courseHash===context.courseHash)&&c.assets.some(a=>(!context||a.id===context.assetId)&&a.available&&a.docId===doc.id&&a.sha256===doc.contentHash&&a.size===doc.size)))throw Error('Course PDF removed or unavailable. Private annotations have not been deleted.');
   return b;
  }
- async open(raw,{online=globalThis.navigator?.onLine!==false}={}){
+ async open(raw,{online=globalThis.navigator?.onLine!==false,materialize=true}={}){
   if(!hex(raw?.courseHash)||!id(raw.assetId)||raw.page!=null&&(!Number.isSafeInteger(raw.page)||raw.page<1||raw.page>100000))throw Error('Invalid course PDF link');
   const b=await this.connection();
   const locate=async()=>{const course=(await this.catalog(b)).find(c=>c.courseHash===raw.courseHash),asset=course?.assets.find(a=>a.id===raw.assetId&&a.available);return {course,asset};};
@@ -105,7 +105,7 @@ export class CoursePdfs {
   if(online&&(!asset||!doc)){let failure;try{await this.sync.sync('google');}catch(error){failure=error;}({course,asset}=await locate());doc=asset&&await this.library.get(asset.docId);if((!asset||!doc)&&failure)throw failure;}
   if(raw.page!=null&&asset&&raw.page>asset.pageCount)throw Error('PDF page is outside the course document.');
   if(!asset||!doc)throw Error('Course PDF unavailable. Connect to Drive and sync this course first.');
-  await this.assertAccess(doc,b,raw);let bytes=await this.library.bytes(doc.id);if(!bytes){if(!online)throw Error('This PDF has not been downloaded yet. Open it online first.');bytes=await this.sync.ensurePdf(doc.id);}
+  await this.assertAccess(doc,b,raw);if(!materialize){if(!online&&!await this.library.hasCachedOriginal(doc.id))throw Error('This PDF has not been downloaded yet. Open it online first.');await this.assertAccess(doc,b,raw);return {document:doc,course,asset,page:raw.page??null};}let bytes=await this.library.bytes(doc.id);if(!bytes){if(!online)throw Error('This PDF has not been downloaded yet. Open it online first.');bytes=await this.sync.ensurePdf(doc.id);}
   await this.assertAccess(doc,b,raw);validatePdf(bytes);
   if(bytes.length!==asset.size||await sha256(bytes)!==asset.sha256)throw Error('Private PDF bytes failed integrity check');
   return {document:doc,course,asset,page:raw.page??null,bytes};

@@ -16,7 +16,7 @@ Sources: [Apple Review](https://developer.apple.com/app-store/review/guidelines/
 | Data | Purpose | Linked? | Collection |
 |---|---|---|---|
 | Provider ID, username/display name, avatar | account service | yes | optional sign-in; provider identity stored |
-| Progress, quiz responses, notes, PDF annotations and private uploaded copies | sync | yes | optional cloud account use; Cloudflare and B2 processors |
+| Notebook progress, notes, PDF annotations and original copies | sync/recovery | user provider account | local or user-selected private cloud provider; no Notebooks-content server |
 | Store purchase IDs/state | membership, financial records | yes (random UUID) | optional purchase |
 | Drive file metadata and copies | notebook setup | yes | optional separate permission; private provider storage |
 | Voice notes, PDFs, images, notebook content | study | local/provider | private user storage; only Learn uploaded PDF/synced content server-side |
@@ -34,3 +34,5 @@ The optional Gradle Play upload signing config activates only with `SOM_PLAY_SIG
 **Critical upgrade gate:** the existing direct APK uses the same application ID as the planned Play build. A different Play app-signing certificate prevents an in-place update. If existing direct users must migrate without uninstall/data loss, verify Play App Signing enrollment using the compatible existing app-signing key (under owner-controlled secure process), compare actual SHA-256 signing certificate to a known current signed direct APK using `apksigner verify --print-certs`, and test in-place upgrade with unsynced local notes. The Play upload key can be separate and is not the signing certificate of delivered APKs. If this cannot be supported, stop and agree on an export/backup and explicit migration or distinct package architecture; do not tell users to uninstall and lose local work. No key import/rotation performed.
 
 The workflow currently suppresses duplicate macOS jobs on synchronized draft changes to reserve runners for prior release QA. Before sign-off, enable one iOS archive run on the exact integrated draft commit (workflow_dispatch after workflow is registered on default branch, or explicit draft-workflow gate change approved by release owner). Do not count a skipped iOS job as a passed archive.
+
+See [Store privacy capability review](STORE-PRIVACY-CAPABILITIES.md) for camera/scanner, lock, search, archive, export, continuous pages, Quick Note, OCR and SDK declarations; verify the exact signed build before submitting labels.

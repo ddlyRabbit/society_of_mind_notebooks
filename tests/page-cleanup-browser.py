@@ -36,7 +36,9 @@ with sync_playwright() as p:
     page.locator('#undo').click();page.wait_for_timeout(250);assert state()['objects']==[] and state()['ids']==original
     page.locator('#redo').click();page.wait_for_timeout(250);assert len(state()['objects'])==1 and state()['ids']==original
     page.reload();page.locator('#inkCanvas').wait_for();page.wait_for_timeout(400);assert len(state()['objects'])==1 and state()['ids']==original
-    with page.expect_download() as dl:page.locator('#exportPDF').click()
+    page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
+    page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
+    with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
     assert Path(dl.value.path()).read_bytes().startswith(b'%PDF-')
     page.locator('#docActions').click();page.get_by_role('button',name='Restore original handwriting').click();page.get_by_text('Original handwriting restored.',exact=True).wait_for();assert state()['objects']==[] and state()['ids']==original
     assert not errors,errors

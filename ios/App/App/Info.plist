@@ -78,5 +78,17 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+    <key>UTExportedTypeDeclarations</key>
+    <array><dict>
+        <key>UTTypeIdentifier</key><string>co.societyofmind.notebooks.archive</string>
+        <key>UTTypeDescription</key><string>SoM Notebook Archive</string>
+        <key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
+        <key>UTTypeTagSpecification</key><dict>
+            <key>public.filename-extension</key><array><string>somnb</string></array>
+        </dict>
+    </dict></array>
+<key>NSCameraUsageDescription</key><string>Scan a document only when you choose Scan Document. Pages stay on your device unless you choose to save them in your private drive.</string>
+<key>NSFaceIDUsageDescription</key><string>Verify on this device to unlock a notebook you chose to lock.</string>
+<key>UIApplicationShortcutItems</key><array><dict><key>UIApplicationShortcutItemType</key><string>co.societyofmind.notebooks.quick-note</string><key>UIApplicationShortcutItemTitle</key><string>Quick Note</string><key>UIApplicationShortcutItemIconType</key><string>UIApplicationShortcutIconTypeCompose</string></dict></array>
 </dict>
 </plist>

@@ -10,6 +10,23 @@ async function nativeEditorSmoke(){
  await wait(()=>document.querySelector('#newNotebook')?.onclick,'editor initialization');
  const platform=window.Capacitor?.getPlatform?.();check(['android','ios'].includes(platform),'Must run on a native platform');
  const native=window.Capacitor?.Plugins?.WorkspaceNative;check(native,'Workspace native plugin missing');
+ phase('native-device-channel');
+ await import(new URL('./src/native-device.js',document.baseURI).href);
+ const device=window.notebooksDevice;check(device,'Trusted native device channel missing');
+ check((await device.probe()).ready===true,'Native main-frame device probe failed');
+ check(!(await device.takeQuickNote()).requestId,'No launcher action should create a quick note');
+ let rejected=false;try{const denied=await device.authenticateNotebook({challenge:'bad',docId:'fixture',owner:'fixture'});rejected=!denied?.verified;}catch{rejected=true;}
+ check(rejected,'Invalid notebook challenge was accepted');
+ const child=document.createElement('iframe');child.hidden=true;child.srcdoc='<html><body></body></html>';document.body.append(child);
+ await new Promise(r=>{if(child.contentDocument?.readyState==='complete')r();else child.onload=r;});
+ let childReply=false;
+ if(platform==='ios'){
+   try{const value=await child.contentWindow.webkit?.messageHandlers?.notebooksDevice?.postMessage({method:'probe',session:crypto.randomUUID()});childReply=!!value?.ready;}catch{}
+ }else{
+   const channel=child.contentWindow.notebooksDeviceBridge;
+   if(channel){channel.onmessage=()=>{childReply=true;};channel.postMessage(JSON.stringify({method:'probe',id:'child-probe',session:crypto.randomUUID()}));await sleep(1000);}
+ }
+ child.remove();check(!childReply,'Same-origin child gained native device capability');
  phase('native-secret');const key='notebooks-ci-runtime-check',value='synthetic-ci-keychain-roundtrip';await native.setSecret({key,value});const info=await native.getSecret({key});check(info?.value===value,'Workspace secure storage round trip failed');await native.deleteSecret({key});const cleared=await native.getSecret({key});check(cleared?.value===null,'Workspace secure storage delete failed');
  phase('new-notebook');click('newNotebook');
  const dialog=await wait(()=>document.querySelector('#dialog[open]'),'new notebook dialog');
@@ -80,6 +97,15 @@ async function nativeEditorSmoke(){
    }finally{window.CapacitorWebFetch=savedFetch;}
 
  }
+
+ // Real packaged Worker + IndexedDB search from a persisted local typed note.
+ phase('native-content-search');
+ await lib.addObject(doc.id,doc.pages[0].id,{kind:'text',text:'Native search anchor marker',x:.15,y:.65,w:.5,h:.15,color:'#222222',fontSize:.03,fontFamily:'sans',bold:false,italic:false,align:'left'});
+ (await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'search marker notebook card')).click();await wait(()=>document.querySelector('#docName')?.textContent===doc.title&&document.querySelector('#pageFrame').dataset.pageReady==='true','ready notebook with search marker');
+ click('searchContent');await wait(()=>document.querySelector('#dialog[open] input[type=search]'),'content search dialog');
+ const term=document.querySelector('#dialog input[type=search]');term.value='Native search anchor marker';term.dispatchEvent(new Event('input',{bubbles:true}));
+ const hit=await wait(()=>[...document.querySelectorAll('.content-search-result')].find(x=>x.textContent.includes('Native search anchor marker')&&x.textContent.includes('Typed note')),'native worker index result');
+ hit.click();await wait(()=>document.querySelector('#pageFrame').dataset.pageReady==='true'&&document.querySelector('.search-hit-layer i'),'native anchored search highlight');
  phase('drive-fixture');const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'native-fixture'}],
  listPrivate:async(p,prefix)=>[...files].filter(([k])=>k.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.data.length})),readPrivate:async(p,path)=>files.get(path)?.data,
  uploadPrivate:async(p,path,data)=>{const hash=await sha256(data);files.set(path,{data,hash});return{path,hash};}};
@@ -103,5 +129,6 @@ async function nativeEditorSmoke(){
  const pdfDoc=await l1.update(record.docId,{pages:[{id:'pdf-1'}]});await ia.addStroke(inkDocumentId(pdfDoc),'pdf-1',stroke);await pdfSyncA.sync('google');const received=await pb.open({courseHash,assetId:pdfAsset.id,page:1});check(received.document.id===record.docId&&(await ib.getPage(inkDocumentId(received.document),'pdf-1')).length===1,'Native canonical PDF annotations did not sync');
  const output=await exportAnnotated(received.document,received.bytes,ib,()=>{});check((await PDFDocument.load(output)).getPageCount()===1&&await sha256(files.get(record.originalPath).data)===pdfHash,'Native private PDF export modified original');
  check([...files.keys()].filter(k=>k.startsWith('p/')).length===1,'Native PDF original duplicated');await adapter.uploadPrivate('google','courses/v1/'+courseHash+'/removed.json',new TextEncoder().encode('{}'));await pdfSyncB.sync('google');let denied=false;try{await pb.open({courseHash,assetId:pdfAsset.id},{online:false});}catch{denied=true;}check(denied,'Native private course PDF tombstone ignored');ia.close();ib.close();
- phase('complete');return {platform,privateCoursePdf:true,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,pencilHost,handwriting:handwritingResult,inkCountBeforePointer:(await ink.getPage(doc.id,doc.pages[0].id)).length};
+ const continuousResult=await checkNativeContinuous({lib,ink,original:doc,phase,wait,check,click});
+ phase('complete');return {platform,continuousResult,privateCoursePdf:true,document:doc.id,pages:copy.pages.length,nativeBridge:true,inkRendered:true,contentSearch:true,pencilHost,handwriting:handwritingResult,inkCountBeforePointer:(await ink.getPage(doc.id,doc.pages[0].id)).length};
 }

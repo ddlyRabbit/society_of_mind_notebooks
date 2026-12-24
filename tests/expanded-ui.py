@@ -37,7 +37,9 @@ with sync_playwright() as p:
     page.reload();page.locator('#inkCanvas').wait_for();page.wait_for_timeout(700);assert pixels('baseInkCanvas')>0 and pixels('objectCanvas')>0
     page.locator('#studyOpen').click();page.get_by_text('Robot kinematics',exact=True).wait_for();page.locator('#dialogClose').click()
     page.screenshot(path='/tmp/som-notebooks-expanded-desktop.png')
-    with page.expect_download() as dl:page.locator('#exportPDF').click()
+    page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
+    page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
+    with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
     output=dl.value.path();assert open(output,'rb').read(5)==b'%PDF-'
     page.locator('#pdfInput').set_input_files(output);page.get_by_text('PDF · original unchanged').wait_for();page.wait_for_timeout(500)
     page.locator('#capturePdf').click();page.get_by_role('button',name='Capture',exact=True).click();page.get_by_text('2 / 2',exact=True).wait_for(timeout=15000);page.get_by_text('PDF page captured in your notebook.',exact=True).wait_for(timeout=15000)

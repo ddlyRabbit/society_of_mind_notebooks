@@ -101,7 +101,9 @@ with sync_playwright() as p:
     assert len(fetched)==2,'PDF page downloaded a cached model again'
     page.locator('#undo').click();page.wait_for_timeout(300);assert not pdf_state()['objects'] and pdf_state()['ids']==original_pdf['ids']
     page.locator('#redo').click();page.wait_for_timeout(300);assert len(pdf_state()['objects'])==1
-    with page.expect_download() as download:page.locator('#exportPDF').click()
+    page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
+    page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
+    with page.expect_download() as download:page.get_by_role('button',name='Save PDF',exact=True).click()
     exported=Path(download.value.path()).read_bytes();assert exported.startswith(b'%PDF-') and exported!=bytes(pdf_bytes)
     exported_text=page.evaluate("""async bytes=>{const {loadPdf}=await import('/src/reader.js'),doc=await loadPdf(new Uint8Array(bytes));const out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i),t=await p.getTextContent();out.push(t.items.map(v=>v.str).join(' '));}await doc.destroy();return out;}""",list(exported))
     assert exported_text==['Original PDF content one','Original PDF content two'],exported_text

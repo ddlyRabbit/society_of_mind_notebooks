@@ -132,3 +132,48 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 @media(prefers-reduced-motion:reduce){.som-tour,.som-tour-highlight{animation:none;transition:none}}
 
 .apple-signin{display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;min-height:44px;background:transparent;box-shadow:none}.apple-signin{min-width:198px}.apple-signin img{display:block;width:auto;height:44px;max-width:100%;object-fit:contain}.apple-signin:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+
+/* Optional continuous mode. The one authoritative canvas remains active;
+   neighboring previews are bounded, noneditable until explicitly activated. */
+#pageArea.continuous-mode{display:block;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;touch-action:pan-y}
+.continuous-pages{position:relative;margin:0 auto;min-height:0;isolation:isolate;touch-action:pan-y}
+.continuous-mode #pageFrame{position:absolute;z-index:2;outline:1px solid var(--accent);outline-offset:-1px;margin:0}
+.continuous-preview{position:absolute;display:block;overflow:hidden;padding:0;border:0;border-radius:0;background:#fffdf8;box-shadow:var(--shadow);touch-action:pan-y;white-space:normal}
+.continuous-preview canvas{display:block;width:100%;height:100%;pointer-events:none}
+.continuous-page-label{position:absolute;bottom:5px;right:5px;padding:2px 9px;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:8px;font-size:12px;opacity:.86;pointer-events:none}
+.continuous-preview:not(.rendered) canvas{opacity:0}
+.continuous-preview.failed{background:var(--panel)}
+.writing-window-controls{display:flex;align-items:center;gap:6px;overflow:auto;padding:5px 10px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0}
+.writing-window-controls button{min-height:36px;padding:4px 9px}
+.writing-window-controls label{font-size:12px;white-space:nowrap;display:flex;gap:4px;align-items:center}
+.paper-custom{border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:14px}
+.paper-custom summary{cursor:pointer;font-weight:600}
+.page-nav-tabs{display:flex;gap:5px;overflow:auto;padding:4px 0}
+.page-nav-tabs button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.page-nav-row{align-items:stretch;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:5px 0}
+.page-nav-go{display:flex;align-items:center;gap:8px;min-width:130px;white-space:normal!important;overflow-wrap:anywhere}
+.page-thumb{display:block;flex:0 0 51px;width:51px;height:72px;background:#fffdf8;border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.page-thumb canvas{width:100%;height:100%;object-fit:contain;display:block}
+.page-nav-actions{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.page-nav-actions button{padding:4px 7px;min-height:36px;font-size:12px}
+.quick-note{display:inline-flex;align-items:center;gap:4px;padding:4px 6px;font-size:12px;color:var(--accent);white-space:nowrap;min-height:40px}
+.quick-note .ui-icon{width:16px;height:16px}
+@media(max-width:350px){.quick-note span{display:none}.quick-note{width:42px;justify-content:center}}
+
+/* Local content search: separate from the existing lightweight title filter. */
+.content-search-entry{white-space:normal;text-align:left;margin:0 0 8px;color:var(--accent);min-height:42px}
+#dialogBody>input[type=search],#dialogBody>select[aria-label="Search scope"]{display:block;width:100%;margin:8px 0 12px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+.content-search-result{display:grid;gap:3px;padding:10px 12px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.content-search-result>span{font-size:13px;font-weight:400}.search-source{font-size:12px;color:var(--accent);font-weight:600}
+.search-hit-layer{position:absolute;inset:0;pointer-events:none;z-index:5;overflow:hidden}
+.search-hit-layer i{position:absolute;background:#ffd34b55;outline:2px solid #e2af00;border-radius:3px}
+
+/* Compact library: extra explicit actions must not compress the cards beneath
+   the category selector or footer. One scroll surface keeps targets reachable. */
+@media(max-width:720px),(max-height:650px){
+ aside{overflow-y:auto;overflow-x:hidden;min-height:0}
+ aside>.asidehead,aside>.create,aside>input,aside>select,aside>button,aside>footer{flex-shrink:0}
+ aside>.documents{flex:1 0 auto;min-height:96px;overflow:visible}
+ aside footer{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+ aside footer button{min-height:44px}
+}

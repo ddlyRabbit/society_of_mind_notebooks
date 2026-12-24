@@ -21,8 +21,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: python -m pip install playwright
+      - run: python -m pip install playwright pymupdf pillow numpy
       - run: python -m playwright install --with-deps chromium
+      - name: Pin Chromium and exact pre-optimization comparison source
+        run: |
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: 22bfd6a9a0cfe4c52e7559f271a0e4c1500817fd
+          path: .qa-pdf-baseline
+      - run: test "$(git -C .qa-pdf-baseline rev-parse HEAD)" = "22bfd6a9a0cfe4c52e7559f271a0e4c1500817fd"
+
       - run: python tests/membership-browser.py
       - run: python tests/ui-smoke.py
       - run: python tests/page-readiness-browser.py
@@ -35,6 +44,25 @@ jobs:
       - run: python tests/native-pencil-browser.py
       - run: python tests/audio-browser.py
       - run: python tests/pdf-text-search.py
+      - run: python tests/content-search-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/content-search-browser.py
+      - run: python tests/search-account-browser.py
+      - run: python tests/search-lock-browser.py
+      - run: python tests/continuous-pages-browser.py
+      - run: python tests/continuous-pdf-browser.py
+      - run: python tests/paper-quick-browser.py
+      - run: python tests/embedded-quick-browser.py
+      - run: python tests/pen-pressure-barrel-browser.py
+      - run: python tests/reliability-ui.py
+      - run: python tests/lock-ui.py
+      - run: python tests/combined-lock-review.py .
+      - run: python tests/embedded-lock-review.py .
+      - run: python tests/preset-race-browser.py .
+      - run: python tests/archive-share-browser.py .
+
+      - run: python tests/pdf-range-scan-browser.py
+      - run: python tests/pdf-native-share-fixture.py
+      - run: SOM_NOTEBOOKS_BASELINE=.qa-pdf-baseline python tests/pdf-interoperability.py
       - run: python tests/touch-ui.py
       - run: python tests/updates-ui.py
       - run: python tests/course-notebooks-browser.py

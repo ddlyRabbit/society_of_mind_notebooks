@@ -43,7 +43,8 @@ with sync_playwright() as p:
         page.locator('#pageFrame[data-page-ready=true]').wait_for(timeout=15000)
         assert page.locator('#insertText').is_disabled()
         assert page.locator('#penKind').is_disabled()
-        with page.expect_download() as dl:page.locator('#exportPDF').click()
+        page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click();page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=60000)
+        with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
         assert open(dl.value.path(),'rb').read(5)==b'%PDF-'
         assert not errors,errors
         context.close()

@@ -84,7 +84,13 @@ async function nativeSoakFinish(id,title){
  try{
   if(!title.startsWith('QA native soak ')&&!title.startsWith('QA PDF soak '))throw Error('Refuse to remove non-fixture document');
   const target=await lib.get(id);if(!target||target.title!==title||$('docName').textContent!==title)throw Error('Fixture identity mismatch before removal');
-  $('docActions').click();let button=await wait(()=>[...document.querySelectorAll('#dialog[open] button')].find(b=>b.textContent.trim()==='Delete document'));button.click();button=await wait(()=>[...document.querySelectorAll('#dialog[open] button')].find(b=>b.textContent.trim()==='Delete document'));button.click();
+  $('docActions').click();let button=await wait(()=>[...document.querySelectorAll('#dialog[open] button')].find(b=>b.textContent.trim()==='Move to Trash…'));button.click();button=await wait(()=>[...document.querySelectorAll('#dialog[open] button')].find(b=>b.textContent.trim()==='Move to Trash'));button.click();
+  await wait(async()=>{const d=await lib.get(id);return d?.trashed&&!d.deleted&&$('editor').hidden;});
+  $('trashOpen').click();const row=await wait(()=>[...document.querySelectorAll('#dialog .storage-row')].find(x=>x.querySelector('strong')?.textContent===title));
+  const remove=[...row.querySelectorAll('button')].find(b=>b.textContent.trim()==='Remove permanently…');if(!remove)throw Error('Fixture purge action unavailable');remove.click();
+  let purge=await wait(()=>[...document.querySelectorAll('#dialog button')].find(b=>b.textContent.trim()==='Remove permanently'));
+  const confirm=document.querySelector('#dialog input');if(!confirm)throw Error('Fixture confirmation unavailable');confirm.value='DELETE PERMANENTLY';purge.click();
   await wait(async()=>{const d=await lib.get(id);return d?.deleted&&$('editor').hidden;});
+  await wait(()=>document.querySelector('#dialog[open] #dialogTitle')?.textContent==='Trash');$('dialogClose').click();await wait(()=>!$('dialog').open);
  }finally{lib.db.close();}
 }

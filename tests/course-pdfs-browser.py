@@ -68,7 +68,8 @@ with sync_playwright() as p:
  assert notes.evaluate(ink_count,refs['docId'])==1
  assert notes.locator('#baseInkCanvas').evaluate("(c)=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)")
  # Export the same canonical PDF; original bytes are untouched.
- with notes.expect_download() as exported:notes.locator('#exportPDF').click()
+ notes.locator('#exportPDF').click();notes.get_by_role('button',name='Prepare PDF',exact=True).click();notes.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=60000)
+ with notes.expect_download() as exported:notes.get_by_role('button',name='Save PDF',exact=True).click()
  assert Path(exported.value.path()).read_bytes().startswith(b'%PDF-')
  assert hashlib.sha256(files['A'][refs['original']]).hexdigest()==refs['hash']
  assert len([k for k in files['A'] if k.startswith('p/')])==1
@@ -83,7 +84,8 @@ with sync_playwright() as p:
  learn.evaluate("r=>document.querySelector('iframe').contentWindow.postMessage({type:'som-notebooks:open-pdf',context:r.second,readOnly:true},location.origin)",refs)
  learn.wait_for_function("messages.filter(m=>m.type==='som-notebooks:pdf-opened').length===2");wait_ready(f);assert f.locator('#docName').inner_text()=='Same slides alias';assert frame.evaluate(ink_count,refs['docId'])==1
  assert f.locator('#penKind').is_disabled() and f.locator('#rename').is_disabled()
- with learn.expect_download() as expired_export:f.locator('#exportPDF').click()
+ f.locator('#exportPDF').click();f.get_by_role('button',name='Prepare PDF',exact=True).click();f.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=60000)
+ with learn.expect_download() as expired_export:f.get_by_role('button',name='Save PDF',exact=True).click()
  assert Path(expired_export.value.path()).read_bytes().startswith(b'%PDF-')
  assert frame.evaluate(ink_count,refs['docId'])==1
  learn.evaluate("window.account='B';send('som-notebooks:clear')")

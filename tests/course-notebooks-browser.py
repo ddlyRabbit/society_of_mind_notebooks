@@ -37,12 +37,13 @@ with sync_playwright() as p:
  source={**ctx,'sourceUrl':'https://learn.societyofmind.co/c++/?course=robotics&item=t1&source=0&notePage=2#/day/2','sourceLabel':'Lecture PDF','sourcePage':2}
  page.evaluate("ctx=>send('som-notebooks:reference',ctx)",source)
  page.wait_for_function("messages.filter(m=>m.type==='som-notebooks:referenced').length===1")
- open_sources(f);f.get_by_text('Lecture PDF',exact=True).wait_for();f.get_by_role('button',name='Remove',exact=True).click();f.get_by_role('button',name='Remove',exact=True).click();f.get_by_text('No sources saved yet.').wait_for();f.locator('#dialogClose').click()
+ open_sources(f);f.get_by_text('Lecture PDF',exact=True).wait_for();f.get_by_role('button',name='Move to Trash',exact=True).click();f.get_by_role('button',name='Move to Trash',exact=True).click();f.get_by_text('No sources saved yet.').wait_for();f.locator('#dialogClose').click()
  page.evaluate("ctx=>send('som-notebooks:reference',ctx)",source);page.wait_for_function("messages.filter(m=>m.type==='som-notebooks:referenced').length===2")
  open_sources(f);f.get_by_text('Lecture PDF',exact=True).wait_for();assert f.get_by_text('Lecture PDF',exact=True).count()==1;f.locator('#dialogClose').click()
  frame=page.frames[-1];assert frame.evaluate("document.querySelector('#baseInkCanvas').getContext('2d').getImageData(0,0,document.querySelector('#baseInkCanvas').width,document.querySelector('#baseInkCanvas').height).data.some((v,i)=>i%4===3&&v>0)")
+ f.locator('#exportPDF').click();f.get_by_role('button',name='Prepare PDF',exact=True).click();f.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
  with page.expect_download() as exported:
-  f.locator('#exportPDF').click()
+  f.get_by_role('button',name='Save PDF',exact=True).click()
  output=exported.value.path();assert open(output,'rb').read(5)==b'%PDF-'
  page.evaluate("window.account='B';send('som-notebooks:clear')")
  f.locator('#editor').wait_for(state='hidden');assert not f.locator('#documents').get_by_text('Robotics',exact=True).count()

@@ -38,6 +38,9 @@ export class InkStore{
  close(){this.db.close()}
  async _records(doc,page){const key=pageKey(doc,page);const tx=this.db.transaction('ops');const done=transactionDone(tx);const rows=await request(tx.objectStore('ops').index('byPage').getAll(key));await done;return rows}
  async getPage(doc,page){return materialize((await this._records(doc,page)).map(x=>x.op))}
+ // Page identities only: avoids loading or decoding ink across a notebook at startup.
+ async pageIds(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=this.db.transaction('ops'),done=transactionDone(tx),pages=new Set();await new Promise((ok,no)=>{const r=tx.objectStore('ops').index('byPage').openKeyCursor(IDBKeyRange.bound([doc,''],[doc,'\uffff']), 'nextunique');r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}pages.add(c.key[1]);c.continue();};});await done;return [...pages];}
+
  async _apply(doc,page,make){
  const key=pageKey(doc,page), tx=this.db.transaction(['ops','history'],'readwrite'), done=transactionDone(tx), os=tx.objectStore('ops'), hs=tx.objectStore('history');
  try{
@@ -55,7 +58,7 @@ export class InkStore{
  if(changed)hs.put(next);
  }
  if(out.newHistory)hs.put({...out.newHistory,doc,page});
- await done;return out.result;
+ await done;if(byId.size>rows.length&&this.onChange){const change={doc,page};queueMicrotask(()=>{try{this.onChange?.(change);}catch{}});}return out.result;
  }catch(e){try{tx.abort()}catch{} await done.catch(()=>{});throw e}
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}
@@ -97,6 +100,10 @@ export class InkStore{
  async pendingPages(){const tx=this.db.transaction('ops'), done=transactionDone(tx), result=new Map();await new Promise((resolve,reject)=>{const req=tx.objectStore('ops').index('pending').openKeyCursor(IDBKeyRange.only(1));req.onerror=()=>reject(req.error);req.onsuccess=()=>{const c=req.result;if(!c){resolve();return;}const [doc,page]=c.primaryKey;result.set(JSON.stringify([doc,page]),{doc,page});c.continue()}});await done;return [...result.values()]}
  async getOperations(doc,page){return (await this._records(doc,page)).map(r=>r.op)}
  async markSynced(doc,page,ids){pageKey(doc,page);const idSet=new Set(ids),tx=this.db.transaction('ops','readwrite'),done=transactionDone(tx),store=tx.objectStore('ops');const rows=await request(store.index('byPage').getAll([doc,page]));for(const row of rows){if(idSet.has(row.id)&&row.pending===1){row.pending=0;store.put(row)}}await done}
+ async operationIds(doc,page){const tx=this.db.transaction('ops'),finished=transactionDone(tx),keys=await request(tx.objectStore('ops').index('byPage').getAllKeys(pageKey(doc,page)));await finished;return keys.map(k=>k[2]).sort();}
+ // Only a never-published, fresh archive import namespace may be discarded.
+ async discardImportStage(doc,pages){if(!/^[-0-9a-f]{36}(?::[a-f0-9]{64})?$/.test(doc)||!Array.isArray(pages)||pages.length>3000)throw Error('Invalid unpublished import stage');const tx=this.db.transaction(['ops','history'],'readwrite'),finished=transactionDone(tx);for(const page of pages)for(const store of ['ops','history']){const os=tx.objectStore(store),ids=await request(os.index('byPage').getAllKeys(pageKey(doc,page)));for(const key of ids)os.delete(key);}await finished;}
+ async importPageOperations(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>{if(existing.length)throw Error('Archive destination already contains ink');return {ops,remote:false,result:materialize(ops)};});}
  async mergeRemote(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>({ops,remote:true,result:materialize([...existing,...ops])}))}
 }
 // Compact, exact Float64 coordinate blocks; metadata is UTF-8. Optionally gzip,
