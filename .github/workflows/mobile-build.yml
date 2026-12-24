@@ -174,7 +174,9 @@ jobs:
         if: always()
         with:
           name: ios-native-runtime
-          path: /tmp/notebooks-ios-runtime.png
+          path: |
+            /tmp/notebooks-ios-runtime.png
+            /tmp/notebooks-ios-log.txt
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa

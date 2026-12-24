@@ -4,8 +4,11 @@
 set -euo pipefail
 src=ios/App/App/SceneDelegate.swift
 original="$(mktemp)"
+project=ios/App/App.xcodeproj/project.pbxproj
+original_project="$(mktemp)"
 cp "$src" "$original"
-trap 'cp "$original" "$src"; rm -f "$original" ios/App/App/public/native-editor-smoke.js' EXIT
+cp "$project" "$original_project"
+trap 'cp "$original" "$src"; cp "$original_project" "$project"; rm -f "$original" "$original_project" ios/App/App/public/native-editor-smoke.js ios/App/App/CISimulator.entitlements' EXIT
 cp tests/native-editor-smoke.js ios/App/App/public/native-editor-smoke.js
 python3 - <<'PY'
 from pathlib import Path
@@ -56,34 +59,43 @@ if 'import WebKit' not in s: s=s.replace('import UIKit','import UIKit\nimport We
 s=s.replace(needle,needle+hook,1).replace('\n}\n\nclass SceneDelegate',method+'\n}\n\nclass SceneDelegate',1)
 p.write_text(s)
 PY
-xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
-sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
-xcrun simctl boot "$sim" || true
-xcrun simctl bootstatus "$sim" -b
-app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
-# Simulator-only local ad-hoc signature. An unsigned app has no app-specific
-# Keychain access group. No developer signing identity or production profile is
-# used here; the separate device Release build remains unsigned.
-entitlements="$(mktemp)"
-cat > "$entitlements" <<'PLIST'
+# Xcode signs the actual simulator target and all nested code together. Do not
+# replace its signatures afterward. Test-specific Keychain identity is local
+# to this disposable simulator and never used on a device or release build.
+cat > ios/App/App/CISimulator.entitlements <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>application-identifier</key><string>TESTTEAM01.co.societyofmind.notebooks</string>
-<key>com.apple.developer.team-identifier</key><string>TESTTEAM01</string>
 <key>keychain-access-groups</key><array><string>TESTTEAM01.co.societyofmind.notebooks</string></array>
 </dict></plist>
 PLIST
-find "$app" -type f -name '*.dylib' -exec codesign --force --sign - --timestamp=none {} \;
-if [[ -d "$app/Frameworks" ]]; then
-  find "$app/Frameworks" -depth -type d -name '*.framework' -exec codesign --force --sign - --timestamp=none {} \;
-fi
-codesign --force --sign - --timestamp=none --entitlements "$entitlements" "$app"
+python3 - <<'PY'
+from pathlib import Path
+p=Path('ios/App/App.xcodeproj/project.pbxproj')
+s=p.read_text()
+needle='504EC3171FED79650016851F /* Debug */ = {'
+assert needle in s
+i=s.index(needle)
+head=s[:i];rest=s[i:]
+assert 'CODE_SIGN_STYLE = Automatic;' in rest
+rest=rest.replace('CODE_SIGN_STYLE = Automatic;','CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/CISimulator.entitlements;',1)
+p.write_text(head+rest)
+PY
+xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO -derivedDataPath /tmp/notebooks-ios build
+sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if k=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
+xcrun simctl boot "$sim" || true
+xcrun simctl bootstatus "$sim" -b
+app=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
 codesign --verify --deep --strict "$app"
 codesign -d --entitlements :- "$app"
-rm -f "$entitlements"
+xcrun simctl spawn "$sim" log show --last 1m --style compact --predicate 'process == "SpringBoard" && eventMessage CONTAINS "co.societyofmind.notebooks"' >/tmp/notebooks-ios-log.txt || true
 xcrun simctl install "$sim" "$app"
-xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke
+if ! xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke; then
+  xcrun simctl spawn "$sim" log show --last 3m --style compact --predicate '(process == "SpringBoard" || process == "runningboardd" || process == "amfid" || process == "securityd" || process == "kernel") && (eventMessage CONTAINS[c] "co.societyofmind.notebooks" || eventMessage CONTAINS[c] "signature" || eventMessage CONTAINS[c] "entitlement")' > /tmp/notebooks-ios-log.txt || true
+  tail -100 /tmp/notebooks-ios-log.txt
+  exit 1
+fi
 data="$(xcrun simctl get_app_container "$sim" co.societyofmind.notebooks data)"
 for _ in $(seq 1 120); do
   if [[ -f "$data/Documents/notebooks-ci-smoke-result.json" ]]; then
