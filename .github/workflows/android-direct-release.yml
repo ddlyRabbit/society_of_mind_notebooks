@@ -31,7 +31,7 @@ concurrency:
 jobs:
   signed-release:
     if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -100,7 +100,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager_path" ]]; then
+            sdkmanager_path="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+            test -n "$sdkmanager_path"
+          fi
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
         if: steps.signing-config.outputs.ready == 'true'
       - run: npm ci && npm test && npx cap sync android
         if: steps.signing-config.outputs.ready == 'true'
