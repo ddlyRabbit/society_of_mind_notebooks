@@ -212,7 +212,7 @@ public class WorkspaceNative extends Plugin {
         try{
             Uri uri=result.getData().getData();int flags=result.getData().getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             if((flags&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0||(flags&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0)throw new IOException("Select writable folder");
-            getContext().getContentResolver().takePersistableUriPermission(uri,flags);
+            getContext().getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             DocumentFile root=DocumentFile.fromTreeUri(getContext(),uri);if(root==null||!root.isDirectory())throw new IOException();
             final String name=root.getName()==null?"Selected folder":root.getName();
             String token=UUID.randomUUID().toString();executor.execute(()->{try{put("folder:"+token,uri.toString());JSObject out=new JSObject();out.put("token",token);out.put("name",name);call.resolve(out);}catch(Exception e){call.reject("Could not retain folder access");}});
