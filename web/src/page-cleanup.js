@@ -32,7 +32,9 @@ export function planTextRegions(strokes,{objects=[]}={}){
  return groups.sort((a,b)=>a.geometry.y-b.geometry.y||a.geometry.x-b.geometry.x).slice(0,80);
 }
 export function acceptedText(result){const text=String(result?.text||'').trim();
- if(!text||text.length>500||/[\r\n]/.test(text)||text.replace(/[^\p{L}\p{N}]/gu,'').length<2)return null;
+ if(!text||text.length>500||/[\r\n]/.test(text)||text.replace(/[^\p{L}]/gu,'').length<2)return null;
+ // Keep equations, symbolic derivations, and likely math syntax in original ink.
+ if(/[=±∓×÷∑∏∫√∞≈≠≤≥∂∇∈∉∧∨⊗⊕→←↔⇔^_{}<>\\]/u.test(text)||/\b\d+\s*[-+*/]\s*\d+\b/u.test(text)||/\b\p{L}\s*[-+*/]\s*\p{L}\b/u.test(text))return null;
  const confidence=result?.confidence,scores=result?.scores;
  // Vision confidence is normalized. Digital Ink scores are optional and
  // lower-is-better model-specific; require decisive margin, no fabricated score.

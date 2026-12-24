@@ -14,7 +14,7 @@ const marks=[line,stroke('h',.1,.5,'highlighter'),stroke('shape',.3,.7,'pen',{no
 test('page segmentation excludes shapes/highlight/long diagram lines and leaves blank/ambiguous/failure intact',async()=>{
  const regions=planTextRegions([...text,...marks]);assert.equal(regions.length,1);assert.deepEqual(regions[0].ids,['s1','s2','s3','s4']);
  assert.equal((await buildPageCleanup([],{recognize:async()=>({text:'fake',confidence:1})})).object,null);
- assert.equal(acceptedText({text:'hello',confidence:.5}),null);assert.equal(acceptedText({text:'hello',scores:[null,null]}),null);assert.equal(acceptedText({text:'hello',scores:[.5,.6]}),null);assert.equal(acceptedText({text:'hello',scores:[.1,4]}),'hello');
+ assert.equal(acceptedText({text:'hello',confidence:.5}),null);assert.equal(acceptedText({text:'hello',scores:[null,null]}),null);assert.equal(acceptedText({text:'hello',scores:[.5,.6]}),null);assert.equal(acceptedText({text:'hello',scores:[.1,4]}),'hello');for(const value of ['F = ma','x^2 + y^2','∑ x','a+b','123','x2','v → w','3 + 4'])assert.equal(acceptedText({text:value,confidence:.99}),null,value);assert.equal(acceptedText({text:'Robot dynamics and control',confidence:.99}),'Robot dynamics and control');
  assert.equal((await buildPageCleanup(text,{recognize:async()=>({text:'uncertain',confidence:.4})})).object,null);
  const failed=await buildPageCleanup(text,{recognize:async()=>{throw Error('failed')}});assert.equal(failed.object,null);assert.equal(failed.failed,1);
  assert.equal((await buildPageCleanup(text,{recognize:async()=>({text:'fake',confidence:1}),objects:[{x:.09,y:.13,w:.3,h:.1}]})).object,null);
