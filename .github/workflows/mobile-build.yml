@@ -24,6 +24,7 @@ jobs:
       - run: python -m pip install playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/ui-smoke.py
+      - run: python tests/page-readiness-browser.py
       - run: python tests/expanded-ui.py
       - run: python tests/object-browser.py
       - run: python tests/study-ui.py

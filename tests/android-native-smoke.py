@@ -39,6 +39,7 @@ try:
         return response['result'].get('value')
     def perform_pointer(title,expected):
         evaluate('globalThis.__qaPointerDoc='+json.dumps(title))
+        evaluate("""(async()=>{for(let i=0;i<200;i++){if(document.querySelector('#pageFrame')?.dataset.pageReady==='true'&&document.querySelector('#pageArea').getAttribute('aria-busy')==='false'&&document.querySelector('#pageLoading').hidden)return true;await new Promise(r=>setTimeout(r,50));}throw Error('Native page did not become writable');})()""")
         # Choose an actually visible, hit-tested canvas region. Canvas can be
         # larger than the WebView viewport after annotation re-render. This is
         # still real native CDP pointer input, never synthetic JS drawing.
@@ -68,7 +69,7 @@ try:
     # Native pointer smoke before any model or cleanup: separate disposable
     # notebook, same UI, actual WebView input, persisted independent page.
     initial_title='Native pointer before OCR'
-    evaluate("""(async()=>{const wait=async(fn)=>{for(let i=0;i<200;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50));}throw Error('Initial pointer notebook timeout');};await wait(()=>Boolean(document.querySelector('#newNotebook')?.onclick));document.querySelector('#newNotebook').click();await wait(()=>document.querySelector('#dialog[open]'));const d=document.querySelector('#dialog[open]');d.querySelector('input[type=text]').value='Native pointer before OCR';[...d.querySelectorAll('button')].find(b=>b.textContent==='Create').click();await wait(()=>document.querySelector('#docName').textContent==='Native pointer before OCR'&&!document.querySelector('#editor').hidden&&document.querySelector('#inkCanvas').width>0);document.querySelector('#pen').click();return true;})()""")
+    evaluate("""(async()=>{const wait=async(fn)=>{for(let i=0;i<200;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50));}throw Error('Initial pointer notebook timeout');};await wait(()=>Boolean(document.querySelector('#newNotebook')?.onclick));document.querySelector('#newNotebook').click();await wait(()=>document.querySelector('#dialog[open]'));const d=document.querySelector('#dialog[open]');d.querySelector('input[type=text]').value='Native pointer before OCR';[...d.querySelectorAll('button')].find(b=>b.textContent==='Create').click();await wait(()=>document.querySelector('#docName').textContent==='Native pointer before OCR'&&!document.querySelector('#editor').hidden&&document.querySelector('#pageFrame').dataset.pageReady==='true');document.querySelector('#pen').click();return true;})()""")
     assert perform_pointer(initial_title,0)==1
     print('PASS native actual pointer before OCR',flush=True)
     script=Path(__file__).with_name('native-editor-smoke.js').read_text()
@@ -111,7 +112,7 @@ try:
     assert result['platform']=='android' and result['inkRendered'] and result['pages']==4 and result['handwriting']['verified'] and result['handwriting']['localAuto']['verified'],result
     result['memory']={'initial':samples[0],'peakAppPssKiB':max((x['appPssKiB'] or 0 for x in samples),default=0),'peakRendererPssKiB':max((x['rendererPssKiB'] for x in samples),default=0),'after':samples[-1],'samples':len(samples)}
     post=perform_pointer('Native runtime validation',result['inkCountBeforePointer'])
-    evaluate("""(async()=>{const open=async title=>{const card=[...document.querySelectorAll('#documents button')].find(b=>b.textContent.includes(title));if(!card)throw Error('Missing notebook '+title);card.click();for(let i=0;i<100;i++){if(document.querySelector('#docName').textContent===title&&document.querySelector('#baseInkCanvas').width>0&&!document.querySelector('dialog[open]')){await new Promise(r=>setTimeout(r,200));return;}await new Promise(r=>setTimeout(r,50));}throw Error('Native notebook reopen timeout: '+title);};await open('Native pointer before OCR');await open('Native runtime validation');document.querySelector('#pen').click();return true;})()""")
+    evaluate("""(async()=>{const open=async title=>{const card=[...document.querySelectorAll('#documents button')].find(b=>b.textContent.includes(title));if(!card)throw Error('Missing notebook '+title);card.click();for(let i=0;i<100;i++){if(document.querySelector('#docName').textContent===title&&document.querySelector('#pageFrame').dataset.pageReady==='true'&&!document.querySelector('dialog[open]')){await new Promise(r=>setTimeout(r,200));return;}await new Promise(r=>setTimeout(r,50));}throw Error('Native notebook reopen timeout: '+title);};await open('Native pointer before OCR');await open('Native runtime validation');document.querySelector('#pen').click();return true;})()""")
     assert perform_pointer('Native runtime validation',post)==post+1
     print('PASS native actual pointer after OCR and after reopen',flush=True)
     print(json.dumps(result),'PASS real Android WebView runtime including actual pointer input, Keystore and native Digital Ink and qualified local English OCR inference/cache')

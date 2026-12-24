@@ -15,7 +15,7 @@ async function nativeEditorSmoke(){
  const dialog=await wait(()=>document.querySelector('#dialog[open]'),'new notebook dialog');
  const name=dialog.querySelector('input[type=text]');name.value='Native runtime validation';
  dialog.querySelector('select').value='grid';[...dialog.querySelectorAll('button')].find(b=>b.textContent==='Create').click();
- await wait(()=>document.querySelector('#docName')?.textContent==='Native runtime validation'&&!document.querySelector('#editor').hidden,'create actual notebook');
+ await wait(()=>document.querySelector('#docName')?.textContent==='Native runtime validation'&&!document.querySelector('#editor').hidden&&document.querySelector('#pageFrame').dataset.pageReady==='true','create actual ready notebook');
  phase('import-packaged-modules');const {Library,sha256}=await import(new URL('./src/library.js',document.baseURI).href),{InkStore}=await import(new URL('./src/ink.js',document.baseURI).href),{CourseNotebooks}=await import(new URL('./src/course-notebooks.js',document.baseURI).href),{SyncEngine}=await import(new URL('./src/sync.js',document.baseURI).href);
  phase('persisted-library');const lib=await new Library().open(),ink=await InkStore.open(),doc=(await lib.list()).find(d=>d.title==='Native runtime validation');
  check(doc?.pages?.length===1,'Actual native notebook not persisted');
@@ -23,7 +23,7 @@ async function nativeEditorSmoke(){
  phase('ink-add');await ink.addStroke(doc.id,doc.pages[0].id,stroke);
  // Re-open from real library sidebar to render committed ink.
  phase('reopen-library-card');const card=await wait(()=>[...document.querySelectorAll('#documents button')].find(x=>x.textContent.includes(doc.title)),'persisted notebook visible in native library');card.click();
- phase('ink-render');await wait(()=>{const c=document.querySelector('#baseInkCanvas');return c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);},'native ink render');
+ phase('ink-render');await wait(()=>{const c=document.querySelector('#baseInkCanvas');return document.querySelector('#pageFrame')?.dataset.pageReady==='true'&&c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);},'native ink render');
  // Cloud provider fixture uses the same production SyncEngine (no network).
  phase('native-handwriting-status');
  const {recognitionStatus,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont}=await import(new URL('./src/handwriting.js',document.baseURI).href),{acceptedText}=await import(new URL('./src/page-cleanup.js',document.baseURI).href);
@@ -71,7 +71,7 @@ async function nativeEditorSmoke(){
     let actual=await lib.get(doc.id);check(actual.objects.length===1&&actual.objects[0].text==='robot notes','Android WebView local model did not recognize exact synthetic phrase: '+document.querySelector('#toast').textContent);
     check(JSON.stringify((await ink.getPage(doc.id,doc.pages[0].id)).map(s=>s.id).sort())===JSON.stringify(originalIds),'Native local OCR altered raw source ink');
     check(requests.length===2&&new Set(requests).size===2&&await local.modelReady(),'Actual Android local model assets/cache invalid');
-    const restored=async()=>{click('docActions');const button=await wait(()=>{const d=document.querySelector('#dialog[open]');if(d?.querySelector('h2')?.textContent!=='Document options')return null;return [...d.querySelectorAll('button')].find(b=>b.textContent==='Restore original handwriting');},'visible restore handwriting action');button.click();await wait(()=>!document.querySelector('#dialog[open]')&&document.querySelector('#toast').textContent==='Original handwriting restored.','restore exact native ink and closed dialog');check((await lib.get(doc.id)).objects.length===0&&JSON.stringify((await ink.getPage(doc.id,doc.pages[0].id)).map(s=>s.id).sort())===JSON.stringify(originalIds),'Restore did not preserve exact native raw ink');};
+    const restored=async()=>{click('docActions');const button=await wait(()=>{const d=document.querySelector('#dialog[open]');if(d?.querySelector('h2')?.textContent!=='Document options')return null;return [...d.querySelectorAll('button')].find(b=>b.textContent==='Restore original handwriting');},'visible restore handwriting action');button.click();await wait(()=>!document.querySelector('#dialog[open]')&&document.querySelector('#pageFrame').dataset.pageReady==='true'&&document.querySelector('#toast').textContent==='Original handwriting restored.','restore exact ready native ink and closed dialog');check((await lib.get(doc.id)).objects.length===0&&JSON.stringify((await ink.getPage(doc.id,doc.pages[0].id)).map(s=>s.id).sort())===JSON.stringify(originalIds),'Restore did not preserve exact native raw ink');};
     await restored();requests.length=0;const cachedAt=performance.now();click('cleanInk');
     await wait(()=>/Cleaned \d+ line|Original handwriting unchanged/.test(document.querySelector('#toast').textContent),'cached actual Android local handwriting recognition',600);
     actual=await lib.get(doc.id);check(actual.objects.length===1&&actual.objects[0].text==='robot notes'&&requests.length===0,'Android cached OCR repeat failed or redownloaded model');const cachedMs=performance.now()-cachedAt;

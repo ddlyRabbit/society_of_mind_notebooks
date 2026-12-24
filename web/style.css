@@ -97,3 +97,6 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 .course-context[hidden]{display:none}
 .course-section-title{margin:.75rem 0 .25rem;font-size:1rem}
 .embedded-notebooks #newNotebook[hidden],.embedded-notebooks #importPdf[hidden],.embedded-notebooks #importUrl[hidden],.embedded-notebooks #updatesOpen[hidden]{display:none}
+
+/* Page input is unavailable until the selected document and ink finish rendering. */
+#pageLoading{position:absolute;inset:0;display:grid;place-items:center;padding:16px;color:var(--muted);background:var(--panel);font-size:15px;font-weight:600;z-index:6;cursor:wait;touch-action:none;text-align:center}#pageFrame[data-page-ready=false] #inkCanvas{pointer-events:none;cursor:wait}
