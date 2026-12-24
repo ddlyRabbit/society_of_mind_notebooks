@@ -107,6 +107,13 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
             self.googleBusy = true
             GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: client)
             let interactive = call.getBool("interactive") ?? true
+            // A rejected access token may still be nominally unexpired. GID
+            // refreshTokensIfNeeded has no force option, so reset local sign-in
+            // and require explicit reauthorization rather than retrying a bad token.
+            if call.getBool("force") ?? false {
+                GIDSignIn.sharedInstance.signOut()
+                if !interactive { self.googleBusy = false; call.reject("Google authorization expired. Reconnect to continue."); return }
+            }
             func finish(_ user: GIDGoogleUser?, _ error: Error?) {
                 guard let user = user, error == nil else { self.googleBusy = false; call.reject("Google authorization unavailable"); return }
                 user.refreshTokensIfNeeded { refreshed, error in
@@ -136,10 +143,10 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
     }
     @objc func googleDisconnect(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            GIDSignIn.sharedInstance.disconnect { error in
-                GIDSignIn.sharedInstance.signOut()
-                if error == nil { call.resolve() } else { call.reject("Local access removed; revoke remaining permissions in Google Account settings") }
-            }
+            // Learn and Notebooks share a Google OAuth project. Only remove
+            // local sign-in here; full grant revocation belongs in Google Account settings.
+            GIDSignIn.sharedInstance.signOut()
+            call.resolve()
         }
     }
     private func key(_ name: String) -> [String: Any] {

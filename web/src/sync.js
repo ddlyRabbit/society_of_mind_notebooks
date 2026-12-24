@@ -52,22 +52,29 @@ export class SyncEngine {
   const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0};
   const inventory=async prefix=>{const entries=await backend.list(prefix),map=new Map();for(const e of entries){if(!safeEntry(e))continue;if(map.has(e.path)&&map.get(e.path).hash!==e.hash)throw new Error('Conflicting cloud data for '+e.path);map.set(e.path,e);}return map;};
   const checkedRead=async entry=>{const bytes=await backend.read(entry.path,entry);if(!bytes||await sha256(bytes)!==entry.hash)throw new Error('Private cloud file failed integrity check');return bytes;};
-  const allEntries=await inventory('');const group=prefix=>new Map([...allEntries].filter(([path])=>path.startsWith(prefix)));
+  const allEntries=await inventory('');const snapshot=await this.library.syncSnapshot(key),states=snapshot.states;
+  const group=prefix=>new Map([...allEntries].filter(([path])=>path.startsWith(prefix)));
   const meta=group('m/'),remoteGroups=new Map();
   await parallelEach([...meta.values()],4,async e=>{
    const [,docId,eventFile]=parsePath(e.path);if(!cleanSegment(docId)||!eventFile?.endsWith('.json')||!cleanSegment(eventFile.slice(0,-5)))return;
-   const current=await this.library.cacheState(docKey(docId)),local=await this.library.get(docId);
+   const current=states.get(docKey(docId)),local=snapshot.docs.get(docId);
    if((local&&!current)||(current&&!sameBinding(current,binding)))return; // isolate every account including local-only documents
-   if(await this.library.cacheState(key+e.path)===e.hash&&local)return;
+   if(states.get(key+e.path)===e.hash&&local)return;
    if(e.size>2*1024*1024)throw new Error('Cloud metadata record is too large');const metadataBytes=await checkedRead(e);if(metadataBytes.length>2*1024*1024)throw new Error('Cloud metadata record is too large');let ev=JSON.parse(textDecoder.decode(metadataBytes));
    if(ev.docId!==docId||metadataPath(ev)!==e.path)throw new Error('Metadata identity mismatch');
    if(!remoteGroups.has(docId))remoteGroups.set(docId,[]);remoteGroups.get(docId).push({ev,e});
   });
   for(const [id,group] of remoteGroups){
+   // The initial snapshot is an optimization only: it must never authorize
+   // writes after a concurrent account switch or document binding change.
+   if(binding.provider!=='native'&&!sameBinding(binding,await this._connection(binding.provider)))throw Error('Storage account changed during sync');
+   const live=await this.library.cacheState(docKey(id)),local=await this.library.get(id);
+   if((local&&!live)||(live&&!sameBinding(live,binding)))continue;
    await this.library.setCacheState(docKey(id),binding);
    await this.library.mergeEvents(group.map(x=>x.ev));
    const doc=await this.library.get(id);if(!doc)continue; // eventually visible create record can arrive next sync
-   await this.library.setCacheState(docKey(id),binding);for(const {e} of group){await this.library.setCacheState(key+e.path,e.hash);stats.downloaded++;}
+   const learned=[[docKey(id),binding]];for(const {e} of group){learned.push([key+e.path,e.hash]);states.set(key+e.path,e.hash);stats.downloaded++;}
+   await this.library.setCacheStates(learned);
   }
   const docs=(await this.library.list({includeDeleted:true}));const ours=[];for(const doc of docs){if(sameBinding(binding,await this.library.cacheState(docKey(doc.id))))ours.push(doc);}
   stats.documents=ours.filter(d=>!d.deleted).length;if(remoteGroups.size&&this.onDiscovery)try{await this.onDiscovery();}catch{/* UI refresh failure must not interrupt durable sync */}
@@ -92,22 +99,34 @@ export class SyncEngine {
      // will be fetched on the next sync. Never fabricate image data.
     });
    }
-   for(const ev of (await this.library.events(doc.id)).sort((a,b)=>Number(b.kind==='create')-Number(a.kind==='create')||a.clock-b.clock||a.id.localeCompare(b.id))){const path=metadataPath(ev),bytes=textEncoder.encode(JSON.stringify(ev)),hash=await sha256(bytes),existing=meta.get(path);
-    if(existing&&existing.hash!==hash)throw new Error('Conflicting metadata event');if(!existing){await backend.upload(path,bytes);stats.uploaded++;}await this.library.setCacheState(key+path,hash);}
+   const learned=[];
+   for(const ev of (await this.library.events(doc.id)).sort((a,b)=>Number(b.kind==='create')-Number(a.kind==='create')||a.clock-b.clock||a.id.localeCompare(b.id))){
+    const path=metadataPath(ev),existing=meta.get(path);
+    // Library event IDs are immutable. Skip repeated encoding/hashing only
+    // when the remote inventory still matches the previously checked hash.
+    // New, missing or changed entries must be encoded and verified below.
+    if(existing&&states.get(key+path)===existing.hash)continue;
+    const bytes=textEncoder.encode(JSON.stringify(ev)),hash=await sha256(bytes);
+    if(existing&&existing.hash!==hash)throw new Error('Conflicting metadata event');if(!existing){await backend.upload(path,bytes);stats.uploaded++;}
+    learned.push([key+path,hash]);states.set(key+path,hash);
+   }
+   await this.library.setCacheStates(learned);
   }
   const docsById=new Map(ours.filter(x=>!x.deleted).map(d=>[d.id,d])),docByInk=new Map(ours.filter(x=>!x.deleted).map(d=>[inkDocumentId(d),d]));
-  const inkEntries=group('i/');
+  const inkEntries=group('i/'),learnedInk=[];
   await parallelEach([...inkEntries.values()],4,async e=>{
-    const [,id,pageId,file]=parsePath(e.path),doc=docsById.get(id);if(!doc||!cleanSegment(pageId)||!file?.endsWith('.bin')||await this.library.cacheState(key+e.path)===e.hash)return;
+    const [,id,pageId,file]=parsePath(e.path),doc=docsById.get(id);if(!doc||!cleanSegment(pageId)||!file?.endsWith('.bin')||states.get(key+e.path)===e.hash)return;
     if(file.slice(0,-4)!==e.hash.slice(0,32))throw new Error('Ink file hash mismatch');
     const ops=await decodeOps(await checkedRead(e)),inkId=inkDocumentId(doc);if(ops.some(o=>o.doc!==inkId||String(o.page)!==pageId))throw new Error('Ink document or page identity mismatch');
-    await this.ink.mergeRemote(inkId,ops[0]?.page??pageId,ops);await this.library.setCacheState(key+e.path,e.hash);stats.downloaded++;
+    await this.ink.mergeRemote(inkId,ops[0]?.page??pageId,ops);learnedInk.push([key+e.path,e.hash]);stats.downloaded++;
   });
+  await this.library.setCacheStates(learnedInk);
   for(const {doc:inkId,page} of await this.ink.pendingPages()){
     const doc=docByInk.get(inkId);if(!doc||!cleanSegment(String(page)))continue;
     const ops=await this.ink.pending(inkId,page);
     for(const chunk of chunkOperations(ops)){const bytes=await encodeOps(chunk),hash=await sha256(bytes),path=opPath(doc,page,hash);const existing=inkEntries.get(path);if(existing&&existing.hash!==hash)throw new Error('Ink file hash collision');if(!existing){await backend.upload(path,bytes);stats.uploaded++;}await this.library.setCacheState(key+path,hash);await this.ink.markSynced(inkId,page,chunk.map(o=>o.id));}
   }
+  if(binding.provider!=='native'&&!sameBinding(binding,await this._connection(binding.provider)))throw Error('Storage account changed during sync');
   return stats;
  }
 }

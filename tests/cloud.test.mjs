@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download} from '../web/src/cloud.js';
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
@@ -68,4 +69,33 @@ test('large Drive files use aligned resumable chunks; fresh inventory avoids rep
   throw Error('Unexpected request '+url);
  };
  const saved=await uploadPrivate('google','p/doc/large.pdf',large,{accountId:'g',knownAbsent:true});assert.equal(saved.path,'p/doc/large.pdf');assert.equal(saved.size,large.length);assert.equal(stored,large.length);assert.equal(n,2);assert.equal(calls.length,4);
+});
+
+test('early Google 401 requests one forced token refresh and local-only disconnect',async()=>{
+ configureCloudForTests({});const store=new Map(),calls=[];let token='first-token',fail=true,localDisconnect=0;
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{
+  getSecret:async({key})=>({value:store.get(key)||null}),setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),
+  googleAuthorize:async({scopes,interactive,force})=>{calls.push({interactive,force});if(force)token='renewed-token';return{accessToken:token,grantedScopes:scopes};},
+  googleDisconnect:async()=>{localDisconnect++;}
+ }}};
+ globalThis.fetch=async(url,init)=>{
+  const u=new URL(url);assert.equal(init.headers.Authorization,'Bearer '+token);assert.equal(init.redirect,'error');
+  if(u.pathname==='/drive/v3/about')return json({user:{permissionId:'account',displayName:'Test'}});
+  if(u.pathname==='/drive/v3/files'){
+   const q=u.searchParams.get('q');
+   if(q.includes('appProperties'))return json({files:[{id:'folder',name:'Private',ownedByMe:true,shared:false}]});
+   if(fail){fail=false;return json({error:'revoked'},401);}
+   return json({files:[]});
+  }
+  throw Error('Unexpected '+url);
+ };
+ await connect('google');
+ assert.equal((await listPrivate('google')).length,0);
+ assert.deepEqual(calls,[{interactive:true,force:false},{interactive:false,force:true}]);
+ await disconnect('google');assert.equal(localDisconnect,1);assert.deepEqual(await listConnections(),[]);assert.equal(store.size,0);
+ const java=await readFile(new URL('../android/app/src/main/java/co/societyofmind/notebooks/WorkspaceNative.java',import.meta.url),'utf8');
+ const swift=await readFile(new URL('../ios/App/App/WorkspaceNative.swift',import.meta.url),'utf8');
+ assert.match(java,/googleDisconnect\(PluginCall call\)/);assert.match(java,/clearToken\(ClearTokenRequest/);assert.doesNotMatch(java,/\.revokeAccess\s*\(/);
+ const iosDisconnect=swift.split('@objc func googleDisconnect')[1].split('private func key')[0];
+ assert.match(iosDisconnect,/\.signOut\(\)/);assert.doesNotMatch(iosDisconnect,/\.disconnect\s*\(/);
 });

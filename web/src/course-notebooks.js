@@ -44,9 +44,9 @@ export class CourseNotebooks{
   if(context.sourceUrl){const before=doc.study?.references?.length||0;doc=await this.addReference(doc.id,pageId,context);pending||=(doc.study?.references?.length||0)!==before;}
   return {document:doc,pageId,pending:pending||!online};
  }
- async addReference(id,pageId,raw){
+ async addReference(id,pageId,raw,{explicit=false}={}){
   const doc=await this.library.get(id),binding=await this.assertDriveNotebook(doc),context=cleanCourseContext(raw,{page:true});
-  if(!context.sourceUrl)return doc;
+  if(!context.sourceUrl){if(explicit)throw Error('Select a valid course source first.');return doc;}
   const target=doc.pages.find(p=>p.id===pageId);if(!target)throw Error('Page not found');
   if(doc.course&&(doc.course.courseId!==context.courseId||target.context?.dayId!==context.dayId||target.context?.topicId!==context.topicId))throw Error('Course reference does not match this notebook section');
   const url=new URL(context.sourceUrl);if(url.origin!=='https://learn.societyofmind.co')throw Error('Course references must use the canonical Learn link');
@@ -57,7 +57,7 @@ export class CourseNotebooks{
   // in the label/excerpt as well as structured optional metadata without fetching it.
   const kind=context.sourcePage!=null?'pdf':context.sourceTime!=null||context.sourceVideo?'video':'web';
   const reference={id:referenceId,pageId,kind,title,url:context.sourceUrl,pdfPage:context.sourcePage,timestamp:context.sourceTime,excerpt:context.sourceTime!=null?'Video timestamp: '+context.sourceTime+' seconds':context.sourcePage!=null?'PDF page '+context.sourcePage:''};
-  return this.library.ensureStudyReference(id,reference,binding);
+  return this.library.ensureStudyReference(id,reference,binding,{explicit});
  }
  async addPage(id,context,afterId=null,template='ruled'){
   const doc=await this.library.get(id);await this.assertAccess(doc);

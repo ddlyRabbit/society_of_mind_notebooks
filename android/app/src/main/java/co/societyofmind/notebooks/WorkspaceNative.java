@@ -23,6 +23,7 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.Scope;
 import org.json.JSONArray;
@@ -47,6 +48,7 @@ public class WorkspaceNative extends Plugin {
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PluginCall oauthCall, googleCall;
+    private String googleAccessToken;
     private Uri oauthRedirect;
     private ActivityResultLauncher<IntentSenderRequest> googleLauncher;
     private final ArrayDeque<Intent> incomingShares = new ArrayDeque<>();
@@ -130,9 +132,24 @@ public class WorkspaceNative extends Plugin {
                 scopes.add(new Scope(scope));
             }
             boolean interactive=Boolean.TRUE.equals(call.getBoolean("interactive",true));
+            boolean force=Boolean.TRUE.equals(call.getBoolean("force",false));
             getActivity().runOnUiThread(()->{
                 if (googleCall!=null) { call.reject("Google authorization already open"); return; }
                 googleCall=call;
+                try {
+                String stale=force?cachedGoogleAccessToken():null;
+                if(stale!=null){
+                    Identity.getAuthorizationClient(getActivity()).clearToken(ClearTokenRequest.builder().setToken(stale).build())
+                        .addOnSuccessListener(ignored->{if(stale.equals(googleAccessToken))googleAccessToken=null;requestGoogle(call,scopes,interactive);})
+                        .addOnFailureListener(e->{if(googleCall==call){googleCall=null;call.reject("Could not refresh Google authorization. Reconnect.");}});
+                }else requestGoogle(call,scopes,interactive);
+                }catch(Exception e){if(googleCall==call){googleCall=null;call.reject("Google authorization unavailable");}}
+            });
+        } catch(Exception e){call.reject("Invalid Google request");}
+    }
+    private void requestGoogle(PluginCall call,List<Scope> scopes,boolean interactive){
+        if(googleCall!=call)return;
+        try{
                 Identity.getAuthorizationClient(getActivity()).authorize(new AuthorizationRequest.Builder().setRequestedScopes(scopes).setOptOutIncludingGrantedScopes(true).build())
                     .addOnSuccessListener(result->{
                         if (googleCall!=call) return;
@@ -141,14 +158,41 @@ public class WorkspaceNative extends Plugin {
                             try { googleLauncher.launch(new IntentSenderRequest.Builder(result.getPendingIntent()).build()); }
                             catch(Exception e){googleCall=null; call.reject("Unable to open Google authorization");}
                         } else { googleCall=null; resolveGoogle(call,result); }
-                    }).addOnFailureListener(e->{if(googleCall==call) googleCall=null;call.reject("Google authorization unavailable");});
-            });
-        } catch(Exception e){call.reject("Invalid Google request");}
+                    }).addOnFailureListener(e->{if(googleCall==call){googleCall=null;call.reject("Google authorization unavailable");}});
+        }catch(Exception e){if(googleCall==call){googleCall=null;call.reject("Google authorization unavailable");}}
+    }
+    // Clear only this app/device cache. A project-level revoke would also
+    // disconnect the user's Learn app, which shares the same OAuth project.
+    @PluginMethod public void googleDisconnect(PluginCall call){
+        getActivity().runOnUiThread(()->{
+            if(googleCall!=null){PluginCall previous=googleCall;googleCall=null;previous.reject("Google connection disconnected");}
+            String stale=cachedGoogleAccessToken();googleAccessToken=null;
+            if(stale==null){call.resolve();return;}
+            try{Identity.getAuthorizationClient(getActivity()).clearToken(ClearTokenRequest.builder().setToken(stale).build())
+                .addOnSuccessListener(ignored->call.resolve())
+                .addOnFailureListener(e->call.reject("Local connection removed; token cache could not be cleared. Reconnect explicitly."));}
+            catch(Exception e){call.reject("Local connection removed; token cache could not be cleared. Reconnect explicitly.");}
+        });
+    }
+    // After a process restart the encrypted app-owned connection can still
+    // hold the rejected token even though the Java field is empty. Resolve it
+    // within native storage; never pass it in a bridge call or write it to logs.
+    private String cachedGoogleAccessToken(){
+        if(googleAccessToken!=null)return googleAccessToken;
+        try{
+            String saved=get("secret:workspace.cloud.v1.google");
+            if(saved!=null){
+                String token=new org.json.JSONObject(saved).optString("accessToken","");
+                if(!token.isEmpty()&&token.length()<=16384)return token;
+            }
+        }catch(Exception ignored){}
+        return null;
     }
     private void resolveGoogle(PluginCall call,AuthorizationResult result){
         if(result.getAccessToken()==null){call.reject("Google did not provide access");return;}
         JSObject data=new JSObject();
-        data.put("accessToken", result.getAccessToken());
+        googleAccessToken=result.getAccessToken();
+        data.put("accessToken", googleAccessToken);
         data.put("grantedScopes",new JSArray(result.getGrantedScopes()));
         call.resolve(data);
     }

@@ -49,8 +49,11 @@ export function reduceEvents(events){
   let after=q.afterId;
   for(const raw of q.pages){
    const pg=storedPage(raw);if(!pg.context||pg.context.courseId!==doc.course.courseId||!pg.id.startsWith('section-'))throw Error('Course template identity mismatch');
-   if(!known.has(pg.id)&&!removed.has(pg.id)){known.add(pg.id);const pos=after==null?-1:doc.pages.findIndex(x=>x.id===after);doc.pages.splice(pos<0?doc.pages.length:pos+1,0,pg);}
-   after=pg.id;
+   if(!known.has(pg.id)&&!removed.has(pg.id)){
+    known.add(pg.id);const pos=after==null?-1:doc.pages.findIndex(x=>x.id===after),before=q.beforeId?doc.pages.findIndex(x=>x.id===q.beforeId):-1;
+    doc.pages.splice(pos>=0?pos+1:before>=0?before:doc.pages.length,0,pg);
+   }
+   if(!removed.has(pg.id))after=pg.id;
   }
  }
 
@@ -107,14 +110,32 @@ export class Library {
    const docs=t.objectStore('docs'),state=t.objectStore('state'),events=t.objectStore('events'),doc=await req(docs.get(id)),b=await req(state.get('binding:'+id));
    if(!doc?.course||doc.deleted||b?.provider!==binding.provider||b.accountId!==binding.accountId)throw Error('Course notebook unavailable');
    const known=new Set(doc.pages.map(p=>p.id)),prior=await req(events.index('doc').getAll(id)),removed=new Set(prior.filter(e=>e.kind==='page-delete').map(e=>e.payload.id));
-   let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)),afterId=doc.pages.at(-1)?.id||null,changed=false;
+   let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)),afterId=null,beforeId=null,changed=false;
+   const virtual=[...doc.pages],desired=[...new Map(entries.map(item=>[item.pageId,item])).values()];
    let batch=[],batchBytes=0;
-   const flush=async()=>{if(!batch.length)return;const ev={id:uuid(),docId:id,kind:'course-template',payload:{pages:batch,afterId},clock:++clock};await req(events.add(ev));prior.push(ev);afterId=batch.at(-1).id;batch=[];batchBytes=0;changed=true;};
-   for(const item of entries){
-    if(known.has(item.pageId)||removed.has(item.pageId))continue;
+   const flush=async()=>{if(!batch.length)return;const ev={id:uuid(),docId:id,kind:'course-template',payload:{pages:batch,afterId,beforeId},clock:++clock};await req(events.add(ev));prior.push(ev);batch=[];batchBytes=0;changed=true;};
+   const sectionMatches=(a,b)=>a?.dayId===b?.dayId&&a?.topicId===b?.topicId;
+   // Only insert missing starter pages. Existing starter and learner-added
+   // pages are never reordered or overwritten. Prefer a same-day anchor,
+   // including all its learner pages, then adjacent canonical day anchors.
+   for(let i=0;i<desired.length;i++){
+    const item=desired[i];if(known.has(item.pageId)||removed.has(item.pageId))continue;
     const pg=page('ruled',item.pageId,item.context);if(pg.context.courseId!==doc.course.courseId)throw Error('Course page identity mismatch');
-    const size=new TextEncoder().encode(JSON.stringify(pg)).length;if(batch.length&&(batch.length>=100||batchBytes+size>512*1024))await flush();
-    batch.push(pg);batchBytes+=size;known.add(pg.id);
+    const earlier=desired.slice(0,i).reverse().filter(s=>known.has(s.pageId)),later=desired.slice(i+1).filter(s=>known.has(s.pageId));
+    const previousSame=earlier.find(s=>s.context.dayId===pg.context.dayId),nextSame=later.find(s=>s.context.dayId===pg.context.dayId);
+    let pos=-1;
+    const lastIndex=predicate=>{for(let j=virtual.length-1;j>=0;j--)if(predicate(virtual[j]))return j;return -1;};
+    const afterSection=s=>lastIndex(p=>sectionMatches(p.context,s.context))+1;
+    if(previousSame)pos=afterSection(previousSame);
+    else if(nextSame)pos=virtual.findIndex(p=>p.id===nextSame.pageId);
+    else {const lastSameDay=lastIndex(p=>p.context?.dayId===pg.context.dayId);if(lastSameDay>=0)pos=lastSameDay+1;}
+    if(pos<0&&earlier.length)pos=afterSection(earlier[0]);
+    if(pos<0&&later.length)pos=virtual.findIndex(p=>p.id===later[0].pageId);
+    if(pos<0)pos=virtual.length;
+    const size=new TextEncoder().encode(JSON.stringify(pg)).length,last=batch.at(-1);
+    if(batch.length&&(batch.length>=100||batchBytes+size>512*1024||virtual[pos-1]?.id!==last.id))await flush();
+    if(!batch.length){afterId=virtual[pos-1]?.id||null;beforeId=virtual[pos]?.id||null;}
+    virtual.splice(pos,0,pg);batch.push(pg);batchBytes+=size;known.add(pg.id);
    }
    await flush();
    if(!changed)return doc;
@@ -151,12 +172,20 @@ export class Library {
  async asset(id,hash){const row=await this._run(['bytes'],'readonly',t=>req(t.objectStore('bytes').get('asset:'+id+':'+hash)));return row?.bytes?asBytes(row.bytes):null;}
  async putAsset(id,object,bytes){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Media does not belong to this document');bytes=validateAsset(asBytes(bytes),object);if(await sha256(bytes)!==object.assetHash)throw Error('Media hash mismatch');return this._run(['bytes'],'readwrite',t=>req(t.objectStore('bytes').put({id:'asset:'+id+':'+object.assetHash,bytes})));}
  async addStudyReference(id,ref){const doc=await this.get(id);if(!doc||doc.deleted)throw Error('Document not found');const reference=cleanReference({...ref,id:ref.id||uuid()});if(reference.pageId!=null&&!doc.pages.some(p=>p.id===reference.pageId))throw Error('Page not found');return this._write('study-add',id,{reference});}
- async ensureStudyReference(id,ref,binding){
-  const reference=cleanReference(ref);
+ async ensureStudyReference(id,ref,binding,{explicit=false}={}){
+  let reference=cleanReference(ref);
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id)),b=await req(state.get('binding:'+id));
    if(!doc||doc.deleted||doc.type!=='notebook'||b?.provider!==binding.provider||b.accountId!==binding.accountId||!doc.pages.some(p=>p.id===reference.pageId))throw Error('Notebook reference target unavailable');
-   const prior=await req(events.index('doc').getAll(id));if(prior.some(e=>(e.kind==='study-add'&&e.payload.reference.id===reference.id)||(e.kind==='study-remove'&&e.payload.id===reference.id)))return doc;
+   const prior=await req(events.index('doc').getAll(id)),base=reference.id,used=new Set(prior.filter(e=>e.kind==='study-add'||e.kind==='study-remove').map(e=>e.kind==='study-add'?e.payload.reference.id:e.payload.id));
+   if(explicit){
+    // Automatic lesson revisits honor removal; an explicit Save source can
+    // re-add it. Deterministic generations dedupe concurrent explicit saves.
+    const active=(doc.study?.references||[]).some(r=>r.id===base||r.id.startsWith(base+'-'));
+    if(active)return doc;
+    let generation=0,id=base;while(used.has(id))id=base+'-'+(++generation);
+    reference=cleanReference({...reference,id});
+   }else if(used.has(base))return doc;
    const clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1),ev={id:uuid(),docId:id,kind:'study-add',payload:{reference},clock};
    await req(state.put(clock,'clock'));await req(events.add(ev));const updated=reduceEvents([...prior,ev]);await req(docs.put(updated));return updated;
   });
@@ -164,6 +193,20 @@ export class Library {
  async removeStudyReference(id,refId){const doc=await this.get(id);if(!doc||doc.deleted||!doc.study?.references?.some(r=>r.id===refId))return doc;return this._write('study-remove',id,{id:refId});}
  async organizeStudy(id,organization){const doc=await this.get(id);if(!doc||doc.deleted)throw Error('Document not found');return this._write('study-organize',id,cleanOrganization(organization));}
  async remove(id){const doc=await this.get(id);if(doc&&!doc.deleted)await this._write('remove',id,{});}
+ // One read transaction for immutable sync-cache keys and current document
+ // bindings. The caller must recheck live binding before applying remote data.
+ async syncSnapshot(prefix){
+  return this._run(['state','docs'],'readonly',async t=>{
+   const state=t.objectStore('state');
+   const [keys,values,docs]=await Promise.all([req(state.getAllKeys()),req(state.getAll()),req(t.objectStore('docs').getAll())]);
+   const states=new Map();for(let i=0;i<keys.length;i++)if(typeof keys[i]==='string'&&(keys[i].startsWith(prefix)||keys[i].startsWith('binding:')))states.set(keys[i],values[i]);
+   return {states,docs:new Map(docs.map(d=>[d.id,d]))};
+  });
+ }
+ async setCacheStates(entries){
+  if(!entries.length)return;
+  return this._run(['state'],'readwrite',async t=>{const store=t.objectStore('state');for(const [key,value] of entries)await req(store.put(value,key));});
+ }
  async cacheState(key){return this._run(['state'],'readonly',t=>req(t.objectStore('state').get(key)));}
  async setCacheState(key,value){return this._run(['state'],'readwrite',t=>req(t.objectStore('state').put(value,key)));}
 }

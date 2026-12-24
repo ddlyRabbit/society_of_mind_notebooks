@@ -125,6 +125,12 @@ test('source references dedupe by exact page/time, preserve canonical SPA route,
  await a.sync.sync('google');await b.sync.sync('google');assert.deepEqual((await b.library.get(open.document.id)).study.references,other.study.references);
  await b.library.removeStudyReference(open.document.id,initial.id);await b.sync.sync('google');await a.sync.sync('google');
  const after=await a.courses.open(source,{online:false});assert.equal(after.document.study.references.length,1);
+ // An explicit re-save after deletion creates a new generation, not a false
+ // success; simultaneous explicit saves from equal history still dedupe.
+ const [savedA,savedB]=await Promise.all([a.courses.addReference(open.document.id,open.pageId,source,{explicit:true}),b.courses.addReference(open.document.id,open.pageId,source,{explicit:true})]);
+ const refA=savedA.study.references.find(r=>r.kind==='pdf'),refB=savedB.study.references.find(r=>r.kind==='pdf');assert.notEqual(refA.id,initial.id);assert.equal(refA.id,refB.id);
+ await a.sync.sync('google');await b.sync.sync('google');assert.equal((await b.library.get(open.document.id)).study.references.filter(r=>r.kind==='pdf').length,1);
+ const again=await b.courses.addReference(open.document.id,open.pageId,source,{explicit:true});assert.equal(again.study.references.filter(r=>r.kind==='pdf').length,1);
  await assert.rejects(a.courses.open({...context,sourceUrl:'https://evil.example/a'}),/canonical/);
  await assert.rejects(a.courses.open({...context,sourceUrl:'https://learn.societyofmind.co/c++/?token=secret'}),/canonical/);
 });
@@ -141,4 +147,28 @@ test('cached contextual open never waits for Drive, background sync discovers to
  await b.library.remove(id);await b.sync.sync('google');await a.sync.sync('google');
  assert.equal((await a.library.get(id)).deleted,true);await assert.rejects(a.courses.open(context),/unavailable/);
  const fresh=await device('cached-open-fresh',adapter);await assert.rejects(fresh.courses.open(context),/unavailable/);assert.equal((await fresh.library.get(id)).deleted,true);assert.deepEqual(await fresh.courses.listDrive(),[]);
+});
+test('syllabus adds day/topic anchors in order without moving user pages; concurrent offline reconciliation converges',async()=>{
+ const srv=server(),a=await device('anchor-a',srv.adapter),b=await device('anchor-b',srv.adapter);
+ const day=(id,title)=>({dayId:id,dayTitle:title}),topic=(id,title,tid,t)=>({...day(id,title),topicId:tid,topicTitle:t});
+ const d1=day('d1','First Day'),t1=topic('d1','First Day','a','Topic A'),d2=day('d2','Second Day'),t2=topic('d2','Second Day','b','Topic B');
+ const course={courseId:'anchors',courseTitle:'Anchored Course',...d1,sections:[d1,t1,d2,t2]};
+ const first=await a.courses.open(course,{online:false}),id=first.document.id;
+ const t1Page=await courseSectionPageId({...course,...t1});
+ const withExtra=await a.courses.addPage(id,{...course,...t1},t1Page,'grid'),extra=withExtra.pages.find(p=>p.template==='grid');
+ const originalIds=withExtra.pages.map(p=>p.id);
+ await a.sync.sync('google');await b.sync.sync('google');
+ const before=day('d0','New orientation'),newTopic=topic('d1','Updated first day','c','Topic C'),mid=day('d15','New middle day'),newSecond=topic('d2','Second Day','d','Topic D');
+ const revision={...course,...newTopic,sections:[before,{...d1,dayTitle:'Updated first day'},t1,newTopic,mid,d2,t2,newSecond]};
+ const [ra,rb]=await Promise.all([a.courses.open(revision,{online:false}),b.courses.open(revision,{online:false})]);
+ const expected=['d0:','d1:','d1:a','d1:a','d1:c','d15:','d2:','d2:b','d2:d'];
+ const shape=doc=>doc.pages.map(p=>p.context.dayId+':'+(p.context.topicId||''));
+ assert.deepEqual(shape(ra.document),expected);assert.deepEqual(shape(rb.document),expected);
+ assert.deepEqual(ra.document.pages.filter(p=>originalIds.includes(p.id)).map(p=>p.id),originalIds);
+ assert.equal(ra.document.pages.find(p=>p.id===extra.id).template,'grid');
+ assert.equal(ra.document.pages.find(p=>p.id===first.pageId).context.dayTitle,'First Day');
+ await a.sync.sync('google');await b.sync.sync('google');await a.sync.sync('google');
+ assert.deepEqual((await a.library.get(id)).pages,(await b.library.get(id)).pages);
+ const changed=await a.courses.open({...revision,sections:[d2,newSecond,t2,d1,newTopic,t1]},{online:false});
+ assert.deepEqual(shape(changed.document),expected); // never reorder/delete historical pages
 });
