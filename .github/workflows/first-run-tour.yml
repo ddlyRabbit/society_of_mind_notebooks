@@ -1,0 +1,16 @@
+name: First-run tour browser checks
+on:
+  pull_request:
+    branches: [main, 'dot/**']
+    paths: ['web/**','tests/tour-ui.py','.github/workflows/first-run-tour.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/tour-ui.py
