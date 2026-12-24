@@ -39,10 +39,12 @@ method=r'''
         Task { @MainActor in
             let data: [String: Any]
             do {
-                let value = try await webView.callAsyncJavaScript(script + "\nreturn await nativeEditorSmoke();", arguments: [:], in: nil, contentWorld: .page)
-                data = ["ok": true, "result": value ?? NSNull()]
+                let value = try await webView.callAsyncJavaScript(script + "\ntry { return {passed:true,result:await nativeEditorSmoke()}; } catch(e) { return {passed:false,error:String(e?.stack||e?.message||e),phase:globalThis.__notebooksSmokePhase||\"initial\"}; }", arguments: [:], in: nil, contentWorld: .page)
+                let result = value as? [String: Any] ?? [:]
+                data = ["ok": result["passed"] as? Bool ?? false, "result": result["result"] ?? NSNull(), "error": result["error"] ?? NSNull(), "phase": result["phase"] ?? NSNull()]
             } catch {
-                data = ["ok": false, "error": error.localizedDescription]
+                let ns = error as NSError
+                data = ["ok": false, "error": error.localizedDescription, "domain": ns.domain, "code": ns.code, "javascriptMessage": String(describing: ns.userInfo["WKJavaScriptExceptionMessage"] ?? ""), "javascriptLine": String(describing: ns.userInfo["WKJavaScriptExceptionLineNumber"] ?? "")]
             }
             if let json = try? JSONSerialization.data(withJSONObject: data) { try? json.write(to: output) }
         }
@@ -53,7 +55,7 @@ assert needle in s
 s=s.replace('import UIKit','import UIKit\nimport WebKit',1).replace(needle,needle+hook,1).replace('\n}\n\nclass SceneDelegate',method+'\n}\n\nclass SceneDelegate',1)
 p.write_text(s)
 PY
-xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
+xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
 sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;d=json.load(sys.stdin)["devices"];print(next(x["udid"] for k,v in reversed(list(d.items())) if "iOS" in k for x in v if x["isAvailable"] and "iPhone" in x["name"]))')"
 xcrun simctl boot "$sim" || true
 xcrun simctl bootstatus "$sim" -b
@@ -63,6 +65,7 @@ xcrun simctl launch "$sim" co.societyofmind.notebooks --notebooks-ci-smoke
 data="$(xcrun simctl get_app_container "$sim" co.societyofmind.notebooks data)"
 for _ in $(seq 1 120); do
   if [[ -f "$data/Documents/notebooks-ci-smoke-result.json" ]]; then
+    xcrun simctl io "$sim" screenshot /tmp/notebooks-ios-runtime.png || true
     cat "$data/Documents/notebooks-ci-smoke-result.json"
     python3 - "$data/Documents/notebooks-ci-smoke-result.json" <<'PY'
 import json,sys
@@ -70,7 +73,6 @@ r=json.load(open(sys.argv[1]))
 assert r.get('ok') and r['result']['platform']=='ios' and r['result']['inkRendered'] and r['result']['pages']==4,r
 print('PASS native iOS Simulator WebView runtime, notebook persistence, ink rendering, course fixture sync')
 PY
-    xcrun simctl io "$sim" screenshot /tmp/notebooks-ios-runtime.png
     exit 0
   fi
   sleep 1
