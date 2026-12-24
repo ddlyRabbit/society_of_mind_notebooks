@@ -13,9 +13,9 @@ export class CourseNotebooks{
  }
  async connection(){const c=(await this.cloud.listConnections()).find(c=>c.provider==='google');if(!c?.accountId)throw Error('Connect your private Google Drive to open course notes.');return {provider:'google',accountId:c.accountId};}
  async assertAccess(doc,binding){if(!doc?.course||doc.deleted)throw Error('Course notebook is unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId||doc.id!==await courseNotebookId(b.accountId,doc.course.courseId))throw Error('Connect the Drive account that owns these course notes.');return b;}
- async list(){let b;try{b=await this.connection();}catch{return [];}const docs=await this.library.list();const out=[];for(const doc of docs)if(doc.course)try{await this.assertAccess(doc,b);out.push(doc);}catch{}return out;}
+ async list(){let b;try{b=await this.connection();}catch{return [];}const docs=await this.library.list();const out=[];for(const doc of docs)if(doc.course)try{await this.assertAccess(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
  async assertDriveNotebook(doc,binding){if(!doc||doc.deleted||doc.type!=='notebook')throw Error('Notebook unavailable');const b=binding||await this.connection(),stored=await this.sync.bindingFor(doc.id);if(stored?.provider!==b.provider||stored.accountId!==b.accountId)throw Error('This notebook belongs to another storage account or is local-only.');if(doc.course)await this.assertAccess(doc,b);return b;}
- async listDrive(){let b;try{b=await this.connection();}catch{return [];}const out=[];for(const doc of await this.library.list())try{await this.assertDriveNotebook(doc,b);out.push(doc);}catch{}return out;}
+ async listDrive(){let b;try{b=await this.connection();}catch{return [];}const out=[];for(const doc of await this.library.list())try{await this.assertDriveNotebook(doc,b);out.push(doc);}catch{}try{return (await this.connection()).accountId===b.accountId?out:[];}catch{return [];}}
  async createDriveNotebook(title,template='ruled',expectedAccountId=null){const binding=await this.connection();if(expectedAccountId&&binding.accountId!==expectedAccountId)throw Error('Drive account changed. Open New notebook again.');const doc=await this.library.createBoundNotebook(title,template,binding);await this.assertDriveNotebook(doc);return doc;}
  async open(raw,{online=globalThis.navigator?.onLine!==false}={}){
   const context=cleanCourseContext(raw,{page:true}),template=raw.sections||[];if(!Array.isArray(template)||template.length>2999)throw Error('Invalid course template');const sections=template.map(section=>cleanCourseContext({...section,courseId:context.courseId,courseTitle:context.courseTitle},{page:true}));const binding=await this.connection(),id=await courseNotebookId(binding.accountId,context.courseId);
@@ -50,7 +50,7 @@ export class CourseNotebooks{
   const title=context.sourceLabel||context.topicTitle||context.dayTitle;
   // Canonical Learn source may not be a direct PDF/video URL. Keep its location
   // in the label/excerpt as well as structured optional metadata without fetching it.
-  const kind=context.sourcePage!=null?'pdf':context.sourceTime!=null?'video':'web';
+  const kind=context.sourcePage!=null?'pdf':context.sourceTime!=null||context.sourceVideo?'video':'web';
   const reference={id:referenceId,pageId,kind,title,url:context.sourceUrl,pdfPage:context.sourcePage,timestamp:context.sourceTime,excerpt:context.sourceTime!=null?'Video timestamp: '+context.sourceTime+' seconds':context.sourcePage!=null?'PDF page '+context.sourcePage:''};
   return this.library.ensureStudyReference(id,reference,binding);
  }
