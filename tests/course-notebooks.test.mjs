@@ -48,6 +48,8 @@ test('section identity/path length and template guard',async()=>{
  await assert.rejects(d.courses.addPage(opened.document.id,{...context,courseId:'other',sourceUrl:undefined}),/match/);
  await assert.rejects(d.courses.open({...context,sourceUrl:'javascript:alert(1)'}),/HTTPS/);
  assert.equal(pagesFor(opened.document,'day-2').length,2);
+ const day={...context,topicId:undefined,topicTitle:undefined};await assert.rejects(d.courses.addPage(opened.document.id,day,opened.pageId),/different section/);
+ const next=await d.courses.addPage(opened.document.id,day,null,'grid');const daySection=await courseSectionPageId(day);const dayIndex=next.pages.findIndex(p=>p.id===daySection);assert.equal(next.pages[dayIndex+1].template,'grid');assert.equal(next.pages[dayIndex+1].context.topicId,undefined);
 });
 test('ordinary Drive notebooks appear across both apps, local or other-account notebooks do not',async()=>{
  const srv=server(),a=await device('ordinary-a',srv.adapter),b=await device('ordinary-b',srv.adapter);
