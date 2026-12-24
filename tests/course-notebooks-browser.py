@@ -8,7 +8,8 @@ base=f'http://127.0.0.1:{server.server_address[1]}/'
 host="""<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><iframe id="editor" title="Notebook" src="/index.html?embed=1" width="100%" height="780"></iframe><script>window.messages=[];window.account='A';addEventListener('message',e=>{if(e.source===document.querySelector('iframe').contentWindow&&e.origin===location.origin)messages.push(e.data)});window.send=(type,context)=>document.querySelector('iframe').contentWindow.postMessage({type,context},location.origin)</script>"""
 fixture="""import {sha256} from './library.js';const files=new Map();const key=(path)=>parent.account+':'+path;export const studyDriveAdapter={listConnections:async()=>parent.account?[{provider:'google',accountId:parent.account}]:[],listPrivate:async(_p,prefix)=>[...files].filter(([k,v])=>k.startsWith(parent.account+':'+prefix)).map(([k,v])=>({path:k.slice(parent.account.length+1),hash:v.hash,size:v.data.length})),readPrivate:async(_p,path)=>files.get(key(path))?.data,uploadPrivate:async(_p,path,data)=>{const hash=await sha256(data);files.set(key(path),{data,hash});return{path,hash}}};"""
 with sync_playwright() as p:
- browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or '/tmp/chromium',args=['--no-sandbox'])
+ binary=os.getenv('CHROMIUM') or ('/tmp/chromium' if os.path.isfile('/tmp/chromium') else None)
+ browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox'])
  mobile=os.getenv('NOTEBOOKS_MOBILE')=='1'
  page=browser.new_page(viewport={'width':393,'height':852} if mobile else {'width':1200,'height':900},is_mobile=mobile,has_touch=mobile,device_scale_factor=2 if mobile else 1,accept_downloads=True)
  errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
