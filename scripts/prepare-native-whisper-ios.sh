@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 package="$root/ios/App/NativeWhisper-SPM"
 source_sha=2fda42b57b7b8427d724551bd041616d85401fb9382e42b0349132a28920a34f
-build_tag="whisper.cpp-v1.7.5-ios15-macos13.3-metal-bf16off"
+build_tag="whisper.cpp-v1.7.5-ios15-macos13.3-metal-bf16off-legacy-blas"
 [[ "$(uname -s)" == Darwin ]] || { echo 'Native Whisper Apple framework compilation requires macOS/Xcode.' >&2; exit 1; }
 command -v cmake >/dev/null && command -v python3 >/dev/null && command -v xcodebuild >/dev/null
 xcode_version="$(xcodebuild -version | tr '\n' ' ')"
@@ -29,6 +29,15 @@ a=s.index('echo "Building for visionOS..."');b=s.index('# Setup frameworks and c
 s='\n'.join(line for line in s.splitlines() if not (('build-visionos' in line or 'build-tvos' in line) and ('setup_framework_structure ' in line or 'combine_static_libraries ' in line or '-framework $(pwd)/' in line)))+'\n'
 start=s.index('vtool -set-build-version ios ');stop=s.index('\n',s.index('-output "${base_dir}/${output_lib}" "${base_dir}/${output_lib}"',start));s=s[:start]+'vtool -show-build "${base_dir}/${output_lib}"'+s[stop:]
 p.write_text(s)
+# The upstream Apple BLAS option opts into iOS 16.4's new Accelerate ABI.
+# Preserve the legacy, already-available CBLAS ABI on the existing iOS 15
+# floor rather than suppressing availability errors or disabling Metal.
+# Same bounded model matrix dimensions fit the legacy 32-bit CBLAS arguments.
+for name,prefix in [('ggml/src/ggml-blas/CMakeLists.txt','add_compile_definitions('),('ggml/src/ggml-cpu/CMakeLists.txt','target_compile_definitions(${GGML_CPU_NAME} PRIVATE ')]:
+ f=Path(name);t=f.read_text()
+ for macro in ['ACCELERATE_NEW_LAPACK','ACCELERATE_LAPACK_ILP64']:
+  line=prefix+macro+')';assert t.count(line)==1,(name,macro);t='\n'.join(x for x in t.split('\n') if line not in x)
+ f.write_text(t)
 PY
 bash -n build-xcframework.sh
 bash build-xcframework.sh
