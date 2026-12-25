@@ -56,13 +56,19 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>fetch('/non-shell').then(r=>r.text()));
   assert.equal(await page.evaluate(async()=>!!await caches.match('/non-shell')),false);
   assert.ok(await page.evaluate(async()=>!!await caches.match('/index.html')));
-  const speech='/vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs';
-  const runtimeExists=fs.existsSync(path.join(root,speech));
-  if(runtimeExists){
-   assert.equal(await page.evaluate(async p=>!!await caches.match(p),speech),false,'Large speech runtime must not pre-cache');
-   assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,speech),'Public runtime must load on request');
-   assert.ok(await page.evaluate(async p=>!!await caches.match(p),speech),'Explicit-use public runtime must be available offline');
+  // The old alternate ONNX speech runtime is no longer selected. Browser GGML
+  // is deliberately disabled pending performance/receipt proof. The pinned
+  // public Qwen and MSAL dependencies remain lazy, not install-time resources.
+  const runtimes=['/vendor/meeting-qwen/index.js','/vendor/msal-browser-5.32.0.mjs'].filter(p=>fs.existsSync(path.join(root,p)));
+  for(const runtime of runtimes){
+   assert.equal(await page.evaluate(async p=>!!await caches.match(p),runtime),false,'Optional public runtime must not pre-cache');
+   assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,runtime),'Public runtime must load on request');
+   assert.ok(await page.evaluate(async p=>!!await caches.match(p),runtime),'Explicit-use public runtime must be available offline');
   }
+  const retired='/vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs';
+  if(fs.existsSync(path.join(root,retired))){assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,retired));assert.equal(await page.evaluate(async p=>!!await caches.match(p),retired),false,'Retired alternate speech runtime must not enter selected shell cache');}
+  assert.equal(await page.evaluate(async()=>!!await caches.match('/vendor/meeting-ggml/som-selected-speech.wasm')),false,'Unverified browser speech runtime must not install or pre-cache');
+  assert.equal(await page.evaluate(async()=>!!await caches.match('/microsoft-auth-redirect.html')),false,'OAuth redirect page must not be cached');
   // A real click opens a synthetic one-shot browser prompt, dismissed once,
   // then a new offered event can be accepted. No repeated prompt on its own.
   const offer=outcome=>page.evaluate(outcome=>{
@@ -75,7 +81,7 @@ const server=http.createServer((req,res)=>{
   // Actual offline cold reload through worker, then actual notebook open proves
   // the shell was installed, without claiming a real OS app installation.
   offline=true;await context.setOffline(true);await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-  if(runtimeExists)assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,speech),'Public runtime cached after explicit use');
+  for(const runtime of runtimes)assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,runtime),'Public runtime cached after explicit use');
   await page.locator('#newNotebook').waitFor({state:'visible'});await page.locator('#newNotebook').click();
   await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#editor').waitFor({state:'visible'});await nav.waitFor({state:'hidden'});
   offline=false;await context.setOffline(false);await context.close();

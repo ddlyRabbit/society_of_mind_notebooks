@@ -1,6 +1,6 @@
 # Browser selected speech engine (isolated, disabled product candidate)
 
-The selected model is the exact shared TheWhisper Turbo q5_0 GGML derivative (574,040,862 bytes) plus Silero v6.2.0 GGML (885,098 bytes). The browser has **no configured hosted derivative URL** and `GGML_BROWSER_ENABLED=false`. No user model picker or alternate ONNX/Smaller model is available through the selected Meeting AI gate. Existing recordings and transcripts remain readable. Qwen3.5 2B remains the other required model. No model weights are in this repository.
+The selected model is the exact shared TheWhisper Turbo q5_0 GGML derivative (574,040,862 bytes) plus Silero v6.2.0 GGML (885,098 bytes). The [exact licensed derivative](https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml) is now publicly hosted; **browser admission remains disabled** (`GGML_BROWSER_ENABLED=false`) pending usable performance and runtime proof. No user model picker or alternate ONNX/Smaller model is available through the selected Meeting AI gate. Existing recordings and transcripts remain readable. Qwen3.5 2B remains the other required model. No model weights are in this repository.
 
 ## Architecture and proof boundaries
 

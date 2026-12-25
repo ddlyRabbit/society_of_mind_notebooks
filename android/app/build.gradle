@@ -10,11 +10,12 @@ if (!(releaseVersionCode ==~ /[1-9][0-9]{0,9}/) || releaseVersionCode.toLong() >
 
 // Native on-device speech stays opt-in until physical QA passes. No network
 // fetch or native build is performed by normal store/direct/CI builds.
-// The chosen derivative is not downloadable until its exact licensed bytes
-// have been published at an authorized immutable Hugging Face revision.
+// The exact public licensed derivative is pinned. A native test/release must
+// still explicitly supply this exact URL; default remains disabled.
+def approvedTheWhisperNativeUrl = 'https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml'
 def theWhisperNativeUrl = (findProperty('somTheWhisperNativeUrl') ?: '').toString()
-if (theWhisperNativeUrl && !(theWhisperNativeUrl ==~ /https:\/\/huggingface\.co\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/resolve\/[a-f0-9]{40}\/thewhisper-turbo-q5_0\.ggml/))
-    throw new GradleException('TheWhisper native URL must be the authorized immutable HF derivative')
+if (theWhisperNativeUrl && theWhisperNativeUrl != approvedTheWhisperNativeUrl)
+    throw new GradleException('TheWhisper native URL must be the exact authorized immutable HF derivative')
 def nativeSpeech = (findProperty('somNativeSpeech') ?: 'off').toString()
 if (!(nativeSpeech in ['off','cpu','vulkan'])) throw new GradleException('Invalid native speech backend')
 def nativeSpeechSource = rootProject.file('speech-deps/whisper.cpp-96ec4d9823e9d0211944172da35f9f29134af990')

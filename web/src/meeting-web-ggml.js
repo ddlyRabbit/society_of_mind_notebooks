@@ -2,7 +2,7 @@ import {GGML_BROWSER_ENABLED,GGML_BROWSER_PACK,GGML_SPEECH_MODEL,GGML_VAD_MODEL,
 import {canonicalSpeechWindows,mergeUtteranceSegments} from './meeting-language.js';
 import {decodeMono} from './meeting-asr.js';
 export async function probeBrowserGGML({signal,cap=globalThis.Capacitor}={}){
- if(signal?.aborted||cap?.isNativePlatform?.()===true||GGML_BROWSER_ENABLED!==true||!immutableHFURL(GGML_SPEECH_MODEL.url)||!immutableHFURL(GGML_VAD_MODEL.url)||!GGML_RUNTIME_FILES['som-selected-speech.mjs']||!GGML_RUNTIME_FILES['som-selected-speech.wasm'])return {available:false,reason:'Browser meeting processing is not enabled: ordinary-browser inference remains too slow and the exact model is not yet published.'};
+ if(signal?.aborted||cap?.isNativePlatform?.()===true||GGML_BROWSER_ENABLED!==true||!immutableHFURL(GGML_SPEECH_MODEL.url)||!immutableHFURL(GGML_VAD_MODEL.url)||!GGML_RUNTIME_FILES['som-selected-speech.mjs']||!GGML_RUNTIME_FILES['som-selected-speech.wasm'])return {available:false,reason:'Browser meeting processing is not enabled: ordinary-browser inference remains too slow for production use.'};
  if(!globalThis.Worker||!globalThis.WebAssembly||!globalThis.crypto?.subtle||!navigator.storage?.getDirectory||!navigator.locks)return {available:false,reason:'This browser lacks required private local model storage/runtime.'};
  return {available:true,runtimeCandidate:true,id:GGML_BROWSER_PACK,bytes:GGML_ASR_BYTES,modelBytes:GGML_SPEECH_MODEL.bytes,sha256:GGML_SPEECH_MODEL.sha256,vadBytes:GGML_VAD_MODEL.bytes,vadVersion:GGML_VAD_MODEL.version,vadModelSHA256:GGML_VAD_MODEL.sha256,backend:'web',create:options=>new BrowserGGMLSpeech(options)};
 }

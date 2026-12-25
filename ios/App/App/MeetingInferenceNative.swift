@@ -13,9 +13,10 @@ private struct MeetingModelPack {
     static let selected=MeetingModelPack(id:"native-thewhisper-turbo-q5_0",file:"thewhisper-turbo-q5_0.ggml",hash:"fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3",bytes:574040862,name:"TheWhisper Turbo",minimumRAM:6_000_000_000)
     static let vad=MeetingModelPack(id:"silero-v6.2.0",file:"ggml-silero-v6.2.0.bin",hash:"2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987",bytes:885098,name:"Silero VAD v6.2.0",minimumRAM:0)
     static var selectedURL:URL?{
-        // Deliberately unconfigured until the exact licensed derivative is hosted
-        // and Apple native runtime proof is approved. No original Turbo fallback.
-        guard Bundle.main.object(forInfoDictionaryKey:"SOMTheWhisperNativeBuildVerified") as? Bool==true,let raw=Bundle.main.object(forInfoDictionaryKey:"SOMTheWhisperNativeModelURL") as? String,let url=URL(string:raw),url.scheme=="https",url.host=="huggingface.co",url.port==nil,url.user==nil,url.password==nil,url.query==nil,url.fragment==nil,url.path.range(of:"^/[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+/resolve/[a-f0-9]{40}/thewhisper-turbo-q5_0\\.ggml$",options:.regularExpression) != nil else{return nil};return url
+        // The exact hosted licensed bytes are authorized, but the build must
+        // explicitly pass the native runtime admission setting; no fallback.
+        let approved="https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml"
+        guard Bundle.main.object(forInfoDictionaryKey:"SOMTheWhisperNativeBuildVerified") as? Bool==true,Bundle.main.object(forInfoDictionaryKey:"SOMTheWhisperNativeModelURL") as? String==approved else{return nil};return URL(string:approved)
     }
     static var selectedAvailable:Bool{selectedURL != nil && ProcessInfo.processInfo.physicalMemory>=selected.minimumRAM && MeetingSpeechAssets.fixturePath() != nil}
     static let runtime="whisper.cpp 1.9.6-dev 96ec4d9"

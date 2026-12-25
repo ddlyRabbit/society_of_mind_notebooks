@@ -1,8 +1,8 @@
 // One selected exact speech family and format across all platforms.
-// Production remains deliberately unavailable: no approved immutable hosted
-// derivative URL and no usable ordinary-browser performance decision.
+// Exact public derivative published and independently verified. Production
+// browser admission remains disabled pending usable performance/runtime proof.
 export const GGML_BROWSER_PACK='web-thewhisper-turbo-q5_0';
-export const GGML_SPEECH_MODEL=Object.freeze({name:'thewhisper.ggml',bytes:574040862,sha256:'fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3',url:''});
+export const GGML_SPEECH_MODEL=Object.freeze({name:'thewhisper.ggml',bytes:574040862,sha256:'fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3',url:'https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml'});
 export const GGML_VAD_MODEL=Object.freeze({name:'silero.bin',bytes:885098,sha256:'2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987',url:'https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin',version:'6.2.0'});
 export const GGML_ASR_BYTES=GGML_SPEECH_MODEL.bytes+GGML_VAD_MODEL.bytes;
 export const GGML_BROWSER_ENABLED=false;

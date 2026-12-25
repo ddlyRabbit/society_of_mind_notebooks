@@ -5,8 +5,7 @@ as the common meeting pack: TheWhisper Turbo q5_0 derivative (574,040,862 bytes,
 SHA-256 fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3,
 CC BY 4.0), not original Turbo, Small or Base as a silent alternate. Legacy native
 IDs remain internal diagnostic candidates; the common product selector will not
-offer them. Actual platform admission remains disabled by default. No derivative
-has been published or added to the repository.
+offer them. Actual platform admission remains disabled by default. The [exact licensed derivative](https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml) is publicly hosted and verified; no model weights are added to this repository.
 
 The original Apple Whisper 1.7.5 header has no VAD API. This source now pins the
 same whisper.cpp 1.9.6-dev commit 96ec4d9823e9d0211944172da35f9f29134af990
@@ -26,7 +25,8 @@ one speech pack totaling 574,925,960 bytes; the combined Meeting AI pack also
 requires verified Qwen3.5 2B. The selected speech provider is only advertised if
 a reviewed build explicitly sets both `SOMTheWhisperNativeBuildVerified=true`
 and `SOMTheWhisperNativeModelURL` to the exact immutable approved Hugging Face
-revision URL; byte integrity remains mandatory. These are not currently set.
+revision URL pinned in native source; byte integrity remains mandatory. These
+are not enabled in default builds.
 They are release admission settings, never user JS input. Do not set them merely
 because an SDK compiles: actual selected native model inference and exact
 licensed artifact availability are required.
