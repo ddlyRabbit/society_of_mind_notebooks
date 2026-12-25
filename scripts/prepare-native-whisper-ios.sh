@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 package="$root/ios/App/NativeWhisper-SPM"
 source_sha=2fda42b57b7b8427d724551bd041616d85401fb9382e42b0349132a28920a34f
-build_tag="whisper.cpp-v1.7.5-ios15-macos13.3-metal-bf16off-legacy-blas"
+build_tag="whisper.cpp-v1.7.5-ios15-macos13.3-metal-bf16off-legacy-blas-three-slices"
 [[ "$(uname -s)" == Darwin ]] || { echo 'Native Whisper Apple framework compilation requires macOS/Xcode.' >&2; exit 1; }
 command -v cmake >/dev/null && command -v python3 >/dev/null && command -v xcodebuild >/dev/null
 xcode_version="$(xcodebuild -version | tr '\n' ' ')"
@@ -26,7 +26,9 @@ p=Path('build-xcframework.sh');s=p.read_text()
 for old,new in [('IOS_MIN_OS_VERSION=16.4','IOS_MIN_OS_VERSION=15.0'),('GGML_METAL_USE_BF16=ON','GGML_METAL_USE_BF16=OFF'),('COMMON_C_FLAGS="-Wno-macro-redefined','COMMON_C_FLAGS="-Werror=unguarded-availability -Wno-macro-redefined'),('COMMON_CXX_FLAGS="-Wno-macro-redefined','COMMON_CXX_FLAGS="-Werror=unguarded-availability -Wno-macro-redefined')]:
  assert s.count(old)==1,old;s=s.replace(old,new)
 a=s.index('echo "Building for visionOS..."');b=s.index('# Setup frameworks and copy binaries and headers',a);s=s[:a]+s[b:]
-s='\n'.join(line for line in s.splitlines() if not (('build-visionos' in line or 'build-tvos' in line) and ('setup_framework_structure ' in line or 'combine_static_libraries ' in line or '-framework $(pwd)/' in line)))+'\n'
+s='\n'.join(line for line in s.splitlines() if not (('build-visionos' in line or 'build-tvos' in line) and ('setup_framework_structure ' in line or 'combine_static_libraries ' in line or '-framework $(pwd)/' in line or '-debug-symbols $(pwd)/' in line)))+'\n'
+s=s.replace('/build-macos/dSYMS/','/build-macos/dSYMs/')
+assert not any(('build-visionos' in line or 'build-tvos' in line) and ('-framework' in line or '-debug-symbols' in line) for line in s.splitlines())
 start=s.index('vtool -set-build-version ios ');stop=s.index('\n',s.index('-output "${base_dir}/${output_lib}" "${base_dir}/${output_lib}"',start));s=s[:start]+'vtool -show-build "${base_dir}/${output_lib}"'+s[stop:]
 p.write_text(s)
 # The upstream Apple BLAS option opts into iOS 16.4's new Accelerate ABI.
