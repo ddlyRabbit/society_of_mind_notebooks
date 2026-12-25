@@ -175,11 +175,12 @@ function stopSectionPanel(){
 }
 let meetingAuthorityEpoch=0,processingScanGeneration=0,processingScanning=false,processingScanPending=false;const processingJournals=new Map();
 function invalidateMeeting(reason,docId=null){processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
+function setBusy(value){busy=value;updateSectionActionState();}
 function updateSectionActionState(){
  // Rendering or an open document transition must not expose an enabled
  // section control that addSectionDialog would silently reject.
- const section=sectionForPage(current,currentPage()?.id),blocked=!section||!pencilReady||Boolean(pendingOpen)||inputFinishing>0||!canEditWorkspace();
- $('addSection').disabled=blocked;$('sectionTemplates').disabled=blocked;$('sectionOptions').disabled=blocked||Boolean(section?.course);
+ const section=sectionForPage(current,currentPage()?.id),navBlocked=!section||sectionNavigationBlocked(),blocked=navBlocked||!canEditWorkspace();
+ $('sectionPicker').disabled=navBlocked;$('addSection').disabled=blocked;$('sectionTemplates').disabled=blocked;$('sectionOptions').disabled=blocked||Boolean(section?.course);
 }
 function renderSectionControls(){
  const nav=$('sectionBar'),list=sectionsFor(current),pg=currentPage(),section=sectionForPage(current,pg?.id);
@@ -295,7 +296,7 @@ function sectionOptions(){
  if(!doc.course){const up=button('Move earlier',()=>mutate({op:'move',targetId:all[index-1].id,direction:'before'})),down=button('Move later',()=>mutate({op:'move',targetId:all[index+1].id,direction:'after'}));up.disabled=index<1;down.disabled=index>=all.length-1;buttons.append(up,down);}
  modal('Section options',buttons,actions(button('Done',close)));
 }
-$('sectionPicker').onchange=safe(async()=>{const target=sectionsFor(current).find(s=>s.id===$('sectionPicker').value);if(target?.pageIds[0])await jumpToPageId(target.pageIds[0]);else if(target&&canEditWorkspace()){const id=current.id;modal('Recover section',el('p','This section has saved information but no visible page. Add a blank page to reopen it without changing its records.'),actions(button('Cancel',close),button('Recover page',async()=>{const auth=await sectionAuthority(id,null,{write:true});const updated=await library.recoverSectionPage(id,target.id,auth);if(current?.id!==id)return;current=updated;const page=sectionsFor(current).find(s=>s.id===target.id)?.pageIds[0];close();if(page)await jumpToPageId(page);scheduleSync();},'primary')));}renderSectionControls();});
+$('sectionPicker').onchange=safe(async()=>{const target=sectionsFor(current).find(s=>s.id===$('sectionPicker').value);if(sectionNavigationBlocked()){toast('Wait for the current page to finish loading, then select a section.');renderSectionControls();return;}if(target?.pageIds[0]){if(!await jumpToPageId(target.pageIds[0]))toast('Section not ready. Select it again when the page is ready.');}else if(target&&canEditWorkspace()){const id=current.id;modal('Recover section',el('p','This section has saved information but no visible page. Add a blank page to reopen it without changing its records.'),actions(button('Cancel',close),button('Recover page',async()=>{const auth=await sectionAuthority(id,null,{write:true});const updated=await library.recoverSectionPage(id,target.id,auth);if(current?.id!==id)return;current=updated;const page=sectionsFor(current).find(s=>s.id===target.id)?.pageIds[0];close();if(page)await jumpToPageId(page);scheduleSync();},'primary')));}renderSectionControls();});
 $('addSection').onclick=safe(addSectionDialog);$('sectionTemplates').onclick=safe(addSectionDialog);$('sectionOptions').onclick=safe(sectionOptions);
 
 const viewKey=(docId,pageId)=>JSON.stringify([docId,pageId]);
@@ -357,7 +358,7 @@ async function autoCleanup(){
   if(await m.modelReady().catch(()=>false)){await run('browser',false);return;}
   modal('Install private handwriting recognition',el('p','A one-time '+Math.round(m.DOWNLOAD_SIZE/1e5)/10+' MB model download is needed. Recognition runs entirely on this device, without sending handwriting or page contents anywhere.'),actions(button('Cancel',close),button('Download and clean',()=>{close();return run('browser',true);},'primary')));
  };
- const run=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
+ const run=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;setBusy(true);$('cleanInk').disabled=true;pencilAdapter?.refresh();
  const controller=new AbortController(),task={docId:d,pageId:pg,controller};cleanupTask=task;let session=null,offerFallback=false;
  const live=()=>check()&&!controller.signal.aborted;
  try{toast('Cleaning handwriting on this page…');
@@ -380,7 +381,7 @@ async function autoCleanup(){
    if(live()){selectTool('objects');toast(saved.created?'Cleaned '+result.accepted+' line'+(result.accepted===1?'':'s')+'. Undo or delete cleaned text to restore the exact original ink.':'This handwriting is already cleaned on your connected device.');}
   }
  }catch(error){toast(controller.signal.aborted?'Page changed. No handwriting was changed.':String(error?.message||error)+' Original handwriting unchanged.');}
- finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
+ finally{session?.stop();if(cleanupTask===task)cleanupTask=null;setBusy(false);$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
  if(offerFallback&&check())await promptLocal();
  };
  // The tested ML Kit en-US ordinary model returns unscored candidates.
@@ -607,7 +608,8 @@ $('writingAuto').onchange=()=>{if(writingMode)writingMode.auto=$('writingAuto').
 function zoomDialog(){const z=select([['1','Fit page'],['1.25','125%'],['1.5','150%'],['2','200%'],['3','300%'],['4','400%']]);z.value=String([1,1.25,1.5,2,3,4].reduce((a,b)=>Math.abs(b-zoom)<Math.abs(a-zoom)?b:a,1));modal('Zoom',field('Magnification',z),actions(button('Cancel',close),button('Apply',async()=>{zoom=Number(z.value);close();await showPage();},'primary')));}
 $('fit').onclick=safe(async()=>{if(pendingOpen||!pencilReady)return;zoom=zoom===1?1.6:1;await showPage();});$('fit').oncontextmenu=e=>{e.preventDefault();zoomDialog();};
 $('pageArea').addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();if(pendingOpen||!pencilReady||drawing||objectEditor.drag)return;const next=Math.max(1,Math.min(4,zoom*Math.exp(-e.deltaY*.002)));if(next===zoom)return;zoom=next;clearTimeout(wheelZoom);wheelZoom=setTimeout(()=>safe(showPage)(),80);},{passive:false});let wheelZoom;
-async function jumpToPageId(id){if(!current||pendingOpen||!pencilReady||drawing||activePointer!==null||panStart||objectEditor.drag||pinch||inputFinishing||busy)return false;const i=current.pages.findIndex(p=>p.id===id);if(i<0)return false;if(i===pageIndex){if(continuous.enabled)continuous.scrollTo(id);return true;}pageIndex=i;await showPage();return true;}
+function sectionNavigationBlocked(){return viewRefreshBlocked()||Boolean(panStart||busy);}
+async function jumpToPageId(id){if(sectionNavigationBlocked())return false;const i=current.pages.findIndex(p=>p.id===id);if(i<0)return false;if(i===pageIndex){if(continuous.enabled)continuous.scrollTo(id);return true;}pageIndex=i;await showPage();return true;}
 async function step(by){if(!current)return;return jumpToPageId(current.pages[Math.max(0,Math.min(current.pages.length-1,pageIndex+by))]?.id);}
 async function toggleContinuous(){if(!current||viewRefreshBlocked()||busy)return;exitWritingWindow(false);pencilAdapter?.cancel();setPageReady(false);continuous.setEnabled(!continuous.enabled);await showPage();toast(continuous.enabled?'Continuous pages · scroll to read and write on the active page.':'Single page view');}
 
@@ -655,7 +657,7 @@ async function imagePaperDialog(){
  const target=current,pg=currentPage();if(!target||target.type!=='notebook'||!pg||viewRefreshBlocked())return;
  const file=el('input',undefined,{type:'file',accept:'application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg'}),name=input(pg.paper?.name||'');name.maxLength=80;const match=el('input',undefined,{type:'checkbox'});match.checked=true;
  modal('Use an image or PDF as paper',el('p','The first page of a PDF or a PNG/JPEG becomes a locked background. Original files and ink remain unchanged. A PDF is rendered locally; no external upload.',{class:'muted'}),field('Template PDF or image',file),field('Save as reusable template (optional)',name),field('Match paper to image proportions',match),actions(button('Cancel',close),button('Apply template',async()=>{
-  if(current?.id!==target.id||currentPage()?.id!==pg.id)throw Error('Page changed');let selected=file.files?.[0];if(!selected)throw Error('Select a PDF or image first');if(busy)return;busy=true;
+  if(current?.id!==target.id||currentPage()?.id!==pg.id)throw Error('Page changed');let selected=file.files?.[0];if(!selected)throw Error('Select a PDF or image first');if(busy)return;setBusy(true);
   try{
    let dim=null;
    if(selected.type==='application/pdf'||/\.pdf$/i.test(selected.name)){
@@ -667,7 +669,7 @@ async function imagePaperDialog(){
    const spec=cleanPaper({...withoutBackground(previous),width,height,margin:Math.min(previous.margin,Math.min(width,height)/4),name:name.value});
    if(!canEditWorkspace()||current?.id!==target.id||currentPage()?.id!==pg.id)throw Error('Page changed or read-only during template preparation');if(embedded)await courses.assertDriveNotebook(target);else if(target.course)await courses.assertAccess(target);
    if(!canEditWorkspace())throw Error('Read-only workspace');current=await library.setPaperBackground(target.id,pg.id,spec,{object:{...image,kind:'image'},bytes:image.bytes},'blank');close();await showPage();await refreshLibrary();scheduleSync();toast('Private paper template applied.');
-  }finally{busy=false;pencilAdapter?.refresh();}
+  }finally{setBusy(false);pencilAdapter?.refresh();}
  },'primary')));
 }
 let quickCreating=false;
@@ -733,7 +735,7 @@ async function newNotebook(){
 $('newNotebook').onclick=safe(()=>folderUI.lookup($('folderFilter').value)||$('folderFilter').value==='@unfiled'?createFolderNotebook():newNotebook());$('welcomeCreate').onclick=safe(newNotebook);
 $('rename').onclick=()=>{if(!canEditWorkspace()||!current||isCoursePdf(current))return;const n=input(current.title);modal('Rename document',field('Name',n),actions(button('Cancel',close),button('Rename',async()=>{if(!n.value.trim())throw Error('Enter a name.');current=await library.update(current.id,{title:n.value.trim()});close();updateHead();await refreshLibrary();scheduleSync();},'primary')));n.select();};
 $('importPdf').onclick=safe(async()=>{if(await checkNewWorkspace())$('pdfInput').click();});
-$('pdfInput').onchange=safe(async()=>{const f=$('pdfInput').files[0];$('pdfInput').value='';if(!f||busy||!await checkNewWorkspace())return;if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');const controller=new AbortController(),progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');busy=true;try{const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(controller.signal);await importBytes(f.name,bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});toast('Private PDF imported. Original unchanged.');}catch(e){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}});
+$('pdfInput').onchange=safe(async()=>{const f=$('pdfInput').files[0];$('pdfInput').value='';if(!f||busy||!await checkNewWorkspace())return;if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');const controller=new AbortController(),progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');setBusy(true);try{const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(controller.signal);await importBytes(f.name,bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});toast('Private PDF imported. Original unchanged.');}catch(e){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw e;}finally{setBusy(false);closePdfProgress(controller);}});
 async function importBytes(name,bytes,options={}){
  if(!await checkNewWorkspace())throw Error('Membership is required to import a new PDF. Existing files remain available.');
  const {signal,onProgress}=options;abortIfNeeded(signal);const probe=await loadPdf(bytes,{signal,onProgress});const count=probe.numPages;let title=name.replace(/\.pdf$/i,'');
@@ -769,7 +771,7 @@ async function importLink(){
  const fallback=el('details');fallback.append(el('summary','Page cannot be captured?'),el('p',fallbackInstructions,{class:'muted'}),button('Open link in browser ↗',()=>openReference({kind:'web',url:checkedLink(url.value).href})));
  const intro=el('p','Import a public PDF or create a readable private PDF from a webpage. Only the selected link is requested, without account cookies. Its address and capture date are retained with the copy; avoid secret access links. Website scripts and external images are never loaded. For sign-in, blocked, dynamic or exact-layout pages, use your browser’s Print option instead.',{class:'muted'});
  modal('Import from link',intro,field('Web address',url),...destinationFields(),fallback,actions(button('Cancel',close),button('Preview',async()=>{
-  if(busy)return;busy=true;const controller=new AbortController();let keepPreview=false,captureRevision=null;
+  if(busy)return;setBusy(true);const controller=new AbortController();let keepPreview=false,captureRevision=null;
   const finish=revision=>{if(pdfDialogOperation!==controller)return;if(ownsDialog(revision))closePdfProgress(controller);else{pdfDialogOperation=null;controller.abort();}};try{
    const webUrl=checkedLink(url.value).href,selectionRevision=dialogRevision;
    if(!ownsDialog(selectionRevision))return;
@@ -788,7 +790,7 @@ async function importLink(){
    const description=copy.kind==='html'?'Readable webpage capture (text-focused; images, interactive elements and exact original layout are not reproduced).':'Original PDF copy (source bytes unchanged).';
    controller.signal.addEventListener('abort',()=>{copy=null;preview.width=0;preview.height=0;},{once:true});
    modal('Preview private PDF',el('strong',title),el('p',description+' '+pages+' '+(pages===1?'page':'pages')+'.',{class:'muted'}),el('p','Source: '+new URL(webUrl).hostname+' · '+copy.capturedAt.slice(0,10),{class:'muted small'}),preview,...destinationFields(),fallback,actions(button('Discard',close),button('Save private copy',async()=>{
-    if(busy||!copy||controller.signal.aborted)return;busy=true;const previewRevision=dialogRevision;let saveRevision=null;try{
+    if(busy||!copy||controller.signal.aborted)return;setBusy(true);const previewRevision=dialogRevision;let saveRevision=null;try{
      const destination=target.value,expectedAccountId=connections.find(c=>c.provider===destination)?.accountId,folderChoice=folderField?.value??null,snapshot=copy;
      if(!await checkNewWorkspace())return;if(!ownsDialog(previewRevision)||controller.signal.aborted)return;
      // Local is always valid; a cloud selection is permanently tied to the
@@ -807,10 +809,10 @@ async function importLink(){
      else if(destination!=='local'){if(await runSync(destination,expectedAccountId))toast('Private cloud copy synced.');else toast('Private PDF saved; cloud sync is pending.');}
      else toast('Private local copy imported. Choose storage to sync it.');
      await refreshLibrary();
-    }catch(error){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw error;}finally{busy=false;if(saveRevision!==null)finish(saveRevision);else if(!ownsDialog(previewRevision))finish(previewRevision);}
+    }catch(error){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw error;}finally{setBusy(false);if(saveRevision!==null)finish(saveRevision);else if(!ownsDialog(previewRevision))finish(previewRevision);}
    },'primary')));pdfDialogOperation=controller;keepPreview=true;
   }catch(error){if(controller.signal.aborted)toast('Capture cancelled. No new copy was saved.');else if(pdfDialogOperation===controller&&ownsDialog(captureRevision)){pdfDialogOperation=null;controller.abort();modal('Link capture unavailable',el('p',error?.message||'Could not capture this link.'),fallback,actions(button('Back',()=>{close();return importLink();}),button('Import a saved PDF',()=>{close();$('pdfInput').click();},'primary')));}else throw error;}
-  finally{busy=false;if(!keepPreview)finish(captureRevision);}
+  finally{setBusy(false);if(!keepPreview)finish(captureRevision);}
  },'primary')));
 }
 $('importUrl').onclick=safe(importLink);
@@ -820,7 +822,7 @@ async function scanDocument(){
  let nativeScan=typeof window.notebooksDevice?.scanDocument==='function'?()=>window.notebooksDevice.scanDocument():null;
  const pages=[],name=input('Scanned document'),connections=await cloud.listConnections(),targets=[['local','On this device']];for(const c of connections)targets.push([c.provider,providerName(c.provider)+' · private app folder']);if(native?.pickFolder)targets.push(['native','A private Files folder…']);const target=select(targets);let token=0,controller=new AbortController(),scanBytes=null,previewUrl=null;
  const revoke=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;};controller.signal.addEventListener('abort',()=>{++token;revoke();scanBytes=null;pages.length=0;},{once:true});const discard=()=>{controller.abort();revoke();scanBytes=null;pages.length=0;close();};
- const save=async bytes=>{if(!await checkNewWorkspace())return;if(!bytes?.length)throw Error('No scan pages to save.');const selected=target.value,title=name.value.trim()||'Scanned document',expected=connections.find(c=>c.provider===selected)?.accountId;let folder=null;if(selected==='native'){if(!window.confirm('Choose a private folder that only you can access. Continue?')){if(pages.length)await show(0);else showNativePrepared();return;}folder=await native.pickFolder();if(!folder?.token){if(pages.length)await show(0);else showNativePrepared();return;}}pdfDialogOperation=null;const progress=pdfProgressDialog('Saving private scan',controller,'Creating annotatable PDF…');busy=true;try{const doc=await importBytes(title+'.pdf',bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});if(selected!=='local'){abortIfNeeded(controller.signal);if(selected==='native'){await sync.bindNativeFolder(doc.id,folder,true);current=await library.get(doc.id);await sync.syncNativeFolder(folder,true);}else{if(!expected)throw Error('Storage account changed. Scan was saved on this device.');await sync.bindDoc(doc.id,selected,expected);current=await library.get(doc.id);await runSync(selected,expected);}}toast('Private scan saved.');revoke();pages.length=0;scanBytes=null;}catch(e){if(controller.signal.aborted)toast('Scan cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}};
+ const save=async bytes=>{if(!await checkNewWorkspace())return;if(!bytes?.length)throw Error('No scan pages to save.');const selected=target.value,title=name.value.trim()||'Scanned document',expected=connections.find(c=>c.provider===selected)?.accountId;let folder=null;if(selected==='native'){if(!window.confirm('Choose a private folder that only you can access. Continue?')){if(pages.length)await show(0);else showNativePrepared();return;}folder=await native.pickFolder();if(!folder?.token){if(pages.length)await show(0);else showNativePrepared();return;}}pdfDialogOperation=null;const progress=pdfProgressDialog('Saving private scan',controller,'Creating annotatable PDF…');setBusy(true);try{const doc=await importBytes(title+'.pdf',bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});if(selected!=='local'){abortIfNeeded(controller.signal);if(selected==='native'){await sync.bindNativeFolder(doc.id,folder,true);current=await library.get(doc.id);await sync.syncNativeFolder(folder,true);}else{if(!expected)throw Error('Storage account changed. Scan was saved on this device.');await sync.bindDoc(doc.id,selected,expected);current=await library.get(doc.id);await runSync(selected,expected);}}toast('Private scan saved.');revoke();pages.length=0;scanBytes=null;}catch(e){if(controller.signal.aborted)toast('Scan cancelled. Any committed private copy is retained.');else throw e;}finally{setBusy(false);closePdfProgress(controller);}};
  const nativeBridge=()=>native;let nativePageCount=0;const showNativePrepared=()=>{modal('Save scanned document',el('p',nativePageCount+' pages captured. Your scan stays local until you choose private storage.'),field('Document name',name),field('Save to',target),actions(button('Discard',discard),button('Save scan',()=>save(scanBytes),'primary')));pdfDialogOperation=controller;};
  const nativeCapture=async()=>{const mine=++token;let result;try{result=await nativeScan();if(result?.cancelled||result?.unavailable){if(result?.unavailable)toast('Native scanner unavailable. Use the camera or image picker instead.');return;}if(!result?.token||result.mimeType!=='application/pdf'||!Number.isSafeInteger(result.pageCount)||result.pageCount<1||result.pageCount>SCAN_LIMITS.pages){if(result?.token)await nativeBridge().releaseTransfer({token:result.token});throw Error('Invalid scanner result.');}const bytes=await readTransfer(nativeBridge(),result,SCAN_LIMITS.outputBytes,{signal:controller.signal});if(mine!==token||controller.signal.aborted)return;scanBytes=bytes;nativePageCount=result.pageCount;revoke();pages.length=0;showNativePrepared();}catch(e){if(!controller.signal.aborted)throw e;}};
  const picker=(camera=false)=>{const i=el('input',undefined,{type:'file',accept:'image/jpeg,image/png,.jpg,.jpeg,.png'});if(camera)i.setAttribute('capture','environment');else i.multiple=true;i.onchange=safe(async()=>{const files=[...i.files];if(pages.length+files.length>SCAN_LIMITS.pages)throw Error('Scan supports at most 40 pages.');i.disabled=true;try{for(const file of files){const next=await scanImage(file,{signal:controller.signal});if(pages.reduce((n,p)=>n+p.blob.size,0)+next.blob.size>SCAN_LIMITS.outputBytes)throw Error('Scan exceeds the 100 MiB local preview budget. Save the current pages first.');pages.push(next);}await show(Math.max(0,pages.length-1));}finally{i.disabled=false;}});return i;};
@@ -833,7 +835,7 @@ async function scanDocument(){
    const up=button('Move earlier',async()=>{[pages[selected-1],pages[selected]]=[pages[selected],pages[selected-1]];await show(selected-1);});up.disabled=!selected;const down=button('Move later',async()=>{[pages[selected+1],pages[selected]]=[pages[selected],pages[selected+1]];await show(selected+1);});down.disabled=selected===pages.length-1;panel.append(actions(button('Rotate 90°',async()=>{pg.rotation=(pg.rotation+90)%360;await show(selected);}),up,down,button('Remove page',async()=>{pages.splice(selected,1);await show(selected);})));
    renderPreview=async()=>{const canvas=await renderScanPage(pg,{signal:controller.signal,maxEdge:560});try{const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));if(mine!==token||controller.signal.aborted)return;if(blob){previewUrl=URL.createObjectURL(blob);img.src=previewUrl;}}finally{canvas.width=canvas.height=0;}};
   }
-  const create=button('Create PDF',async()=>{if(busy)return;busy=true;const progress=pdfProgressDialog('Creating scan',controller,'Processing pages on this device…');try{const bytes=await buildScannedPdf(pages,{signal:controller.signal,onProgress:(n,total)=>progress('Creating PDF pages…',n,total)});pdfDialogOperation=null;await save(bytes);}finally{busy=false;if($('dialogTitle').textContent==='Creating scan')closePdfProgress(controller);}},'primary');create.disabled=pages.length===0;
+  const create=button('Create PDF',async()=>{if(busy)return;setBusy(true);const progress=pdfProgressDialog('Creating scan',controller,'Processing pages on this device…');try{const bytes=await buildScannedPdf(pages,{signal:controller.signal,onProgress:(n,total)=>progress('Creating PDF pages…',n,total)});pdfDialogOperation=null;await save(bytes);}finally{setBusy(false);if($('dialogTitle').textContent==='Creating scan')closePdfProgress(controller);}},'primary');create.disabled=pages.length===0;
   modal('Scan document',panel,field('Document name',name),field('Save to',target),actions(button('Cancel',discard),create));pdfDialogOperation=controller;if(renderPreview)await renderPreview();
  }
  await show();
@@ -908,7 +910,7 @@ async function authorizePdfExport(id,binding){
  await reliability.authority(doc);const latest=await sync.bindingFor(id);if(JSON.stringify(latest)!==JSON.stringify(binding))throw Error('Storage account changed. Export again.');
 }
 async function preparePdfExport(doc,{selection,mode}){
- if(busy||current?.id!==doc.id)return;busy=true;$('exportPDF').disabled=true;
+ if(busy||current?.id!==doc.id)return;setBusy(true);$('exportPDF').disabled=true;
  const controller=new AbortController(),signal=controller.signal,progress=pdfProgressDialog('Preparing PDF',controller,'Checking private document…');
  try{
   const binding=await sync.bindingFor(doc.id),authorize=()=>authorizePdfExport(doc.id,binding);await authorize();const snapshot=await library.get(doc.id);abortIfNeeded(signal);
@@ -932,7 +934,7 @@ async function preparePdfExport(doc,{selection,mode}){
   const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
   showPreparedPdf();
  }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
- finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
+ finally{setBusy(false);$('exportPDF').disabled=false;closePdfProgress(controller);}
 }
 $('exportPDF').onclick=exportPdfMenu;
 const reliability=createReliabilityUI({library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent:async()=>{await clearCourseView();await pdf?.destroy();pdf=null;$('library').classList.add('open');},openDoc,getCurrent:()=>current,scheduleSync,refreshCurrent:refreshCurrentFromSync,canRead:id=>notebookLock.canRead(id),unlock:id=>notebookLock.unlock(id),assertDocAccess:async doc=>{if(isCoursePdf(doc))await privatePdfs.assertAccess(doc);else if(doc.course&&!doc.trashed)await courses.assertAccess(doc);}});
@@ -1049,7 +1051,7 @@ async function importWebPickerPdf(expectedAccountId){
  const outcome=await storageActionUI.run('Choosing private PDF',async()=>{
  const owner=dialogRevision;if(!webDrive?.available||!webDrive.pickerAvailable||busy||!await checkNewWorkspace())return;
  if(!ownsDialog(owner)||!await selectedCloudAccount('google',expectedAccountId)||!ownsDialog(owner))return;
- const controller=new AbortController();let progress=null,progressRevision=null;busy=true;close();const closedRevision=dialogRevision;
+ const controller=new AbortController();let progress=null,progressRevision=null;setBusy(true);close();const closedRevision=dialogRevision;
  const cancel=()=>{controller.abort();throw new DOMException('Selection cancelled','AbortError');};
  const guard=()=>{abortIfNeeded(controller.signal);if(progressRevision===null||!ownsDialog(progressRevision)||pdfDialogOperation!==controller)cancel();return true;};
  const finishProgress=()=>{if(pdfDialogOperation!==controller)return;if(ownsDialog(progressRevision))closePdfProgress(controller);else{pdfDialogOperation=null;controller.abort();}};
@@ -1071,7 +1073,7 @@ async function importWebPickerPdf(expectedAccountId){
   guard();webDrive.assertSelection(result);finishProgress();
   await openDoc(doc.id);scheduleSync(true);toast('Private PDF copied. Original unchanged; cloud sync will continue.');
  }catch(e){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy remains bound to its original account.');else throw e;}
- finally{busy=false;finishProgress();}
+ finally{setBusy(false);finishProgress();}
  });if(!outcome.started){toast('A storage action is already in progress.');return;}
  if(reopenRevision!==null&&dialogRevision===reopenRevision&&!$('dialog').open)await cloudDialog();
 }
@@ -1119,7 +1121,7 @@ async function browse(provider,accountId,folderId){
   if(isDir&&provider==='microsoft'&&connection?.mode==='selected')continue;
   body.append(button((isDir?'▱ ':'PDF ')+f.name,async()=>{
    if(isDir)return browse(provider,accountId,f.id);if(busy||!await checkNewWorkspace())return;
-   const selectionRevision=dialogRevision;busy=true;try{
+   const selectionRevision=dialogRevision;setBusy(true);try{
     if(!await selectedCloudAccount(provider,accountId))throw Error('Storage account changed. Reopen storage to choose the correct PDF.');
     const proof=webOneDrive?.available&&provider==='microsoft'?webOneDrive.capture(accountId):null;
     const bytes=await cloud.download(provider,f.id,options);
@@ -1127,7 +1129,7 @@ async function browse(provider,accountId,folderId){
     if(proof){const authorize=()=>{if(!ownsDialog(selectionRevision))throw Error('PDF selection changed. Private import stopped.');return webOneDrive.assertSelection(proof);};authorize();const probe=await loadPdf(bytes);let pageCount;try{pageCount=probe.numPages;}finally{await probe.destroy();}authorize();if(!await checkNewWorkspace())throw Error('Read-only workspace: new PDF not imported.');authorize();const d=await library.importBoundWebPdf(f.name,bytes,{binding:{provider,accountId},source:{provider,id:f.id},pageCount,authorize});authorize();close();await openDoc(d.id);scheduleSync(true);return;}
     if(!await selectedCloudAccount(provider,accountId))throw Error('Storage account changed. PDF was not imported.');
     close();const d=await importBytes(f.name,bytes,{source:{provider,id:f.id}});current=await bindImportedCloud(d,provider,accountId);scheduleSync(true);
-   }finally{busy=false;}
+   }finally{setBusy(false);}
   }));
  }
  if(!list.length)body.append(el('p','No files in this folder.',{class:'muted'}));body.append(button('Back to storage',cloudDialog));modal(providerName(provider),body);

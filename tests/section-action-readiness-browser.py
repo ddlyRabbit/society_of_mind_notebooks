@@ -40,6 +40,23 @@ try:
    page.get_by_role('button',name='Use template',exact=True).click()
    page.wait_for_function("document.querySelector('#pageLabel').textContent==='3 / 3'&&document.querySelector('#pageFrame').dataset.pageReady==='true'")
    after=page.evaluate(state);assert after['doc']==before['doc'] and after['pages'][:2]==before['pages'];assert len(after['sections'])==2 and after['sections'][-1]['title']=='After held render';assert not errors,errors
+   # Exercise navigation on existing two-section document, including read-only-neutral selector state.
+   selected=after['sections'][-1]['id'];original_section=after['sections'][0]['id']
+   page.evaluate("""()=>{fixture.held=false;fixture.armed=true;fixture.wait=new Promise(r=>fixture.release=r)}""")
+   page.locator('#prev').click()
+   page.wait_for_function("fixture.held&&document.querySelector('#pageLabel').textContent==='2 / 3'&&document.querySelector('#pageFrame').dataset.pageReady==='false'")
+   picker=page.locator('#sectionPicker');assert picker.is_disabled(),'visible selector must be disabled while actual navigation is blocked'
+   rect=picker.bounding_box();assert rect
+   if mobile:page.touchscreen.tap(rect['x']+rect['width']/2,rect['y']+rect['height']/2)
+   else:page.mouse.click(rect['x']+rect['width']/2,rect['y']+rect['height']/2)
+   assert not page.locator('dialog[open]').count() and page.evaluate(state)==after
+   page.evaluate('fixture.armed=false;fixture.release()')
+   page.wait_for_function("document.querySelector('#pageFrame').dataset.pageReady==='true'&&!document.querySelector('#sectionPicker').disabled")
+   assert picker.input_value()==original_section
+   picker.select_option(value=selected)
+   page.wait_for_function("document.querySelector('#pageLabel').textContent==='3 / 3'&&document.querySelector('#pageFrame').dataset.pageReady==='true'")
+   assert picker.input_value()==selected and page.evaluate(state)==after and not errors,errors
+   print('PASS actual selector held-navigation guard, one post-release selection exact destination and unchanged records',flush=True)
    print('PASS actual '+('touch mobile' if mobile else 'desktop')+' held real page/ink read, all section actions disabled, trusted blocked gesture no mutation, release then one trusted Add opens chooser and exactly one new section/page',flush=True);c.close()
   b.close()
 finally:server.shutdown()
