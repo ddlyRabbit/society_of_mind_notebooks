@@ -177,3 +177,11 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
  aside footer{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
  aside footer button{min-height:44px}
 }
+
+/* Private library folders and ordinary notebook section navigation. */
+.folder-actions{display:flex;gap:5px;margin:0 0 8px;flex-wrap:wrap}.folder-actions button{padding:5px 8px;min-height:36px;font-size:12px;flex:1}.folder-select-row{display:flex;align-items:center;gap:10px;padding:6px 2px;border-bottom:1px solid var(--border);overflow-wrap:anywhere;white-space:normal}
+.section-bar{display:flex;gap:6px;align-items:center;background:var(--panel);border-bottom:1px solid var(--border);padding:4px 10px;flex-shrink:0;overflow:auto}.section-bar select{min-width:90px;max-width:45%;flex:1;background:var(--soft);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--ink)}.section-bar button{font-size:13px;min-height:36px;padding:5px 9px}.section-supplement{max-height:38dvh;overflow:auto;flex-shrink:0;background:var(--panel);border-top:1px solid var(--border);padding:8px 14px}.section-supplement:empty{display:none}.template-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.template-options button{text-align:left;white-space:normal;min-height:54px}.template-options button[aria-pressed=true]{background:var(--soft);border-color:var(--accent)}
+@media(max-width:720px){.section-bar{padding:3px 6px;gap:4px}.section-bar button{min-height:32px;padding:4px 6px;font-size:12px}.section-bar select{min-width:68px;max-width:50%;padding:6px}.section-supplement{padding:7px 8px;max-height:32dvh}.folder-actions button{min-height:40px}}
+
+/* Announce pending storage actions without taking screen space on phones. */
+.storage-action-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}

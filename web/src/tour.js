@@ -84,7 +84,7 @@ const notebookSteps=[
  {title:"Choose where notes live",text:"Use Storage to connect a private Google Drive, OneDrive or supported Files folder. You can also work entirely on this device. Nothing is connected for you.",targets:["#cloudOpen"]},
  {title:"Create your first notebook",text:"Choose New notebook, name your notebook and pick ruled, grid, dotted, plain or another paper. Add and organize pages as you go.",targets:["#newNotebook","#welcomeCreate","#paperStyle"]},
  {title:"Write, type and organize",text:"Use Pen, Highlight, Erase, Type or Image. Explore More for shapes, lasso, pen styles and cleanup. Undo is always available while editing.",targets:["#pen","#insertText","#moreTools"]},
- {title:"Annotate a PDF",text:"Choose Import PDF or Paste PDF link. Add private annotations to your copy while keeping the original unchanged. Search PDF text, capture pages or add study links.",targets:["#importPdf","#importUrl","#findPdf","#capturePdf"]},
+ {title:"Annotate a PDF",text:"Choose Import PDF or Import from link. Add private annotations to your copy while keeping the original unchanged. Search PDF text, capture pages or add study links.",targets:["#importPdf","#importUrl","#findPdf","#capturePdf"]},
  {title:"Work offline and export",text:"Your notebook is available locally. When connected, changes sync privately to your selected storage. Export PDF to share a separate copy you control.",targets:["#exportPDF","#networkState","#cloudOpen"]}
 ];
 if(window.parent===window)startTour({app:"notebooks",steps:notebookSteps});

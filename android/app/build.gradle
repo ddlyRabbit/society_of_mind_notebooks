@@ -8,7 +8,46 @@ if (!(releaseVersionCode ==~ /[1-9][0-9]{0,9}/) || releaseVersionCode.toLong() >
 }
 
 
+// Native on-device speech stays opt-in until physical QA passes. No network
+// fetch or native build is performed by normal store/direct/CI builds.
+def nativeSpeech = (findProperty('somNativeSpeech') ?: 'off').toString()
+if (!(nativeSpeech in ['off','cpu','vulkan'])) throw new GradleException('Invalid native speech backend')
+def nativeSpeechSource = rootProject.file('speech-deps/whisper.cpp-96ec4d9823e9d0211944172da35f9f29134af990')
+if (nativeSpeech != 'off' && !new File(nativeSpeechSource,'include/whisper.h').isFile())
+    throw new GradleException('Run scripts/prepare-android-speech.sh first')
+def speechVulkanArgs = []
+if (nativeSpeech == 'vulkan') {
+    def vkHeaders = findProperty('somSpeechVulkanHeaders')
+    def vkGlslc = findProperty('somSpeechVulkanGlslc')
+    def vkSpirv = findProperty('somSpeechSpirvConfig')
+    if (!vkHeaders || !file("${vkHeaders}/vulkan/vulkan.hpp").isFile() ||
+        !vkGlslc || !file(vkGlslc).isFile() || !vkSpirv || !file(vkSpirv).isDirectory())
+        throw new GradleException('Experimental Vulkan requires explicit host glslc, Vulkan C++ headers and SPIRV-Headers package config paths')
+    speechVulkanArgs = ["-DVulkan_INCLUDE_DIR=${file(vkHeaders).absolutePath}",
+                        "-DVulkan_GLSLC_EXECUTABLE=${file(vkGlslc).absolutePath}",
+                        "-DSPIRV-Headers_DIR=${file(vkSpirv).absolutePath}"]
+}
 android {
+    if (nativeSpeech != 'off') {
+        ndkVersion "28.2.13676358"
+        externalNativeBuild {
+            cmake {
+                path file('src/main/cpp/speech/CMakeLists.txt')
+                version '3.22.1'
+            }
+        }
+        defaultConfig {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DSOM_WHISPER_SOURCE=${nativeSpeechSource.absolutePath}",
+                              "-DSOM_SPEECH_VULKAN=${nativeSpeech == 'vulkan' ? 'ON' : 'OFF'}",
+                              '-DCMAKE_BUILD_TYPE=Release'
+                    arguments(*speechVulkanArgs)
+                    abiFilters 'arm64-v8a', 'x86_64'
+                }
+            }
+        }
+    }
     namespace = "co.societyofmind.notebooks"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -53,6 +92,7 @@ android {
         }
     }
     sourceSets {
+        if (nativeSpeech != 'off') main.assets.srcDir 'src/main/speechNotices'
         debug.java.srcDir 'src/storeUpdate/java'
         release.java.srcDir 'src/storeUpdate/java'
     }

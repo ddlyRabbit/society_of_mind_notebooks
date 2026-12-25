@@ -19,3 +19,15 @@ ios/App/App/capacitor.config.json
 ios/App/App.xcodeproj/xcuserdata/
 ios/**/DerivedData/
 ios/**/xcuserdata/
+
+# Generated, byte-verified optional local speech runtime and isolated test assets.
+web/vendor/meeting-asr/
+.meeting-deps/
+# Generated from pinned native source; never commit toolchain-dependent binaries.
+ios/App/NativeWhisper-SPM/whisper.xcframework/
+ios/App/NativeWhisper-SPM/.source-receipt
+ios/App/NativeWhisper-SPM/.whisper-staging/
+
+/macos/.build/
+/macos/Sources/NotebooksMac/Generated*.swift
+/macos/dist/

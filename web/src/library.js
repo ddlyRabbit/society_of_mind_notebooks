@@ -4,6 +4,8 @@ import {lockEvent,reduceNotebookLock} from './notebook-lock.js';
 import {validTrashEvent,reduceTrash,trashTarget} from './trash-model.js';
 import {STUDY_KINDS,cleanReference,cleanOrganization,validateStudyEvent,reduceStudy,sourceUrl} from './study.js';
 import {cleanObject,cleanObjectPatch,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
+import {DEFAULT_SECTION,cleanSectionOperation,validateSectionEvent,reduceSections,sectionsFor,sectionForPage,canConvertSection,recordCurrent,recordMatches,cleanSectionTitle,sectionType,knownSectionType,cleanArchiveSections} from './section-model.js';
+import {folderScope,cleanFolderName,cleanFolderEvent,reduceFolders,mergeFolderEvents} from './folder-model.js';
 const DB = 'workspace-library-v1';
 const allowedTemplate = new Set(['blank','ruled','grid','dot','cornell','isometric','music','blackboard']);
 const req = r => new Promise((ok, fail) => {r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
@@ -31,7 +33,7 @@ export function cleanCourseContext(raw,{page=false}={}){
 const page=(template='blank',id=uuid(),context=null,paper=null)=>({id,template:tpl(template),...(context?{context:cleanCourseContext(context,{page:true})}:{}),...(paper?{paper:cleanPaper(paper)}:{})});
 const storedPage=p=>{if(!p||typeof p.id!=='string'||!/^[-\w]{1,80}$/.test(p.id))throw new Error('Invalid page ID');return applyPageMeta(page(p.template,p.id,p.context,p.paper),cleanPageMeta({id:p.id,...('bookmarked'in p?{bookmarked:p.bookmarked}:{}),...('outlineTitle'in p?{outlineTitle:p.outlineTitle}:{})}));};
 const sortEvents=(a,b)=>a.clock-b.clock||a.id.localeCompare(b.id);
-function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','course-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');if(e.kind==='patch'&&'pageMeta'in e.payload)cleanPageMeta(e.payload.pageMeta);return lockEvent(validTrashEvent(validateStudyEvent(validateObjectEvent(e))));}
+function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','course-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');if(e.kind==='patch'&&'pageMeta'in e.payload)cleanPageMeta(e.payload.pageMeta);return validateSectionEvent(lockEvent(validTrashEvent(validateStudyEvent(validateObjectEvent(e)))));}
 export function reduceEvents(events){
  const sorted=[...events].map(safeEvent).sort(sortEvents), create=sorted.find(e=>e.kind==='create');
  if(!create)return null;
@@ -92,7 +94,7 @@ export function reduceEvents(events){
   if(hiddenRefs.length)doc.hiddenPageReferences=hiddenRefs;
   doc.study.references=doc.study.references.filter(ref=>!trash[trashTarget('reference',ref.id)]?.length&&!hidden.has(ref.pageId));
  }
- return doc;
+ return reduceSections(doc,sorted);
 }
 
 // Chromium caps individual IndexedDB records at roughly 127 MiB. Store each
@@ -213,12 +215,13 @@ export class Library {
    await req(events.add(e));const doc=reduceEvents([e]);await req(docs.put(doc));await req(state.put({id},key));return doc;
   });
  }
- async createBoundNotebook(title,template,binding,{paper=null}={}){
+ async createBoundNotebook(title,template,binding,{paper=null,sectionPlaceholder=false,sectionTitle='Untitled section',initialSectionType='handwritten'}={}){
   if(binding?.provider!=='google'||!binding.accountId)throw Error('Connect Google Drive first');
   const id=uuid();
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const state=t.objectStore('state'),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
-   const event={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title,provider:binding.provider,pages:[page(template,uuid(),null,paper)]}};
+   const pg=page(template,uuid(),null,paper),sectionV1=sectionPlaceholder||initialSectionType!=='handwritten'?cleanSectionOperation({v:1,op:'create',id:DEFAULT_SECTION,title:sectionTitle,type:initialSectionType,pageId:pg.id,placeholder:sectionPlaceholder}):null;
+   const event={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title,provider:binding.provider,pages:[pg],...(sectionV1?{sectionV1}:{})}};
    await req(state.put(clock,'clock'));await req(state.put(binding,'binding:'+id));await req(t.objectStore('events').add(event));const doc=reduceEvents([event]);await req(t.objectStore('docs').put(doc));return doc;
   });
  }
@@ -227,7 +230,7 @@ export class Library {
  // visible/syncable if an import is interrupted before this transaction.
  async importArchiveSnapshot(id,snapshot){
   if(!/^[-\w]{1,90}$/.test(id)||!snapshot||!['pdf','notebook'].includes(snapshot.type))throw Error('Invalid archive destination');
-  const pages=snapshot.pages.map(storedPage),ids=new Set(pages.map(p=>p.id));
+  const pages=snapshot.pages.map(storedPage),ids=new Set(pages.map(p=>p.id)),archivedSections=snapshot.type==='notebook'?cleanArchiveSections(snapshot.sections,pages.map(p=>p.id)):[];
   if(!pages.length||ids.size!==pages.length)throw Error('Invalid archive pages');
   const objects=snapshot.objects.map(cleanObject),refs=snapshot.references.map(cleanReference);
   if(objects.some(o=>!ids.has(o.pageId))||refs.some(r=>r.pageId!=null&&!ids.has(r.pageId)))throw Error('Archive page not found');
@@ -243,23 +246,151 @@ export class Library {
    for(const object of objects)await add('object-add',{object});
    await add('study-organize',cleanOrganization(snapshot.organization));
    for(const reference of refs)await add('study-add',{reference});
+   let afterId=null;
+   for(const sec of archivedSections){
+    // A record-only section can have no remaining visible page. The original
+    // section identity/history stays intact; recover a page explicitly later.
+    const anchor=sec.pageIds[0]||'archive-recovery-anchor';
+    await add('patch',{sectionV1:{v:1,op:'create',id:sec.id,title:sec.title,type:sec.type,pageId:anchor,afterId}});
+    for(const pg of sec.pageIds.slice(1))await add('patch',{sectionV1:{v:1,op:'assign',id:sec.id,pageId:pg}});
+    for(const [collection,records] of Object.entries(sec.records))for(const [recordId,value] of Object.entries(records))await add('patch',{sectionV1:{v:1,op:'record',id:sec.id,collection,recordId,value}});
+    afterId=sec.id;
+   }
    for(const trash of snapshot.trash)await add('patch',{trash:{...trash,action:'trash'}});
    if(bytes)await writeOriginal(store,id,bytes,descriptor);
    for(const [hash,bytes] of assetBytes)await req(store.put({id:'asset:'+id+':'+hash,bytes}));
    const doc=reduceEvents(all);await req(docs.put(doc));await req(state.put(clock,'clock'));return doc;
   });
  }
- async createNotebook(title,template='blank',{provider=null,paper=null}={}){return this._write('create',uuid(),{type:'notebook',title,provider,pages:[page(template,uuid(),null,paper)]});}
+ async createNotebook(title,template='blank',{provider=null,paper=null,sectionPlaceholder=false,sectionTitle='Untitled section',initialSectionType='handwritten'}={}){
+  const pg=page(template,uuid(),null,paper),sectionV1=sectionPlaceholder||initialSectionType!=='handwritten'?cleanSectionOperation({v:1,op:'create',id:DEFAULT_SECTION,title:sectionTitle,type:initialSectionType,pageId:pg.id,placeholder:sectionPlaceholder}):null;
+  return this._write('create',uuid(),{type:'notebook',title,provider,pages:[pg],...(sectionV1?{sectionV1}:{})});
+ }
+ // Atomic, account/lock-scoped metadata edits. Compare ordinary operation
+ // revisions inside IndexedDB rather than trusting a stale editor projection.
+ async _sectionMutation(id,authority,make){
+  if(!authority||!Array.isArray(authority.lockTokens)||!('binding' in authority))throw Error('Missing section authority');
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const state=t.objectStore('state'),docs=t.objectStore('docs'),events=t.objectStore('events'),doc=await req(docs.get(id)),binding=await req(state.get('binding:'+id))||null;
+   if(!doc||doc.deleted||doc.trashed||doc.type!=='notebook'||folderScope(binding)!==folderScope(authority.binding)||(!binding&&doc.provider)||JSON.stringify(doc.lockTokens||[])!==JSON.stringify(authority.lockTokens))throw Error('Notebook or account changed. Reopen section.');
+   const prior=await req(events.index('doc').getAll(id)),latest=reduceEvents(prior),operations=await make(latest,prior);
+   if(!operations?.length)return latest;
+   let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
+   for(const item of operations){const e={id:uuid(),docId:id,kind:item.kind,clock:clock++,payload:item.payload};await req(events.add(safeEvent(e)));prior.push(e);}
+   const updated=reduceEvents(prior);await req(docs.put(updated));await req(state.put(clock-1,'clock'));return updated;
+  });
+ }
+ async createSection(id,{title,type='handwritten',afterPageId,replacePlaceholder=false},authority){
+  title=cleanSectionTitle(title);type=sectionType(type);if(!knownSectionType(type))throw Error('Template unavailable');
+  return this._sectionMutation(id,authority,latest=>{
+   const anchor=latest.pages.find(p=>p.id===afterPageId);if(!anchor)throw Error('Section page changed');
+   const previous=sectionForPage(latest,anchor.id);
+   if(replacePlaceholder&&previous?.placeholder&&!previous.course&&previous.pageIds.length===1&&previous.pageIds[0]===anchor.id)return [{kind:'patch',payload:{sectionV1:{v:1,op:'replace',id:previous.id,title,type}}}];
+   const last=latest.pages.find(p=>p.id===previous?.pageIds.at(-1))||anchor;
+   const sectionId=uuid(),pg=page('ruled',uuid(),latest.course?anchor.context:null,null);
+   return [{kind:'page-add',payload:{page:pg,afterId:last.id,sectionV1:{v:1,op:'create',id:sectionId,title,type,pageId:pg.id,afterId:previous?.id||null}}}];
+  });
+ }
+ async recoverSectionPage(id,sectionId,authority){
+  return this._sectionMutation(id,authority,(doc,prior)=>{
+   const section=sectionsFor(doc).find(s=>s.id===sectionId);if(!section||section.pageIds.length)throw Error('Section changed. Reopen it.');
+   const source=prior.find(e=>e.payload?.sectionV1?.op==='create'&&e.payload.sectionV1.id===sectionId)?.payload?.page;
+   if(doc.course&&!source?.context)throw Error('Restore the original course page in Trash to recover this section.');
+   const pg=page('ruled',uuid(),doc.course?source.context:null,null);
+   return [{kind:'page-add',payload:{page:pg,afterId:doc.pages.at(-1)?.id||null,sectionV1:{v:1,op:'assign',id:sectionId,pageId:pg.id}}}];
+  });
+ }
+ async changeSection(id,operation,authority){
+  const o=cleanSectionOperation({v:1,...operation});
+  if(!['rename','convert','move'].includes(o.op))throw Error('Invalid section edit');
+  return this._sectionMutation(id,authority,doc=>{
+   const section=sectionsFor(doc).find(s=>s.id===o.id);if(!section||section.course)throw Error('Course template sections keep their course identity.');
+   if(o.op==='convert'&&(!knownSectionType(o.type)||!canConvertSection(section,o.type)))throw Error('That conversion would hide existing structured content. Keep this section or choose a compatible template.');
+   if(o.op==='move'&&(doc.course||!sectionsFor(doc).some(s=>s.id===o.targetId)))throw Error('Course section order is supplied by the course.');
+   return [{kind:'patch',payload:{sectionV1:o}}];
+  });
+ }
+ async putSectionRecord(id,sectionId,collection,recordId,value,authority,expected=undefined){
+  const o=cleanSectionOperation({v:1,op:'record',id:sectionId,collection,recordId,value});
+  return this._sectionMutation(id,authority,doc=>{
+   if(!sectionsFor(doc).some(s=>s.id===sectionId&&s.pageIds.length))throw Error('Section no longer available');
+   if(doc.sectionRecordTombstones?.includes(JSON.stringify([sectionId,collection,recordId])))throw Error('Record was deleted. Use a fresh identity.');
+   if(!recordMatches(recordCurrent(doc,sectionId,collection,recordId),expected))throw Error('Record changed elsewhere. Reopen or retry.');
+   return [{kind:'patch',payload:{sectionV1:o}}];
+  });
+ }
+ async deleteSectionRecord(id,sectionId,collection,recordId,authority,expected=undefined){
+  const o=cleanSectionOperation({v:1,op:'delete-record',id:sectionId,collection,recordId});
+  return this._sectionMutation(id,authority,doc=>{
+   if(!sectionsFor(doc).some(s=>s.id===sectionId))throw Error('Section no longer available');
+   if(!recordMatches(recordCurrent(doc,sectionId,collection,recordId),expected))throw Error('Record changed elsewhere. Reopen or retry.');
+   return [{kind:'patch',payload:{sectionV1:o}}];
+  });
+ }
+ // Folder catalogs are independent, immutable per-account events. The catalog
+ // has no document content, and deleting a folder cannot delete documents.
+ async folderEvents(binding=null){return this.cacheState('folder-events-v1:'+folderScope(binding)).then(rows=>mergeFolderEvents([],rows||[]));}
+ async mergeFolderEvents(binding,incoming){
+  const key='folder-events-v1:'+folderScope(binding);
+  return this._run(['state'],'readwrite',async t=>{const st=t.objectStore('state'),rows=mergeFolderEvents(await req(st.get(key))||[],incoming);await req(st.put(rows,key));return rows;});
+ }
+ async changeFolder(binding,op,{id=uuid(),name}={}){
+  const key='folder-events-v1:'+folderScope(binding);
+  return this._run(['state'],'readwrite',async t=>{
+   const st=t.objectStore('state'),rows=await req(st.get(key))||[],current=reduceFolders(rows).find(f=>f.id===id);
+   if(op==='create'&&current?.created&&!current.deleted)return current;
+   if(current?.deleted||op!=='create'&&!current?.created)throw Error('Folder no longer available.');
+   const clock=rows.reduce((n,e)=>Math.max(n,e.clock+1),Math.max(Date.now(),(await req(st.get('clock'))||0)+1));
+   const ev=cleanFolderEvent({v:1,id:uuid(),folderId:id,clock,op,...(op==='delete'?{}:{name:cleanFolderName(name)})});
+   await req(st.put(mergeFolderEvents(rows,[ev]),key));await req(st.put(clock,'clock'));return reduceFolders([...rows,ev]).find(f=>f.id===id);
+  });
+ }
+ async setDocumentFolder(id,folderId,authority={}){return (await this.setDocumentsFolder([{id,...authority}],folderId))[0];}
+ async setDocumentsFolder(items,folderId){
+  if(!Array.isArray(items)||!items.length||items.length>500||folderId!==null&&(typeof folderId!=='string'||!/^[-\w]{1,80}$/.test(folderId)))throw Error('Invalid folder move');
+  if(new Set(items.map(i=>i.id)).size!==items.length)throw Error('Duplicate folder move item');
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const st=t.objectStore('state'),ed=t.objectStore('events'),ds=t.objectStore('docs');
+   for(const item of items){
+    const doc=await req(ds.get(item.id)),liveBinding=await req(st.get('binding:'+item.id))||null;
+    if(!doc||doc.deleted||doc.trashed||folderScope(item.binding)!==folderScope(liveBinding)||(!liveBinding&&doc.provider)||JSON.stringify(doc.lockTokens||[])!==JSON.stringify(item.lockTokens||[]))throw Error('Notebook or account changed. Reopen folder action.');
+    if(folderId!==null&&!reduceFolders(await req(st.get('folder-events-v1:'+folderScope(item.binding)))||[]).some(f=>f.id===folderId&&f.created&&!f.deleted))throw Error('Folder no longer available in this storage account.');
+   }
+   let clock=Math.max(Date.now(),(await req(st.get('clock'))||0)+1);const updated=[];
+   for(const item of items){const ev={id:uuid(),docId:item.id,kind:'patch',clock:clock++,payload:{folderV1:{v:1,id:folderId}}};await req(ed.add(safeEvent(ev)));const doc=reduceEvents(await req(ed.index('doc').getAll(item.id)));await req(ds.put(doc));updated.push(doc);}
+   await req(st.put(clock-1,'clock'));return updated;
+  });
+ }
+ // A web Picker PDF is never temporarily visible as an unbound local
+ // document. The original, initial page manifest and old account's binding
+ // commit atomically; a lost browser authorization aborts the transaction.
+ async importBoundWebPdf(name,bytes,{binding,source,pageCount,signal,onProgress,authorize}={}){
+  if(binding?.provider!=='google'||typeof binding.accountId!=='string'||!/^[-\w]{1,200}$/.test(binding.accountId)||
+    source?.provider!=='google'||typeof source.id!=='string'||!/^[-\w]{1,200}$/.test(source.id)||
+    !Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000||typeof authorize!=='function')throw Error('Invalid private Google PDF import.');
+  const guard=()=>{abortIfNeeded(signal);if(authorize()!==true)throw Error('Google Drive account changed during import.');};
+  const owner={provider:'google',accountId:binding.accountId},origin={provider:'google',id:source.id};
+  guard();bytes=validatePdf(bytes);const descriptor=await preparePdfOriginal(bytes,null,{signal,onProgress});guard();
+  const id=uuid(),pages=Array.from({length:pageCount},(_,i)=>page('blank','pdf-'+(i+1)));
+  return this._run(['events','docs','bytes','state'],'readwrite',async t=>{
+   guard();const state=t.objectStore('state'),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
+   guard();const e={id:uuid(),docId:id,clock,kind:'create',payload:{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider:'google',source:origin,contentHash:descriptor.contentHash,size:bytes.length,pages}};
+   await req(state.put(clock,'clock'));await req(state.put(owner,'binding:'+id));
+   await req(t.objectStore('events').add(e));const doc=reduceEvents([e]);await req(t.objectStore('docs').put(doc));
+   await writeOriginal(t.objectStore('bytes'),id,bytes,descriptor);guard();return doc;
+  });
+ }
  async importPdf(name,bytes,{provider=null,source=null,webUrl=null,signal,onProgress}={}){bytes=validatePdf(bytes);if(webUrl)source={...(source||{}),webUrl:sourceUrl(webUrl)};const descriptor=await preparePdfOriginal(bytes,null,{signal,onProgress});abortIfNeeded(signal);return this._write('create',uuid(),{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider,source,contentHash:descriptor.contentHash,size:bytes.length,pages:[]},bytes,null,descriptor);}
  async update(id,patch){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed)throw new Error('Document not found');const clean={};for(const key of ['title','provider','source'])if(key in patch)clean[key]=patch[key];if(doc.type==='pdf'&&'pages'in patch&&Array.isArray(patch.pages)&&doc.pages.length===0)clean.pages=patch.pages.map((p,i)=>({id:p.id||`pdf-${i+1}`,template:'blank'}));return this._write('patch',id,clean);}
- async addPage(id,template='blank',afterId=null,{context=null,pageId=uuid(),paper=null,lockTokens=null}={}){
+ async addPage(id,template='blank',afterId=null,{context=null,pageId=uuid(),paper=null,lockTokens=null,sectionId=null}={}){
  const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted||doc.trashed)throw new Error('Not a notebook');
  if(doc.course&&(!context||context.courseId!==doc.course.courseId))throw Error('Select a course day and topic first');
  if(!doc.course&&context)throw Error('Not a course notebook');
  if(doc.pages.some(p=>p.id===pageId))return doc;
- return this._write('page-add',id,{page:page(template,pageId,context,paper),afterId},null,null,null,lockTokens);
+ const target=sectionId||sectionForPage(doc,afterId)?.id;
+ return this._write('page-add',id,{page:page(template,pageId,context,paper),afterId,...(target?{sectionV1:{v:1,op:'assign',id:target,pageId}}:{})},null,null,null,lockTokens);
  }
- async deletePage(id,pageId){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted||doc.trashed)throw new Error('Not a notebook');if(doc.course&&pageId.startsWith('section-'))throw Error('The first page of a course section cannot be deleted.');if(doc.pages.length<=1)throw new Error('A notebook needs at least one page');return this._write('page-delete',id,{id:pageId});}
+ async deletePage(id,pageId){const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted||doc.trashed)throw new Error('Not a notebook');if(doc.course&&pageId.startsWith('section-'))throw Error('The first page of a course section cannot be deleted.');if(doc.pages.length<=1)throw new Error('A notebook needs at least one page');const section=sectionForPage(doc,pageId);if(section?.pageIds.length===1&&Object.values(section.records).some(x=>Object.keys(x).length))throw Error('Keep one page for this section’s structured records.');return this._write('page-delete',id,{id:pageId});}
  // Backgrounds reuse normal content-addressed image objects. The patch and
  // immutable asset write are atomic; concurrent choices retain non-selected
  // source objects in history but only the current background is presented.
@@ -357,6 +488,7 @@ export class Library {
    if(!item)throw Error('Trash item not found.');
    if(scope==='page'&&(doc.type!=='notebook'||doc.course&&itemId.startsWith('section-')))throw Error('This page cannot be moved to Trash.');
    if(action==='trash'&&scope==='page'&&doc.pages.length<=1&&!tokens.length)throw Error('A notebook needs at least one visible page.');
+   if(action==='trash'&&scope==='page'&&!tokens.length){const section=sectionForPage(doc,itemId);if(section?.pageIds.length===1&&Object.values(section.records).some(x=>Object.keys(x).length))throw Error('Keep one page for this section’s structured records.');}
    if(action==='trash'&&tokens.length||action==='restore'&&!tokens.length)return doc;
    if(action==='purge'&&(confirmation!=='DELETE PERMANENTLY'||!tokens.length))throw Error('Move the item to Trash and confirm permanent removal first.');
    if(!['trash','restore','purge'].includes(action))throw Error('Invalid Trash action.');

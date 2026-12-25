@@ -1,0 +1,11 @@
+<!doctype html><html><head><link rel="stylesheet" href="/web/src/meeting-section.css"></head><body><main id="root"></main><script type="module">
+import {mount} from '/web/src/meeting-section.js';
+import {scopeHash} from '/web/src/meeting-model.js';
+import {MeetingStorage} from '/web/src/meeting-storage.js';
+import {collectMeetingArchiveAudio,stageMeetingArchiveAudio,cleanupMeetingArchiveAudio} from '/web/src/meeting-archive-audio.js';
+const data=window.records={},controller=new AbortController(),authority={docId:'meeting-test-doc',sectionId:'meeting-test-section',binding:null},doc={id:authority.docId},section={id:authority.sectionId,type:'meeting'};
+let allowed=true,emit;
+window.test={scope:await scopeHash(authority),storage:new MeetingStorage(),lock:()=>{allowed=false;controller.abort()},ink:()=>emit?.({docId:doc.id,sectionId:section.id,pageId:'page1',strokeId:'stroke1',atMs:Date.now()}),archive:async()=>{const library={cacheState:async()=>null},authorize=async()=>{if(!allowed)throw Error('Locked')};const sections=[{...section,records:data}];const entries=await collectMeetingArchiveAudio({doc:{...doc,sections},library,authorize});const cleanup=await stageMeetingArchiveAudio({newDocId:'restored-doc',sections,entries,authorize});const scope=await scopeHash({docId:'restored-doc',sectionId:section.id,binding:null});const check=await test.storage.list(scope,entries[0].recordingId);await cleanup();return {count:entries.length,restored:check.length,remaining:(await test.storage.list(scope,entries[0].recordingId)).length};}};
+await mount(document.querySelector('#root'),{doc,section,records:data,signal:controller.signal,authorize:async()=>{if(!allowed)throw Error('Locked');return authority;},canWrite:()=>allowed,putRecord:async(col,id,value)=>{data[col]??={};data[col][id]=structuredClone(value)},subscribeInk:fn=>{emit=fn;return ()=>emit=null;},jumpToPage:()=>{},cloud:null});
+window.ready=true;
+</script></body></html>

@@ -7,6 +7,8 @@ public class MainActivity extends BridgeActivity {
     final NativeQuickNote quickNote=new NativeQuickNote(this);
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WorkspaceNative.class);
+        registerPlugin(MeetingNative.class);
+        registerPlugin(AndroidSpeechNative.class);
         registerPlugin(AccountNative.class);
         registerPlugin(HandwritingNative.class);
         registerPlugin(UpdateNative.class);

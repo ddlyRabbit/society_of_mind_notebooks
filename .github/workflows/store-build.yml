@@ -56,6 +56,7 @@ jobs:
         with: {node-version: 22}
       - run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
       - run: npm ci && npx cap sync ios
+      - run: bash scripts/prepare-native-whisper-ios.sh
       - name: Archive on iOS 26 SDK
         run: |
           xcodebuild -version | grep '^Xcode 26\.'
@@ -64,6 +65,8 @@ jobs:
           app="$RUNNER_TEMP/Notebooks.xcarchive/Products/Applications/App.app"
           test -f "$app/PrivacyInfo.xcprivacy"
           lipo -archs "$app/App" | grep arm64
+          test -f "$app/Frameworks/whisper.framework/whisper"
+          xcrun vtool -show-build "$app/Frameworks/whisper.framework/whisper" | grep -E 'minos 15\.0'
           ditto -c -k --keepParent "$RUNNER_TEMP/Notebooks.xcarchive" "$RUNNER_TEMP/Notebooks-unsigned.xcarchive.zip"
       - uses: actions/upload-artifact@v4
         with:

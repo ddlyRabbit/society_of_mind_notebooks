@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+        FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */; };
+        FAAAAAAA0000000000000003 /* NativeWhisper in Frameworks */ = {isa = PBXBuildFile; productRef = FAAAAAAA0000000000000005 /* NativeWhisper */; };
+        EEEEEEEE0000000000000001 /* MeetingNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEEEEEE0000000000000002 /* MeetingNative.swift */; };
         AAAAAAAA0000000000000071 /* AccountNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000072 /* AccountNative.swift */; };
         DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDDDDDD0000000000000010 /* MembershipNative.swift */; };
         CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */; };
@@ -26,6 +29,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+        FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingInferenceNative.swift; sourceTree = "<group>"; };
+        EEEEEEEE0000000000000002 /* MeetingNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingNative.swift; sourceTree = "<group>"; };
         AAAAAAAA0000000000000072 /* AccountNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountNative.swift; sourceTree = "<group>"; };
         DDDDDDDD0000000000000010 /* MembershipNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MembershipNative.swift; sourceTree = "<group>"; };
         CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebooksPencilBridge.swift; sourceTree = "<group>"; };
@@ -52,6 +57,7 @@
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
                 AAAAAAAA0000000000000003 /* GoogleSignIn in Frameworks */,
+                FAAAAAAA0000000000000003 /* NativeWhisper in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -82,6 +88,8 @@
                 AAAAAAAA0000000000000002 /* WorkspaceNative.swift */,
                 AAAAAAAA0000000000000072 /* AccountNative.swift */,
                 BBBBBBBB0000000000000002 /* HandwritingNative.swift */,
+                EEEEEEEE0000000000000002 /* MeetingNative.swift */,
+                FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */,
                 DDDDDDDD0000000000000010 /* MembershipNative.swift */,
                 CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */,
                 AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */,
@@ -115,6 +123,7 @@
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+                FAAAAAAA0000000000000005 /* NativeWhisper */,
                 AAAAAAAA0000000000000005 /* GoogleSignIn */,
 			);
 			productName = App;
@@ -148,6 +157,7 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+                FAAAAAAA0000000000000004 /* XCLocalSwiftPackageReference "NativeWhisper-SPM" */,
                 AAAAAAAA0000000000000004 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
@@ -186,6 +196,8 @@
                 AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */,
                 AAAAAAAA0000000000000071 /* AccountNative.swift in Sources */,
                 BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */,
+                EEEEEEEE0000000000000001 /* MeetingNative.swift in Sources */,
+                FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */,
                 DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */,
                 CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */,
 			);
@@ -392,6 +404,7 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+        FAAAAAAA0000000000000004 /* XCLocalSwiftPackageReference "NativeWhisper-SPM" */ = {isa = XCLocalSwiftPackageReference; relativePath = "NativeWhisper-SPM"; };
 		D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "CapApp-SPM";
@@ -403,6 +416,7 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+        FAAAAAAA0000000000000005 /* NativeWhisper */ = {isa = XCSwiftPackageProductDependency; package = FAAAAAAA0000000000000004 /* XCLocalSwiftPackageReference "NativeWhisper-SPM" */; productName = NativeWhisper; };
         AAAAAAAA0000000000000005 /* GoogleSignIn */ = {isa = XCSwiftPackageProductDependency; package = AAAAAAAA0000000000000004; productName = GoogleSignIn; };
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;

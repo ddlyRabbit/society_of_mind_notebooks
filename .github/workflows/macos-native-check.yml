@@ -1,0 +1,44 @@
+name: Notebooks macOS native developer checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [dot/macos-native-diagnostic-20261225]
+permissions:
+  contents: read
+jobs:
+  local-build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Verify host and stage public runtime
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          npm ci
+          node scripts/pwa-shell-assets.mjs --check
+          git diff --exit-code
+      - name: Build native developer app
+        run: bash scripts/build-notebooks-macos.sh unsigned
+      - name: Actual WKWebView smoke
+        run: |
+          set -euo pipefail
+          macos/dist/Notebooks.app/Contents/MacOS/NotebooksMac --som-mac-smoke > mac-smoke.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('mac-smoke.json'))
+          assert not x['error'],x
+          r=x['result']
+          assert r['secure'] and r['crypto'] and r['idb'] and r['canvas'] and r['editorLoaded'],r
+          assert r['model']['speechAvailable'] and r['model']['packs'],r
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-native-smoke
+          path: mac-smoke.json

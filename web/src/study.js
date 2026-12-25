@@ -76,7 +76,7 @@ export function reduceStudy(events){
 }
 export function matchesStudy(doc,query){
  const tokens=String(query||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
- const s=doc.study||{},terms=[doc.title,s.folder,...(s.tags||[]),...(s.references||[]).flatMap(r=>[r.title,r.excerpt,r.url]),...(doc.objects||[]).filter(o=>o.kind==='text').map(o=>o.text)].join(' ').toLowerCase();
+ const s=doc.study||{},terms=[doc.title,s.folder,...(doc.sections||[]).map(s=>s.title),...(s.tags||[]),...(s.references||[]).flatMap(r=>[r.title,r.excerpt,r.url]),...(doc.objects||[]).filter(o=>o.kind==='text').map(o=>o.text)].join(' ').toLowerCase();
  return tokens.every(t=>terms.includes(t));
 }
 export function sortStudy(a,b){return Number(Boolean(b.study?.pinned))-Number(Boolean(a.study?.pinned))||b.updatedAt-a.updatedAt||String(a.id).localeCompare(String(b.id));}
@@ -120,9 +120,10 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
    try{
     const url=sourceUrl(doc.source.webUrl),pageNumber=doc.pages.findIndex(p=>p.id===getPage?.()?.id)+1;
     const card=node('section',null,{class:'study-card storage-row'});
-    card.append(node('strong','Original PDF source'),node('p',new URL(url).hostname,{class:'muted small'}),actions(
-      btn('Open source',()=>openReference({kind:'pdf',url,pdfPage:pageNumber||null})),
-      ...(canEdit()?[btn('Save reference',()=>showAdd({kind:'pdf',url,title:doc.title,pdfPage:pageNumber||''}))]:[])
+    const webCapture=doc.source.captureKind==='html',kind=webCapture?'web':'pdf',captured=typeof doc.source.capturedAt==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(doc.source.capturedAt)?' · Captured '+doc.source.capturedAt.slice(0,10):'';
+    card.append(node('strong',webCapture?'Original webpage source':'Original PDF source'),node('p',new URL(url).hostname+captured,{class:'muted small'}),actions(
+      btn('Open source',()=>openReference({kind,url,...(!webCapture?{pdfPage:pageNumber||null}:{})})),
+      ...(canEdit()?[btn('Save reference',()=>showAdd({kind,url,title:doc.title,...(!webCapture?{pdfPage:pageNumber||''}:{})}))]:[])
     ));body.append(card);
    }catch{/* Unsupported legacy URL is not presented as an active link. */}
   }

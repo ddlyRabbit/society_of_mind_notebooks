@@ -3,7 +3,7 @@
 // outside the format allowlist. Individual ink records are already compressed.
 export const MAX_ARCHIVE_BYTES=200*1024*1024;
 const maxEntries=5000,utf8=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
-const nameOk=n=>/^(manifest\.json|manifest\.sha256|pdf\/original\.pdf|ink\/[-\w]{1,80}\.wink|media\/[a-f0-9]{64}\.bin)$/.test(n);
+const nameOk=n=>/^(manifest\.json|manifest\.sha256|pdf\/original\.pdf|ink\/[-\w]{1,80}\.wink|(?:media|meeting)\/[a-f0-9]{64}\.bin)$/.test(n);
 const table=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=n&1?(n>>>1)^0xedb88320:n>>>1;return n>>>0;});
 export function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=(c>>>8)^table[(c^b)&255];return(c^0xffffffff)>>>0;}
 const header=n=>{const a=new Uint8Array(n);return [a,new DataView(a.buffer)]};

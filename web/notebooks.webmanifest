@@ -1,0 +1,15 @@
+{
+  "name":"Society of Mind · Notebooks",
+  "short_name":"Notebooks",
+  "description":"Handwrite, type and annotate in your own private workspace.",
+  "id":"./index.html",
+  "start_url":"./index.html",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#F6F4EE",
+  "theme_color":"#6B60AD",
+  "icons":[
+    {"src":"./notebooks-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./notebooks-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

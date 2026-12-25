@@ -1,4 +1,4 @@
-import {createEditableArchive,importEditableArchive,recoverInterruptedArchives} from './editable-archive.js';
+import {hasMeetingAudio,createEditableArchive,importEditableArchive,recoverInterruptedArchives} from './editable-archive.js';
 import {shareOutput,exportResultMessage} from './share-output.js';
 import {MAX_ARCHIVE_BYTES} from './stored-zip.js';
 export function createReliabilityUI({library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent,openDoc,getCurrent,scheduleSync,refreshCurrent,canRead=async()=>true,unlock=null,assertDocAccess=async()=>{}}){
@@ -30,9 +30,9 @@ export function createReliabilityUI({library,ink,sync,cloud,embedded,modal,close
  }
  async function moveDocument(doc){const authorize=await guard(doc);modal('Move to Trash?',el('p','You can restore this document and all its annotations from Trash.'),actions(button('Cancel',close),button('Move to Trash',async()=>{await authorize();await library.trashDocument(doc.id);if(getCurrent()?.id===doc.id)await clearCurrent();close();await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'danger')));}
  async function showExport(doc){
-  const authorize=await guard(doc);
+  const authorize=await guard(doc),includeRecordings=el('input',undefined,{type:'checkbox'});includeRecordings.checked=true;
   const prepare=async mode=>progressTask('Preparing editable archive',async(signal,onProgress)=>{
-   await authorize();const latest=await library.get(doc.id),blob=await createEditableArchive(latest,{library,ink,ensurePdf:id=>sync.ensurePdf(id),ensureAsset:(id,o)=>sync.ensureAsset(id,o),signal,onProgress,authorize});await authorize();
+   await authorize();const latest=await library.get(doc.id),blob=await createEditableArchive(latest,{library,ink,ensurePdf:id=>sync.ensurePdf(id),ensureAsset:(id,o)=>sync.ensureAsset(id,o),signal,onProgress,authorize,includeMeetingAudio:includeRecordings.checked});await authorize();
    if(mode==='save')return shareOutput(blob,{name:latest.title+'.somnb',mime:'application/zip',mode,signal,authorize});
    return {blob,name:latest.title+'.somnb'};
   },async result=>{
@@ -44,7 +44,8 @@ export function createReliabilityUI({library,ink,sync,cloud,embedded,modal,close
    const showReady=message=>modal('Archive ready',el('p',message||'Your recovery archive is ready. Select Share to choose an installed email, messaging or files app. Nothing is sent automatically.'),actions(button('Cancel',close),button('Save archive',()=>deliver('save'),'primary'),button('Share archive',()=>deliver('share'))));
    showReady();
   });
-  modal('Export editable notebook',el('p','A .somnb recovery copy includes editable ink, pages, text, media, PDF original, references and recoverable Trash. It does not include storage credentials or sync identity. Save or share only with people you trust.'),actions(button('Cancel',close),button('Save archive',()=>prepare('save'),'primary'),button('Share archive',()=>prepare('share'))));
+  const audioChoice=el('label');audioChoice.append(includeRecordings,el('span',' Include original meeting recordings (larger archive). Turning this off preserves transcripts and summaries but explicitly marks audio omitted.'));audioChoice.hidden=!hasMeetingAudio(doc);
+  modal('Export editable notebook',el('p','A .somnb recovery copy includes editable ink, pages, text, media, PDF original, sections, references and recoverable Trash. It does not include storage credentials or sync identity. Save or share only with people you trust.'),audioChoice,actions(button('Cancel',close),button('Save archive',()=>prepare('save'),'primary'),button('Share archive',()=>prepare('share'))));
  }
  async function showImport(file){
   if(embedded)throw Error('Import recovery archives in the standalone Notebooks app.');if(!file||file.size>MAX_ARCHIVE_BYTES)throw Error('Archive exceeds 200 MiB.');

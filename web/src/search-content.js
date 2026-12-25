@@ -3,13 +3,14 @@ import {sha256} from './library.js';
 import {projectPageCleanup,buildPageCleanup} from './page-cleanup.js';
 import {recognitionStatus,recognizeHandwriting,prepareRecognition,installRecognitionModel} from './handwriting.js';
 import * as reader from './reader.js';
+import {sectionForPage,sectionSearchStrings} from './section-model.js';
 const {NOTE_SIZE,loadPdf}=reader;
 const utf8=new TextEncoder();
 export const revision=async value=>sha256(utf8.encode(JSON.stringify(value)));
 export function titleEntries(doc){
  const path=doc?.source?.webUrl||doc?.source?.url;let pathname='';
  try{if(path){const u=new URL(path);pathname=decodeURIComponent(u.pathname);}}catch{}
- return normalizeEntries([entry(doc.title),entry(doc.study?.folder),entry(doc.source?.name),entry(doc.source?.path),entry(pathname),entry(doc.course?.courseTitle),...(Array.isArray(doc.searchAliases)?doc.searchAliases.slice(0,100).map(v=>entry(v)):[]),...(doc.study?.tags||[]).map(v=>entry(v))]);
+ return normalizeEntries([entry(doc.title),entry('folderId' in doc?'':doc.study?.folder),entry(doc.source?.name),entry(doc.source?.path),entry(pathname),entry(doc.course?.courseTitle),...(Array.isArray(doc.searchAliases)?doc.searchAliases.slice(0,100).map(v=>entry(v)):[]),...(doc.study?.tags||[]).map(v=>entry(v))]);
 }
 export function pageText(doc,page,raw){
  const objects=(doc.objects||[]).filter(o=>o.pageId===page.id&&o.kind==='text'),projection=projectPageCleanup(objects,raw),typed=[],cleaned=[];
@@ -21,6 +22,7 @@ export function pageText(doc,page,raw){
  const p=page.context;
  if(p?.dayTitle||p?.topicTitle)typed.push(entry([p.dayTitle,p.topicTitle].filter(Boolean).join(' · ')));
  if(page.outlineTitle)typed.push(entry(page.outlineTitle));
+ const section=sectionForPage(doc,page.id);if(section?.pageIds[0]===page.id)typed.push(...sectionSearchStrings(section).map(s=>entry(s)));
  return {typed:normalizeEntries(typed),cleaned:normalizeEntries(cleaned),visible:projection.visible};
 }
 export async function getCachedPdf(library,doc,active,signal){

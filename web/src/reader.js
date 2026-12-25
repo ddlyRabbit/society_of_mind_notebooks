@@ -6,6 +6,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mj
 import {NOTE_SIZE,pageGeometry,drawPaper} from './paper.js';
 import {PDF_RANGE_THRESHOLD,PDF_RANGE_CHUNK,memoryPdfByteSource,abortIfNeeded} from './pdf-byte-source.js';
 import {createPdfExport,isEditableText,pageSelection} from './pdf-export-core.js';
+import {appendStructuredSections} from './section-export.js';
 export {pageSelection};
 export {NOTE_SIZE,drawPaper};
 const PDF_OPTIONS={isEvalSupported:false,enableXfa:false,disableFontFace:false,useSystemFonts:true,
@@ -122,6 +123,6 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
    abortIfNeeded(signal);await session.addPage({index,paper,raster,strokes,texts});abortIfNeeded(signal);progress(index+1,selected.length,{phase:'rendering',page:n+1});
   }
   progress(selected.length,selected.length,{phase:'saving'});
-  result=await session.finish();abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
+  result=await session.finish();abortIfNeeded(signal);result=await appendStructuredSections(result,doc,selected,{signal,authorize:options.authorize});abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
  }finally{session.close();}
 }

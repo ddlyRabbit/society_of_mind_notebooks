@@ -9,8 +9,9 @@
       <dict><key>CFBundleURLSchemes</key><array><string>co.societyofmind.notebooks</string></array></dict>
       <dict><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.REPLACE_IOS_CLIENT_ID</string></array></dict>
     </array>
-    <key>NSMicrophoneUsageDescription</key>
-    <string>Record an optional voice note when you tap Record. Audio stays in your selected private notebook storage.</string>
+    <key>UIBackgroundModes</key><array><string>audio</string></array>
+  <key>NSMicrophoneUsageDescription</key>
+    <string>Record a voice note or meeting only after you choose Record. While recording, microphone capture can continue in the background. Audio stays in your selected private notebook storage.</string>
     <key>NotebooksAppStoreID</key>
     <string>$(NOTEBOOKS_APP_STORE_ID)</string>
     <key>ITSAppUsesNonExemptEncryption</key><false/>

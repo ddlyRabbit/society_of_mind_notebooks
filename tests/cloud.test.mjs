@@ -114,3 +114,27 @@ test('early Google 401 requests one forced token refresh and local-only disconne
  const iosDisconnect=swift.split('@objc func googleDisconnect')[1].split('private func key')[0];
  assert.match(iosDisconnect,/\.signOut\(\)/);assert.doesNotMatch(iosDisconnect,/\.disconnect\s*\(/);
 });
+
+test('pending disconnect and late secure storage results cannot offer or resurrect an old account',async()=>{
+ configureCloudForTests({});
+ const key='workspace.cloud.v1.google';
+ const old={provider:'google',mode:'selected',accountId:'A',displayName:'A',folderId:'folder-A',accessToken:'token-A',expiresAt:Date.now()+30000};
+ const store=new Map([[key,JSON.stringify(old)]]);let account='A',releaseOldRead,readStarted,releaseDisconnect,disconnectStarted,holdRead=true;
+ const firstRead=new Promise(r=>readStarted=r),firstDisconnect=new Promise(r=>disconnectStarted=r);
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{
+  getSecret:async({key:k})=>{const value=store.get(k)??null;if(k===key&&holdRead){holdRead=false;readStarted();await new Promise(r=>releaseOldRead=r);}return{value};},
+  setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),
+  googleDisconnect:async()=>{disconnectStarted();await new Promise(r=>releaseDisconnect=r);},
+  googleAuthorize:async({scopes})=>({accessToken:'token-'+account,grantedScopes:scopes})
+ }}};
+ let calls=[];
+ globalThis.fetch=async(url,init)=>{const u=new URL(url);calls.push(u.href);assert.equal(init.headers.Authorization,'Bearer token-'+account);if(u.pathname==='/drive/v3/about')return json({user:{permissionId:account,displayName:account}});if(u.pathname==='/drive/v3/files'&&u.searchParams.get('q')?.includes('appProperties'))return json({files:[{id:'folder-'+account,name:'Private',ownedByMe:true,shared:false}]});throw Error('Unexpected '+url);};
+ // Old A still exists in secure storage throughout the native disconnect.
+ const late=listConnections();await firstRead;
+ const disconnecting=disconnect('google');await firstDisconnect;assert.ok(store.has(key));assert.deepEqual(await listConnections(),[]);
+ releaseDisconnect();await disconnecting;account='B';
+ const b=await connect('google','selected',{allowCreate:false});assert.equal(b.accountId,'B');
+ releaseOldRead();assert.deepEqual(await late,[]);assert.deepEqual(await listConnections(),[b]);
+ let before=calls.length;await assert.rejects(()=>listFiles('google',null,{accountId:'A'}),/account mismatch/);
+ await assert.rejects(()=>download('google','source-pdf',{accountId:'A'}),/account mismatch/);assert.equal(calls.length,before);
+});

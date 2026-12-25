@@ -30,6 +30,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
     }
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspaceNative())
+        bridge?.registerPluginInstance(MeetingNative())
+        bridge?.registerPluginInstance(MeetingInferenceNative())
         bridge?.registerPluginInstance(AccountNative())
         bridge?.registerPluginInstance(HandwritingNative())
         if let webView {

@@ -20,7 +20,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: node scripts/pwa-shell-assets.mjs --check && npm test
       - run: python -m pip install playwright pymupdf pillow numpy reportlab
       - run: python -m playwright install --with-deps chromium
       - name: Pin Chromium and exact pre-optimization comparison source
@@ -34,6 +34,20 @@ jobs:
 
       - run: python tests/membership-browser.py
       - run: python tests/ui-smoke.py
+      - run: python tests/pdf-import-account-switch-browser.py
+      - run: python tests/link-capture-browser.py
+      - run: python tests/section-folder-browser.py
+      - run: python tests/storage-action-ui-browser.py
+      - run: npm install --no-save --package-lock=false playwright
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/pwa-install-browser.cjs
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/macos-download-browser.cjs
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/tracker-section-browser.cjs
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/web-google-drive-browser.cjs
+      - run: python tests/mixed-meetings-browser.py
+      - name: Verify synthetic audio fixture support
+        run: ffmpeg -hide_banner -filters 2>/dev/null | grep -q '[[:space:]]flite[[:space:]]'
+      - run: python tests/meeting-media-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/meeting-media-browser.py
       - run: python tests/page-readiness-browser.py
       - run: python tests/sync-view-refresh-browser.py
       - run: python tests/expanded-ui.py
@@ -183,6 +197,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: bash scripts/prepare-native-whisper-ios.sh
       - run: npx cap sync ios
       - name: Verify disabled native credential logging
         run: python3 -c "import json; assert json.load(open('ios/App/App/capacitor.config.json'))['loggingBehavior']=='none'"
@@ -192,6 +207,8 @@ jobs:
           app="$RUNNER_TEMP/Notebooks.xcarchive/Products/Applications/App.app"
           test -f "$app/PrivacyInfo.xcprivacy"
           lipo -archs "$app/App" | grep arm64
+          test -f "$app/Frameworks/whisper.framework/whisper"
+          xcrun vtool -show-build "$app/Frameworks/whisper.framework/whisper" | grep -E 'minos 15\.0'
           ditto -c -k --keepParent "$RUNNER_TEMP/Notebooks.xcarchive" "$RUNNER_TEMP/Notebooks-unsigned.xcarchive.zip"
       - uses: actions/upload-artifact@v4
         with:

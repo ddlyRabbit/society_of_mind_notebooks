@@ -574,6 +574,9 @@ public class WorkspaceNative extends Plugin {
         String transferToken=null;
         try{
             URL url=publicUrl(call.getString("url"));int max=Math.min(MAX_TRANSFER,Math.max(1024,call.getInt("maxBytes",MAX_TRANSFER)));
+            boolean allowHtml=Boolean.TRUE.equals(call.getBoolean("allowHtml",false));
+            int maxHtml=Math.min(4*1024*1024,Math.max(1024,call.getInt("maxHtmlBytes",4*1024*1024)));
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(300);
             okhttp3.OkHttpClient client=new okhttp3.OkHttpClient.Builder()
                 .proxy(Proxy.NO_PROXY).dns(this::publicAddresses).cookieJar(okhttp3.CookieJar.NO_COOKIES)
                 .followRedirects(false).followSslRedirects(false)
@@ -583,17 +586,21 @@ public class WorkspaceNative extends Plugin {
             for(int i=0;i<=5;i++){
                 // OkHttp may handle numerical IP literals without DNS lookup; explicitly validate every URL host as well.
                 publicAddresses(url.getHost().replace("[","").replace("]",""));
-                okhttp3.Request request=new okhttp3.Request.Builder().url(url).header("Accept","application/pdf").build();
-                try(okhttp3.Response response=client.newCall(request).execute()){
+                okhttp3.Request request=new okhttp3.Request.Builder().url(url).header("Accept",allowHtml?"application/pdf, text/html, application/xhtml+xml":"application/pdf").build();
+                long remaining=deadline-System.nanoTime();if(remaining<=0)throw new IOException("Transfer timeout");
+                okhttp3.Call transferCall=client.newCall(request);transferCall.timeout().timeout(remaining,java.util.concurrent.TimeUnit.NANOSECONDS);
+                try(okhttp3.Response response=transferCall.execute()){
                     int status=response.code();
                     if(status>=300&&status<400){String dest=response.header("Location");if(i==5||dest==null)throw new IOException("Redirect limit");url=publicUrl(new URL(url,dest).toString());continue;}
                     okhttp3.ResponseBody body=response.body();
-                    if(status!=200||body==null||body.contentLength()>max)throw new IOException("Bad response");
+                    String mime=response.header("Content-Type","");String base=mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+                    boolean html=allowHtml&&(base.equals("text/html")||base.equals("application/xhtml+xml"));int limit=html?maxHtml:max;
+                    if(status!=200||body==null||body.contentLength()>limit)throw new IOException("Bad response");
                     transferToken=newTransfer();File file=transfer(transferToken);long size;
-                    try(InputStream stream=body.byteStream();OutputStream out=new FileOutputStream(file)){size=copyBounded(stream,out,max);}
-                    if(!isPdf(file))throw new IOException("Not a PDF");
+                    try(InputStream stream=body.byteStream();OutputStream out=new FileOutputStream(file)){size=copyBounded(stream,out,limit);}
+                    boolean pdf=isPdf(file);if(!pdf&&!html)throw new IOException("Not a PDF or supported HTML");
                     String name=url.getPath();name=name.substring(name.lastIndexOf('/')+1).replaceAll("[^a-zA-Z0-9._-]","_");if(name.isEmpty())name="document.pdf";if(!name.toLowerCase(Locale.ROOT).endsWith(".pdf"))name+=".pdf";if(name.length()>100)name="document.pdf";
-                    expectedSizes.put(transferToken,size);JSObject result=transferResult(transferToken,name,size);String disposition=response.header("Content-Disposition");if(disposition!=null&&disposition.length()<=4096)result.put("contentDisposition",disposition);call.resolve(result);transferToken=null;return;
+                    expectedSizes.put(transferToken,size);JSObject result=transferResult(transferToken,name,size);if(!pdf)result.put("mimeType",mime.length()<=512?mime:base);String disposition=response.header("Content-Disposition");if(disposition!=null&&disposition.length()<=4096)result.put("contentDisposition",disposition);call.resolve(result);transferToken=null;return;
                 }
             }
             call.reject("PDF download failed");

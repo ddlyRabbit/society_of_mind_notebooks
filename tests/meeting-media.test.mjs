@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {IDBFactory} from 'fake-indexeddb';
+import {MeetingStorage,MeetingCloud,audioPath,deletionPath,deletionBytes} from '../web/src/meeting-storage.js';
+import {scopeHash,sha256,extractSummary,summarizeMeetingSources,timelineGap,chunkRecord,transcriptSegment} from '../web/src/meeting-model.js';
+import {configureCloudForTests,physicalName,deletePrivateAudioSession} from '../web/src/cloud.js';
+const id='6f4d0cb0-8232-4af6-b38c-7fc8c460e937',id2='5f4d0cb0-8232-4af6-b38c-7fc8c460e937';
+const authority={docId:'doc1',sectionId:'sec1',binding:{provider:'google',accountId:'account1'}},bytes=Uint8Array.from([1,2,3,4,5,6]);
+async function fixture(i=0){return chunkRecord({recordingId:id,index:i,startMs:15000*i,durationMs:1000,mime:'audio/mp4',size:bytes.length,sha256:await sha256(bytes)});}
+test('scoped durable chunk writes, immutable conflict, digest rejection, permanent deletion cannot resurrect',async()=>{
+ const db=new MeetingStorage(new IDBFactory()),scope=await scopeHash(authority),other=await scopeHash({...authority,binding:{provider:'google',accountId:'account2'}}),rec=await fixture();
+ await db.put(scope,id,rec,bytes);assert.deepEqual(await db.read(scope,id,0),bytes);assert.equal(await db.read(other,id,0),null);assert.equal(await db.read(scope,id2,0),null);
+ await assert.rejects(()=>db.put(scope,id,rec,Uint8Array.from([0,0,0,0,0,0])),/integrity/);
+ const wrong=Uint8Array.from([6,5,4,3,2,1]);await assert.rejects(async()=>db.put(scope,id,{...rec,sha256:await sha256(wrong)},wrong),/conflicting/i);
+ await db.purge(scope,id);assert.deepEqual(await db.list(scope,id),[]);await assert.rejects(()=>db.put(scope,id,rec,bytes),/permanently removed/);
+ assert.deepEqual(timelineGap([rec,{...rec,index:1,startMs:2500,durationMs:500}],3500),[{fromMs:1000,toMs:2500},{fromMs:3000,toMs:3500}]);
+});
+test('two-device private audio convergence, permanent scoped tombstone and stale peer upload blocked',async()=>{
+ const a=new MeetingStorage(new IDBFactory()),b=new MeetingStorage(new IDBFactory()),scope=await scopeHash(authority),rec=await fixture(),files=new Map(),remote={
+  async listPrivate(provider,path,{accountId}){assert.equal(accountId,'account1');return [...files].filter(([key])=>key.startsWith(path)).map(([path,x])=>({path,hash:x.hash}));},
+  async uploadPrivate(provider,path,bytes,{accountId}){assert.equal(accountId,'account1');const hash=await sha256(bytes),previous=files.get(path);if(previous)assert.equal(previous.hash,hash);else files.set(path,{hash,bytes:new Uint8Array(bytes)});},
+  async readPrivate(provider,path,{accountId}){assert.equal(accountId,'account1');return files.get(path)?.bytes??null;},
+  async deletePrivateAudioSession(provider,{scope,id},{accountId}){assert.equal(accountId,'account1');assert.ok(files.has(deletionPath(scope,id)));for(const k of [...files.keys()])if(k.startsWith('r/'+scope+'/'+id+'/')&&k.endsWith('.bin'))files.delete(k);}
+ };
+ const owner=async()=>({...authority,scope}),aa=new MeetingCloud({cloud:remote,authority:owner,scope,storage:a}),bb=new MeetingCloud({cloud:remote,authority:owner,scope,storage:b});
+ files.set('p/other/original.pdf',{hash:'a'.repeat(64),bytes});files.set(audioPath(scope,id2,0),{hash:'b'.repeat(64),bytes});
+ await a.put(scope,id,rec,bytes);assert.equal(await aa.upload(id,rec,bytes),true);const downloaded=await bb.read(id,rec);await b.put(scope,id,rec,downloaded);assert.deepEqual(await b.read(scope,id,0),bytes);
+ await aa.erase(id);assert.equal(await aa.storage.deleted(scope,id),true);assert.equal(await bb.upload(id,rec,bytes),false);assert.equal(await b.read(scope,id,0),null);
+ assert.ok(files.has(deletionPath(scope,id))&&!files.has(audioPath(scope,id,0)));assert.ok(files.has('p/other/original.pdf')&&files.has(audioPath(scope,id2,0)));
+});
+test('provider deletion checks exact private root, immutable tombstone, owner, complete metadata, and every duplicate target only',async()=>{
+ configureCloudForTests({});const scope=await scopeHash(authority);const expected=deletionBytes(scope,id);const digest=await sha256(expected),recHash=await sha256(bytes),targetName=physicalName(audioPath(scope,id,0),recHash),tombstoneName=physicalName(deletionPath(scope,id),digest),otherName=physicalName(audioPath(scope,id2,0),recHash);
+ const conn={provider:'google',mode:'selected',accountId:'account1',folderId:'folder',accessToken:'mock-token',expiresAt:Date.now()+100000};
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async()=>({value:JSON.stringify(conn)}),setSecret:async()=>{},deleteSecret:async()=>{}}}};
+ const mk=(id,name,data,parents=['folder'])=>({id,name,size:String(data.length),mimeType:'application/octet-stream',ownedByMe:true,shared:false,trashed:false,parents,data});
+ const rows=new Map([['marker',mk('marker',tombstoneName,expected)],['a',mk('a',targetName,bytes)],['b',mk('b',targetName,bytes)],['other',mk('other',otherName,bytes)],['pdf',mk('pdf',physicalName('p/other/original.pdf',recHash),bytes)]]);
+ const deleted=[];let moved=false;const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
+ globalThis.fetch=async(raw,init)=>{const u=new URL(raw),method=init.method||'GET';assert.equal(init.headers.Authorization,'Bearer mock-token');
+  if(u.pathname==='/drive/v3/files'&&method==='GET'){if(u.searchParams.get('q').includes('appProperties'))return json({files:[{id:'folder',name:'private',ownedByMe:true,shared:false}]});return json({files:[...rows.values()].map(({data,...x})=>x)});}
+  const key=u.pathname.split('/').at(-1),row=rows.get(key);if(!row)return json({},404);
+  if(method==='DELETE'){deleted.push(key);rows.delete(key);return new Response(null,{status:204});}
+  if(u.searchParams.get('alt')==='media')return new Response(row.data);
+  if(moved&&key==='a')return json({...row,parents:['outside']});
+  return json(row);
+ };
+ await assert.rejects(()=>deletePrivateAudioSession('google',{scope,id},{accountId:'wrong'}),/account mismatch/);assert.equal(deleted.length,0);
+ moved=true;await assert.rejects(()=>deletePrivateAudioSession('google',{scope,id},{accountId:'account1'}),/outside/);assert.equal(deleted.length,0);
+ moved=false;await deletePrivateAudioSession('google',{scope,id},{accountId:'account1'});assert.deepEqual(deleted.sort(),['a','b']);assert.ok(rows.has('marker')&&rows.has('other')&&rows.has('pdf'));
+});
+test('extractive meeting summary spans later material and never invents action assignment/time',()=>{
+ const segments=[{id:'first',startMs:1,text:'Good morning everyone.'},{id:'middle',startMs:900000,text:'We decided to launch the prototype.'},{id:'action',startMs:1800000,text:'Alice will send the report by Friday.'},{id:'unknown',startMs:1900000,text:'We need to review the safety report.'}];
+ const x=extractSummary(segments);assert.equal(x.decisions[0].id,'middle');assert.deepEqual(x.actions.map(x=>[x.id,x.owner,x.deadline]),[['action','Alice','by Friday'],['unknown','Unknown','Unknown']]);assert.ok(x.overview.some(x=>x.id==='unknown'));assert.ok(x.overview.every(x=>segments.some(s=>s.id===x.id&&s.text===x.quote)));
+ assert.equal(transcriptSegment({recordingId:id,chunkIndex:0,startMs:0,endMs:10,text:'hi'}).speaker,'Unknown speaker');
+});
+
+test('mixed-source summary keeps conflicting note and transcript evidence separate, omits uncertain OCR',()=>{
+ const segments=[{id:'audio1',startMs:500,text:'We decided to launch on Monday.'},{id:'audio2',startMs:1000,text:'Alice will send the report by Friday.'},{id:'audio3',startMs:2000,text:'No decision was made on the budget.'}];
+ const notes={items:[{id:'typed1',pageId:'p1',type:'typed',text:'We decided not to launch on Monday.'},{id:'ink1',pageId:'p2',type:'handwritten',text:'Bob will send the report by Tuesday.',confidence:.91,startMs:800},{id:'ink2',pageId:'p2',type:'handwritten',text:'We decided to cancel the report.',confidence:.2},{id:'ink3',pageId:'p3',type:'handwritten',text:'An unscored OCR guess.'},{id:'ink4',pageId:'p3',type:'handwritten',text:'Reviewed note about a test.',reviewed:true},{id:'ink5',pageId:'p3',type:'handwritten',text:'Prior cleanup of another note.',acceptedCleanup:true}],omittedUnprocessed:1};
+ const before=JSON.stringify({segments,notes}),out=summarizeMeetingSources(segments,notes);
+ assert.deepEqual(out.decisions.map(x=>x.id),['audio1']);assert.equal(out.decisions[0].source,'transcript');
+ assert.deepEqual(out.actions.map(x=>[x.owner,x.deadline]),[['Alice','by Friday']]);
+ assert.equal(out.noteDecisions[0].quote,'We decided not to launch on Monday.');assert.equal(out.noteDecisions[0].source,'typed-note');assert.equal(out.noteDecisions[0].startMs,null);
+ assert.deepEqual(out.noteActions.map(x=>[x.owner,x.deadline,x.startMs]),[['Bob','by Tuesday',800]]);
+ assert.equal(out.noteActions[0].source,'handwritten-note');assert.equal(out.noteActions[0].pageId,'p2');
+ assert.deepEqual(out.noteCoverage,{included:4,omittedUncertain:2,omittedUnprocessed:1});assert.equal(JSON.stringify({segments,notes}),before);
+ assert.ok(!JSON.stringify(out).includes('cancel the report')&&!JSON.stringify(out).includes('unscored OCR guess'));
+});

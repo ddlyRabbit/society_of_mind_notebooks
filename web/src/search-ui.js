@@ -3,6 +3,7 @@ import {rowKey,pageKey,toSearchRow,normalizeEntries} from './search-index.js';
 import {titleEntries,revision,pageText,getCachedPdf,extractPdfPage,searchRecognizer,recognisePage} from './search-content.js';
 import {inkDocumentId} from './sync.js';
 import {NOTE_SIZE} from './reader.js';
+import {sectionsFor} from './section-model.js';
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 const yieldIdle=()=>new Promise(ok=>globalThis.requestIdleCallback?requestIdleCallback(ok,{timeout:150}):setTimeout(ok,16));
 const sourceNames={title:'Name or folder',typed:'Typed note',handwriting:'Handwriting',pdf:'PDF text'};
@@ -110,17 +111,17 @@ export class SearchUI{
     const fresh=await this.library.get(a.docId);if(!fresh||fresh.deleted||fresh.trashed)continue;const doc=this.decorate(fresh);
     if(session.scope.value&&session.scope.value!==doc.id)continue;
     const dirtyPages=new Set([...this.dirty].flatMap(k=>{try{const [d,p]=JSON.parse(k);return d===inkDocumentId(doc)?[p]:[];}catch{return [];}}));
-    const docRevision=await revision(['doc-search-v1',titleEntries(doc),doc.pages.map(p=>[p.id,p.context?.dayTitle,p.context?.topicTitle,p.outlineTitle]),(doc.objects||[]).filter(o=>o.kind==='text').map(o=>[o.id,o.pageId,o.text,o.x,o.y,o.w,o.h,o.cleanup])]);const sameDoc=session.seen.get(doc.id)===docRevision&&!session.forceInk;
+    const docRevision=await revision(['doc-search-v1',titleEntries(doc),doc.pages.map(p=>[p.id,p.context?.dayTitle,p.context?.topicTitle,p.outlineTitle]),sectionsFor(doc).map(s=>[s.id,s.title,s.type,s.pageIds,s.records]),(doc.objects||[]).filter(o=>o.kind==='text').map(o=>[o.id,o.pageId,o.text,o.x,o.y,o.w,o.h,o.cleanup])]);const sameDoc=session.seen.get(doc.id)===docRevision&&!session.forceInk;
     if(sameDoc&&!dirtyPages.size){count+=doc.pages.length+1;continue;}
     const title=titleEntries(doc);await this.indexRow(session,a,'','title',await revision(['title-v1',title]),title);count++;
-    const withInk=new Set(await this.ink.pageIds(inkDocumentId(doc))),objectPages=new Set((doc.objects||[]).filter(o=>o.kind==='text').map(o=>o.pageId));
+    const withInk=new Set(await this.ink.pageIds(inkDocumentId(doc))),objectPages=new Set((doc.objects||[]).filter(o=>o.kind==='text').map(o=>o.pageId)),sectionAnchors=new Set(sectionsFor(doc).map(s=>s.pageIds[0]).filter(Boolean));
     let loaded=null,attemptedPdf=false;
     try{
      for(const [i,page] of doc.pages.entries()){
       if(!this.active(session))return;
       if(sameDoc&&!dirtyPages.has(page.id)){count++;continue;}
       await yieldIdle();if(!this.active(session))return;
-      const hasInk=withInk.has(page.id),hasText=objectPages.has(page.id)||page.context||page.outlineTitle;
+      const hasInk=withInk.has(page.id),hasText=objectPages.has(page.id)||sectionAnchors.has(page.id)||page.context||page.outlineTitle;
       // Avoid reading thousands of empty notebook pages; PDF text is immutable
       // and revisited only if its content hash changes or its index is absent.
       if(hasInk||hasText||this.dirty.has(pageKey(inkDocumentId(doc),page.id))){

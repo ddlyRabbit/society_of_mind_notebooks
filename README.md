@@ -11,7 +11,7 @@ A standalone local-first handwriting and PDF annotation application for Android 
 
 - Create handwriting notebooks with blank, ruled, grid, or dot paper; add, delete and reorder pages.
 - Pressure-aware freehand pen, highlighter, stroke eraser and undo; explicit page pan/fit.
-- Open PDFs from device storage, connected provider, or a public PDF URL. Annotate a private immutable copy.
+- Open PDFs from device storage, connected provider, or **Import from link**. A public PDF is imported byte-for-byte; permitted HTML pages become a text-focused, locally generated, annotatable PDF with headings, lists, tables, links and source date. Preview the copy before saving it locally or to the chosen private storage. No webpage scripts, cookies, external images, or server conversion. The source is unchanged. Android uses its bounded public-only native transport; iOS and web require permitted CORS for HTML. If a page requires authentication, interactive rendering, unsupported writing systems, or exact visual layout, open it in the system browser using your own permitted access, Print > Save as PDF, then Import PDF.
 - Export to a standard PDF without modifying source files. Notebook export rasterizes drawn pages, whereas existing PDF export retains the source page content and overlays ink.
 - Local-first IndexedDB journals; immutable per-page ink operations and document/page metadata events. No entire PDF binary changes are uploaded when ink changes.
 - Optional Google Drive and OneDrive connections with explicit scope choice, and system folder selection (including iCloud Drive on iOS where enabled by the OS).
