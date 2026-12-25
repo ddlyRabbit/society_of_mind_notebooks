@@ -48,3 +48,13 @@ test('concurrent object edits converge and deletion wins; image uploaded once, n
  await a.removeObject(note.id,text.id);await b.updateObject(note.id,text.id,{text:'Offline edit'});await sa.sync('google');await sb.sync('google');await sa.sync('google');assert.deepEqual((await a.get(note.id)).objects,(await b.get(note.id)).objects);assert.equal((await a.get(note.id)).objects.length,1);
  accountId='other';await sa.sync('google');assert.equal(bucket().size,0);
 });
+test('incoming shared image bytes report every affected page; ordinary uploads do not wake views',async()=>{
+ const files=new Map(),cloud={listConnections:async()=>[{provider:'google',accountId:'image-impact'}],listPrivate:async(p,prefix)=>[...files].filter(([k])=>k.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.bytes.length})),readPrivate:async(p,path)=>files.get(path)?.bytes,uploadPrivate:async(p,path,bytes)=>{const hash=await sha256(bytes);files.set(path,{bytes,hash});return {path,hash};}};
+ const ink={pendingPages:async()=>[],mergeRemote:async()=>{}},a=await new Library({name:'impact-image-a'}).open(),b=await new Library({name:'impact-image-b'}).open(),sa=new SyncEngine(a,ink,{cloudAdapter:cloud}),sb=new SyncEngine(b,ink,{cloudAdapter:cloud});
+ let doc=await a.createNotebook('Two page same image');await sa.bindDoc(doc.id,'google');doc=await a.addPage(doc.id,'grid',doc.pages[0].id);
+ for(const pg of doc.pages)await a.addObject(doc.id,pg.id,createImageObject(await asset()),{bytes:imageBytes});
+ const own=await sa.sync('google');assert.deepEqual(own.changes,{documents:[],inkPages:[],assetPages:[]});
+ const incoming=await sb.sync('google');assert.deepEqual(incoming.changes.documents,[doc.id]);assert.deepEqual(incoming.changes.assetPages.map(x=>x.pageId).sort(),doc.pages.map(x=>x.id).sort());assert.ok(incoming.changes.assetPages.every(x=>x.docId===doc.id));
+ assert.equal([...files.keys()].filter(k=>k.startsWith('a/')).length,1);
+ assert.deepEqual((await sb.sync('google')).changes,{documents:[],inkPages:[],assetPages:[]});
+});

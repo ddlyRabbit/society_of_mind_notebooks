@@ -1,3 +1,4 @@
+import {projectPageCleanup} from './page-cleanup.js';
 import {sha256} from './library.js';
 import {ObjectHistory} from './object-history.js';
 import {MAX_AUDIO_BYTES,MAX_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
@@ -66,7 +67,7 @@ export function findPlacement(objects,w,h,{margin=.055,gap=.027}={}){
  return null;
 }
 function placeObject(doc,page,object){
- const objects=(doc.objects||[]).filter(o=>o.pageId===page.id);let geom=findPlacement(objects,object.w,object.h),shrank=false;
+ const objects=(doc.objects||[]).filter(o=>o.pageId===page.id&&!o.paperBackground);let geom=findPlacement(objects,object.w,object.h),shrank=false;
  if(!geom&&object.kind==='image'){let w=object.w,h=object.h;for(let i=0;i<5&&!geom;i++){w*=.84;h*=.84;if(w<.12||h<.065)break;geom=findPlacement(objects,w,h);if(geom)shrank=true;}}
  if(!geom)throw Error('No room on this page. Move an existing item or select a different page, then try again.');
  return {value:{...object,...geom},shrank};
@@ -94,9 +95,12 @@ export function textLayout(ctx,object,width,height){
  const lines=wrapText(ctx,object.text,Math.max(size*.25,object.w*width-pad*2));
  return {size,pad,lineHeight,lines,requiredHeight:(lines.length*lineHeight+pad*2)/height};
 }
-function renderObject(ctx,o,w,h,image,placeholder=true){
+function renderObject(ctx,o,w,h,image,placeholder=true,projection=null){
  const x=o.x*w,y=o.y*h,bw=o.w*w,bh=o.h*h;ctx.save();ctx.beginPath();ctx.rect(x,y,bw,bh);ctx.clip();
- if(o.kind==='image'){if(image)ctx.drawImage(image,x,y,bw,bh);else if(placeholder){ctx.fillStyle='#efedf4';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#555467';ctx.font=Math.max(10,w*.025)+'px system-ui';ctx.fillText('Image unavailable offline',x+6,y+20,bw-12);}}
+ if(o.cleanup&&projection&&!projection.fallback.has(o.id)){
+  for(const line of projection.lines.get(o.id)||[]){let size=Math.max(1,line.h*h*.78);ctx.fillStyle=o.color;ctx.textBaseline='middle';ctx.textAlign='left';ctx.font='400 '+size+'px Caveat, cursive';const measured=ctx.measureText(line.text).width;if(measured>line.w*w&&measured>0){size*=line.w*w/measured;ctx.font='400 '+Math.max(1,size)+'px Caveat, cursive';}ctx.fillText(line.text,line.x*w,line.y*h+line.h*h*.5);}
+ }
+ else if(o.kind==='image'){if(image)ctx.drawImage(image,x,y,bw,bh);else if(placeholder){ctx.fillStyle='#efedf4';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#555467';ctx.font=Math.max(10,w*.025)+'px system-ui';ctx.fillText('Image unavailable offline',x+6,y+20,bw-12);}}
  else if(o.kind==='audio'){
   ctx.fillStyle='#eeebf8';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#54478b';ctx.font='600 '+Math.max(9,Math.min(w*.026,bh*.32))+'px system-ui';ctx.textBaseline='middle';
   ctx.fillText('▶ Voice note · '+durationText(o.durationMs),x+bw*.06,y+bh*.5,bw*.88);
@@ -114,24 +118,25 @@ async function imageFor(doc,o,readAsset){
  if(await sha256(bytes)!==o.assetHash)throw Error('Image hash mismatch');
  return decodeImage(bytes,o.mime);
 }
-export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false}={}){
+function pageObjects(doc,pageId){const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),background=doc.pages?.find(p=>p.id===pageId)?.paper?.backgroundId;return objects.filter(o=>!o.paperBackground||o.id===background).sort((a,b)=>Number(b.paperBackground===true)-Number(a.paperBackground===true));}
+export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null}={}){
  if((doc.objects||[]).some(o=>o.pageId===pageId&&o.fontFamily==='handwriting'))await ensureHandwritingFont();
- for(const o of (doc.objects||[]).filter(o=>o.pageId===pageId)){
+ for(const o of pageObjects(doc,pageId)){
   let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
   catch(error){if(strict)throw error;}
-  try{renderObject(ctx,o,w,h,image,!strict);}finally{image?.close?.();}
+  try{renderObject(ctx,o,w,h,image,!strict,projection);}finally{image?.close?.();}
  }
 }
 function addLabel(parent,title,control){const label=html('label',{class:'field'});label.append(html('span',{},title),control);parent.append(label);return control;}
 function options(values,value){const select=html('select');for(const [v,label] of values){const option=html('option',{value:v},label);select.append(option);}select.value=String(value);return select;}
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,report=console.error,toast=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,report,toast});this.history=new ObjectHistory(library);this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,canEdit=()=>true,report=console.error,toast=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,canEdit,report,toast});this.history=new ObjectHistory(library);this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.bar=html('div',{class:'object-controls',hidden:''});
-  this.editButton=formButton('Edit',()=>this.editSelected().catch(report));this.playButton=formButton('Play',()=>this.playSelectedAudio().catch(report));this.bar.append(this.editButton,this.playButton,formButton('Delete',()=>this.deleteSelected().catch(report),'danger'));this.frame.append(this.bar);
+  this.editButton=formButton('Edit',()=>this.editSelected().catch(report));this.playButton=formButton('Play',()=>this.playSelectedAudio().catch(report));this.deleteButton=formButton('Delete',()=>this.deleteSelected().catch(report),'danger');this.bar.append(this.editButton,this.playButton,this.deleteButton);this.frame.append(this.bar);
   this.file=html('input',{type:'file',accept:'image/png,image/jpeg,.png,.jpg,.jpeg',hidden:''});document.body.append(this.file);
   this.file.onchange=()=>{const f=this.file.files[0];this.file.value='';if(f)this.insertImage(f).catch(report);};
   this.dialog=html('dialog',{class:'object-dialog'});document.body.append(this.dialog);
@@ -141,15 +146,15 @@ export class ObjectEditor {
   window.addEventListener('pagehide',()=>{this.cancelRecording();this.closePlayer();});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')this.cancelRecording();});
   document.addEventListener('paste',e=>{
-   if(!this.getDoc()||this.dialog.open||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
+   if(!this.canEdit()||!this.getDoc()||this.dialog.open||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
    const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg)$/.test(x.type));
    if(item){e.preventDefault();const file=item.getAsFile();if(file)this.insertImage(file).catch(report);}
   });
  }
- getSelection(){return this.objects.find(o=>o.id===this.selected);}
- async show(doc,page){
+ getSelection(){return this.objects.find(o=>o.id===this.selected&&!o.paperBackground);}
+ async show(doc,page,rawStrokes=[]){
   const version=++this.version,changed=this.docId!==doc.id||this.pageId!==page.id;if(changed)this.clearSelection();if(this.docId!==doc.id)this.closePlayer();
-  this.docId=doc.id;this.pageId=page.id;this.objects=(doc.objects||[]).filter(o=>o.pageId===page.id);this.drag=null;if(!this.getSelection())this.clearSelection();
+  this.docId=doc.id;this.pageId=page.id;this.objects=pageObjects(doc,page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.drag=null;if(!this.getSelection())this.clearSelection();
   const wanted=new Set(this.objects.filter(o=>o.kind==='image').map(o=>o.assetHash));for(const [key,image] of this.images)if(changed||!wanted.has(key)){image.close?.();this.images.delete(key);}
   if(this.objects.some(o=>o.fontFamily==='handwriting'))await ensureHandwritingFont();if(version!==this.version)return;this.paint();
   await Promise.all(this.objects.filter(o=>o.kind==='image'&&!this.images.has(o.assetHash)).map(async o=>{
@@ -159,15 +164,22 @@ export class ObjectEditor {
  }
  paint(preview=null){
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
-  for(const o of this.objects){const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash));}
+  for(const o of this.objects){const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection);}
   this.positionSelection(preview||this.getSelection());
+ }
+ refreshCleanup(rawStrokes){
+  this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);const selected=this.getSelection();if(selected?.cleanup&&!this.cleanupProjection.fallback.has(selected.id)&&!(this.cleanupProjection.lines.get(selected.id)||[]).length)this.clearSelection();this.paint();return this.cleanupProjection.visible;
+ }
+ async addCleanup(doc,page,object){
+  if(!this.canEdit())throw Error('Workspace is read-only.');
+  const result=await this.library.addCleanupObject(doc.id,page.id,object);if(result.created)this.history.record(doc.id,page.id,null,result.object);this.selected=result.object.id;await this.onChange(result.document);return result;
  }
  positionSelection(object){
   if(!object){this.outline.hidden=true;this.bar.hidden=true;return;}
   this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
-  this.bar.hidden=!!this.drag;
+  this.bar.hidden=!!this.drag||!this.canEdit()&&object.kind!=='audio';
   this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=clamp((object.y+object.h)*100+1,1,91)+'%';
-  this.editButton.hidden=object.kind!=='text';this.playButton.hidden=object.kind!=='audio';
+  this.deleteButton.hidden=!this.canEdit();this.editButton.hidden=!this.canEdit()||object.kind!=='text'||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=!this.canEdit()||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
  }
  clearSelection(){if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;this.selected=null;this.outline.hidden=true;this.bar.hidden=true;}
  point(e){const r=this.canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
@@ -175,8 +187,9 @@ export class ObjectEditor {
   if(this.drag||this.history.active||e.button!==0)return;e.preventDefault();
   const p=this.point(e),selected=this.getSelection(),r=this.canvas.getBoundingClientRect();
   const handle=selected&&Math.abs(p.x-selected.x-selected.w)*r.width<25&&Math.abs(p.y-selected.y-selected.h)*r.height<25;
-  const found=handle?selected:objectAt(this.objects,p.x,p.y);
-  if(!found){this.clearSelection();return;}this.selected=found.id;const target=e.currentTarget;target.setPointerCapture?.(e.pointerId);
+  const selectable=this.objects.filter(o=>!o.paperBackground&&(!o.cleanup||this.cleanupProjection?.fallback.has(o.id)||(this.cleanupProjection?.lines.get(o.id)||[]).length));
+  const found=handle?selected:objectAt(selectable,p.x,p.y);
+  if(!found){this.clearSelection();return;}this.selected=found.id;if(!this.canEdit()){this.positionSelection(found);return;}if(found.cleanup&&!this.cleanupProjection?.fallback.has(found.id)){this.positionSelection(found);return;}const target=e.currentTarget;target.setPointerCapture?.(e.pointerId);
   this.drag={pointerId:e.pointerId,target,object:found,start:p,mode:handle?'resize':'move',doc:this.docId,page:this.pageId,preview:found};this.positionSelection(found);
  }
  pointerMove(e){
@@ -186,12 +199,13 @@ export class ObjectEditor {
   d.preview=proposed;this.paint(d.preview);
  }
  async pointerUp(e,cancelled=false){
-  if(this.drag?.pointerId!==e.pointerId)return;const d=this.drag;this.drag=null;this.paint();if(cancelled||d.doc!==this.docId||d.page!==this.pageId)return;
+  if(this.drag?.pointerId!==e.pointerId)return;const d=this.drag;this.drag=null;this.paint();if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId)return;
   const geom=objectGeometry(d.preview),previous=objectGeometry(d.object);if(JSON.stringify(geom)===JSON.stringify(previous))return;
   try{const updated=await this.library.updateObject(d.doc,d.object.id,geom);this.history.record(d.doc,d.page,d.object,updated.objects.find(o=>o.id===d.object.id));await this.onChange(updated);}catch(error){this.report(error);}
  }
- pickImage(){if(!this.getDoc()||!this.getPage())return;this.file.click();}
+ pickImage(){if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.click();}
  async insertImage(file){
+  if(!this.canEdit())throw Error('Workspace is read-only.');
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
   this.toast('Preparing image…');const image=await prepareImage(file),object=createImageObject(image,this.canvas.width/this.canvas.height);
   // Keep edits tied to the page selected when the import began.
@@ -201,11 +215,12 @@ export class ObjectEditor {
  }
  async undo(){return this.changeHistory(false);}
  async redo(){return this.changeHistory(true);}
- async changeHistory(redo){const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return false;const updated=await (redo?this.history.redo(doc.id,page.id):this.history.undo(doc.id,page.id));if(!updated){this.toast(redo?'No object edit to redo.':'No object edit to undo.');return false;}this.clearSelection();await this.onChange(updated);return true;}
+ async changeHistory(redo){if(!this.canEdit())return false;const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return false;const updated=await (redo?this.history.redo(doc.id,page.id):this.history.undo(doc.id,page.id));if(!updated){this.toast(redo?'No object edit to redo.':'No object edit to undo.');return false;}this.clearSelection();await this.onChange(updated);return true;}
  closePlayer(){this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.audioUrl)URL.revokeObjectURL(this.audioUrl);this.audioUrl=null;this.player.hidden=true;}
  async playSelectedAudio(){const object=this.getSelection(),doc=this.getDoc();if(object?.kind!=='audio'||!doc)return;this.closePlayer();const bytes=validateAsset(await this.readAsset(doc,object),object);if(await sha256(bytes)!==object.assetHash)throw Error('Voice recording hash mismatch');if(this.getDoc()?.id!==doc.id)return;this.audioUrl=URL.createObjectURL(new Blob([bytes],{type:object.mime}));this.audio.src=this.audioUrl;this.player.hidden=false;try{await this.audio.play();}catch{/* Native/browser audio controls remain visible for explicit playback. */}}
  cancelRecording(){const state=this.recording;if(!state)return;state.cancelled=true;this.recording=null;clearInterval(state.timer);try{if(state.recorder?.state!=='inactive')state.recorder?.stop();}catch{}state.stream?.getTracks().forEach(track=>track.stop());if(state.startButton)state.startButton.disabled=false;if(state.stopButton)state.stopButton.disabled=true;if(state.status)state.status.textContent='Recording cancelled. No audio was saved.';}
  recordAudio(){
+  if(!this.canEdit())return;
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
   if(!findPlacement((doc.objects||[]).filter(o=>o.pageId===page.id),.62,.09)){this.toast('No room for a voice note on this page. Move an item or choose a different page.');return;}
   if(!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){this.toast('Microphone recording is unavailable here.');return;}
@@ -238,9 +253,9 @@ export class ObjectEditor {
   this.dialog.replaceChildren(wrap);this.dialog.showModal();
  }
  addImage(file){return this.insertImage(file);}
- addText(text='',opts={}){const doc=this.getDoc(),page=this.getPage();if(doc&&page)this.openTextDialog(doc,page,createTextObject(text,opts));}
- async editSelected(){const o=this.getSelection(),doc=this.getDoc(),page=this.getPage();if(o?.kind==='text'&&doc&&page)this.openTextDialog(doc,page,o);}
- async deleteSelected(){const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
+ addText(text='',opts={}){if(!this.canEdit())return;const doc=this.getDoc(),page=this.getPage();if(doc&&page)this.openTextDialog(doc,page,createTextObject(text,opts));}
+ async editSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc(),page=this.getPage();if(o?.kind==='text'&&doc&&page){if(o.cleanup&&!this.cleanupProjection?.fallback.has(o.id))return;this.openTextDialog(doc,page,o);}}
+ async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
  openTextDialog(doc,page,object){
   const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'}),title=html('h2',{},object.id?'Edit typed text':'Type a note');head.append(title,formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head);
   const textarea=html('textarea',{rows:'6',maxlength:'16000',placeholder:'Type here…','aria-label':'Note text'});textarea.value=object.text;addLabel(wrap,'Text',textarea);
@@ -251,7 +266,7 @@ export class ObjectEditor {
   const style=html('div',{class:'object-text-style'}),bold=html('input',{type:'checkbox'}),italic=html('input',{type:'checkbox'});bold.checked=object.bold;italic.checked=object.italic;const lb=html('label'),li=html('label');lb.append(bold,document.createTextNode(' Bold'));li.append(italic,document.createTextNode(' Italic'));style.append(lb,li);wrap.append(style);
   const controls=html('div',{class:'form-actions'});let saving=false;
   const save=formButton(object.id?'Save':'Insert',async()=>{
-   if(saving)return;if(!textarea.value.trim()){this.toast('Enter some text');return;}saving=true;save.disabled=true;
+   if(saving||!this.canEdit())return;if(!textarea.value.trim()){this.toast('Enter some text');return;}saving=true;save.disabled=true;
    try{const patch={text:textarea.value,color:color.value,fontSize:Number(size.value),fontFamily:family.value,align:align.value,bold:bold.checked,italic:italic.checked};
     const value={...object,...patch};if(value.fontFamily==='handwriting')await ensureHandwritingFont();const c=this.canvas.getContext('2d');c.save();const required=textLayout(c,value,this.canvas.width,this.canvas.height).requiredHeight;c.restore();
     const requiredHeight=Math.max(.045,required+.005);if(requiredHeight>.89){this.toast('This text exceeds one page. Split it into separate notes.');return;}

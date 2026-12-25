@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><input type=file id=model><script type=module>
+import {WebQwenMeetingSummary,QWEN_WEB_MODEL,probeWebQwen} from '/web/src/meeting-web-qwen.js';
+window.runModel=async()=>{
+ const capability=await probeWebQwen(),file=document.querySelector('#model').files[0],engine=new WebQwenMeetingSummary(),start=performance.now();
+ if(file.size!==QWEN_WEB_MODEL.bytes)throw Error('Exact model file required');
+ const entries=[{id:'s1',source:'transcript',text:'The group approved releasing the new editor.'},{id:'s2',source:'typed-note',text:'Aman will test the tablet by Friday.'},{id:'s3',source:'transcript',text:'Open question: which scanner format should we use?'},{id:'s4',source:'transcript',text:'The chairs are blue.'}];
+ try{const result=await engine.generate(entries,file);return {capability:capability.available,result,elapsedMs:performance.now()-start}}finally{engine.stop();}
+}
+</script>

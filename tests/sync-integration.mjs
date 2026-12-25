@@ -22,7 +22,9 @@ test('two-device IndexedDB-compatible private sync, durable data, lazy originals
    const a=await new Library({name:'device-a'}).open(),b=await new Library({name:'device-b'}).open(),ia=ink(),ib=ink(),sa=new SyncEngine(a,ia,{cloudAdapter:adapter}),sb=new SyncEngine(b,ib,{cloudAdapter:adapter});
    let note=await a.createNotebook('Test','grid');await sa.bindDoc(note.id,'google');note=await a.addPage(note.id,'dot',note.pages[0].id);const pdfBytes=new TextEncoder().encode('%PDF-1.7\n%%EOF');const pdf=await a.importPdf('sample.pdf',pdfBytes);await sa.bindDoc(pdf.id,'google');
    const opId=crypto.randomUUID();const p=note.pages[1].id;ia.queue(inkDocumentId(note),p,{id:opId,doc:note.id,page:p,time:Date.now(),kind:'add',stroke:{id:opId,tool:'pen',color:'#112233',width:.01,points:[{x:.1,y:.2,pressure:.5}]}});
-   const first=await sa.sync('google');await sb.sync('google');
+   const first=await sa.sync('google');assert.deepEqual(first.changes,{documents:[],inkPages:[],assetPages:[]},'own uploads are not incoming view changes');const incoming=await sb.sync('google');
+   assert.deepEqual([...incoming.changes.documents].sort(),[note.id,pdf.id].sort());assert.deepEqual(incoming.changes.inkPages,[{docId:note.id,pageId:p}]);assert.deepEqual(incoming.changes.assetPages,[]);
+   assert.deepEqual((await sb.sync('google')).changes,{documents:[],inkPages:[],assetPages:[]},'verified archive retry is not a new view change');
    const copy=await b.get(note.id),lazy=(await b.bytes(pdf.id))===null,imported=await sb.ensurePdf(pdf.id);
    await b.movePage(note.id,p,0);await a.deletePage(note.id,p);await sb.sync('google');await sa.sync('google');await sb.sync('google');
    const same=JSON.stringify((await a.get(note.id)).pages)===JSON.stringify((await b.get(note.id)).pages);
@@ -75,4 +77,26 @@ test('single inventory scan per sync; interrupted upload retains pending local o
  const sync=new SyncEngine(lib,ink,{cloudAdapter});await sync.bindDoc(doc.id,'google');
  await assert.rejects(sync.sync('google'),/disconnected/);assert.equal(pending.length,1);
  await sync.sync('google');assert.equal(pending.length,0);assert.equal(lists,2);assert.equal([...map.keys()].filter(x=>x.startsWith('i/')).length,1);
+});
+
+test('verified immutable cache fast path finds fresh events and rejects changed remote hashes',async()=>{
+ const {Library,sha256}=await import('../web/src/library.js'),{SyncEngine}=await import('../web/src/sync.js');
+ const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId:'verified'}],
+ listPrivate:async(p,prefix)=>[...files].filter(([path])=>path.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.bytes.length})),readPrivate:async(p,path)=>files.get(path)?.bytes,uploadPrivate:async(p,path,bytes)=>{const hash=await sha256(bytes);files.set(path,{hash,bytes});return{path,hash};}};
+ const ink={pendingPages:async()=>[],mergeRemote:async()=>{}},lib=await new Library({name:'immutable-fast-cache'}).open(),sync=new SyncEngine(lib,ink,{cloudAdapter:adapter}),doc=await lib.createNotebook('Initial');await sync.bindDoc(doc.id,'google');await sync.sync('google');
+ let runCount=0;const realRun=lib._run.bind(lib);lib._run=(...args)=>{runCount++;return realRun(...args);};
+ const noop=await sync.sync('google');assert.equal(noop.uploaded,0);assert.equal(noop.downloaded,0);assert.ok(runCount<10,runCount);
+ await lib.update(doc.id,{title:'New event'});const fresh=await sync.sync('google');assert.equal(fresh.uploaded,1);
+ const path=[...files.keys()].find(k=>k.startsWith('m/')),row=files.get(path);const bad=new Uint8Array(row.bytes.length);files.set(path,{hash:await sha256(bad),bytes:bad});
+ await assert.rejects(sync.sync('google'),/metadata|JSON|identity|Unexpected/);
+});
+test('account snapshot rechecked after remote metadata read and before applying group',async()=>{
+ const {Library,sha256}=await import('../web/src/library.js'),{SyncEngine}=await import('../web/src/sync.js');let accountId='old',flip=false;
+ const files=new Map(),adapter={listConnections:async()=>[{provider:'google',accountId}],
+ listPrivate:async(p,prefix)=>[...files].filter(([path])=>path.startsWith(prefix)).map(([path,v])=>({path,hash:v.hash,size:v.bytes.length})),
+ readPrivate:async(p,path)=>{const bytes=files.get(path)?.bytes;if(flip)accountId='new';return bytes;},
+ uploadPrivate:async(p,path,bytes)=>{const hash=await sha256(bytes);files.set(path,{hash,bytes});return{path,hash};}};
+ const ink={pendingPages:async()=>[],mergeRemote:async()=>{}},a=await new Library({name:'snapshot-a'}).open(),b=await new Library({name:'snapshot-b'}).open(),sa=new SyncEngine(a,ink,{cloudAdapter:adapter}),sb=new SyncEngine(b,ink,{cloudAdapter:adapter});
+ const note=await a.createNotebook('Private old');await sa.bindDoc(note.id,'google');await sa.sync('google');flip=true;
+ await assert.rejects(sb.sync('google'),/account changed/);assert.equal(await b.get(note.id),undefined);assert.equal(await sb.bindingFor(note.id),null);
 });

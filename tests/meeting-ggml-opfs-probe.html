@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>Selected local GGML OPFS test</title><script type="module">
+window.runFixture=async({kind,cancelAt=0}={})=>new Promise((ok,no)=>{const w=new Worker('./meeting-ggml-opfs-probe.worker.js',{type:'module'});let observed=0;w.onmessage=e=>{if(e.data.progress){observed=Math.max(observed,e.data.progress.loaded);if(observed%100000000<1048576)console.log('model progress',observed);return;}if(e.data.stage){console.log(e.data.stage,e.data.elapsedMs,e.data.heap);return;}w.terminate();if(e.data.error)ok({error:e.data.error,cancelled:e.data.cancelled,observed});else ok(e.data.result);};w.onerror=e=>{w.terminate();no(Error(e.message));};w.postMessage({kind,cancelAt});});
+</script>

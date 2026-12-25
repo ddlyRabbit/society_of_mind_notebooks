@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><script type=module>
+import {WebQwenMeetingSummary,QWEN_WEB_MODEL} from '/web/src/meeting-web-qwen.js';
+window.cancelFirst=async()=>{const controller=new AbortController(),x=new WebQwenMeetingSummary({signal:controller.signal});let observed=0;try{await x.install(p=>{observed=p.loaded;if(observed>=64*1024*1024)controller.abort();});throw Error('Expected cancelled installation')}catch(e){if(!controller.signal.aborted)throw e;return {observed}}finally{x.stop()}};
+window.installResume=async()=>{const x=new WebQwenMeetingSummary();let start=performance.now(),last=0;try{const status=await x.install(p=>{last=p.loaded;if(Math.floor(10*p.loaded/p.total)!==Math.floor(10*(p.loaded-65536)/p.total))console.log('Progress',Math.floor(100*p.loaded/p.total))});return {status,last,ms:performance.now()-start}}finally{x.stop()}};
+window.readReady=async()=>{const x=new WebQwenMeetingSummary();try{return await x.status()}finally{x.stop()}};
+</script>

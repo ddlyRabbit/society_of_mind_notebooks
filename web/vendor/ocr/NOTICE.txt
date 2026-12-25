@@ -1,0 +1,16 @@
+Pleias-OCR Latin handwriting specialist (PleIAs)
+Official model card: https://huggingface.co/PleIAs/Pleias-OCR
+MIT; pinned revision 62cdc1b3e666d80e03c27183315808670ab22a9c.
+Publisher explicitly states all modules are trained from scratch on
+synthetic documents. Vocabulary derived from onnx/vocabs.json SHA-256
+1b827be666595c2f5e573a30416eeaa1facf54aea063f7fc53ce829c3334fe18.
+Model and WASM weights not distributed with app; only explicit consent
+direct downloads of public immutable assets, SHA-256 verified.
+
+ONNX Runtime Web v1.22.0, Microsoft (MIT; see ONNX-LICENSE.txt).
+Unmodified official npm distribution:
+https://www.npmjs.com/package/onnxruntime-web/v/1.22.0
+ort.wasm.bundle.min.mjs SHA-256:
+e53392ea5f0e654acf1866c16564b340661ed5d238f692c3c2bd40b940f924a2
+ort-wasm-simd-threaded.mjs SHA-256:
+30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8

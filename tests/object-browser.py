@@ -49,7 +49,9 @@ with sync_playwright() as p:
     page.reload();page.locator('#inkCanvas').wait_for();assert len(page.evaluate(getobjects))==2
     page.wait_for_function("document.querySelector('#objectCanvas').getContext('2d').getImageData(0,0,document.querySelector('#objectCanvas').width,document.querySelector('#objectCanvas').height).data.some((v,i)=>i%4===3&&v>0)")
     page.screenshot(path='/tmp/som-notebooks-rich-page.png')
-    with page.expect_download() as dl:page.locator('#exportPDF').click()
+    page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
+    page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
+    with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
     output=dl.value.path();assert open(output,'rb').read(5)==b'%PDF-'
     # Verify exported rasterized image actually appears in PDF through rendered pixels.
     page.locator('#pdfInput').set_input_files(output);page.get_by_text('PDF · original unchanged').wait_for()

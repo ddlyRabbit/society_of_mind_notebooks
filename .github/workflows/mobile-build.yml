@@ -2,8 +2,10 @@ name: Mobile build checks
 on:
   push:
     branches: [main]
+    paths: ["android/**", "ios/**", "capacitor.config.json"]
   pull_request:
     branches: [main]
+    paths: ["android/**", "ios/**", "capacitor.config.json"]
   workflow_dispatch:
 permissions:
   contents: read

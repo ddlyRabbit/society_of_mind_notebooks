@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import 'fake-indexeddb/auto';
+import {Library} from '../web/src/library.js';
+import {createStandaloneMicrosoftDrive,validateWebMicrosoftConfig,checkMicrosoftGrant,combineWebCloud} from '../web/src/web-microsoft-drive.js';
+const ORIGIN='https://notebooks.societyofmind.co',LIMIT='Files.ReadWrite.AppFolder',FULL='Files.ReadWrite',tenant='9188040d-6c67-4c5b-b112-36a304b66dad';
+const config={enabled:true,origin:ORIGIN,clientId:'12345678-1234-1234-1234-123456789abc',redirectUri:ORIGIN+'/microsoft-auth-redirect.html',fullAccess:false};
+const bytes=new TextEncoder().encode('%PDF-1.4\n%%EOF\n');const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
+let serial=0;
+function result(account,scopes,expires=Date.now()+3600000){return {scopes,accessToken:'token_'+account,expiresOn:new Date(expires),account:{homeAccountId:'home_'+account,tenantId:tenant}};}
+async function fixture(options={}){
+ delete globalThis.Capacitor;const provider=await import('../web/src/cloud.js?msfixture='+ ++serial);let selected='A',scopes=null,hold=false,release,late=false,finishStream,streamStarted=false,rootSuffix='',shared=false,clear=0,popups=0,silent=0,silentError=false;const calls=[],sessions=new Map(),rows=new Map();let seq=0;
+ class PublicClientApplication{constructor(c){assert.equal(c.cache.cacheLocation,'memoryStorage');assert.equal(c.auth.authority,'https://login.microsoftonline.com/consumers');assert.equal(c.auth.redirectUri,config.redirectUri);assert.equal(c.system.allowPlatformBroker,false);}async initialize(){}async clearCache(){clear++;}async acquireTokenPopup(o){popups++;assert.equal(o.prompt,'select_account');assert.equal(o.redirectUri,config.redirectUri);assert.equal(o.scopes.length,1);const r=result(selected,scopes||o.scopes);if(hold)await new Promise(resolve=>{release=resolve;});return r;}async acquireTokenSilent(o){silent++;assert.ok(o.account.homeAccountId.startsWith('home_'));if(silentError)throw Error('interaction_required');return result(o.account.homeAccountId.slice(-1),scopes||o.scopes);}}
+ globalThis.fetch=async(url,init={})=>{
+  const u=new URL(url),method=init.method||'GET';assert.equal(init.credentials,'omit');calls.push({url:u.href,method,token:init.headers?.Authorization});
+  if(u.hostname==='download.example.test'){
+   assert.equal(init.headers?.Authorization,undefined);const id=u.pathname.slice(1),row=rows.get(id),data=row?.body||bytes;
+   if(late){const stream=new ReadableStream({start(c){streamStarted=true;c.enqueue(data.slice(0,4));finishStream=()=>{c.enqueue(data.slice(4));c.close();};}});return new Response(stream);}
+   return new Response(data);
+  }
+  if(u.hostname==='upload.example.test'){assert.equal(init.headers?.Authorization,undefined);const session=sessions.get(u.pathname.slice(1));assert.ok(session);const body=new Uint8Array(init.body),id='object'+ ++seq;rows.set(id,{id,name:session.name,size:body.length,body,owner:session.owner,file:{mimeType:'application/octet-stream'}});return json({id,name:session.name,size:body.length});}
+  assert.equal(u.hostname,'graph.microsoft.com');assert.equal(init.redirect,'error');const owner=/^Bearer token_([AB])$/.exec(init.headers.Authorization)?.[1];assert.ok(owner);const root='folder!'+owner+rootSuffix,drive='drive_'+owner;
+  if(u.pathname==='/v1.0/me/drive/special/approot')return json({id:root,parentReference:{driveId:drive},shared});
+  if(u.pathname.endsWith('/children')){assert.ok(u.pathname.includes(encodeURIComponent(root))||u.pathname.includes(root)||u.pathname.endsWith('/root/children'));return json({value:[...rows.values()].filter(r=>r.owner===owner).map(({body,owner,...r})=>r)});}
+  if(u.pathname.endsWith('/createUploadSession')){assert.ok(u.pathname.includes(root)||u.pathname.includes(encodeURIComponent(root)));const name=JSON.parse(init.body).item.name,id='session'+ ++seq;sessions.set(id,{name,owner});return json({uploadUrl:'https://upload.example.test/'+id});}
+  const id=decodeURIComponent(u.pathname.split('/').at(-1));if(rows.has(id)){const row=rows.get(id);assert.equal(row.owner,owner);return json({id,size:row.size,file:row.file,parentReference:{id:root},'@microsoft.graph.downloadUrl':'https://download.example.test/'+id});}
+  if(id==='pdf!'+owner)return json({id,size:bytes.length,file:{mimeType:'application/pdf'},parentReference:{id:root},'@microsoft.graph.downloadUrl':'https://download.example.test/'+id});
+  throw Error('Unexpected '+u.href);
+ };
+ const roots=new Map(),rootStore={getItem:k=>roots.get(k)??null,setItem:(k,v)=>roots.set(k,v)};const app=createStandaloneMicrosoftDrive({provider,config:{...config,...options},origin:ORIGIN,rootStore,loader:async()=>({PublicClientApplication})});
+ return {app,provider,calls,rows,setAccount:x=>selected=x,setScopes:x=>scopes=x,setHold:x=>hold=x,release:()=>release(),setLate:x=>late=x,streamStarted:()=>streamStarted,finishStream:()=>finishStream(),setRoot:x=>rootSuffix=x,setShared:x=>shared=x,setSilentError:x=>silentError=x,deps:()=>({clear,popups,silent})};
+}
+test('disabled and invalid configuration; exact personal scope, no broad grants',()=>{
+ assert.equal(validateWebMicrosoftConfig({...config,enabled:false},ORIGIN),null);assert.equal(validateWebMicrosoftConfig(config,'https://evil.example'),null);assert.equal(validateWebMicrosoftConfig({...config,redirectUri:ORIGIN+'/other'},ORIGIN),null);assert.equal(createStandaloneMicrosoftDrive({config:{enabled:false},origin:ORIGIN}).available,false);
+ assert.throws(()=>checkMicrosoftGrant(result('A',[LIMIT,FULL]),'selected'),/exact/);assert.throws(()=>checkMicrosoftGrant({...result('A',[LIMIT]),account:{homeAccountId:'other',tenantId:'work'}},'selected'),/personal/);assert.throws(()=>checkMicrosoftGrant(result('A',[LIMIT],Date.now()+1000),'selected'),/exact/);assert.equal(checkMicrosoftGrant(result('A',[LIMIT,'openid','offline_access']),'selected').mode,'selected');
+});
+test('explicit AppFolder connect, account and immutable Graph private workspace, same account mapping',async()=>{
+ const f=await fixture(),a=f.app.adapter;assert.deepEqual(await a.listConnections(),[]);assert.equal(f.deps().popups,0);await f.app.prepare();assert.equal(f.deps().popups,0);await assert.rejects(()=>a.connect('microsoft','full'),/Whole-drive/);const c=await a.connect('microsoft');assert.deepEqual(c,{provider:'microsoft',mode:'selected',accountId:'drive_A',displayName:'OneDrive',folderId:'folder!A'});assert.equal('accessToken' in c,false);assert.equal(f.deps().popups,1);
+ const entry=await a.uploadPrivate('microsoft','fixture/record',bytes,{accountId:'drive_A'});assert.equal(entry.size,bytes.length);assert.deepEqual(await a.readPrivate('microsoft','fixture/record',{accountId:'drive_A'}),bytes);assert.equal((await a.listPrivate('microsoft','fixture/')).length,1);assert.ok(f.calls.every(r=>!r.url.includes('/root/children')));await assert.rejects(()=>a.listPrivate('microsoft','',{accountId:'drive_B'}),/Reconnect/);
+ await assert.rejects(()=>a.listFiles('microsoft','outside'),/app folder/);assert.deepEqual(await a.download('microsoft','pdf!A',{accountId:'drive_A'}),bytes);f.setRoot('_new');await assert.rejects(()=>a.listPrivate('microsoft'),/folder changed/);f.setRoot('');f.setShared(true);await assert.rejects(()=>a.listPrivate('microsoft'),/shared/);f.setShared(false);await a.disconnect('microsoft');assert.deepEqual(await a.listConnections(),[]);await f.app.prepare();f.setRoot('_replacement');await assert.rejects(()=>a.connect('microsoft'),/Original OneDrive app folder changed/);assert.deepEqual(await a.listConnections(),[]);f.setRoot('');await a.connect('microsoft');
+});
+test('different account reconnect blocked, full mode explicit and not silently downgraded',async()=>{
+ const f=await fixture({fullAccess:true}),a=f.app.adapter;await f.app.prepare();await a.connect('microsoft');const before=f.deps().popups;await assert.rejects(()=>a.connect('microsoft','full'),/Disconnect/);assert.equal(f.deps().popups,before);f.setAccount('B');await assert.rejects(()=>a.connect('microsoft'),/Different OneDrive account/);assert.equal((await a.listConnections())[0].accountId,'drive_A');await a.disconnect('microsoft');await f.app.prepare();await a.connect('microsoft','full');assert.equal((await a.listConnections())[0].accountId,'drive_B');await assert.rejects(()=>a.connect('microsoft'),'full-access');await a.disconnect('microsoft');await f.app.prepare();f.setScopes([LIMIT,FULL]);await assert.rejects(()=>a.connect('microsoft'),/invalid permission/);assert.deepEqual(await a.listConnections(),[]);
+});
+test('late authorization and download cannot cross a disconnected/reconnected account epoch',async()=>{
+ const f=await fixture(),a=f.app.adapter;await f.app.prepare();f.setHold(true);const connecting=a.connect('microsoft');await new Promise(r=>setTimeout(r,10));await a.disconnect('microsoft');f.release();await assert.rejects(connecting,/changed/);assert.equal(f.calls.length,0);assert.deepEqual(await a.listConnections(),[]);
+ f.setHold(false);await f.app.prepare();await a.connect('microsoft');const proof=f.app.capture('drive_A');f.setLate(true);const downloading=a.download('microsoft','pdf!A',{accountId:'drive_A'});while(!f.streamStarted())await new Promise(r=>setTimeout(r,1));await a.disconnect('microsoft');f.setAccount('B');await f.app.prepare();await a.connect('microsoft');f.finishStream();await assert.rejects(downloading,/changed/);assert.throws(()=>f.app.assertSelection(proof),/changed/);assert.equal((await a.listConnections())[0].accountId,'drive_B');
+});
+test('atomic browser Microsoft PDF import retains original binding or rolls back all bytes',async()=>{
+ const lib=new Library();await lib.open();const rest={binding:{provider:'microsoft',accountId:'drive_A'},source:{provider:'microsoft',id:'folder!pdf'},pageCount:2};let calls=0;await assert.rejects(()=>lib.importBoundWebPdf('Private',bytes,{...rest,authorize:()=>++calls<5}),/account changed/);assert.equal((await lib.list()).length,0);const doc=await lib.importBoundWebPdf('Private',bytes,{...rest,authorize:()=>true});assert.equal(doc.provider,'microsoft');assert.deepEqual(await lib.cacheState('binding:'+doc.id),rest.binding);assert.deepEqual(await lib.bytes(doc.id),bytes);
+});

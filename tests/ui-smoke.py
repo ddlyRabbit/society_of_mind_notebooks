@@ -29,21 +29,22 @@ with sync_playwright() as p:
  assert not page.evaluate("document.querySelector('#baseInkCanvas').getContext('2d').getImageData(0,0,document.querySelector('#baseInkCanvas').width,document.querySelector('#baseInkCanvas').height).data.some((v,i)=>i%4===3&&v>0)")
  page.get_by_role('button',name='Page',exact=True).click();page.get_by_label('Page style').select_option('ruled');page.get_by_role('button',name='Add',exact=True).click();page.get_by_text('2 / 2',exact=True).wait_for()
  page.get_by_role('button',name='Pages',exact=True).click();page.get_by_role('button',name='Move page up').last.click();page.get_by_text('1 / 2',exact=True).wait_for();page.get_by_role('button',name='Close dialog').click()
- with page.expect_download() as dl: page.get_by_role('button',name='Export PDF').click()
+ page.get_by_role('button',name='Export PDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click();page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=60000)
+ with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
  output=dl.value.path();assert open(output,'rb').read(5)==b'%PDF-';page.wait_for_timeout(200)
  page.locator('#pdfInput').set_input_files(output);page.get_by_text('PDF · original unchanged').wait_for();page.locator('#inkCanvas').wait_for();page.wait_for_timeout(400)
  assert page.get_by_text('1 / 2',exact=True).is_visible()
  # Import a public HTTPS PDF through the actual URL dialog; network response is a deterministic fixture.
  raw=open(output,'rb').read()
  page.route('https://example.com/scratch.pdf',lambda route:route.fulfill(status=200,body=raw,headers={'content-type':'application/pdf','access-control-allow-origin':'*'}))
- page.get_by_role('button',name='Paste PDF link').click();page.get_by_label('Web PDF address').fill('https://example.com/scratch.pdf')
- page.get_by_role('button',name='Download',exact=True).click();page.get_by_text('scratch',exact=True).first.wait_for();page.wait_for_timeout(400)
+ page.get_by_role('button',name='Import from link').click();page.get_by_label('Web address').fill('https://example.com/scratch.pdf')
+ page.get_by_role('button',name='Preview',exact=True).click();page.get_by_role('button',name='Save private copy').click();page.get_by_text('scratch',exact=True).first.wait_for();page.wait_for_timeout(400)
  assert page.get_by_text('1 / 2',exact=True).is_visible()
  # An opaque attachment URL must display the response filename, not UUID.
  attachment='https://example.com/8ae04fba-dbc2-4aeb-acec-606caa4888de.pdf'
  page.route(attachment,lambda route:route.fulfill(status=200,body=raw,headers={'content-type':'application/pdf','access-control-allow-origin':'*','access-control-expose-headers':'Content-Disposition','content-disposition':'attachment; filename="Robotics reference.pdf"'}))
- page.get_by_role('button',name='Paste PDF link').click();page.get_by_label('Web PDF address').fill(attachment)
- page.get_by_role('button',name='Download',exact=True).click();page.get_by_text('Robotics reference',exact=True).first.wait_for()
+ page.get_by_role('button',name='Import from link').click();page.get_by_label('Web address').fill(attachment)
+ page.get_by_role('button',name='Preview',exact=True).click();page.get_by_role('button',name='Save private copy').click();page.get_by_text('Robotics reference',exact=True).first.wait_for()
  page.screenshot(path='/tmp/som-notebooks-desktop.png')
  # Fresh browser mobile profile independent from desktop.
  mobile=browser.new_context(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,device_scale_factor=2)
@@ -55,7 +56,7 @@ with sync_playwright() as p:
  assert m.get_by_role('button',name='Stroke eraser').is_visible()
  m.screenshot(path='/tmp/som-notebooks-mobile.png')
  m.emulate_media(color_scheme='dark');m.wait_for_timeout(150);m.screenshot(path='/tmp/som-notebooks-mobile-dark.png')
- assert m.evaluate("getComputedStyle(document.body).backgroundColor==='rgb(23, 23, 28)'")
+ assert m.evaluate("getComputedStyle(document.body).backgroundColor==='rgb(19, 20, 25)'")
  assert not errors,errors
  print('PASS: desktop + mobile library/create/draw/persist/undo/reorder/export/import/PDF reader, zero uncaught page errors')
  browser.close()
