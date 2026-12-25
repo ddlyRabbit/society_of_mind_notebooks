@@ -1,0 +1,21 @@
+#ifndef SOM_QWEN_H
+#define SOM_QWEN_H
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+#if defined(__GNUC__)
+#define SOM_QWEN_API __attribute__((visibility("default")))
+#else
+#define SOM_QWEN_API
+#endif
+typedef int32_t (*som_qwen_cancel)(void *context);
+// Uses the exact verified local model and a bounded fixed-purpose prompt.
+// Returns no raw logs. Backend: 1 = native CPU, 2 = Metal layer offload proved.
+SOM_QWEN_API int32_t som_qwen_select(const char *model, const char *prompt, const char *grammar, int32_t metal, som_qwen_cancel cancel, void *context, char *output, size_t capacity, int32_t *backend);
+SOM_QWEN_API void som_qwen_release(void);
+#ifdef __cplusplus
+}
+#endif
+#endif

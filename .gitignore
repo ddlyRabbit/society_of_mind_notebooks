@@ -31,3 +31,8 @@ ios/App/NativeWhisper-SPM/.whisper-staging/
 /macos/.build/
 /macos/Sources/NotebooksMac/Generated*.swift
 /macos/dist/
+/ios/App/NativeQwen-SPM/SomQwen.xcframework/
+/ios/App/NativeQwen-SPM/.source-receipt
+/ios/App/NativeQwen-SPM/.staging/
+
+/web/vendor/meeting-qwen/

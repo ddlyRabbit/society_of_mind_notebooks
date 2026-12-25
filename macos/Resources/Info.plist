@@ -8,6 +8,7 @@
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.3</string>
+<key>NSAudioCaptureUsageDescription</key><string>Record only the application you select for an online meeting, after you explicitly choose Record. No video is received or saved.</string>
 <key>NSMicrophoneUsageDescription</key><string>Record the meeting or spoken notes only when you start recording.</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

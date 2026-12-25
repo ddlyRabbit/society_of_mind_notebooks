@@ -40,7 +40,7 @@ final class BundleAssets:NSObject,WKURLSchemeHandler{
   cfg.userContentController.addUserScript(WKUserScript(source:bridge,injectionTime:.atDocumentStart,forMainFrameOnly:true))
   web=WKWebView(frame:.zero,configuration:cfg);web.navigationDelegate=self;web.uiDelegate=self
   window=NSWindow(contentRect:NSRect(x:0,y:0,width:1120,height:820),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false);window.title="Notebooks";window.minSize=NSSize(width:400,height:480);window.contentView=web;window.center();window.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
-  storage.window=window;cloud.window=window;account.window=window
+  storage.window=window;cloud.window=window;account.window=window;capture.window=window
   inference.emit={ [weak self] event,data in DispatchQueue.main.async{guard let self,let bytes=try? JSONSerialization.data(withJSONObject:data),let json=String(data:bytes,encoding:.utf8) else{return};self.web.evaluateJavaScript("window.__somMacEvent('MeetingInferenceNative','\(event)',\(json))")}}
   web.load(URLRequest(url:URL(string:"capacitor://localhost/index.html")!))
  }
@@ -73,6 +73,9 @@ final class BundleAssets:NSObject,WKURLSchemeHandler{
  func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error){membership?.navigationDidFail()}
  func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){
   guard CommandLine.arguments.contains("--som-mac-smoke") else{return}
+  let recordingPanelProof=RecordingFloatingSurface.smoke()
+  let nativeFolderProof:Any
+  do{nativeFolderProof=try PortableFolderSmoke.run()}catch{nativeFolderProof=["error":"Native portable folder fixture failed"]}
   let js="""
   let start=Date.now();while(!document.getElementById('quickNote')?.onclick&&Date.now()-start<20000)await new Promise(r=>setTimeout(r,100));
   const button=document.getElementById('quickNote');if(button?.onclick)button.click();
@@ -80,12 +83,22 @@ final class BundleAssets:NSObject,WKURLSchemeHandler{
   const model=await Capacitor.Plugins.MeetingInferenceNative.probe();
   return {origin:location.origin,secure:isSecureContext,crypto:!!crypto.subtle,idb:!!indexedDB,canvas:!!document.querySelector('canvas'),model,editorLoaded:!!document.getElementById('editor')&&!document.getElementById('editor').hidden};
   """
-  web.callAsyncJavaScript(js,arguments:[:],in:nil,contentWorld:.page){result in
-    let value:Any,error:String
-    switch result{case .success(let v):value=v;error="";case .failure(let e):value=NSNull();error=e.localizedDescription}
-    if let bytes=try? JSONSerialization.data(withJSONObject:["result":value,"error":error]){FileHandle.standardOutput.write(bytes);FileHandle.standardOutput.write(Data("\n".utf8))}
-    NSApp.terminate(nil)
+  Task{@MainActor in
+     let value:Any,error:String
+     do{value=(try await web.callAsyncJavaScript(js,arguments:[:],in:nil,contentWorld:.page)) ?? NSNull();error=""}
+     catch let failure{value=NSNull();error=failure.localizedDescription}
+     let audioImportProof:Any
+     do{audioImportProof=try await Task.detached(priority:.userInitiated){try MeetingAudioImportSmoke.run()}.value}catch{audioImportProof=["error":"Synthetic long compressed audio importer failed"]}
+     let onlineProof:Any
+     if #available(macOS 15.0,*){do{onlineProof=try await OnlineAudioSmoke.run()}catch{onlineProof=["error":"Synthetic native audio encoder failed"]}}else{onlineProof=["unsupported":true]}
+     if let bytes=try? JSONSerialization.data(withJSONObject:["result":value,"error":error,"nativeFolderProof":nativeFolderProof,"recordingPanelProof":recordingPanelProof,"onlineAudioProof":onlineProof,"audioImportProof":audioImportProof]){FileHandle.standardOutput.write(bytes);FileHandle.standardOutput.write(Data("\n".utf8))}
+     NSApp.terminate(nil)
   }
  }
 }
-let app=NSApplication.shared,delegate=AppController();app.setActivationPolicy(.regular);app.delegate=delegate;app.run()
+// AppKit enters on the process main thread. Establish the actor scope explicitly
+// rather than asking the compiler to infer isolation for top-level statements.
+MainActor.assumeIsolated {
+ let app=NSApplication.shared,delegate=AppController()
+ app.setActivationPolicy(.regular);app.delegate=delegate;app.run()
+}

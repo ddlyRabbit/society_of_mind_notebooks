@@ -13,9 +13,21 @@
   const {NativeSpeech}=await import('./src/meeting-native-inference.js'),r=new NativeSpeech();try{
    await r.install('native-whisper-base-q5_1');const clip=await fetch('./meeting-ci-speech.wav',{credentials:'omit'});if(!clip.ok)throw Error('Synthetic smoke fixture missing');const bytes=await clip.arrayBuffer();
    const output=await r.transcribe('native-whisper-base-q5_1',new Uint8Array(bytes));if(output.backend!=='native-cpu'||!output.segments?.some(s=>/robot|safe|notes/i.test(s.text)))throw Error('Actual native simulator speech inference did not recognize the synthetic fixture');
-   const summary=await api.summaryStatus();if(summary.available||summary.modelId!=='qwen3.5-2b')throw Error('Unverified alternate generative model enabled');
+   const summary=await api.summaryStatus({requestId:crypto.randomUUID()});if(summary.modelId!=='qwen3.5-2b'||summary.installed===true&&summary.verified!==true)throw Error('Unverified alternate generative model enabled');
    return {ok:true,backend:output.backend,segments:output.segments.length,modelInstalled:true,explicitConsent:true,qwenFallback:true};
   }finally{r.stop();}
+ }
+
+ if(stage==='qwen'){
+  const api=globalThis.Capacitor?.Plugins?.MeetingInferenceNative;if(!api)throw Error('Actual native Qwen bridge missing');
+  const cap=await api.summaryCapability();if(cap.compiled!==true||cap.available!==true||cap.modelId!=='qwen3.5-2b'||cap.bytes!==1396198496)throw Error('Native Qwen capability missing');
+  let denied=false;try{await api.installSummary({requestId:crypto.randomUUID(),consent:false});}catch{denied=true;}if(!denied)throw Error('Qwen installation allowed without explicit consent');
+  const {AppleQwenSummary}=await import('./src/meeting-native-inference.js');const q=new AppleQwenSummary();try{
+   const ready=await q.install();if(!ready.verified||!ready.installed)throw Error('Native Qwen grounded self-test not verified');
+   const evidence=[{id:'d1',text:'The team approved the blue cover for release.',source:'transcript'},{id:'a1',text:'Aman will test the camera tomorrow.',source:'typed-note'},{id:'q1',text:'Open question: what is the budget?',source:'transcript'}];
+   const result=await q.selectSources(evidence);if(result.modelId!=='qwen3.5-2b'||result.verified!==true||!result.selection.decisions.includes('d1')||!result.selection.actions.includes('a1')||!result.selection.questions.includes('q1'))throw Error('Actual native Qwen model did not return grounded categories');
+   return {ok:true,modelId:result.modelId,backend:result.backend,verified:true,categories:Object.keys(result.selection).length};
+  }finally{q.stop()}
  }
 
  const scope='a'.repeat(64),other='b'.repeat(64),key='som-meeting-native-test-id';

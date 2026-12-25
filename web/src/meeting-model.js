@@ -2,6 +2,8 @@
 export const RECORDINGS='meetingSessions', CHUNKS='meetingChunks', TRANSCRIPT='meetingTranscript', SUMMARY='meetingSummary', INK='meetingInk', SETTINGS='meetingSettings', TRANSCRIPT_STATE='meetingTranscriptState', DELETED='meetingAudioDeletion';
 export const CHUNK_MS=15000, MAX_CHUNK_BYTES=2*1024*1024, MAX_RECORD_MS=8*60*60*1000, MAX_SEGMENTS=4000;
 export const AUDIO_MIMES=['audio/mp4','audio/webm','audio/ogg','audio/wav'];
+export const AUDIO_SOURCES=['microphone','remote','eligible-app-playback','imported-recording'];
+export function audioSource(value){if(value==null)return 'microphone';if(!AUDIO_SOURCES.includes(value))throw Error('Unsupported audio source');return value;}
 const SAFE_ID=/^[\w-]{1,90}$/;
 export function validId(id){if(typeof id!=='string'||!SAFE_ID.test(id))throw Error('Invalid recording identity');return id;}
 export function integer(n,min=0,max=Number.MAX_SAFE_INTEGER){if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Invalid recording timing or size');return n;}
@@ -11,16 +13,30 @@ export async function sha256(bytes){const raw=bytes instanceof Blob?await bytes.
 export function scopeIdentity({docId,sectionId,binding}){return [validId(docId),validId(sectionId),binding?.provider??'local',String(binding?.accountId??'device-only')];}
 export async function scopeHash(authority){return sha256(new TextEncoder().encode(JSON.stringify(scopeIdentity(authority))));}
 export function scopeKey(scope,id){if(!/^[a-f0-9]{64}$/.test(scope))throw Error('Invalid private audio scope');return scope+'/'+validId(id);}
-export function chunkRecord(rec){if(!/^[a-f0-9]{64}$/.test(rec.sha256))throw Error('Invalid audio digest');return {recordingId:validId(rec.recordingId),index:integer(rec.index,0,4095),startMs:integer(rec.startMs,0,MAX_RECORD_MS),durationMs:integer(rec.durationMs,1,300000),mime:audioMime(rec.mime),size:integer(rec.size,1,MAX_CHUNK_BYTES),sha256:rec.sha256};}
+export function chunkRecord(rec){if(!/^[a-f0-9]{64}$/.test(rec.sha256))throw Error('Invalid audio digest');return {recordingId:validId(rec.recordingId),index:integer(rec.index,0,4095),startMs:integer(rec.startMs,0,MAX_RECORD_MS),durationMs:integer(rec.durationMs,1,300000),mime:audioMime(rec.mime),source:audioSource(rec.source),size:integer(rec.size,1,MAX_CHUNK_BYTES),sha256:rec.sha256};}
 export function chunkId(id,i){return validId(validId(id)+'-'+integer(i,0,4095));}
 export function timelineGap(chunks,activeEndMs=0){const ordered=[...chunks].sort((a,b)=>a.startMs-b.startMs||a.index-b.index), gaps=[];let end=0;for(const c of ordered){if(c.startMs>end+120)gaps.push({fromMs:end,toMs:c.startMs});end=Math.max(end,c.startMs+c.durationMs);}if(activeEndMs>end+120)gaps.push({fromMs:end,toMs:activeEndMs});return gaps;}
-export function transcriptSegment(x){return {recordingId:validId(x.recordingId),chunkIndex:integer(x.chunkIndex,0,4095),startMs:integer(x.startMs,0,MAX_RECORD_MS),endMs:integer(x.endMs,x.startMs,MAX_RECORD_MS+60000),speaker:normalizeText(x.speaker,40)||'Unknown speaker',speakerSuggested:!!x.speakerSuggested,text:normalizeText(x.text,1400),engine:normalizeText(x.engine,40)||'manual'};}
+export function transcriptSegment(x){return {recordingId:validId(x.recordingId),chunkIndex:integer(x.chunkIndex,0,4095),source:audioSource(x.source),startMs:integer(x.startMs,0,MAX_RECORD_MS),endMs:integer(x.endMs,x.startMs,MAX_RECORD_MS+60000),speaker:normalizeText(x.speaker,40)||'Unknown speaker',speakerSuggested:!!x.speakerSuggested,overlapUncertain:!!x.overlapUncertain,languageUncertain:!!x.languageUncertain,...(/^[a-z]{2,3}$/.test(x.languageCode||'')?{languageCode:x.languageCode}:{}),...(Number.isFinite(x.languageConfidence)&&x.languageConfidence>=0&&x.languageConfidence<=1?{languageConfidence:x.languageConfidence}:{}),text:normalizeText(x.text,1400),engine:normalizeText(x.engine,40)||'manual'};}
 export function sortedRecords(records,col,id){return Object.entries(records?.[col]||{}).filter(([,r])=>r.recordingId===id).map(([key,r])=>({...r,id:key})).sort((a,b)=>(a.startMs??a.index??0)-(b.startMs??b.index??0));}
+const echoText=text=>String(text??'').normalize('NFKC').toLocaleLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
+export function matchingDigitalEcho(existing,candidate){
+ const source=audioSource(candidate.source),remote=s=>s==='remote'||s==='eligible-app-playback',normalized=echoText(candidate.text);
+ // Never collapse short reactions or unrelated imported/legacy recordings.
+ // Preserve both raw source tracks; only avoid a second automatically
+ // generated copy of a long identical passage with overlapping timing.
+ if(normalized.length<20||!(source==='microphone'||remote(source)))return null;
+ for(const prior of existing||[]){if(prior.engine==='manual')continue;const old=audioSource(prior.source);if(!((source==='microphone'&&remote(old))||(remote(source)&&old==='microphone')))continue;
+  const duration=Math.min(candidate.endMs-candidate.startMs,prior.endMs-prior.startMs);if(duration<=0)continue;
+  const overlap=Math.min(candidate.endMs+200,prior.endMs+200)-Math.max(candidate.startMs-200,prior.startMs-200);
+  if(overlap>=duration*.65&&echoText(prior.text)===normalized)return prior.id;
+ }
+ return null;
+}
 const decisionRe=/\b(decid(?:e|ed)|agreed|approved|resolved|concluded|will proceed|go ahead|selected)\b/i;
 const actionRe=/\b(action item|follow up|to do|will\s+(?:send|prepare|review|check|share|schedule|update|finish|deliver|draft|contact|complete)|needs? to|assigned|please\s+(?:send|prepare|review|check|share|schedule|update|finish|deliver|draft|contact|complete))\b/i;
 const deadlineRe=/\b(?:by|on|before|due)\s+(?:\d{4}-\d{2}-\d{2}|(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|(?:tomorrow|today|next week)|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:,?\s+\d{4})?)/i;
 const explicitOwnerRe=/^(?:([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\s+(?:will|needs? to|is assigned to)|(?:owner|assigned to):\s*([\p{L}][\p{L} .'-]{0,40}))/u;
-function evidence(seg){return {id:validId(seg.id),startMs:integer(seg.startMs,0,MAX_RECORD_MS),quote:normalizeText(seg.text,360)};}
+function evidence(seg){return {id:validId(seg.id),startMs:integer(seg.startMs,0,MAX_RECORD_MS),quote:normalizeText(seg.text,360),audioSource:audioSource(seg.source)};}
 function extractOwner(text){const m=explicitOwnerRe.exec(text);if(!m)return 'Unknown';const value=normalizeText(m[1]||m[2],50);if(m[1]&&/^(?:I|We|You|They|He|She|It|Someone|Anyone|Everyone|Nobody|The|Team|Our|My)\b/i.test(value))return 'Unknown';return value||'Unknown';}
 function extractDeadline(text){const m=deadlineRe.exec(text)||/\b(?:tomorrow|today|next week|next month)\b/i.exec(text);return m?normalizeText(m[0],80):'Unknown';}
 // Extractive, conservative: no invented narrative, assignment or inferred dates.
@@ -32,7 +48,7 @@ export function extractSummary(segments,{maxItems=16}={}){
  for(const seg of segments){const text=normalizeText(seg.text,1400);if(!text||unique.has(text.toLowerCase()))continue;unique.add(text.toLowerCase());const item=evidence(seg),words=significantWords(text);
   const uncertainDecision=/\b(?:no decision|not yet decided|haven['’]t decided|hasn['’]t decided|did not decide|didn['’]t decide|not agreed|nobody agreed|could decide|might decide|should decide|proposed|suggested)\b/i.test(text);
   const uncertainAction=/\b(?:nobody|no one)\s+(?:will|agreed|committed)|\b(?:may|might|could)\s+(?:send|prepare|review|check|share|schedule|update|finish|deliver|draft|contact|complete)/i.test(text);
-  const decision=decisionRe.test(text)&&!uncertainDecision,action=actionRe.test(text)&&!uncertainAction;
+  const decision=decisionRe.test(text)&&!uncertainDecision&&!seg.overlapUncertain&&!seg.languageUncertain,action=actionRe.test(text)&&!uncertainAction&&!seg.overlapUncertain&&!seg.languageUncertain;
   if(decision&&decisions.length<maxItems)decisions.push(item);
   if(action&&actions.length<maxItems)actions.push({...item,owner:extractOwner(text),deadline:extractDeadline(text)});
   if(words.length){for(const w of words)frequency.set(w,(frequency.get(w)||0)+1);candidates.push({item,words,decision,action,text});}
@@ -49,7 +65,7 @@ export function extractSummary(segments,{maxItems=16}={}){
   if(!best)break;overview.push(best.item);chosenIds.add(best.item.id);for(const w of best.words)chosenWords.add(w);buckets.set(best.bucket,(buckets.get(best.bucket)||0)+1);
  }
  overview.sort((a,b)=>a.startMs-b.startMs);
- return {schema:1,method:'local-extractive',generatedAt:Date.now(),overview,decisions,actions,limitations:'Extracted from transcript, not a verified meeting record. Review every item. Unknown means no explicit owner or deadline was identified.'};
+ return {schema:1,method:'local-extractive',generatedAt:Date.now(),overview,decisions,actions,transcriptUncertainty:segments.filter(s=>s.overlapUncertain||s.languageUncertain).length,limitations:'Extracted from transcript, not a verified meeting record. Review every item. Unknown means no explicit owner or deadline was identified.'};
 }
 // Summary sources remain distinct. A user's notes may disagree with a spoken
 // statement, and an OCR draft is not a verified commitment. Never merge them
@@ -67,7 +83,7 @@ export function summarizeMeetingSources(segments,noteEvidence={},{maxItems=16}={
  }
  unprocessed+=Math.max(0,items.length-1000);
  const notes=extractSummary(noteSegments,{maxItems:Math.min(8,maxItems)});
- const restore=x=>({...x,...sourceById.get(x.id),id:sourceById.get(x.id)?.sourceId||x.id});
+ const restore=x=>{const {audioSource,...item}=x;return {...item,...sourceById.get(x.id),id:sourceById.get(x.id)?.sourceId||x.id};};
  return {...transcript,method:'local-extractive-with-notes',overview:transcript.overview.map(x=>({...x,source:'transcript'})),decisions:transcript.decisions.map(x=>({...x,source:'transcript'})),actions:transcript.actions.map(x=>({...x,source:'transcript'})),
   noteHighlights:notes.overview.map(restore),noteDecisions:notes.decisions.map(restore),noteActions:notes.actions.map(restore),
   noteCoverage:{included:noteSegments.length,omittedUncertain:uncertain,omittedUnprocessed:unprocessed},

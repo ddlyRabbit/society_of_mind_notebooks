@@ -14,20 +14,25 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
         .init(name:"probe",returnType:CAPPluginReturnPromise),.init(name:"start",returnType:CAPPluginReturnPromise),
         .init(name:"invalidate",returnType:CAPPluginReturnPromise),.init(name:"pause",returnType:CAPPluginReturnPromise),.init(name:"resume",returnType:CAPPluginReturnPromise),
         .init(name:"stop",returnType:CAPPluginReturnPromise),.init(name:"status",returnType:CAPPluginReturnPromise),
-        .init(name:"readChunk",returnType:CAPPluginReturnPromise),.init(name:"purge",returnType:CAPPluginReturnPromise)
+        .init(name:"readChunk",returnType:CAPPluginReturnPromise),.init(name:"purge",returnType:CAPPluginReturnPromise),.init(name:"setFloatingTimer",returnType:CAPPluginReturnPromise),.init(name:"onlineCapability",returnType:CAPPluginReturnPromise),.init(name:"selectOnlineSource",returnType:CAPPluginReturnPromise)
     ]
     private let engine = MeetingRecorder.shared
     private var startEpoch=0
+    @MainActor private var activity:MeetingLiveSurface{MeetingLiveSurface.shared}
     private func identity(_ call: CAPPluginCall) throws -> (String,String) {
         guard let scope=call.getString("scope"),let id=call.getString("id"),MeetingRecorder.valid(scope,id) else { throw MeetingRecorder.failure("Invalid private recording identity") }
         return (scope,id)
     }
-    @objc public func probe(_ call:CAPPluginCall){call.resolve(["available":true,"background":true])}
+    public override func load(){DispatchQueue.main.async{self.activity.clearStale()}}
+    @objc public func probe(_ call:CAPPluginCall){DispatchQueue.main.async{call.resolve(["available":true,"background":true,"persistentTimer":self.activity.available ? "system-live-activity":"unavailable"])}}
+    @objc public func setFloatingTimer(_ call:CAPPluginCall){DispatchQueue.main.async{guard let enabled=call.getBool("enabled") else{call.reject("Invalid timer preference");return};self.activity.setEnabled(enabled);call.resolve()}}
+    @objc public func onlineCapability(_ call:CAPPluginCall){call.resolve(["supported":false,"reason":"iPhone and iPad cannot universally capture private third-party meeting app audio. Import permitted audio or use the microphone where allowed."])}
+    @objc public func selectOnlineSource(_ call:CAPPluginCall){call.reject("Digital third-party meeting audio is not available on this platform")}
     @objc public func start(_ call:CAPPluginCall) {
         DispatchQueue.main.async {
             do {
                 let (scope,id)=try self.identity(call)
-                guard call.getBool("consent")==true, UIApplication.shared.applicationState == .active else {throw MeetingRecorder.failure("Start recording from the visible consent screen")}
+                guard (call.getString("mode") ?? "in-person")=="in-person",call.getBool("consent")==true, UIApplication.shared.applicationState == .active else {throw MeetingRecorder.failure("Start recording from the visible consent screen")}
                 guard !self.engine.busy else {throw MeetingRecorder.failure("Another meeting recording is active")}
                 self.engine.busy=true;self.startEpoch += 1;let epoch=self.startEpoch
                 AVAudioSession.sharedInstance().requestRecordPermission { allowed in
@@ -35,6 +40,7 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
                         do {
                             guard self.startEpoch == epoch else { call.reject("Private recording authorization changed");return };guard allowed, UIApplication.shared.applicationState == .active else {throw MeetingRecorder.failure("Microphone permission denied or app no longer visible")}
                             try self.engine.start(scope:scope,id:id)
+                            self.activity.bind{[weak self] in guard let self else{return nil};return try? self.engine.status(scope:scope,id:id)}
                             call.resolve(["state":"recording"])
                         } catch { self.engine.failedStart(); call.reject(error.localizedDescription) }
                     }
@@ -43,13 +49,13 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
         }
     }
     private func command(_ call:CAPPluginCall,_ action:(String,String)throws->Void){
-        do{let (scope,id)=try identity(call);try action(scope,id);call.resolve()}catch{call.reject(error.localizedDescription)}
+        do{let (scope,id)=try identity(call);try action(scope,id);self.activity.refresh();call.resolve()}catch{call.reject(error.localizedDescription)}
     }
-    @objc public func invalidate(_ call:CAPPluginCall){DispatchQueue.main.async{self.startEpoch += 1;self.engine.invalidate();call.resolve()}}
+    @objc public func invalidate(_ call:CAPPluginCall){DispatchQueue.main.async{self.startEpoch += 1;self.activity.end();self.engine.invalidate();call.resolve()}}
     @objc public func pause(_ call:CAPPluginCall){DispatchQueue.main.async{self.command(call,self.engine.pause)}}
     @objc public func resume(_ call:CAPPluginCall){DispatchQueue.main.async{self.command(call,self.engine.resume)}}
     @objc public func stop(_ call:CAPPluginCall){DispatchQueue.main.async{self.command(call,self.engine.stop)}}
-    @objc public func status(_ call:CAPPluginCall){DispatchQueue.main.async{do{let(s,i)=try self.identity(call);let m=try self.engine.status(scope:s,id:i);call.resolve(m)}catch{call.reject("Private recording journal unavailable")}}}
+    @objc public func status(_ call:CAPPluginCall){DispatchQueue.main.async{do{let(s,i)=try self.identity(call);var m=try self.engine.status(scope:s,id:i);m["persistentTimerActive"]=self.activity.active;call.resolve(m)}catch{call.reject("Private recording journal unavailable")}}}
     @objc public func readChunk(_ call:CAPPluginCall){DispatchQueue.main.async{
         do{let(s,i)=try self.identity(call);guard let index=call.getInt("index") else{throw MeetingRecorder.failure("Invalid audio chunk")};let bytes=try self.engine.chunk(scope:s,id:i,index:index);call.resolve(["base64":bytes.base64EncodedString()])}
         catch{call.reject("Private audio chunk unavailable")}
@@ -148,7 +154,7 @@ private final class MeetingRecorder: NSObject, AVAudioRecorderDelegate {
     func status(scope:String,id:String)throws->[String:Any]{
         let d=try directory(scope,id)
         guard fm.fileExists(atPath:journal(d).path) else{return ["state":"missing","chunks":[[String:Any]]()]}
-        if liveScope==scope,liveId==id{var copy=state;copy["elapsedMs"]=timeline();return copy}
+        if liveScope==scope,liveId==id{var copy=state;copy["elapsedMs"]=timeline();let chunks=state["chunks"] as? [[String:Any]] ?? [];copy["recordedMs"]=chunks.reduce(0){$0+($1["durationMs"] as? Int ?? 0)}+Int((recorder?.currentTime ?? 0)*1000);return copy}
         var record=try load(d);guard record["scope"] as? String==scope,record["id"] as? String==id else{throw Self.failure("Recording identity mismatch")}
         if let pending=record["pendingFinalize"] as? [String:Any],var chunks=record["chunks"] as? [[String:Any]],let index=pending["index"] as? Int,index==chunks.count,let size=pending["size"] as? Int {
             let target=d.appendingPathComponent("chunk-\(index).m4a"),tmp=d.appendingPathComponent("current.tmp.m4a")

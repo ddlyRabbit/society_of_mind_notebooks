@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {IDBFactory} from 'fake-indexeddb';
 import {MeetingStorage,MeetingCloud,audioPath,deletionPath,deletionBytes} from '../web/src/meeting-storage.js';
-import {scopeHash,sha256,extractSummary,summarizeMeetingSources,timelineGap,chunkRecord,transcriptSegment} from '../web/src/meeting-model.js';
+import {scopeHash,sha256,extractSummary,summarizeMeetingSources,matchingDigitalEcho,timelineGap,chunkRecord,transcriptSegment} from '../web/src/meeting-model.js';
 import {configureCloudForTests,physicalName,deletePrivateAudioSession} from '../web/src/cloud.js';
 const id='6f4d0cb0-8232-4af6-b38c-7fc8c460e937',id2='5f4d0cb0-8232-4af6-b38c-7fc8c460e937';
 const authority={docId:'doc1',sectionId:'sec1',binding:{provider:'google',accountId:'account1'}},bytes=Uint8Array.from([1,2,3,4,5,6]);
@@ -64,4 +64,11 @@ test('mixed-source summary keeps conflicting note and transcript evidence separa
  assert.equal(out.noteActions[0].source,'handwritten-note');assert.equal(out.noteActions[0].pageId,'p2');
  assert.deepEqual(out.noteCoverage,{included:4,omittedUncertain:2,omittedUnprocessed:1});assert.equal(JSON.stringify({segments,notes}),before);
  assert.ok(!JSON.stringify(out).includes('cancel the report')&&!JSON.stringify(out).includes('unscored OCR guess'));
+});
+
+test('digital echo suppression is exact long text + overlapping different sources only',()=>{
+ const remote={id:'remote1',source:'remote',startMs:1000,endMs:3800,text:'Alice will send the report by Friday.'};
+ const mic={source:'microphone',startMs:1200,endMs:4000,text:'Alice will send the report by Friday!'};
+ assert.equal(matchingDigitalEcho([remote],mic),'remote1');assert.equal(matchingDigitalEcho([remote],{...mic,startMs:6000,endMs:8500}),null);assert.equal(matchingDigitalEcho([remote],{...mic,source:'remote'}),null);assert.equal(matchingDigitalEcho([remote],{...mic,source:'imported-recording'}),null);assert.equal(matchingDigitalEcho([{...remote,text:'Yes.'}],{...mic,text:'Yes.'}),null);assert.equal(matchingDigitalEcho([{...remote,engine:'manual'}],mic),null);
+ assert.equal(transcriptSegment({recordingId:id,chunkIndex:1,source:'remote',startMs:0,endMs:1000,text:'hello'}).source,'remote');
 });

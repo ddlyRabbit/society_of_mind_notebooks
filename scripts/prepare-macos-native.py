@@ -56,3 +56,11 @@ membership=(app/'MembershipNative.swift').read_text().replace('import UIKit','im
 membership=membership.replace('guard let scene=UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene}).first(where:{$0.activationState == .foregroundActive}) else{throw StoreFailure.unavailable}\n                    try await AppStore.showManageSubscriptions(in:scene);reply=["ok":true]','guard let url=URL(string:"https://apps.apple.com/account/subscriptions"),NSWorkspace.shared.open(url) else{throw StoreFailure.unavailable};reply=["ok":true]')
 assert not any(x in membership for x in ('UIKit','UIApplication','UIWindowScene'))
 (out/'GeneratedMembership.swift').write_text('// Generated Mac StoreKit receipt-gated source; explicit store setup required.\n'+membership)
+
+folder=(app/'WorkspaceNative.swift').read_text().split('// BEGIN SHARED PORTABLE MEETING FOLDER')[1].split('// END SHARED PORTABLE MEETING FOLDER')[0]
+assert 'enum PortableMeetingFolder' in folder and 'CAPPlugin' not in folder
+(out/'GeneratedPortableFolder.swift').write_text('import Foundation\nimport CryptoKit\nimport Darwin\n'+folder)
+
+audio=(app/'WorkspaceNative.swift').read_text().split('// BEGIN SHARED APPLE MEETING AUDIO IMPORT')[1].split('// END SHARED APPLE MEETING AUDIO IMPORT')[0]
+assert 'class AppleMeetingAudioImport' in audio
+(out/'GeneratedAudioImport.swift').write_text('import Foundation\nimport AVFoundation\n'+audio)

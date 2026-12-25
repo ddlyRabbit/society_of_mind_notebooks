@@ -198,6 +198,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: bash scripts/prepare-native-qwen-apple.sh
       - run: npx cap sync ios
       - name: Verify disabled native credential logging
         run: python3 -c "import json; assert json.load(open('ios/App/App/capacitor.config.json'))['loggingBehavior']=='none'"
@@ -206,9 +207,13 @@ jobs:
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Notebooks.xcarchive" CODE_SIGNING_ALLOWED=NO archive
           app="$RUNNER_TEMP/Notebooks.xcarchive/Products/Applications/App.app"
           test -f "$app/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/MeetingStatus.appex/MeetingStatus"
+          test "$(/usr/libexec/PlistBuddy -c 'Print NSSupportsLiveActivities' "$app/Info.plist")" = true
           lipo -archs "$app/App" | grep arm64
           test -f "$app/Frameworks/whisper.framework/whisper"
           xcrun vtool -show-build "$app/Frameworks/whisper.framework/whisper" | grep -E 'minos 15\.0'
+          test -f "$app/Frameworks/SomQwen.framework/SomQwen"
+          xcrun vtool -show-build "$app/Frameworks/SomQwen.framework/SomQwen" | grep -E 'minos 15\.0'
           ditto -c -k --keepParent "$RUNNER_TEMP/Notebooks.xcarchive" "$RUNNER_TEMP/Notebooks-unsigned.xcarchive.zip"
       - uses: actions/upload-artifact@v4
         with:

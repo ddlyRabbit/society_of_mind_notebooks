@@ -42,3 +42,42 @@ export function mergeUtteranceSegments(existing,fresh,offsetSeconds=0,durationSe
  }
  return out.sort((a,b)=>a.start-b.start||a.end-b.end);
 }
+
+// Whisper's language token distribution is scored locally on the first decoder
+// step. Never substitute a default English token if automatic detection fails.
+export function chooseWhisperLanguage(logits,langToId){
+ if(!(logits instanceof Float32Array||logits instanceof Float64Array)||!langToId||typeof langToId!=='object')throw Error('Automatic language detection unavailable');
+ const list=[];for(const [tag,id] of Object.entries(langToId)){const match=/^<\|([a-z]{2,3})\|>$/.exec(tag);if(match&&Number.isSafeInteger(id)&&id>=0&&id<logits.length&&Number.isFinite(logits[id]))list.push({code:match[1],score:logits[id]});}
+ if(!list.length)throw Error('Automatic language detection returned no supported language token');
+ list.sort((a,b)=>b.score-a.score);const best=list[0],denominator=list.reduce((total,x)=>total+Math.exp(x.score-best.score),0);
+ return {code:best.code,confidence:1/denominator,uncertain:1/denominator<.5};
+}
+
+export async function decodeWhisperUtterance(activePipeline,TensorClass,samples,pack){
+ // Transformers.js 3.7.2 defaults to English when language is absent.
+ // Explicitly score the exact multilingual Whisper model's language tokens,
+ // using one encoder pass, then transcribe in that detected language.
+ if(pack.languages==='English only')return {output:await activePipeline(samples,{return_timestamps:true}),language:null};
+ const model=activePipeline.model,tokenizer=activePipeline.tokenizer,processor=activePipeline.processor,gen=model.generation_config||model.config;
+ if(!TensorClass||typeof model._prepare_encoder_decoder_kwargs_for_generation!=='function'||!gen.lang_to_id)throw Error('Automatic language detection unavailable for the selected model');
+ const features=await processor(samples),input=features.input_features;
+ let encoderOutputs,decoder,ids,generated;
+ try{
+  const prepared=await model._prepare_encoder_decoder_kwargs_for_generation({inputs_tensor:input,model_inputs:{input_features:input},model_input_name:'input_features',generation_config:{guidance_scale:null}});
+  encoderOutputs=prepared.encoder_outputs;if(!encoderOutputs)throw Error('Whisper encoder output missing');
+  ids=new TensorClass('int64',BigInt64Array.from([BigInt(gen.decoder_start_token_id)]),[1,1]);
+  decoder=await model({encoder_outputs:encoderOutputs,decoder_input_ids:ids});
+  const logits=decoder.logits?.data;if(!logits)throw Error('Whisper language logits missing');
+  const language=chooseWhisperLanguage(logits,gen.lang_to_id);
+  // Keep the original audio/script. Never use the translation task or a
+  // language remembered from a different utterance.
+  const cfg=processor.feature_extractor.config,duration=samples.length/cfg.sampling_rate;
+  generated=await model.generate({inputs:input,encoder_outputs:encoderOutputs,language:language.code,task:'transcribe',return_timestamps:true,num_frames:Math.floor(samples.length/cfg.hop_length)});
+  const tokens=generated[0].tolist(),timePrecision=cfg.chunk_length/model.config.max_source_positions;
+  const [text,optional]=tokenizer._decode_asr([{tokens,stride:[duration,0,0],is_last:true}],{time_precision:timePrecision,return_timestamps:true,force_full_sequences:false});
+  return {output:{text,...optional},language};
+ }finally{
+  // Temporary decoder state can be substantial with larger models.
+  const free=x=>{try{x?.dispose?.();}catch{}};free(ids);for(const [name,value] of Object.entries(decoder||{})){if(name==='encoder_outputs'||name==='encoder_hidden_states')continue;if(name==='past_key_values'&&value&&typeof value==='object'){for(const v of Object.values(value))free(v);}else free(value);}free(generated);free(encoderOutputs);free(input);
+ }
+}

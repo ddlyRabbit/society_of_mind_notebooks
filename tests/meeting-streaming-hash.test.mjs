@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {sha256} from '../web/src/vendor/noble-hashes/sha2.js';
+test('streaming pinned SHA256 matches WebCrypto for uneven chunks and large synthetic bytes',async()=>{const bytes=new Uint8Array(11*1024*1024+17);for(let i=0;i<bytes.length;i++)bytes[i]=(i*31+i%251)&255;const expected=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));const h=sha256.create();for(let i=0;i<bytes.length;i+=131071)h.update(bytes.subarray(i,i+131071));assert.deepEqual(h.digest(),expected)});

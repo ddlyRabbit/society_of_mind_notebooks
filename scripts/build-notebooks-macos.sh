@@ -7,6 +7,7 @@ mode="${1:-unsigned}"
 version="${SOM_MAC_VERSION:-0.1.0}"; build="${SOM_MAC_BUILD:-1}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]] || exit 2
 bash scripts/prepare-native-whisper-ios.sh
+bash scripts/prepare-native-qwen-apple.sh
 python3 scripts/prepare-macos-native.py
 swift build --package-path macos -c release --arch arm64
 out="$PWD/macos/dist"; mkdir -p "$out"
@@ -52,10 +53,14 @@ PYCFG
 framework="$(find ios/App/NativeWhisper-SPM/whisper.xcframework -path '*macos*' -name whisper.framework -type d | head -1)"
 [[ -n "$framework" ]]
 ditto "$framework" "$app/Contents/Frameworks/whisper.framework"
+qwen="$(find ios/App/NativeQwen-SPM/SomQwen.xcframework -path '*macos*' -name SomQwen.framework -type d | head -1)"
+[[ -n "$qwen" ]]
+ditto "$qwen" "$app/Contents/Frameworks/SomQwen.framework"
 if ! otool -l "$app/Contents/MacOS/NotebooksMac" | grep -Fq '@executable_path/../Frameworks'; then install_name_tool -add_rpath '@executable_path/../Frameworks' "$app/Contents/MacOS/NotebooksMac"; fi
 # ad-hoc local dev build: intentionally not distributable or sandbox evidence.
 if [[ "$mode" == unsigned ]]; then
  codesign --force --sign - "$app/Contents/Frameworks/whisper.framework"
+ codesign --force --sign - "$app/Contents/Frameworks/SomQwen.framework"
  codesign --force --sign - "$app"
  echo "UNSIGNED-FOR-DISTRIBUTION developer app: $app"; exit 0
 fi
@@ -75,6 +80,7 @@ else
  cp "$SOM_MAC_PROVISIONING_PROFILE" "$app/Contents/embedded.provisionprofile"
 fi
 codesign --force --timestamp --options runtime --sign "$SOM_MAC_APP_CERT" "$app/Contents/Frameworks/whisper.framework"
+codesign --force --timestamp --options runtime --sign "$SOM_MAC_APP_CERT" "$app/Contents/Frameworks/SomQwen.framework"
 entitlements="$out/local-sign-entitlements.plist"
 cp macos/Resources/Sandbox.entitlements "$entitlements"
 if [[ -n "${SOM_MAC_GOOGLE_CLIENT:-}" || "${SOM_MAC_ACCOUNT_ENABLED:-}" == true ]]; then

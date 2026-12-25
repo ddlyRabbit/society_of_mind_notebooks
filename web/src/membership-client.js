@@ -48,7 +48,7 @@ function normalize(result){
 }
 function requestError(response,msg){const e=Error(msg||'Membership service unavailable.');e.status=response.status;return e;}
 export function createMembershipClient({app,request,identity=()=>null,scope=()=>null,native=nativeMembershipBridge(),storage=globalThis.localStorage,now=()=>Date.now(),publicJwk=membershipLeasePublicJwk,required=membershipRequired,onChange=()=>{}}){
- if(!['learn','notebooks'].includes(app)||typeof request!=='function')throw Error('Invalid membership configuration.');
+ if(!['learn','notebooks','notebooks-macos'].includes(app)||typeof request!=='function')throw Error('Invalid membership configuration.');
  let current=null,lastChecked=0,inFlight=null,lastRecovery=0,busy=false,scopeAt=null;
  const featureKey='som-membership-v1-required';
  const featureKnown=()=>required||read(storage,featureKey)===true;
@@ -102,7 +102,7 @@ export function createMembershipClient({app,request,identity=()=>null,scope=()=>
  async function products(){
   const state=await refresh(true);if(!state.enabled||!state.signedIn||!state.purchaseAvailable||!native||state.offline)return [];
   const data=await native.products();
-  if(!Array.isArray(data?.products)||!['apple','google'].includes(data.store))return [];
+  if(!Array.isArray(data?.products)||!['apple','google'].includes(data.store)||app==='notebooks-macos'&&data.store!=='apple')return [];
   const allowed=data.products.filter(p=>['monthly','lifetime'].includes(p.kind)&&typeof p.id==='string'&&typeof p.price==='string'&&p.price.length>0&&p.price.length<80&&typeof p.trial==='boolean');
   const monthly=data.store==='apple'?allowed.find(p=>p.kind==='monthly'&&p.id===(state.trialEligible?'som.plus.monthly.intro':'som.plus.monthly')&&(!p.trial||state.trialEligible)):
     state.trialEligible?allowed.find(p=>p.kind==='monthly'&&p.id==='som_plus_monthly'&&p.trial&&p.offer==='trial-3m')||allowed.find(p=>p.kind==='monthly'&&!p.trial):allowed.find(p=>p.kind==='monthly'&&!p.trial);
@@ -112,7 +112,7 @@ export function createMembershipClient({app,request,identity=()=>null,scope=()=>
  async function verify(receipt,s){
   if(s!==currentScope())throw Error('Account changed. Restore with the account used for purchase.');
   const {store,kind,reference}=receipt;
-  if(!['apple','google'].includes(store)||!['monthly','lifetime'].includes(kind)||typeof reference!=='string')throw Error('Invalid store receipt.');
+  if(!['apple','google'].includes(store)||app==='notebooks-macos'&&store!=='apple'||!['monthly','lifetime'].includes(kind)||typeof reference!=='string')throw Error('Invalid store receipt.');
   const data=await send('/verify',{app,store,kind,reference});
   const state=await accept(data,s);
   if(store==='apple'&&data.verifiedReceipt?.finish===true){await native.finish({reference});}

@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createMeetingAIManager,REQUIRED_QWEN_MODEL} from '../web/src/meeting-ai-pack.js';
+const id='multilingual-small',asrBytes=100,qwenBytes=200;
+function setup({available=true,asrInstalled=false,qwenInstalled=false,qwenVerified=true,quota=1e9,failQwen=false}={}){
+ let a=asrInstalled,q=qwenInstalled,calls=[];
+ const getSpeech=async()=>({preferred:id,packs:{[id]:{bytes:asrBytes,backend:'web'}},create(){return {status:async()=>({installed:a,verified:a}),install:async(_,p)=>{calls.push('asr');a=true;p({loaded:100,total:100})},stop(){}}}});
+ const getQwen=async()=>({available,runtimeVerified:available,modelId:REQUIRED_QWEN_MODEL,bytes:qwenBytes,backend:'web',reason:'Unverified Qwen runtime',create(){return{status:async()=>({installed:q,verified:q&&qwenVerified,modelId:REQUIRED_QWEN_MODEL}),install:async(p)=>{calls.push('qwen');if(failQwen)throw Error('failed');q=true;p({loaded:200,total:200})},stop(){}}}});
+ const manager=createMeetingAIManager({getSpeech,getQwen,estimate:async()=>({quota,usage:0})});return {manager,calls};
+}
+test('unverified Qwen does not offer independent ASR download or readiness',async()=>{const {manager,calls}=setup({available:false});const s=await manager.status();assert.equal(s.ready,false);assert.equal(s.available,false);assert.equal(s.requiredBytes,300);assert.deepEqual(calls,[]);await assert.rejects(manager.install(),/Unverified/);assert.deepEqual(calls,[])});
+test('single explicit install verifies both and aggregates exact progress',async()=>{const {manager,calls}=setup(),progress=[];const s=await manager.install({onProgress:p=>progress.push(p)});assert.equal(s.ready,true);assert.deepEqual(s.modelIds,[id,REQUIRED_QWEN_MODEL]);assert.deepEqual(s.verifiedModelIds,s.modelIds);assert.deepEqual(calls,['asr','qwen']);assert.equal(progress.at(-1).loaded,300);assert.equal(progress.at(-1).total,300);await manager.install();assert.deepEqual(calls,['asr','qwen'])});
+test('partial install persists verified ASR but cannot mark Qwen ready',async()=>{const {manager,calls}=setup({failQwen:true});await assert.rejects(manager.install(),/failed/);const s=await manager.status();assert.equal(s.ready,false);assert.equal(s.installedBytes,100);assert.deepEqual(calls,['asr','qwen']);});
+test('digest-only Qwen status and insufficient quota cannot mark ready',async()=>{const a=setup({qwenVerified:false});await assert.rejects(a.manager.install(),/verification failed/);assert.equal((await a.manager.status()).ready,false);const b=setup({quota:1});await assert.rejects(b.manager.install(),/Not enough/);assert.deepEqual(b.calls,[]);});

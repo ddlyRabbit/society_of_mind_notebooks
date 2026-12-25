@@ -58,3 +58,29 @@ export async function selectNativeSummary({segments,signal}={}){
  const requestId=uuid();let rejectAbort,aborted=false;const cancelledPromise=new Promise((_,reject)=>rejectAbort=reject);let timer;const abort=()=>{aborted=true;api.cancel({requestId}).catch(()=>{});rejectAbort(cancelled());};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  try{if(aborted)throw cancelled();const r=await Promise.race([api.selectSummary({requestId,evidenceJSON}),cancelledPromise,new Promise((_,reject)=>{timer=setTimeout(()=>{api.cancel({requestId}).catch(()=>{});reject(Error('Local summary model timed out.'));},120000)})]);if(aborted||signal?.aborted)throw cancelled();if(r?.modelId!=='qwen3.5-2b'||r?.verified!==true||!['native-coreml','native-metal-selected','native-cpu'].includes(r?.backend)||!Array.isArray(r.ids)||!r.ids.length||r.ids.length>8||new Set(r.ids).size!==r.ids.length||!r.ids.every(id=>allowed.has(id)))throw Error('Local model did not select valid source evidence.');return {ids:r.ids,engine:'Qwen3.5 2B local',backend:r.backend};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
+
+// Single approved Qwen model, Apple representation. Capability and verified
+// installation are deliberately distinct; the combined pack may request an
+// explicit install, but meeting features become active only after self-test.
+export const APPLE_QWEN_2B_BYTES=1396198496;
+const summaryCategories=['overview','decisions','actions','questions'];
+function checkedEvidence(rows){
+ if(!Array.isArray(rows)||!rows.length||rows.length>24)throw Error('Bound the local summary evidence to 24 entries.');
+ const ids=new Set(),result=rows.map(row=>{const id=String(row?.id||''),text=String(row?.text||''),source=String(row?.source||'transcript');if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||ids.has(id)||!text.trim()||new TextEncoder().encode(text).length>900||!['transcript','typed-note','handwritten-note'].includes(source))throw Error('Invalid local summary evidence');ids.add(id);return{id,text,source};});
+ const json=JSON.stringify(result);if(new TextEncoder().encode(json).length>10000)throw Error('Local summary evidence exceeds source limit.');return {ids,json};
+}
+export class AppleQwenSummary extends NativeSpeech{
+ async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)throw Error('Unexpected native Qwen status');return {modelId:r.modelId,installed:r.installed===true&&r.verified===true,verified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
+ async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('Native Qwen download or grounded inference self-test did not pass.');return {modelId:r.modelId,installed:true,verified:true,backend:r.backend};}
+ async selectSources(entries){const {ids,json}=checkedEvidence(entries),r=await this.call('selectSummary',{evidenceJSON:json});const selection=r?.selection;
+  if(r?.modelId!=='qwen3.5-2b'||r.verified!==true||!['native-metal-selected','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('Native Qwen did not return valid source-grounded categories.');
+  return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
+ }
+ stop(error=cancelled()){if(this.closed)return;super.stop(error);this.api.releaseSummary?.().catch(()=>{});}
+}
+export async function probeAppleQwenSummary(){
+ const api=bridge();if(!api?.summaryCapability||!api.summaryStatus||!api.installSummary||!api.selectSummary||!api.releaseSummary||!api.cancel)return {available:false};
+ try{const r=await timed(api.summaryCapability(),1400);if(r?.available!==true||r.compiled!==true||r.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)return {available:false};
+  return {available:true,runtimeCandidate:true,runtimeVerified:false,modelId:'qwen3.5-2b',bytes:APPLE_QWEN_2B_BYTES,backend:r.metalCapable?'native-metal-capable':'native-cpu',create:options=>new AppleQwenSummary(options)};
+ }catch{return {available:false};}
+}

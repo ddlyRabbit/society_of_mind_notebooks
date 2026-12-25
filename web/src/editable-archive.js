@@ -112,7 +112,7 @@ export async function recoverInterruptedArchives({library,ink,now=Date.now()}){
 export async function importEditableArchive(file,{library,ink,signal,onProgress,authorize=async()=>{}}={}){
  const snapshot=await inspectEditableArchive(file,{signal,onProgress});abort(signal);await authorize();
  // An archive is a snapshot, never an authority to control a live recorder.
- for(const section of snapshot.sections||[])for(const session of Object.values(section.records?.meetingSessions||{}))if(['starting','recording','paused'].includes(session.state)){session.state='interrupted';session.reason='Imported archive snapshot. Only finalized audio chunks are retained.';}
+ for(const section of snapshot.sections||[])for(const session of Object.values(section.records?.meetingSessions||{})){delete session.audioWorkspaceId;session.syncAudio=false;if(['starting','recording','paused'].includes(session.state)){session.state='interrupted';session.reason='Imported archive snapshot. Only finalized audio chunks are retained.';}}
  const id=uuid(),inkId=snapshot.type==='pdf'?id+':'+await sha256(snapshot.bytes):id,key='archive-stage:'+id,pages=[...snapshot.pageOps.keys()];
  const meetingSessions=[...new Map(snapshot.meetingAudio.map(x=>[JSON.stringify([x.sectionId,x.recordingId]),{sectionId:x.sectionId,recordingId:x.recordingId}])).values()];
  await library.setCacheState(key,{id,inkId,pages,meetingSessions,time:Date.now()});

@@ -45,11 +45,28 @@ import javax.crypto.spec.GCMParameterSpec;
 
 @CapacitorPlugin(name="WorkspaceNative")
 public class WorkspaceNative extends Plugin {
+    /** Local immutable installed build metadata only. No policy/network/update action. */
+    @PluginMethod public void releasePolicyInfo(PluginCall call){
+        try{
+            android.content.pm.PackageInfo info=getContext().getPackageManager().getPackageInfo(getContext().getPackageName(),0);
+            long version=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+            if(version<1||version>2100000000L)throw new IllegalStateException("Invalid installed version");
+            String channel;
+            switch(BuildConfig.BUILD_TYPE){
+                case "sideload":channel="direct";break;
+                case "release":channel="play";break;
+                case "debug":channel="development";break;
+                default:throw new IllegalStateException("Unknown build channel");
+            }
+            JSObject r=new JSObject();r.put("app","notebooks");r.put("platform","android");r.put("channel",channel);r.put("versionCode",(int)version);call.resolve(r);
+        }catch(Exception e){call.reject("Installed build metadata unavailable");}
+    }
     private static final int MAX_BYTES = 30 * 1024 * 1024;
     private static final int MAX_TRANSFER = 200 * 1024 * 1024;
     private static final int MAX_CHUNK = 1024 * 1024;
     private final Map<String,Long> expectedSizes = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String KEY_ALIAS = "som-notebooks-secret-v1";
+    private static final Object FOLDER_WORKSPACE_LOCK=new Object();
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PluginCall oauthCall, googleCall;
@@ -327,11 +344,33 @@ public class WorkspaceNative extends Plugin {
         for(String part:parts)if(part.isEmpty()||part.equals(".")||part.equals("..")||part.indexOf('\\')>=0||part.indexOf(0)>=0||part.length()>240)throw new IllegalArgumentException("Invalid path");
         return parts;
     }
-    private DocumentFile root(PluginCall call)throws Exception{
-        String t=call.getString("token");if(t==null||!t.matches("[0-9a-f-]{36}"))throw new IllegalArgumentException();
-        String raw=get("folder:"+t);if(raw==null)throw new IOException("Folder access expired");
-        DocumentFile f=DocumentFile.fromTreeUri(getContext(),Uri.parse(raw));if(f==null||!f.canRead())throw new IOException("Folder access expired");return f;
+    private NativeSafTree nativeTree(DocumentFile root)throws IOException{
+        return new NativeSafTree(getContext().getContentResolver(),root);
     }
+    private void expectedWorkspace(DocumentFile root,String expected)throws IOException{
+        if(expected!=null)NativeFolderProtocol.require(nativeTree(root),expected);
+    }
+    private DocumentFile root(PluginCall call)throws Exception{
+        DocumentFile selected=rootToken(call.getString("token"));
+        expectedWorkspace(selected,call.getString("workspaceId"));return selected;
+    }
+    @PluginMethod public void resolveFolderIdentity(PluginCall call){executor.execute(()->{try{
+        synchronized(FOLDER_WORKSPACE_LOCK){
+            DocumentFile selected=rootToken(call.getString("token"));
+            NativeFolderProtocol.Identity identity=NativeFolderProtocol.resolve(nativeTree(selected),Boolean.TRUE.equals(call.getBoolean("create")));
+            JSObject result=new JSObject();result.put("status",identity.status);
+            if(identity.workspaceId!=null)result.put("workspaceId",identity.workspaceId);
+            call.resolve(result);
+        }
+    }catch(Exception e){call.reject("Selected workspace is unavailable or has conflicting identity");}});}
+    @PluginMethod public void deletePrivateAudioSession(PluginCall call){executor.execute(()->{try{
+        synchronized(FOLDER_WORKSPACE_LOCK){
+            DocumentFile selected=rootToken(call.getString("token"));
+            int removed=NativeFolderProtocol.deleteAudio(nativeTree(selected),call.getString("workspaceId"),call.getString("scope"),call.getString("id"));
+            JSObject result=new JSObject();result.put("deleted",removed);call.resolve(result);
+        }
+    }catch(Exception e){call.reject("Private audio cleanup pending; verify the original workspace and retry");}});}
+
     private DocumentFile path(DocumentFile dir,String[] parts,boolean build,int end)throws Exception{
         for(int i=0;i<end;i++){
             DocumentFile next=dir.findFile(parts[i]);
@@ -342,27 +381,46 @@ public class WorkspaceNative extends Plugin {
         }
         return dir;
     }
-    @PluginMethod public void listFolder(PluginCall call){executor.execute(()->{try{
-        String rel=call.getString("path","");String[] parts=components(rel);DocumentFile dir=path(root(call),parts,false,parts.length);
+    @PluginMethod public void listFolder(PluginCall call){executor.execute(()->{try{synchronized(FOLDER_WORKSPACE_LOCK){
+        String rel=call.getString("path","");String[] parts=components(rel);DocumentFile selected=root(call);DocumentFile dir=path(selected,parts,false,parts.length);
         if(!dir.isDirectory())throw new IOException();
-        JSArray files=new JSArray();for(DocumentFile f:dir.listFiles()){
+        JSArray files=new JSArray();
+        if(rel.isEmpty()&&call.getString("workspaceId")!=null){
+            for(NativeFolderProtocol.Entry e:nativeTree(selected).list()){
+                String n=e.name;if(n.contains("/")||n.contains("\\"))continue;
+                JSObject entry=new JSObject();entry.put("id",n);entry.put("name",n);entry.put("path",n);entry.put("isFolder",!e.regular);entry.put("size",e.size);files.put(entry);
+            }
+        }else for(DocumentFile f:dir.listFiles()){
             String n=f.getName();if(n==null||n.contains("/")||n.contains("\\"))continue;
             String child=rel.isEmpty()?n:rel+"/"+n;
             JSObject entry=new JSObject();entry.put("id",child);entry.put("name",n);entry.put("path",child);entry.put("isFolder",f.isDirectory());entry.put("size",f.length());files.put(entry);
         }
-        JSObject out=new JSObject();out.put("files",files);call.resolve(out);
-    }catch(Exception e){call.reject("Could not list selected folder");}});}
-    @PluginMethod public void readFolder(PluginCall call){executor.execute(()->{try{
-        String[] parts=components(call.getString("path"));if(parts.length==0)throw new IOException();DocumentFile f=path(root(call),parts,false,parts.length);
-        if(!f.isFile()||f.length()>MAX_BYTES)throw new IOException();byte[] bytes;
-        try(InputStream stream=getContext().getContentResolver().openInputStream(f.getUri())){bytes=readBounded(stream,MAX_BYTES);}
-        JSObject out=new JSObject();out.put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP));call.resolve(out);
-    }catch(Exception e){call.reject("Could not read selected file (30 MB limit)");}});}
-    @PluginMethod public void writeFolder(PluginCall call){executor.execute(()->{try{
+        expectedWorkspace(selected,call.getString("workspaceId"));JSObject out=new JSObject();out.put("files",files);call.resolve(out);
+    }}catch(Exception e){call.reject("Could not list selected folder");}});}
+    @PluginMethod public void readFolder(PluginCall call){executor.execute(()->{try{synchronized(FOLDER_WORKSPACE_LOCK){
+        String[] parts=components(call.getString("path"));if(parts.length==0)throw new IOException();DocumentFile selected=root(call);byte[] bytes;
+        if(portablePrivate(call,parts)){try(InputStream stream=nativeTree(selected).openPrivate(parts[0])){bytes=readBounded(stream,MAX_BYTES);}}
+        else {DocumentFile f=path(selected,parts,false,parts.length);if(!f.isFile()||f.length()>MAX_BYTES)throw new IOException();
+            try(InputStream stream=getContext().getContentResolver().openInputStream(f.getUri())){bytes=readBounded(stream,MAX_BYTES);}}
+        expectedWorkspace(selected,call.getString("workspaceId"));JSObject out=new JSObject();out.put("base64",Base64.encodeToString(bytes,Base64.NO_WRAP));call.resolve(out);
+    }}catch(Exception e){call.reject("Could not read selected file (30 MB limit)");}});}
+    private boolean portablePrivate(PluginCall call,String[] parts){
+        return call.getString("workspaceId")!=null&&parts.length==1&&parts[0].startsWith("somws~");
+    }
+    private void protectWorkspaceMarker(String[] parts)throws IOException{
+        if(parts.length>0&&parts[0].toLowerCase(Locale.ROOT).startsWith(".som-notebooks-workspace-v1"))
+            throw new IOException("Reserved workspace identity filename");
+    }
+    @PluginMethod public void writeFolder(PluginCall call){executor.execute(()->{try{synchronized(FOLDER_WORKSPACE_LOCK){
         String relative=call.getString("path"), raw=call.getString("base64");String[] parts=components(relative);
         if(raw==null||raw.length()>MAX_BYTES*1.4||parts.length==0)throw new IOException();
         byte[] bytes=Base64.decode(raw,Base64.DEFAULT);if(bytes.length>MAX_BYTES)throw new IOException();
-        DocumentFile dir=path(root(call),parts,true,parts.length-1);if(!dir.isDirectory())throw new IOException();
+        protectWorkspaceMarker(parts);DocumentFile selected=root(call);
+        if(portablePrivate(call,parts)){
+            nativeTree(selected).writeImmutable(parts[0],()->new ByteArrayInputStream(bytes),MAX_BYTES,call.getString("workspaceId"));
+            expectedWorkspace(selected,call.getString("workspaceId"));call.resolve(new JSObject().put("path",relative));return;
+        }
+        DocumentFile dir=path(selected,parts,true,parts.length-1);if(!dir.isDirectory())throw new IOException();
         String name=parts[parts.length-1];DocumentFile f=dir.findFile(name);
         if(f==null){
             String lower=name.toLowerCase(Locale.ROOT);
@@ -371,8 +429,8 @@ public class WorkspaceNative extends Plugin {
         }
         if(f==null||!name.equals(f.getName())||!f.isFile())throw new IOException("Filename changed");
         try(OutputStream out=getContext().getContentResolver().openOutputStream(f.getUri(),"wt")){if(out==null)throw new IOException();out.write(bytes);out.flush();}
-        JSObject response=new JSObject();response.put("path",relative);call.resolve(response);
-    }catch(Exception e){call.reject("Could not write selected file");}});}
+        expectedWorkspace(selected,call.getString("workspaceId"));JSObject response=new JSObject();response.put("path",relative);call.resolve(response);
+    }}catch(Exception e){call.reject("Could not write selected file");}});}
     @PluginMethod public void sharePdf(PluginCall call){executor.execute(()->{try{
         String raw=call.getString("base64"), name=call.getString("name","document.pdf").replaceAll("[^a-zA-Z0-9._-]","_");
         if(raw==null||raw.length()>MAX_BYTES*1.4)throw new IOException();
@@ -411,12 +469,14 @@ public class WorkspaceNative extends Plugin {
     private JSObject transferResult(String token,String name,long size){
         JSObject out=new JSObject();out.put("token",token);out.put("size",size);out.put("name",name);out.put("mimeType","application/pdf");return out;
     }
-    @PluginMethod public void openFolderFile(PluginCall call){executor.execute(()->{String token=null;try{
-        String[] parts=components(call.getString("path"));if(parts.length==0)throw new IOException();DocumentFile f=path(root(call),parts,false,parts.length);
-        if(!f.isFile()||f.length()>MAX_TRANSFER)throw new IOException();token=newTransfer();File file=transfer(token);long size;
-        try(InputStream in=getContext().getContentResolver().openInputStream(f.getUri());OutputStream out=new FileOutputStream(file)){size=copyBounded(in,out,MAX_TRANSFER);}
-        expectedSizes.put(token,size);call.resolve(transferResult(token,parts[parts.length-1],size));
-    }catch(Exception e){if(token!=null)try{transfer(token).delete();}catch(Exception ignored){}call.reject("Could not open file (200 MiB limit)");}});}
+    @PluginMethod public void openFolderFile(PluginCall call){executor.execute(()->{String token=null;try{synchronized(FOLDER_WORKSPACE_LOCK){
+        String[] parts=components(call.getString("path"));if(parts.length==0)throw new IOException();DocumentFile selected=root(call);token=newTransfer();File file=transfer(token);long size;
+        if(portablePrivate(call,parts)){
+            try(InputStream in=nativeTree(selected).openPrivate(parts[0]);OutputStream out=new FileOutputStream(file)){size=copyBounded(in,out,MAX_TRANSFER);}
+        }else{DocumentFile f=path(selected,parts,false,parts.length);if(!f.isFile()||f.length()>MAX_TRANSFER)throw new IOException();
+            try(InputStream in=getContext().getContentResolver().openInputStream(f.getUri());OutputStream out=new FileOutputStream(file)){size=copyBounded(in,out,MAX_TRANSFER);}}
+        expectedWorkspace(selected,call.getString("workspaceId"));expectedSizes.put(token,size);call.resolve(transferResult(token,parts[parts.length-1],size));
+    }}catch(Exception e){if(token!=null)try{transfer(token).delete();}catch(Exception ignored){}call.reject("Could not open file (200 MiB limit)");}});}
     @PluginMethod public void createTransfer(PluginCall call){executor.execute(()->{try{
         int size=call.getInt("size",-1);if(size<0||size>MAX_TRANSFER)throw new IOException();String token=newTransfer();
         if(!transfer(token).createNewFile())throw new IOException();expectedSizes.put(token,(long)size);
@@ -448,14 +508,19 @@ public class WorkspaceNative extends Plugin {
         String raw=get("folder:"+token);if(raw==null)throw new IOException();
         DocumentFile file=DocumentFile.fromTreeUri(getContext(),Uri.parse(raw));if(file==null||!file.canRead())throw new IOException();return file;
     }
-    @PluginMethod public void commitFolderFile(PluginCall call){executor.execute(()->{try{
+    @PluginMethod public void commitFolderFile(PluginCall call){executor.execute(()->{try{synchronized(FOLDER_WORKSPACE_LOCK){
         File source=completeTransfer(call.getString("token"));String relative=call.getString("path");String[] parts=components(relative);if(parts.length==0)throw new IOException();
-        DocumentFile dir=path(rootToken(call.getString("folderToken")),parts,true,parts.length-1);String name=parts[parts.length-1];
+        protectWorkspaceMarker(parts);DocumentFile selected=rootToken(call.getString("folderToken"));expectedWorkspace(selected,call.getString("workspaceId"));
+        if(portablePrivate(call,parts)){
+            nativeTree(selected).writeImmutable(parts[0],()->new FileInputStream(source),MAX_TRANSFER,call.getString("workspaceId"));
+            expectedWorkspace(selected,call.getString("workspaceId"));call.resolve(new JSObject().put("path",relative));return;
+        }
+        DocumentFile dir=path(selected,parts,true,parts.length-1);String name=parts[parts.length-1];
         DocumentFile f=dir.findFile(name);if(f==null)f=dir.createFile(name.toLowerCase(Locale.ROOT).endsWith(".pdf")?"application/pdf":"application/octet-stream",name);
         if(f==null||!name.equals(f.getName())||!f.isFile())throw new IOException();
         try(InputStream in=new FileInputStream(source);OutputStream out=getContext().getContentResolver().openOutputStream(f.getUri(),"wt")){copyBounded(in,out,MAX_TRANSFER);}
-        JSObject response=new JSObject();response.put("path",relative);call.resolve(response);
-    }catch(Exception e){call.reject("Could not write transferred file");}});}
+        expectedWorkspace(selected,call.getString("workspaceId"));JSObject response=new JSObject();response.put("path",relative);call.resolve(response);
+    }}catch(Exception e){call.reject("Could not write transferred file");}});}
     private static final class ExportSpec {
         final String name,mime;
         ExportSpec(String name,String mime){this.name=name;this.mime=mime;}

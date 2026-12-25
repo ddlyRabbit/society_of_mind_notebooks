@@ -27,6 +27,12 @@ if (nativeSpeech == 'vulkan') {
                         "-DVulkan_GLSLC_EXECUTABLE=${file(vkGlslc).absolutePath}",
                         "-DSPIRV-Headers_DIR=${file(vkSpirv).absolutePath}"]
 }
+// Standalone separately linked GGUF library; exact Apple wrapper and model.
+def nativeQwen = (findProperty('somNativeQwen') ?: 'off').toString()
+if (!(nativeQwen in ['off','cpu'])) throw new GradleException('Invalid native Qwen backend')
+def qwenLibs = rootProject.file('speech-deps/qwen-android-jni')
+if (nativeQwen == 'cpu' && ['arm64-v8a','x86_64'].any { !new File(qwenLibs,"$it/libsom_native_qwen.so").isFile() })
+    throw new GradleException('Run scripts/prepare-android-qwen.sh first')
 android {
     if (nativeSpeech != 'off') {
         ndkVersion "28.2.13676358"
@@ -92,6 +98,11 @@ android {
         }
     }
     sourceSets {
+        main.java.srcDir(nativeQwen == 'cpu' ? 'src/summaryQwen/java' : 'src/summaryOff/java')
+        if (nativeQwen == 'cpu') {
+            main.jniLibs.srcDir qwenLibs
+            main.assets.srcDir 'src/main/qwenNotices'
+        }
         if (nativeSpeech != 'off') main.assets.srcDir 'src/main/speechNotices'
         debug.java.srcDir 'src/storeUpdate/java'
         release.java.srcDir 'src/storeUpdate/java'

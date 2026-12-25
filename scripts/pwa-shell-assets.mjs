@@ -8,11 +8,11 @@ const root=fileURLToPath(new URL('../web/',import.meta.url));
 const output=join(root,'notebooks-sw-assets.js');
 const fixed=['index.html','style.css','pwa.css','notebooks.webmanifest','notebooks-192.png','notebooks-512.png',
  'native-pencil-host.js','local-ocr.mjs','local-ocr-assets.mjs','local-ocr-worker.mjs','local-ocr-ctc.mjs'];
-const allowed=/^(?:src\/[\w.-]+\.(?:js|mjs|txt|css)|fonts\/[\w.-]+\.(?:ttf|txt)|meeting-runtime-notices\/[\w.-]+\.txt|vendor\/(?:pdfjs\/[\w.-]+|ocr\/[\w.-]+|[\w.-]+\.(?:png|mjs|md)))$/;
+const allowed=/^(?:src\/(?:[\w.-]+\.(?:js|mjs|txt|css)|vendor\/noble-hashes\/(?:sha2\.js|_md\.js|_u64\.js|utils\.js|LICENSE))|fonts\/[\w.-]+\.(?:ttf|txt)|meeting-runtime-notices\/[\w.-]+\.txt|vendor\/(?:pdfjs\/[\w.-]+|ocr\/[\w.-]+|[\w.-]+\.(?:png|mjs|md)))$/;
 const files=[...fixed,...readdirSync(root,{recursive:true}).filter(p=>allowed.test(p)&&statSync(join(root,p)).isFile())].sort();
 // Large bundled public runtime files are fetched/cache-on-demand; merely installing
 // the PWA must not download the speech runtime or any private recording.
-const lazyCandidates=['vendor/meeting-asr/transformers.min.js','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.wasm'];
+const lazyCandidates=['vendor/meeting-asr/transformers.min.js','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.wasm','vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm'];
 const lazy=lazyCandidates.filter(p=>{try{return statSync(join(root,p)).isFile()}catch{return false;}});
 const hash=createHash('sha256');
 hash.update(readFileSync(join(root,'notebooks-sw.js')));

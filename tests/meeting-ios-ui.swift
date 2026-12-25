@@ -11,6 +11,11 @@ final class MeetingNativeUITests: XCTestCase {
         let marker=app.staticTexts["MeetingNativeCIResult"];XCTAssertTrue(marker.waitForExistence(timeout:40));let button=app.buttons["MeetingNativeCI-speech"];XCTAssertTrue(button.exists);button.tap()
         let result=NSPredicate(format:"label BEGINSWITH %@", "PASS speech");let wait=expectation(for:result,evaluatedWith:marker);waitForExpectations(timeout:1000);XCTAssertTrue(marker.label.hasPrefix("PASS speech"),marker.label)
     }
+    func testActualNativeLocalQwenRuntime() throws {
+        let app=XCUIApplication();app.launchArguments=["--som-meeting-native-test"];app.launch();defer{if app.state != .notRunning{app.terminate()}}
+        let marker=app.staticTexts["MeetingNativeCIResult"];XCTAssertTrue(marker.waitForExistence(timeout:40));let button=app.buttons["MeetingNativeCI-qwen"];XCTAssertTrue(button.exists);button.tap()
+        let result=NSPredicate(format:"label BEGINSWITH %@", "PASS qwen");let wait=expectation(for:result,evaluatedWith:marker);waitForExpectations(timeout:1800);XCTAssertTrue(marker.label.hasPrefix("PASS qwen"),marker.label)
+    }
     func testExplicitNativeMeetingRecordingWhileAppBackgrounded() throws {
         let app=XCUIApplication()
         app.launchArguments=["--som-meeting-native-test"]

@@ -57,6 +57,7 @@ jobs:
       - run: echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
       - run: npm ci && npx cap sync ios
       - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: bash scripts/prepare-native-qwen-apple.sh
       - name: Archive on iOS 26 SDK
         run: |
           xcodebuild -version | grep '^Xcode 26\.'

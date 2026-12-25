@@ -28,7 +28,7 @@ method=r'''
         panel.translatesAutoresizingMaskIntoConstraints=false
         let marker=UILabel();marker.text="READY";marker.accessibilityIdentifier="MeetingNativeCIResult";marker.isAccessibilityElement=true;marker.numberOfLines=3;marker.font=UIFont.systemFont(ofSize:10)
         panel.addArrangedSubview(marker)
-        for stage in ["speech","start","background","pause","resume","stop","purge"] {
+        for stage in ["speech","qwen","start","background","pause","resume","stop","purge"] {
             let button=UIButton(type:.system);button.setTitle(stage,for:.normal);button.accessibilityIdentifier="MeetingNativeCI-"+stage
             button.addAction(UIAction{_ in
                 marker.text="RUN "+stage

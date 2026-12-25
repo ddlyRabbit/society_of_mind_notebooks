@@ -185,3 +185,9 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 
 /* Announce pending storage actions without taking screen space on phones. */
 .storage-action-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.release-policy-banner{position:relative;z-index:3;display:flex;align-items:center;gap:.65rem;padding:.65rem 1rem;border-block-end:1px solid var(--border,#888);background:var(--panel);color:var(--ink);flex-wrap:wrap}
+.release-policy-banner[hidden]{display:none}.release-policy-banner p{margin:0;font-size:.85rem;flex:1 1 240px}.release-policy-banner p:empty{display:none}
+
+.recording-indicator{position:fixed;right:max(8px,env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:4px;padding:4px 5px 4px 8px;max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));border:1px solid var(--border);border-radius:20px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);font-size:12px}.recording-indicator button{padding:3px 6px;min-height:32px;font-size:12px;border-radius:15px}.recording-indicator [data-state=recording]{color:#b94242;font-weight:700}.recording-indicator [data-state=paused]{color:var(--muted);font-weight:700}@media(prefers-color-scheme:dark){.recording-indicator [data-state=recording]{color:#ff9696}}
+
+body[data-release-required=true] .shell{height:calc(100dvh - 66px - env(safe-area-inset-top) - var(--release-banner-height,0px))}@media(max-width:720px){body[data-release-required=true] .shell{height:calc(100dvh - 56px - env(safe-area-inset-top) - var(--release-banner-height,0px))}}
