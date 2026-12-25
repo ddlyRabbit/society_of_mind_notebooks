@@ -191,3 +191,25 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 .recording-indicator{position:fixed;right:max(8px,env(safe-area-inset-right));bottom:calc(70px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:4px;padding:4px 5px 4px 8px;max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));border:1px solid var(--border);border-radius:20px;background:var(--panel);color:var(--ink);box-shadow:var(--shadow);font-size:12px}.recording-indicator button{padding:3px 6px;min-height:32px;font-size:12px;border-radius:15px}.recording-indicator [data-state=recording]{color:#b94242;font-weight:700}.recording-indicator [data-state=paused]{color:var(--muted);font-weight:700}@media(prefers-color-scheme:dark){.recording-indicator [data-state=recording]{color:#ff9696}}
 
 body[data-release-required=true] .shell{height:calc(100dvh - 66px - env(safe-area-inset-top) - var(--release-banner-height,0px))}@media(max-width:720px){body[data-release-required=true] .shell{height:calc(100dvh - 56px - env(safe-area-inset-top) - var(--release-banner-height,0px))}}
+
+/* Standalone library drawer: default desktop width and editor layout are
+   unchanged; the existing menu becomes the explicit collapse/reopen action. */
+.standalone-library-drawer .shell{position:relative}
+.standalone-library-drawer #libraryToggle{display:inline-flex!important}
+.library-resize{position:absolute;top:50%;left:var(--library-drawer-width,300px);transform:translate(-50%,-50%);width:24px;height:84px;z-index:4;cursor:col-resize;touch-action:none;display:grid;place-items:center;outline-offset:2px;color:var(--muted)}
+.library-resize::before{content:'';width:5px;height:40px;border-radius:5px;background:var(--line2);border:1px solid var(--border)}
+.library-resize:hover::before,.library-resize:focus-visible::before,.library-resizing .library-resize::before{background:var(--accent)}
+.library-resize[hidden]{display:none}
+.library-resizing,.library-resizing *{cursor:col-resize!important;user-select:none}
+@media(min-width:721px){
+ .standalone-library-drawer .top .brand{order:-1}
+ .standalone-library-drawer #library{width:var(--library-drawer-width,300px)}
+ .standalone-library-drawer.library-drawer-hidden #library{display:none}
+}
+@media(pointer:coarse) and (min-width:721px){.library-resize{width:44px;height:88px}}
+@media(max-width:720px){
+ .standalone-library-drawer .library-resize{display:none}
+ .standalone-library-drawer.library-overlay-closed #library:not(.open){display:none}
+ /* Keep the overlay below the real header/home or mandatory-update banner. */
+ .standalone-library-drawer #library{position:fixed;inset:var(--library-overlay-top,56px) 0 env(safe-area-inset-bottom) 0;}
+}

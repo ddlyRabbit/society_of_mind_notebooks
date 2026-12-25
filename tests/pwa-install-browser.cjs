@@ -30,7 +30,7 @@ const server=http.createServer((req,res)=>{
      if(!navigator.userActivation.isActive)throw Error('No genuine click');window.promptCalls++;return Promise.resolve({});
    }:undefined});
    if(kind==='standalone'){const real=matchMedia.bind(window);window.matchMedia=q=>q==='(display-mode: standalone)'?{matches:true,addEventListener(){}}:real(q);}
-   if(kind==='native'){window.Capacitor={isNativePlatform:()=>true,Plugins:{WorkspaceNative:{openExternalLink:async x=>window.testNativeCalls.push(x.url)}}};}
+   if(kind==='native'||kind==='native-android'){window.Capacitor={isNativePlatform:()=>true,getPlatform:()=>kind==='native-android'?'android':'ios',Plugins:{WorkspaceNative:{openExternalLink:async x=>window.testNativeCalls.push(x.url),...(kind==='native-android'?{openLearnApp:async()=>window.testNativeCalls.push('native-learn')}:{})}}};}
   },kind);
   await context.route(/https:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
  };
@@ -89,7 +89,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#newNotebook').waitFor({state:'visible'});await page.locator('#newNotebook').click();
   await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#editor').waitFor({state:'visible'});await nav.waitFor({state:'hidden'});
   offline=false;await context.setOffline(false);await context.close();persistent=null;
-  for(const kind of ['api','standalone','native','installed-event','safari','edge','android','ios']){
+  for(const kind of ['api','standalone','native','native-android','installed-event','safari','edge','android','ios']){
    const options={viewport:{width:390,height:800}};
    if(kind==='safari')options.userAgent='Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15';
    if(kind==='edge')options.userAgent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0';
@@ -98,8 +98,8 @@ const server=http.createServer((req,res)=>{
    const c=await browser.newContext(options);await init(kind)(c);
    const p=await c.newPage();await p.goto(base+'/');const b=p.locator('#installNotebooksApp');
    await p.waitForFunction(()=>document.querySelector('#notebooksHomeNav')&&!document.querySelector('#notebooksHomeNav').hidden);
-   if(kind==='native'||kind==='standalone'){await b.waitFor({state:'hidden'});if(kind==='native'){
-     await p.getByRole('link',{name:'Society of Mind | Learn',exact:true}).click();assert.deepEqual(await p.evaluate(()=>testNativeCalls),['https://learn.societyofmind.co/']);
+   if(kind==='native'||kind==='native-android'||kind==='standalone'){await b.waitFor({state:'hidden'});if(kind==='native'||kind==='native-android'){
+     await p.getByRole('link',{name:'Society of Mind | Learn',exact:true}).click();assert.deepEqual(await p.evaluate(()=>testNativeCalls),[kind==='native-android'?'native-learn':'https://learn.societyofmind.co/']);
      assert.equal(await p.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())),false);
    }} else {
     await b.waitFor({state:'visible'});
@@ -112,6 +112,6 @@ const server=http.createServer((req,res)=>{
   const frameContext=await browser.newContext();await init()(frameContext);const framePage=await frameContext.newPage();
   await framePage.goto(base+'/frame');await framePage.frameLocator('iframe').locator('#notebooksHomeNav').waitFor({state:'hidden'});
   await frameContext.close();
-  console.log('PASS: Notebooks actual Chromium home/editor, real installability manifest+SW/offline reopen, 4 viewport sizes, prompt fixture acceptance/dismissal, feature-detected install fixture, installed/native/embedded suppression, native fixed HTTPS link and 4 manual browser instructions.');
+  console.log('PASS: Notebooks actual Chromium home/editor, real installability manifest+SW/offline reopen, 4 viewport sizes, prompt fixture acceptance/dismissal, feature-detected install fixture, installed/native/embedded suppression, Android native preference and other native fixed HTTPS link and 4 manual browser instructions.');
  }finally{await persistent?.close();await browser.close();fs.rmSync(profile,{recursive:true,force:true});server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});

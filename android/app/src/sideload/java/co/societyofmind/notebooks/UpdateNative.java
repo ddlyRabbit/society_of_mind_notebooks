@@ -39,7 +39,7 @@ public class UpdateNative extends Plugin {
     static final long MAX_APK = 200L * 1024 * 1024;
     private static final String PACKAGE = "co.societyofmind.notebooks";
     private static final String REPOSITORY = "ddlyRabbit/society_of_mind_notebooks";
-    private static final String RELEASE_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
+    private static final String RELEASE_API = "https://api.github.com/repos/" + REPOSITORY + "/releases";
     private static final String RELEASE_PREFIX = "https://github.com/" + REPOSITORY + "/releases/download/";
     private static final String MANIFEST_ASSET = "notebooks-update.json";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -105,7 +105,7 @@ public class UpdateNative extends Plugin {
         }
         throw new IOException("Too many release redirects");
     }
-    private JSONObject readJson(Response response, int maximum) throws Exception {
+    private String readJsonText(Response response, int maximum) throws Exception {
         if (!response.isSuccessful() || response.body() == null) throw new IOException("Update service unavailable");
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try (InputStream stream = response.body().byteStream()) {
@@ -115,7 +115,10 @@ public class UpdateNative extends Plugin {
                 buffer.write(bytes,0,n);
             }
         }
-        return new JSONObject(buffer.toString("UTF-8"));
+        return buffer.toString("UTF-8");
+    }
+    private JSONObject readJson(Response response, int maximum) throws Exception {
+        return new JSONObject(readJsonText(response,maximum));
     }
     private static JSONObject findAsset(JSONArray assets, String tag, String name) throws Exception {
         JSONObject found = null;
@@ -201,13 +204,31 @@ public class UpdateNative extends Plugin {
         if (installedFromPlay()) throw new IOException("Direct updater unavailable");
     }
     private Release getRelease() throws Exception {
-        JSONObject metadata;
-        try (Response response = http.newCall(new Request.Builder().url(RELEASE_API)
-                .get().header("Accept","application/vnd.github+json")
-                .header("X-GitHub-Api-Version","2022-11-28").build()).execute()) {
-            if (response.code() == 404) return null; // no published release
-            metadata = readJson(response,524288);
+        // Repository-wide /latest may refer to Mac. Scan bounded pages from
+        // the exact pinned public API, and choose the highest stable Android
+        // tag independently of publication order. Never read arbitrary links.
+        JSONObject metadata = null;
+        AndroidReleaseSelection selector = new AndroidReleaseSelection();
+        boolean complete = false;
+        for (int page=1; page<=5; page++) {
+            JSONArray releases;
+            try (Response response = http.newCall(new Request.Builder()
+                    .url(RELEASE_API + "?per_page=100&page=" + page)
+                    .get().header("Accept","application/vnd.github+json")
+                    .header("X-GitHub-Api-Version","2022-11-28").build()).execute()) {
+                if (response.code() == 404 && page == 1) return null;
+                releases = new JSONArray(readJsonText(response,2 * 1024 * 1024));
+            }
+            if (releases.length() > 100) throw new IOException("Too many release records");
+            for (int i=0; i<releases.length(); i++) {
+                JSONObject release = releases.getJSONObject(i);
+                if (selector.consider(string(release,"tag_name"),release.getBoolean("draft"),release.getBoolean("prerelease")))
+                    metadata = release;
+            }
+            if (releases.length() < 100) { complete = true; break; }
         }
+        if (!complete) throw new IOException("Android release listing exceeds safe limit");
+        if (metadata == null) return null;
         String tag = string(metadata,"tag_name");
         if (metadata.getBoolean("draft") || metadata.getBoolean("prerelease") ||
             tag.length() > 80 || !tag.matches("notebooks-android-[0-9]+\\.[0-9]+\\.[0-9]+"))

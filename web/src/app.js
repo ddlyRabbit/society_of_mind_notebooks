@@ -1,6 +1,8 @@
 import {readReusablePreset} from './preset-authority.js';
 import {NotebookLock} from './notebook-lock.js';
 import {createReliabilityUI} from './reliability-ui.js';
+import {bulkPreflight,bulkSizeText,modeForBulk,openBulkSink,writeBulkBackup} from './bulk-backup.js';
+import {MAX_BULK_ZIP,MAX_BUFFERED_ZIP} from './bulk-zip.js';
 import {installAccountUI} from './account.js';
 import './native-device.js';
 import {createUpdatesUI} from './updates.js';
@@ -35,8 +37,9 @@ import {recordMeetingCompletion} from './meeting-nudge.js';
 import {scopeHash as meetingScopeHash} from './meeting-model.js';
 import {createNativeMeetingAudioContext} from './native-meeting-audio.js';
 import {sectionsFor,sectionForPage,recordCurrent,canConvertSection} from './section-model.js';
-import {folderScope} from './folder-model.js';
+import {folderScope,reduceFolders,legacyFolderId} from './folder-model.js';
 import {createFolderUI} from './folder-ui.js';
+import {installLibraryDrawer} from './library-drawer.js';
 const embedded=window.parent!==window&&new URLSearchParams(location.search).get('embed')==='1';
 const browserOnly=!embedded&&!globalThis.Capacitor?.isNativePlatform?.()&&!globalThis.Capacitor?.Plugins?.WorkspaceNative;
 const standaloneWeb=browserOnly&&window.parent===window;
@@ -135,9 +138,9 @@ function cancelMeetingTemplate(){meetingTemplateAbort?.();meetingTemplateAbort=n
 const ownsDialog=revision=>$("dialog").open&&dialogRevision===revision;
 function disposeThumbnails(){thumbnailSession?.();thumbnailSession=null;}
 function modal(title,...nodes){cancelMeetingTemplate();++dialogRevision;disposeThumbnails();pencilAdapter?.cancel();$('dialogTitle').textContent=title;$('dialogBody').replaceChildren(...nodes);if(!$('dialog').open)$('dialog').showModal();pencilAdapter?.refresh();return $('dialogBody');}
-let pdfDialogOperation=null,preparedPdfExport=null;
-function close(){cancelMeetingTemplate();++dialogRevision;notebookLock?.cancelPending();disposeThumbnails();if(pdfDialogOperation)pdfDialogOperation.abort();preparedPdfExport=null;if($('dialog').open)$('dialog').close();pencilAdapter?.refresh();}
-$('dialog').addEventListener('cancel',()=>{cancelMeetingTemplate();++dialogRevision;notebookLock?.cancelPending();pdfDialogOperation?.abort();preparedPdfExport=null;});
+let pdfDialogOperation=null,preparedPdfExport=null,bulkTask=null;
+function close(){bulkTask?.abort();cancelMeetingTemplate();++dialogRevision;notebookLock?.cancelPending();disposeThumbnails();if(pdfDialogOperation)pdfDialogOperation.abort();preparedPdfExport=null;if($('dialog').open)$('dialog').close();pencilAdapter?.refresh();}
+$('dialog').addEventListener('cancel',()=>{bulkTask?.abort();cancelMeetingTemplate();++dialogRevision;notebookLock?.cancelPending();pdfDialogOperation?.abort();preparedPdfExport=null;});
 function closePdfProgress(controller){if(pdfDialogOperation===controller){pdfDialogOperation=null;close();}}
 function pdfProgressDialog(title,controller,message){
  const status=el('p',message,{role:'status','aria-live':'polite'}),bar=el('progress',undefined,{max:'100','aria-label':title});bar.style.width='100%';pdfDialogOperation=controller;
@@ -174,7 +177,7 @@ function stopSectionPanel(){
  $('sectionSupplement').replaceChildren();$('sectionSupplement').hidden=true;
 }
 let meetingAuthorityEpoch=0,processingScanGeneration=0,processingScanning=false,processingScanPending=false;const processingJournals=new Map();
-function invalidateMeeting(reason,docId=null){processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
+function invalidateMeeting(reason,docId=null){bulkTask?.abort();processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
 function setBusy(value){busy=value;updateSectionActionState();}
 function updateSectionActionState(){
  // Rendering or an open document transition must not expose an enabled
@@ -434,7 +437,7 @@ function renderLibrary(){
  if(!list.querySelector('button.document'))list.append(el('p',q?'No matching documents.':'No documents yet.',{class:'muted'}));
 }
 $('search').oninput=renderLibrary;$('folderFilter').onchange=renderLibrary;
-$('libraryToggle').onclick=()=> $('library').classList.toggle('open');$('closeLibrary').onclick=()=> $('library').classList.remove('open');$('back').onclick=()=> $('library').classList.add('open');
+installLibraryDrawer({embedded,library:$('library'),toggle:$('libraryToggle'),close:$('closeLibrary'),back:$('back')});
 async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;if(cleanupTask&&cleanupTask.docId!==id)abortCleanup();pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
  if(isCoursePdf(d)){
   const available=await privatePdfs.list();
@@ -943,6 +946,56 @@ courses.canReadLocked=id=>notebookLock.canRead(id);
 if(!embedded){window.addEventListener('online',()=>void scanMeetingProcessing());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void scanMeetingProcessing();});}
 if(!embedded)mountRecordingIndicator($('recordingIndicator'),{report,canResume:()=>!meetingUpdateRequired(),open:async active=>{await active.capture.authorize?.();const d=await library.get(active.docId),anchor=sectionsFor(d).find(s=>s.id===active.sectionId)?.pageIds[0];if(!anchor)throw Error('Recording section unavailable');pageIndex=d.pages.findIndex(p=>p.id===anchor);if(!await openDoc(d.id,{keepPage:true}))return;if(current?.id===d.id&&currentPage()?.id!==anchor)await jumpToPageId(anchor);}});
 const folderUI=createFolderUI({library,sync,cloud,embedded,modal,close,el,button,field,input,select,actions,toast,report,getDocs:()=>docs,authorizeDoc:d=>reliability.authority(d),canRead:id=>notebookLock.canRead(id),canCreate:checkNewWorkspace,refresh:async()=>{await refreshLibrary();scheduleSync();},providerName,isVisible:id=>docs.some(d=>d.id===id&&!d.lockMasked)});
+// Whole-library backup is standalone only. Nothing is transmitted or deleted.
+$('exportAll').hidden=embedded;
+$('exportAll').onclick=safe(async()=>{
+ if(embedded||bulkTask)return;
+ if(busy||pendingOpen){toast('Wait for the current document to finish opening or saving, then retry Export all.');return;}
+ if(activeCapture()&&!activeCapture().capture.closed){toast('Stop the active meeting recording before making a complete backup.');return;}
+ const mode=modeForBulk(native||(!browserOnly?{}:null));
+ if(mode==='unsupported-native'){modal('Export all',el('p','This app version cannot save a large single backup ZIP. Update the app, or open Notebooks in a desktop browser that supports streamed Save. No files were changed.'),actions(button('Done',close)));return;}
+ const all=await library.list(),visible=new Map(docs.map(d=>[d.id,d])),items=[];let locked=0,unavailable=0;
+ const folderSnapshot=async d=>{const b=await sync.bindingFor(d.id),scope=folderScope(b);if(isCoursePdf(d))return {key:null,name:''};const f=reduceFolders(await library.folderEvents(b)).find(x=>x.id===d.folderId&&x.created&&!x.deleted);if(f)return {key:JSON.stringify([scope,f.id]),name:f.name};if(d.folderId===undefined&&d.study?.folder){const id=await legacyFolderId(b,d.study.folder);return {key:JSON.stringify([scope,id]),name:d.study.folder};}return {key:null,name:''};};
+ for(const d of all){
+  if(!visible.has(d.id)){unavailable++;continue;}
+  if(visible.get(d.id).lockMasked||!await notebookLock.canRead(d.id)){locked++;continue;}
+  try{const guard=await reliability.guard(d);await guard();const f=await folderSnapshot(d);items.push({doc:d,guard,folderKey:f.key,folderName:f.name});}catch{unavailable++;}
+ }
+ if(locked){modal('Unlock notebooks to export all',el('p',locked+' active '+(locked===1?'notebook is':'notebooks are')+' locked. Unlock them in the library, then reopen Export all. No partial backup has been created.'),actions(button('Done',close)));return;}
+ if(!items.length){modal('Export all',el('p',unavailable?'Connect the original private storage account to access '+unavailable+' unavailable document(s).':'There are no active notebooks or PDFs to export.'),actions(button('Done',close)));return;}
+ const preflight=bulkPreflight(items),est=preflight.estimate,idSet=new Set(items.map(i=>i.doc.id)),initialAll=all.map(d=>d.id).sort().join('|'),storageRevision=storageActionUI.revision;
+ const initialConnections=JSON.stringify((await cloud.listConnections()).map(c=>[c.provider,c.accountId]).sort());
+ const title='Notebooks backup '+new Date().toISOString().slice(0,10)+'.zip';
+ const checkAuthority=async({quick=false}={})=>{
+   if(!bulkTask||bulkTask.signal.aborted||storageActionUI.revision!==storageRevision)throw new DOMException('Backup cancelled','AbortError');
+   if(!ownsDialog(owner))throw new DOMException('Backup dialog closed','AbortError');
+   if(JSON.stringify((await cloud.listConnections()).map(c=>[c.provider,c.accountId]).sort())!==initialConnections)throw Error('Connected storage changed. Reopen Export all.');
+   if(!quick){const fresh=await library.list();if(fresh.map(d=>d.id).sort().join('|')!==initialAll)throw Error('Library changed. Reopen Export all.');for(const item of items){await item.guard();const d=await library.get(item.doc.id);if(!d||d.deleted||d.trashed)throw Error('Document changed. Reopen Export all.');const f=await folderSnapshot(d);if(!idSet.has(d.id)||d.title!==item.doc.title||f.key!==item.folderKey||f.name!==item.folderName)throw Error('Document or folder changed. Reopen Export all.');}}
+ };
+ const summary=el('div',undefined,{class:'storage-row'});
+ summary.append(el('p',est.count+' active notebook'+(est.count===1?' or PDF':'s and PDFs')+' · known original PDF/media bytes '+bulkSizeText(est.originalBytes+est.knownMediaBytes)),
+  el('p','Conservative planning estimate: '+bulkSizeText(est.planningEstimate)+' (not a guaranteed size; actual ink/rendering may be larger or smaller).'),el('p','Hard maximum estimated from file sizes and export caps: '+bulkSizeText(est.zipCeiling)),
+  el('strong','Safe free-space reserve: '+bulkSizeText(est.freeSpace)),
+  el('p','This deliberately overestimates, allowing up to 200 MiB per editable file and 200 MiB per readable PDF, original PDFs, staging and temporary copies. Actual size may be much smaller. Your device may not report free space for the destination folder; check it before starting.',{class:'muted small'}));
+ if(unavailable)summary.append(el('p',unavailable+' active document(s) are unavailable from disconnected or inaccessible storage. This ZIP will cover only the '+est.count+' accessible documents. Reconnect first if you need every item.',{role:'status'}));
+ if(est.zipCeiling>(mode==='buffer'?MAX_BUFFERED_ZIP:MAX_BULK_ZIP))summary.append(el('p',mode==='buffer'?'This browser can buffer at most 200 MiB. The actual ZIP must fit that limit; use a desktop browser with streamed Save for large libraries.':'The conservative bound exceeds the ZIP32 limit (just under 4 GiB). The actual ZIP must fit or the export will stop safely.',{role:'status'}));
+ let owner=dialogRevision+1;
+ const begin=async()=>{
+   if(bulkTask)return;const controller=new AbortController(),signal=controller.signal;bulkTask=controller;
+   const status=el('p','Choose where to save your private ZIP…',{role:'status'}),bar=el('progress',undefined,{max:String(items.length),value:'0','aria-label':'Documents exported'});
+   modal('Exporting library',status,bar,actions(button('Cancel',()=>{controller.abort();status.textContent='Cancelling safely…';})));owner=dialogRevision;setBusy(true);
+   let sink=null,delegated=false;
+   try{
+    // Save picker requires the user activation from this button.
+    sink=await openBulkSink({mode,native,name:title,estimate:est,authorize:checkAuthority});await checkAuthority();
+    delegated=true;const result=await writeBulkBackup({items,preflight,library,ink,ensurePdf:(id,opts)=>sync.ensurePdf(id,opts),ensureAsset:(id,o)=>sync.ensureAsset(id,o),sink,signal,authorizeAll:checkAuthority,authorizeDoc:item=>item.guard(),onProgress:x=>{if(ownsDialog(owner)){status.textContent='Document '+x.index+' of '+x.total+' · '+x.stage;bar.value=x.index-1;}}});
+    if(result?.cancelled)toast('Backup Save cancelled. Originals unchanged.');else toast(result?.saved?'Private backup ZIP saved. Originals unchanged.':'Private backup ZIP download started. Originals unchanged.');
+    if(ownsDialog(owner)){bulkTask=null;close();}
+   }catch(e){if(sink&&!delegated)await sink.abort().catch(()=>{});if(ownsDialog(owner)){bulkTask=null;modal('Backup not saved',el('p',signal.aborted||e?.name==='AbortError'?'Backup cancelled. No complete ZIP was saved. A chosen empty file may remain in some browsers.':String(e?.message||'Unable to create the backup.')+' No complete ZIP was saved. Your original documents are unchanged.'),actions(button('Done',close)));}}
+   finally{bulkTask=null;setBusy(false);}
+ };
+ modal('Export all',el('p','One private ZIP contains every accessible active notebook and PDF in its current library folder: editable .somnb archives (including available original recordings), readable annotated PDFs and original PDFs. Recoverable Trash is not included. Nothing is sent to a server.'),summary,actions(button('Cancel',close),button(unavailable?'Export '+est.count+' accessible documents':'Save all as ZIP',begin,'primary')));
+});
 async function libraryFolderSelect(){return folderUI.folderSelect();}
 async function assignImportedFolder(docId,choice){return folderUI.assignImported(docId,choice);}
 $('foldersOpen').onclick=safe(()=>folderUI.showFolderManager());$('folderMove').onclick=safe(()=>folderUI.moveDocuments($('folderFilter').value));
@@ -1007,6 +1060,7 @@ const storageActionUI=new StorageActionUI(pending=>updateStorageActionStatus(pen
 function storageButton(text,fn,klass=''){const b=button(text,async()=>{if(updateRequired()){blockedEdit();return;}if(storageActionUI.pending){toast('A storage action is already in progress.');return;}return fn();},klass);b.dataset.storageAction='true';b.disabled=Boolean(storageActionUI.pending);return b;}
 function pendingStorageDialog(){const status=el('p',storagePendingText(storageActionUI.pending),{role:'status','data-storage-pending-status':'true'}),refresh=button('Refresh connections',cloudDialog,'primary');refresh.dataset.storageRefresh='true';refresh.disabled=true;modal('Storage connections',status,actions(button('Close',close),refresh));updateStorageActionStatus(storageActionUI.pending);}
 async function storageAction(label,operation,after,{onError}={}){
+ bulkTask?.abort();
  const owner=dialogRevision;if(!ownsDialog(owner))return;
  let outcome;
  try{outcome=await storageActionUI.run(label,()=>operation(owner));}
@@ -1253,7 +1307,7 @@ await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCur
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}
 
-function releaseWorkDrained(){return !drawing&&activePointer===null&&!inputFinishing&&!objectEditor.drag&&!objectEditor.recording&&!busy&&!pendingOpen&&!syncQueueUI.active.size&&!storageActionUI.pending&&!(activeCapture()&&!activeCapture().capture.closed)&&!window.notebooksMeetingProcessing?.active?.()&&!captureJournalBusy();}
+function releaseWorkDrained(){return !drawing&&activePointer===null&&!inputFinishing&&!objectEditor.drag&&!objectEditor.recording&&!busy&&!pendingOpen&&!syncQueueUI.active.size&&!storageActionUI.pending&&!(activeCapture()&&!activeCapture().capture.closed)&&!window.notebooksMeetingProcessing?.active?.()&&!captureJournalBusy()&&!bulkTask;}
 function applyReleaseReadOnly(){
  if(!updateRequired())return;
  clearTimeout(syncTimer);syncStatus('Update required');

@@ -95,12 +95,12 @@ public class HandwritingNative extends Plugin {
                     try {
                         recognizer.recognize(ink)
                             .addOnSuccessListener(result -> {
-                                JSArray candidates = new JSArray();
+                                JSArray candidates = new JSArray(), scores = new JSArray();
                                 for (int i = 0; i < Math.min(5, result.getCandidates().size()); i++) {
                                     String candidate = result.getCandidates().get(i).getText();
-                                    if (candidate != null && !candidate.trim().isEmpty()) candidates.put(candidate);
+                                    if (candidate != null && !candidate.trim().isEmpty()) { candidates.put(candidate); Float score = result.getCandidates().get(i).getScore(); scores.put(score != null && Float.isFinite(score) ? score : JSONObject.NULL); }
                                 }
-                                JSObject out = new JSObject(); out.put("candidates", candidates); call.resolve(out);
+                                JSObject out = new JSObject(); out.put("candidates", candidates); out.put("scores", scores); call.resolve(out);
                             })
                             .addOnFailureListener(error -> call.reject("Local handwriting recognition failed"))
                             .addOnCompleteListener(ignored -> recognizer.close());

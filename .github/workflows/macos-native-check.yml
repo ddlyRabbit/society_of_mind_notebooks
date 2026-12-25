@@ -1,0 +1,38 @@
+name: Notebooks macOS native developer checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native developer app
+        run: bash scripts/build-notebooks-macos.sh unsigned
+      - name: Actual WKWebView smoke
+        run: |
+          set -euo pipefail
+          vad="$RUNNER_TEMP/som-silero-v6.2.0.bin"
+          curl --fail --silent --show-error --location --max-time 90 'https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin' -o "$vad"
+          printf '%s  %s\n' '2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987' "$vad" | shasum -a 256 -c -
+          SOM_NATIVE_VAD_SMOKE_FILE="$vad" macos/dist/Notebooks.app/Contents/MacOS/NotebooksMac --som-mac-smoke > mac-smoke.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('mac-smoke.json'))
+          assert not x['error'],x
+          r=x['result']
+          assert r['secure'] and r['crypto'] and r['idb'] and r['canvas'] and r['editorLoaded'],r
+          assert r['model']['speechAvailable'] and r['model']['packs'],r
+          vad=x['nativeVADProof']; assert len(vad)==2 and all(v is True for v in vad.values()),vad
+          audio=x['audioImportProof']; assert len(audio)==7 and all(v is True for v in audio.values()),audio
+          proof=x['nativeFolderProof']; assert len(proof)==8 and all(v is True for v in proof.values()),proof
+          panel=x['recordingPanelProof']; assert len(panel)==5 and all(v is True for v in panel.values()),panel
+          online=x['onlineAudioProof']; assert len(online)==4 and all(v is True for v in online.values()),online
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-native-smoke
+          path: mac-smoke.json

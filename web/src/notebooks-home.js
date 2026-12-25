@@ -11,9 +11,11 @@ if (nav&&editor&&window.top===window.self) {
   if (isNativeOrEmbedded()) {
     const bridge=window.Capacitor?.Plugins?.WorkspaceNative;
     link.addEventListener('click',event=>{
-      if(!bridge?.openExternalLink)return;
+      if(nav.hidden||!editor.hidden)return;
+      const openNativeLearn=window.Capacitor?.getPlatform?.()==='android'&&typeof bridge?.openLearnApp==='function';
+      if(!openNativeLearn&&!bridge?.openExternalLink)return;
       event.preventDefault();
-      bridge.openExternalLink({url:'https://learn.societyofmind.co/'}).catch(()=>{
+      (openNativeLearn?bridge.openLearnApp():bridge.openExternalLink({url:'https://learn.societyofmind.co/'})).catch(()=>{
         const status=document.querySelector('#notebooksHomeStatus');
         status.textContent='Unable to open Learn. Open https://learn.societyofmind.co/ in your browser.';
       });

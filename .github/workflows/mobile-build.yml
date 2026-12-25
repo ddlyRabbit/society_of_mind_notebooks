@@ -2,10 +2,8 @@ name: Mobile build checks
 on:
   push:
     branches: [main]
-    paths: ["android/**", "ios/**", "capacitor.config.json"]
   pull_request:
-    branches: [main]
-    paths: ["android/**", "ios/**", "capacitor.config.json"]
+    branches: [main, dot/native-pencil-adapter, dot/integrated-store-notebooks]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,18 +20,72 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: python -m pip install playwright
+      - run: node scripts/pwa-shell-assets.mjs --check && npm test
+      - run: python -m pip install playwright pymupdf pillow numpy reportlab
       - run: python -m playwright install --with-deps chromium
+      - name: Pin Chromium and exact pre-optimization comparison source
+        run: |
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: 22bfd6a9a0cfe4c52e7559f271a0e4c1500817fd
+          path: .qa-pdf-baseline
+      - run: test "$(git -C .qa-pdf-baseline rev-parse HEAD)" = "22bfd6a9a0cfe4c52e7559f271a0e4c1500817fd"
+
+      - run: python tests/membership-browser.py
       - run: python tests/ui-smoke.py
+      - run: python tests/pdf-import-account-switch-browser.py
+      - run: python tests/link-capture-browser.py
+      - run: python tests/section-folder-browser.py
+      - run: python tests/storage-action-ui-browser.py
+      - run: npm install --no-save --package-lock=false playwright
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/pwa-install-browser.cjs
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/macos-download-browser.cjs
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/tracker-section-browser.cjs
+      - run: CHROMIUM_PATH="$CHROMIUM" node tests/web-google-drive-browser.cjs
+      - run: python tests/mixed-meetings-browser.py
+      - name: Verify synthetic audio fixture support
+        run: ffmpeg -hide_banner -filters 2>/dev/null | grep -q '[[:space:]]flite[[:space:]]'
+      - run: python tests/meeting-media-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/meeting-media-browser.py
+      - run: python tests/page-readiness-browser.py
+      - run: python tests/sync-view-refresh-browser.py
       - run: python tests/expanded-ui.py
       - run: python tests/object-browser.py
       - run: python tests/study-ui.py
       - run: python tests/handwriting-browser.py
+      - run: python tests/page-cleanup-browser.py
+      - run: python tests/native-pencil-browser.py
       - run: python tests/audio-browser.py
       - run: python tests/pdf-text-search.py
+      - run: python tests/content-search-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/content-search-browser.py
+      - run: python tests/search-account-browser.py
+      - run: python tests/search-lock-browser.py
+      - run: python tests/search-held-ocr-browser.py
+      - run: python tests/search-held-inference-browser.py
+      - run: python tests/continuous-pages-browser.py
+      - run: python tests/writing-window-browser.py
+      - run: python tests/continuous-pdf-browser.py
+      - run: python tests/paper-quick-browser.py
+      - run: python tests/embedded-quick-browser.py
+      - run: python tests/pen-pressure-barrel-browser.py
+      - run: python tests/reliability-ui.py
+      - run: python tests/lock-ui.py
+      - run: python tests/combined-lock-review.py .
+      - run: python tests/embedded-lock-review.py .
+      - run: python tests/preset-race-browser.py .
+      - run: python tests/archive-share-browser.py .
+
+      - run: python tests/pdf-range-scan-browser.py
+      - run: python tests/pdf-native-share-fixture.py
+      - run: SOM_NOTEBOOKS_BASELINE=.qa-pdf-baseline python tests/pdf-interoperability.py
       - run: python tests/touch-ui.py
       - run: python tests/updates-ui.py
+      - run: python tests/course-notebooks-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/course-notebooks-browser.py
+      - run: python tests/course-pdfs-browser.py
+      - run: NOTEBOOKS_MOBILE=1 python tests/course-pdfs-browser.py
   android:
     runs-on: ubuntu-24.04
     steps:
@@ -58,6 +110,8 @@ jobs:
           "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
       - run: npm ci
       - run: npx cap sync android
+      - name: Verify native bridge logging disabled
+        run: python -c "import json; assert json.load(open('android/app/src/main/assets/capacitor.config.json'))['loggingBehavior']=='none'"
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew assembleDebug testDebugUnitTest lintDebug bundleRelease assembleRelease assembleSideload lintSideload
         working-directory: android
@@ -77,6 +131,39 @@ jobs:
             exit 1
           fi
           grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$direct_permissions"
+      - name: Actual API 36 Android short native editor gate
+        shell: bash
+        timeout-minutes: 25
+        env:
+          SOM_NATIVE_SOAK_MINUTES: '0'
+        run: bash tests/android-runtime-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs' && 'android-native-short-runtime' || 'android-native-runtime' }}
+          path: |
+            /tmp/notebooks-android-runtime.png
+            /tmp/notebooks-emulator.log
+            /tmp/notebooks-android-logcat.log
+      - name: Clear only disposable short Android evidence
+        if: github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs'
+        run: rm -f /tmp/notebooks-android-runtime.png /tmp/notebooks-emulator.log /tmp/notebooks-android-logcat.log /tmp/notebooks-android-soak.jsonl
+      - name: Actual API 36 Android sustained 45-minute native runtime
+        if: github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs'
+        shell: bash
+        timeout-minutes: 80
+        env:
+          SOM_NATIVE_SOAK_MINUTES: '45'
+        run: bash tests/android-runtime-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs'
+        with:
+          name: android-native-runtime
+          path: |
+            /tmp/notebooks-android-runtime.png
+            /tmp/notebooks-emulator.log
+            /tmp/notebooks-android-logcat.log
+            /tmp/notebooks-android-soak.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-qa
@@ -88,18 +175,106 @@ jobs:
           name: android-unsigned-direct-qa
           path: android/app/build/outputs/apk/sideload/*.apk
   ios:
-    runs-on: macos-26
+    # Exact final integration uses one free macOS job for all native checks.
+    if: github.head_ref != 'dot/integrated-store-notebooks'
+    name: iOS 26 / iPhone and iPad plus sustained native runtime
+    runs-on: macos-15
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select verified Xcode 26.3 and iOS 26.2 simulation runtime
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcodebuild -showsdks
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = '26.2'
+          xcrun simctl list runtimes -j | python3 -c 'import json,sys; assert any(r["identifier"]=="com.apple.CoreSimulator.SimRuntime.iOS-26-2" and r.get("isAvailable",False) for r in json.load(sys.stdin)["runtimes"])'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: bash scripts/prepare-native-qwen-apple.sh
       - run: npx cap sync ios
-      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
-      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
+      - name: Verify disabled native credential logging
+        run: python3 -c "import json; assert json.load(open('ios/App/App/capacitor.config.json'))['loggingBehavior']=='none'"
+      - name: Archive exact unsigned arm64 store candidate
+        run: |
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Notebooks.xcarchive" CODE_SIGNING_ALLOWED=NO archive
+          app="$RUNNER_TEMP/Notebooks.xcarchive/Products/Applications/App.app"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          test -f "$app/PlugIns/MeetingStatus.appex/MeetingStatus"
+          test "$(/usr/libexec/PlistBuddy -c 'Print NSSupportsLiveActivities' "$app/Info.plist")" = true
+          lipo -archs "$app/App" | grep arm64
+          test -f "$app/Frameworks/whisper.framework/whisper"
+          xcrun vtool -show-build "$app/Frameworks/whisper.framework/whisper" | grep -E 'minos 15\.0'
+          test -f "$app/Frameworks/SomQwen.framework/SomQwen"
+          xcrun vtool -show-build "$app/Frameworks/SomQwen.framework/SomQwen" | grep -E 'minos 15\.0'
+          ditto -c -k --keepParent "$RUNNER_TEMP/Notebooks.xcarchive" "$RUNNER_TEMP/Notebooks-unsigned.xcarchive.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notebooks-final-unsigned-ios-archive
+          path: ${{ runner.temp }}/Notebooks-unsigned.xcarchive.zip
+          if-no-files-found: error
+      - name: Preserve post-packaging native source checksums
+        run: shasum -a 256 ios/App/App/SceneDelegate.swift ios/App/App.xcodeproj/project.pbxproj > "$RUNNER_TEMP/notebooks-native-before.txt"
+      - name: Actual short iPad and iPhone layout, native picker and editor gate
+        timeout-minutes: 25
+        env:
+          SOM_NATIVE_SOAK_MINUTES: '0'
+        run: bash tests/ios-native-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs' && 'ios-native-short-runtime' || 'ios-native-runtime' }}
+          path: |
+            /tmp/notebooks-ios-runtime.png
+            /tmp/notebooks-ios-log.txt
+            /tmp/notebooks-ipad-layout.png
+            /tmp/notebooks-ipad-layout-results/
+            /tmp/notebooks-iphone-layout.png
+            /tmp/notebooks-iphone-layout-results/
+            /tmp/notebooks-ipad-layout.xcresult/
+            /tmp/notebooks-iphone-layout.xcresult/
+      - name: Clear short-run test artifacts before independent sustained test
+        if: github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs'
+        run: |
+          rm -rf /tmp/notebooks-ipad-layout.xcresult /tmp/notebooks-iphone-layout.xcresult /tmp/notebooks-ipad-layout-results /tmp/notebooks-iphone-layout-results
+          rm -f /tmp/notebooks-ios-runtime.png /tmp/notebooks-ios-log.txt /tmp/notebooks-ios-soak.jsonl /tmp/notebooks-ios-memory.txt /tmp/notebooks-ipad-layout.png /tmp/notebooks-iphone-layout.png
+          shasum -a 256 -c "$RUNNER_TEMP/notebooks-native-before.txt"
+          # Only this disposable runner's selected test devices; clear short-run
+          # fixture data so the second test cannot observe stale proof files.
+          for id in $(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; ids=d["com.apple.CoreSimulator.SimRuntime.iOS-26-2"]; print(" ".join(next(x["udid"] for x in ids if x["isAvailable"] and prefix in x["name"]) for prefix in ["iPad","iPhone"]))'); do
+            xcrun simctl shutdown "$id" || true
+            xcrun simctl erase "$id"
+          done
+      - name: Actual 45-minute sustained native WebView smoke and mixed runtime
+        if: github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs'
+        timeout-minutes: 80
+        env:
+          SOM_NATIVE_SOAK_MINUTES: ${{ github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs' && '45' || '0' }}
+        run: bash tests/ios-native-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request' && github.head_ref != 'dot/private-course-pdfs'
+        with:
+          name: ios-native-runtime
+          path: |
+            /tmp/notebooks-ios-runtime.png
+            /tmp/notebooks-ios-log.txt
+            /tmp/notebooks-ios-soak.jsonl
+            /tmp/notebooks-ios-memory.txt
+            /tmp/notebooks-ipad-layout.png
+            /tmp/notebooks-ipad-layout-results/
+            /tmp/notebooks-iphone-layout.png
+            /tmp/notebooks-iphone-layout-results/
+            /tmp/notebooks-ipad-layout.xcresult/
+            /tmp/notebooks-iphone-layout.xcresult/
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa
-          path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/
+          path: ${{ runner.temp }}/Notebooks.xcarchive/Products/Applications/App.app/
+          if-no-files-found: error

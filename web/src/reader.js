@@ -105,7 +105,7 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
  const paperKeys=new Set();let result;
  try{
   for(let index=0;index<selected.length;index++){
-   abortIfNeeded(signal);const n=selected[index]-1,pg=doc.pages[n],pageId=pg?.id||'pdf-'+(n+1),g=session.geometry[index];
+   abortIfNeeded(signal);await options.authorize?.();abortIfNeeded(signal);const n=selected[index]-1,pg=doc.pages[n],pageId=pg?.id||'pdf-'+(n+1),g=session.geometry[index];
    let marks=await ink.getPage(inkDocumentId(doc),pageId);abortIfNeeded(signal);
    const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),projection=projectPageCleanup(objects,marks);marks=null;
    const strokes=projection.visible,texts=mode==='editable'?objects.filter(isEditableText):[],flattened=objects.filter(o=>!texts.includes(o));
@@ -120,7 +120,7 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
     // original assets: strict drawObjects rejects rather than misrepresent.
     raster=await rasterFor(g,(ctx,w,h)=>drawObjects(ctx,{...doc,objects:flattened},pageId,w,h,readAsset,{strict:true,projection}));
    }
-   abortIfNeeded(signal);await session.addPage({index,paper,raster,strokes,texts});abortIfNeeded(signal);progress(index+1,selected.length,{phase:'rendering',page:n+1});
+   abortIfNeeded(signal);await options.authorize?.();abortIfNeeded(signal);await session.addPage({index,paper,raster,strokes,texts});abortIfNeeded(signal);progress(index+1,selected.length,{phase:'rendering',page:n+1});
   }
   progress(selected.length,selected.length,{phase:'saving'});
   result=await session.finish();abortIfNeeded(signal);result=await appendStructuredSections(result,doc,selected,{signal,authorize:options.authorize});abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
