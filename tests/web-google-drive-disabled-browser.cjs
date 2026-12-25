@@ -30,7 +30,7 @@ const pickerScript=`window.gapi={load(_name,opts){opts.callback();}};window.goog
  try{
   const results=[];
   for(const profile of [{width:1100,height:800,dark:false,configured:true},{width:390,height:844,dark:true,configured:true},{width:390,height:844,dark:false,configured:false}]){
-   const ctx=await browser.newContext({viewport:{width:profile.width,height:profile.height},permissions:['microphone'],hasTouch:profile.width<500,isMobile:profile.width<500,colorScheme:profile.dark?'dark':'light'});
+   const ctx=await browser.newContext({serviceWorkers:'block',viewport:{width:profile.width,height:profile.height},permissions:['microphone'],hasTouch:profile.width<500,isMobile:profile.width<500,colorScheme:profile.dark?'dark':'light'});
    await ctx.addInitScript(()=>{localStorage.setItem('som-notebooks-tour-v1',JSON.stringify({status:'done',step:0}));window.__fixtureAccount='A';});
    const rows=new Map(),requests=[],errors=[],unexpected=[];let sdkLoads=0,pickerLoads=0,seq=0,holdAudio=false,releaseAudio=null;
    const cors={'access-control-allow-origin':ORIGIN,'access-control-allow-methods':'GET,POST,PUT,OPTIONS','access-control-allow-headers':'authorization,content-type,x-upload-content-length,x-upload-content-type,content-range'};
@@ -81,7 +81,7 @@ const pickerScript=`window.gapi={load(_name,opts){opts.callback();}};window.goog
    });
    const page=await ctx.newPage();page.on('pageerror',e=>errors.push(String(e)));
    const storage=async()=>{await page.locator('#cloudOpen').click();await page.getByRole('heading',{name:'Storage connections'}).waitFor();};
-   await page.goto(ORIGIN+'/');await page.locator('#documents').waitFor();
+   await page.goto(ORIGIN+'/');await page.waitForFunction(()=>document.body.classList.contains('library-empty'));await page.locator('#library').waitFor();assert.equal(await page.locator('#documents .document').count(),0);
    if(await page.locator('.som-tour').isVisible())await page.getByRole('button',{name:'Skip tour'}).click();
    await storage();
    assert.equal(await page.getByRole('button',{name:'Allow whole-drive access…'}).count(),0);
@@ -168,7 +168,7 @@ const pickerScript=`window.gapi={load(_name,opts){opts.callback();}};window.goog
    });
    assert.deepEqual(durable.titles,['Private PDF A','Private PDF B']);assert.deepEqual(durable.bindings,['user_A','user_B']);
    assert.equal(/token_[AB]|accessToken|refreshToken|client_secret/.test(durable.storeText),false);
-   await page.reload();await page.locator('#documents').waitFor();await storage();
+   await page.reload();await page.waitForFunction(()=>document.body.classList.contains('library-empty')||document.querySelector('#pageFrame')?.dataset.pageReady==='true'||document.querySelector('#documents .document'));await storage();
    await page.getByRole('button',{name:'Connect with limited access'}).waitFor();assert.equal(await page.locator('#documents .document').count(),0,'Reload does not persist OAuth session or reveal old private title');
    await connect('A');await page.locator('#dialogClose').click();if(profile.width<500&&!await page.locator('#library').isVisible())await page.locator('#libraryToggle').click();await page.locator('#documents .document').filter({hasText:'Private PDF A'}).waitFor();
    assert.equal(await page.locator('#documents .document').filter({hasText:'Private PDF B'}).count(),0);
