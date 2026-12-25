@@ -12,8 +12,9 @@
   "build:android": "npm run sync && cd android && ./gradlew assembleDebug",
   "build:ios": "bash scripts/prepare-native-whisper-ios.sh && bash scripts/prepare-native-qwen-apple.sh && npm run sync && xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Debug CODE_SIGNING_ALLOWED=NO build",
   "prepare:meeting-runtime": "node scripts/prepare-meeting-runtime.mjs",
-  "postinstall": "node scripts/prepare-meeting-runtime.mjs && node scripts/prepare-meeting-qwen-runtime.mjs",
-  "prepare:meeting-qwen-runtime": "node scripts/prepare-meeting-qwen-runtime.mjs"
+  "postinstall": "node scripts/prepare-meeting-runtime.mjs && node scripts/prepare-meeting-qwen-runtime.mjs && node scripts/prepare-meeting-vad-runtime.mjs",
+  "prepare:meeting-qwen-runtime": "node scripts/prepare-meeting-qwen-runtime.mjs",
+  "prepare:meeting-vad-runtime": "node scripts/prepare-meeting-vad-runtime.mjs"
  },
  "dependencies": {
   "@capacitor/android": "8.7.2",

@@ -87,11 +87,19 @@ final class BundleAssets:NSObject,WKURLSchemeHandler{
      let value:Any,error:String
      do{value=(try await web.callAsyncJavaScript(js,arguments:[:],in:nil,contentWorld:.page)) ?? NSNull();error=""}
      catch let failure{value=NSNull();error=failure.localizedDescription}
+     let nativeVADProof:Any
+     do{
+      guard let path=ProcessInfo.processInfo.environment["SOM_NATIVE_VAD_SMOKE_FILE"],path.hasPrefix("/") else{throw LocalInferenceError.invalid}
+      let file=URL(fileURLWithPath:path),token=InferenceCancellation(seconds:30)
+      let silence=try MeetingSileroVAD.classify([Float](repeating:0,count:16000),model:file,token:token)
+      let preserved=try MeetingSileroVAD.classify([0.3,0.25,0.2,0.25],duration:0.128)
+      nativeVADProof=["nativeExactSilence":silence.silence,"weakContextPreserved":!preserved.silence && preserved.uncertain]
+     }catch{nativeVADProof=["error":"Exact native Silero VAD smoke failed"]}
      let audioImportProof:Any
      do{audioImportProof=try await Task.detached(priority:.userInitiated){try MeetingAudioImportSmoke.run()}.value}catch{audioImportProof=["error":"Synthetic long compressed audio importer failed"]}
      let onlineProof:Any
      if #available(macOS 15.0,*){do{onlineProof=try await OnlineAudioSmoke.run()}catch{onlineProof=["error":"Synthetic native audio encoder failed"]}}else{onlineProof=["unsupported":true]}
-     if let bytes=try? JSONSerialization.data(withJSONObject:["result":value,"error":error,"nativeFolderProof":nativeFolderProof,"recordingPanelProof":recordingPanelProof,"onlineAudioProof":onlineProof,"audioImportProof":audioImportProof]){FileHandle.standardOutput.write(bytes);FileHandle.standardOutput.write(Data("\n".utf8))}
+     if let bytes=try? JSONSerialization.data(withJSONObject:["result":value,"error":error,"nativeFolderProof":nativeFolderProof,"recordingPanelProof":recordingPanelProof,"onlineAudioProof":onlineProof,"audioImportProof":audioImportProof,"nativeVADProof":nativeVADProof]){FileHandle.standardOutput.write(bytes);FileHandle.standardOutput.write(Data("\n".utf8))}
      NSApp.terminate(nil)
   }
  }

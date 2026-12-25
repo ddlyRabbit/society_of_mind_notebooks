@@ -50,7 +50,7 @@ export function chooseWhisperLanguage(logits,langToId){
  const list=[];for(const [tag,id] of Object.entries(langToId)){const match=/^<\|([a-z]{2,3})\|>$/.exec(tag);if(match&&Number.isSafeInteger(id)&&id>=0&&id<logits.length&&Number.isFinite(logits[id]))list.push({code:match[1],score:logits[id]});}
  if(!list.length)throw Error('Automatic language detection returned no supported language token');
  list.sort((a,b)=>b.score-a.score);const best=list[0],denominator=list.reduce((total,x)=>total+Math.exp(x.score-best.score),0);
- return {code:best.code,confidence:1/denominator,uncertain:1/denominator<.5};
+ return {code:best.code,confidence:1/denominator,uncertain:1/denominator<.7};
 }
 
 export async function decodeWhisperUtterance(activePipeline,TensorClass,samples,pack){
@@ -69,6 +69,9 @@ export async function decodeWhisperUtterance(activePipeline,TensorClass,samples,
   decoder=await model({encoder_outputs:encoderOutputs,decoder_input_ids:ids});
   const logits=decoder.logits?.data;if(!logits)throw Error('Whisper language logits missing');
   const language=chooseWhisperLanguage(logits,gen.lang_to_id);
+  // The first decoder logits can expose no-speech posterior. Missing token
+  // metadata is unknown, never replaced with invented confidence.
+  const ns=gen.no_speech_token_id;if(Number.isSafeInteger(ns)&&ns>=0&&ns<logits.length&&Number.isFinite(logits[ns])){let peak=-Infinity;for(const v of logits)if(Number.isFinite(v))peak=Math.max(peak,v);let denom=0;for(const v of logits)if(Number.isFinite(v))denom+=Math.exp(v-peak);if(denom>0)language.noSpeechProbability=Math.exp(logits[ns]-peak)/denom;}
   // Keep the original audio/script. Never use the translation task or a
   // language remembered from a different utterance.
   const cfg=processor.feature_extractor.config,duration=samples.length/cfg.sampling_rate;
@@ -80,4 +83,12 @@ export async function decodeWhisperUtterance(activePipeline,TensorClass,samples,
   // Temporary decoder state can be substantial with larger models.
   const free=x=>{try{x?.dispose?.();}catch{}};free(ids);for(const [name,value] of Object.entries(decoder||{})){if(name==='encoder_outputs'||name==='encoder_hidden_states')continue;if(name==='past_key_values'&&value&&typeof value==='object'){for(const v of Object.values(value))free(v);}else free(value);}free(generated);free(encoderOutputs);free(input);
  }
+}
+
+// The selected verified model preserves the entire recorded context. Typical
+// capture/import clips are 15s, padded by its 30s feature processor. Only a
+// longer legacy clip is safely segmented at the model context limit.
+export function canonicalSpeechWindows(samples){
+ if(!(samples instanceof Float32Array)||!samples.length||samples.length>16000*301)throw Error('Invalid bounded speech audio');
+ const max=16000*30,overlap=1280,out=[];for(let start=0;start<samples.length;){const end=Math.min(samples.length,start+max);out.push({offsetSamples:start,samples:samples.subarray(start,end)});if(end===samples.length)break;start=end-overlap;}return out;
 }

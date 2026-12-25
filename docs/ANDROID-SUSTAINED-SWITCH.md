@@ -1,0 +1,9 @@
+# Android selected speech: sustained language boundaries
+
+The selected model remains the exact TheWhisper Turbo derivative and Silero v6.2.0. No model choices, language hints, translation, Qwen transcript rewrite or alternate model fallback. Model distribution is still unconfigured by default, and the Android runtime receipt must be produced by actual execution on the device. Existing receipts are invalidated by the new runtime contract.
+
+The bridge, Java, JNI and C++ accept a bounded canonical 30-second context (480000 samples, 960000 little-endian PCM16 bytes). Whole-context inference retains the complete speech; it returns actual 512-sample Silero probabilities, language posterior, geometric mean token posterior, weighted no-speech probability and repeat ratio. An exact eight-second language probe runs audio-only model language detection without generation. Actual probe/callback metadata is required for the shared conservative policy; missing data, invalid timestamps, repetition or failed quality retains the whole-context result. The policy is a separate exact shared module (`meeting-sustained-switch.js`, SHA256 d891f39cbe3462ec95cc56ad1f386401cf6d557f2f687b38cc43cbc57dee743f); this patch must be combined with that module.
+
+The new local verification receipt requires genuine voice and nonspeech execution plus an actual posterior from the licensed FLEURS English probe. The public CC BY 4.0 fixture and source/modification attribution are listed in `TheWhisper-NOTICE.txt`; no user audio is included. No NPU/GPU or handset performance is claimed.
+
+Validation: 13 focused adapter/selector tests passed, including exact 30-second bounds, mocked measured-metadata policy acceptance and failure-closed missing receipt. Native C++ and JNI compiled/linked against the pinned actual host runtime. Physical Android and exact integrated APK verification remain release gates; mock metadata is not device inference proof.

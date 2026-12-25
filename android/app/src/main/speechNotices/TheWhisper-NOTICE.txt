@@ -1,0 +1,16 @@
+TheWhisper Large-v3 Turbo by TheStageAI
+Source: https://huggingface.co/TheStageAI/thewhisper-large-v3-turbo/tree/6990767a4b1c15bd7d3a77ba6953236bc8acdb1d
+License: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Original base Whisper Large-v3 Turbo by OpenAI (MIT); see whisper-model-LICENSE.txt.
+Changes: conversion of the exact official standard public checkpoint to whisper.cpp GGML, quantized q5_0 for local inference. This derivative has not been published by this app build by default.
+Silero VAD v6.2.0 by Silero (MIT), weights conversion by ggml-org:
+https://huggingface.co/ggml-org/whisper-vad/tree/c5c26827b67dfd053856f92e824e14fdcc123daf
+See silero-v6.2.0-LICENSE.txt. whisper.cpp runtime license is included separately.
+The runtime self-test audio is a generated synthetic Flite speech phrase, not a recording from a user or a third party.
+
+Sustained-switch runtime language-probe fixture (thewhisper-probe-selftest.pcm):
+Eight seconds from Google Research FLEURS dataset, CC BY 4.0, exact revision
+https://huggingface.co/datasets/google/fleurs/tree/70bb2e84b976b7e960aa89f1c648e09c59f894dd
+en test id 1669, 8173060820032255320.wav; source audio SHA256 06e28072fe3853efcfd1d1c3bc3613ba5ec76c0931e9018e44aac5d946d4e210.
+Changes: downsampled/decoded to mono PCM16 16 kHz and selected contiguous eight-second near-boundary probe excerpt. Fixture SHA256 6d5a840a89e77ee59a4a01e26e0808c8090e8db3d228d4e1bd297d5d5fe67dea.
+Public licensed speech, not an app user's recording.

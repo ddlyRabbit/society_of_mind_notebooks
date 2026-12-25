@@ -7,6 +7,7 @@ import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingSpeechSelector} from './meeting-speech-selector.js';
 import {getMeetingAIStatus,summarizeMeetingAI} from './meeting-ai-pack.js';
 import {activeCapture} from './meeting-capture.js';
+import {meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
 
 const stopError=()=>new DOMException('Local meeting processing cancelled','AbortError');
 const signalCheck=signal=>{if(signal?.aborted)throw stopError();};
@@ -31,7 +32,7 @@ export async function buildAuthorizedMeetingSummary({segments,notes={items:[]},s
  }catch(e){signalCheck(signal);if(!await check())throw stopError();return {...fallback,qwenFallback:true};}
 }
 
-export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,summarize=summarizeMeetingAI,getOrigin=localOrigin,getCapture=activeCapture,onStatus=display}={}){
+export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,summarize=summarizeMeetingAI,getOrigin=localOrigin,getCapture=activeCapture,onStatus=display,decodeWindowClip}={}){
  const pending=new Map();let active=null,activePromise=null,pausedForCapture=false,scheduled=null;
  const keyFor=(scope,id)=>scope+'/'+id;
  const emit=(job,{stage='idle',completed=0,total=0}={})=>onStatus({active:!!active,queued:pending.size,docId:job?.docId||null,sectionId:job?.sectionId||null,recordingId:job?.recordingId||null,stage,completed,total});
@@ -61,7 +62,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
  }
  async function resolveEngine(job,selector,pack,signal,exclude=[]){
   const candidates=[pack,...selector.fallbacks(pack)].filter(id=>!exclude.includes(id));
-  for(const candidate of candidates){if(!selector.packs[candidate])continue;const x=selector.create(candidate,{signal});try{const state=await x.status(candidate,{verify:true});await guard(job);if(state.installed===true&&(selector.packs[candidate].backend!=='web'||state.verified===true))return {engine:x,pack:candidate};}catch(e){x.stop();signalCheck(signal);await guard(job);continue;}x.stop();}
+  for(const candidate of candidates){if(!selector.packs[candidate])continue;const x=selector.create(candidate,{signal});try{const state=await x.status(candidate,{verify:true});await guard(job);if(state.installed===true&&state.verified===true)return {engine:x,pack:candidate};}catch(e){x.stop();signalCheck(signal);await guard(job);continue;}x.stop();}
   throw Error('Selected installed transcription model unavailable on this device');
  }
  async function process(job){
@@ -80,24 +81,39 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    const recordingAudio=await audioContext(),audioScope=recordingAudio.scope;
    const cloud=new MeetingCloud({cloud:recordingAudio.cloud||job.journal.cloud,authority:audioContext,scope:audioScope,storage});
    const chunks=sortedRecords(records,CHUNKS,job.recordingId);if(!chunks.length)throw Error('No completed audio clips are available');
-   for(const [i,rec] of chunks.entries()){
-    const fresh=await read(job),id=chunkId(job.recordingId,rec.index);if(fresh[TRANSCRIPT_STATE]?.[id]?.complete)continue;
-    if(hasCapture())throw Error('Recording started; processing will resume after Stop');
-    emit(job,{stage:'Transcribing locally',completed:i,total:chunks.length});
-    await audioContext();let bytes=await storage.read(audioScope,job.recordingId,rec.index);
-    if(!bytes&&recordingAudio.binding&&session.syncAudio){bytes=await cloud.read(job.recordingId,rec);await audioContext();if(bytes)await storage.put(audioScope,job.recordingId,rec,bytes);}
-    if(!bytes)throw Error('Audio clip is not available on this device');
-    let data;try{data=await speech.transcribe(chosen.pack,bytes,'auto');}
-    catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto');}
-    await guard(job,true);
-    const segments=data.segments||[],now=await read(job);if(segments.length>80)throw Error('Transcript segment limit reached; completed text retained');
-    let echoSuppressed=0;for(let k=0;k<segments.length;k++){const value=segments[k],segmentId=id+'-'+k,latest=await read(job);if(latest[TRANSCRIPT]?.[segmentId])continue;if(sortedRecords(latest,TRANSCRIPT,job.recordingId).length>=MAX_SEGMENTS)throw Error('Transcript segment limit reached; completed text retained');
-     const startMs=rec.startMs+Math.max(0,Math.round(value.start*1000)),endMs=rec.startMs+Math.max(0,Math.round(value.end*1000));
-     const generated=transcriptSegment({...value,recordingId:job.recordingId,chunkIndex:rec.index,source:rec.source,startMs,endMs:Math.min(rec.startMs+rec.durationMs,Math.max(startMs,endMs)),engine:data.engine});
-     if(matchingDigitalEcho(sortedRecords(latest,TRANSCRIPT,job.recordingId),generated)){echoSuppressed++;continue;}
-     await putGenerated(job,TRANSCRIPT,segmentId,generated);
+   const windows=meetingWindowPlans(job.recordingId,chunks,records[TRANSCRIPT_STATE],records[TRANSCRIPT]);let completed=chunks.filter(c=>records[TRANSCRIPT_STATE]?.[chunkId(job.recordingId,c.index)]?.complete).length;
+   async function loadClip(rec){await audioContext();let bytes=await storage.read(audioScope,job.recordingId,rec.index);if(!bytes&&recordingAudio.binding&&session.syncAudio){bytes=await cloud.read(job.recordingId,rec);await audioContext();if(bytes)await storage.put(audioScope,job.recordingId,rec,bytes);}if(!bytes)throw Error('Audio clip is not available on this device');return bytes;}
+   for(const window of windows){
+    const anchor=window.clips[0],id=chunkId(job.recordingId,anchor.index),fresh=await read(job);
+    let checkpoint=fresh[TRANSCRIPT_STATE]?.[id];const expected=newWindowCheckpoint(job.recordingId,window);
+    if(checkpoint?.windowVersion!==1){if(checkpoint?.complete)continue;if(checkpoint)throw Error('Unexpected incomplete legacy clip checkpoint');await put(job,TRANSCRIPT_STATE,id,expected,null);checkpoint=expected;}
+    if(checkpoint.windowFingerprint!==window.fingerprint)throw Error('Recording window changed; existing transcript retained');
+    if(!checkpoint.complete){
+     if(hasCapture())throw Error('Recording started; processing will resume after Stop');
+     emit(job,{stage:'Transcribing locally',completed,total:chunks.length});
+     if(!Array.isArray(checkpoint.pendingSegments)){
+      const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
+      let data;try{data=await speech.transcribe(chosen.pack,bytes,'auto');}
+      catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto');}
+      await guard(job,true);const staged={...checkpoint,...stageWindowSegments(job.recordingId,window,data),pack:chosen.pack};await put(job,TRANSCRIPT_STATE,id,staged,checkpoint);checkpoint=staged;
+     }
+     // A durable bounded result packet is committed BEFORE visible segments.
+     // A retry after any partial write reuses exactly that result, no second
+     // ASR or changed transcript IDs; existing user edits always win.
+     let echoSuppressed=0;
+     for(const item of validateStagedWindow(job.recordingId,window,checkpoint.pendingSegments)){
+      const latest=await read(job);if(latest[TRANSCRIPT]?.[item.id])continue;if(sortedRecords(latest,TRANSCRIPT,job.recordingId).length>=MAX_SEGMENTS)throw Error('Transcript segment limit reached; completed text retained');
+      if(matchingDigitalEcho(sortedRecords(latest,TRANSCRIPT,job.recordingId),item.value)){echoSuppressed++;continue;}
+      await putGenerated(job,TRANSCRIPT,item.id,item.value);
+     }
+     const {pendingSegments,...finished}=checkpoint;const terminal={...finished,complete:true,echoSuppressed};await put(job,TRANSCRIPT_STATE,id,terminal,checkpoint);checkpoint=terminal;completed++;
     }
-    await putGenerated(job,TRANSCRIPT_STATE,id,{recordingId:job.recordingId,chunkIndex:rec.index,complete:true,source:rec.source||'microphone',echoSuppressed,silence:!!data.silence,pack:chosen.pack,backend:data.backend||'unknown',gpuNote:normalizeText(data.gpuNote,100)});
+    // If interrupted after the anchor commit, repair follower checkpoints
+    // without inference or replaying transcript writes.
+    for(const clip of window.clips.slice(1)){
+     const key=chunkId(job.recordingId,clip.index),latest=await read(job),old=latest[TRANSCRIPT_STATE]?.[key];if(old?.complete)continue;if(old)throw Error('Conflicting recording clip checkpoint');
+     await putGenerated(job,TRANSCRIPT_STATE,key,{recordingId:job.recordingId,chunkIndex:clip.index,complete:true,source:window.source,windowAnchor:id,silence:checkpoint.silence,pack:checkpoint.pack,backend:checkpoint.backend,gpuNote:checkpoint.gpuNote});completed++;
+    }
    }
    // Release the speech engine/model before loading the separate Qwen model.
    speech.stop();speech=null;await guard(job,true);const final=await read(job);

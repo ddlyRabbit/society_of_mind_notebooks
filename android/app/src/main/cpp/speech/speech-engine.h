@@ -1,21 +1,24 @@
 #pragma once
 #include <atomic>
-#include <memory>
 #include <string>
 #include <vector>
 struct whisper_context;
+struct whisper_vad_context;
 namespace som_speech {
 class Engine final {
   whisper_context* context_ = nullptr;
+  whisper_vad_context* vad_ = nullptr;
   std::atomic<bool> cancelled_{false};
   int threads_;
   bool gpu_;
-  std::string model_label_;
+  std::string model_path_;
+  void load_model();
 public:
-  Engine(const std::string& path, int threads, bool request_gpu);
+  Engine(const std::string& path, const std::string& vadPath, int threads, bool request_gpu);
   ~Engine();
   Engine(const Engine&) = delete;
   Engine& operator=(const Engine&) = delete;
+  std::string probe_language(const std::vector<float>& pcm);
   std::string transcribe(const std::vector<float>& pcm, const std::string& language);
   void cancel() { cancelled_.store(true); }
   bool cancelled() const { return cancelled_.load(); }

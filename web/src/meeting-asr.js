@@ -1,5 +1,5 @@
-import {SPEECH_PACKS,packSize} from './meeting-asr-models.js';
-import {splitSpeechUtterances,mergeUtteranceSegments} from './meeting-language.js';
+import {SPEECH_PACKS,packSize,packFor,hasVerifiedVad} from './meeting-asr-models.js';
+import {splitSpeechUtterances,mergeUtteranceSegments,canonicalSpeechWindows} from './meeting-language.js';
 export {SPEECH_PACKS,packSize};
 export function speechAvailable(){return !!(globalThis.Worker&&globalThis.indexedDB&&globalThis.WebAssembly&&globalThis.crypto?.subtle);}
 export class LocalSpeech{
@@ -7,7 +7,7 @@ export class LocalSpeech{
  call(kind,payload={},transfer=[],progress){if(this.closed||this.signal?.aborted)return Promise.reject(Error('Speech engine closed'));if(this.pending)return Promise.reject(Error('Speech engine busy'));return new Promise((resolve,reject)=>{const id=++this.seq;this.pending={id,resolve,reject,progress,timer:setTimeout(()=>this.stop(Error('Local speech processing timed out; audio retained')),kind==='install'?15*60*1000:180000)};this.worker.postMessage({job:id,kind,...payload},transfer);});}
  status(pack,{verify=false}={}){return this.call(verify?'verify':'status',{pack});}
  install(pack,progress){return this.call('install',{pack},[],progress);}
- async transcribe(pack,bytes,language){const samples=await decodeMono(bytes);if(this.closed)throw Error('Speech engine closed');let segments=[];let engine='',silence=true,backend='wasm',gpuNote='';for(const {offsetSamples,samples:utterance} of splitSpeechUtterances(samples)){const part=utterance.slice(),duration=part.length/16000;const result=await this.call('transcribe',{pack,samples:part,language:'auto'},[part.buffer]);engine=result.engine||engine;backend=result.backend||backend;gpuNote=result.gpuNote||gpuNote;silence=silence&&!!result.silence;segments=mergeUtteranceSegments(segments,result.segments||[],offsetSamples/16000,duration);}return {segments,engine,silence,backend,gpuNote};}
+ async transcribe(pack,bytes,language){const samples=await decodeMono(bytes);if(this.closed)throw Error('Speech engine closed');let segments=[];let engine='',silence=true,backend='wasm',gpuNote='';for(const {offsetSamples,samples:utterance} of (hasVerifiedVad(packFor(pack))?canonicalSpeechWindows(samples):splitSpeechUtterances(samples))){const part=utterance.slice(),duration=part.length/16000;const result=await this.call('transcribe',{pack,samples:part,language:'auto'},[part.buffer]);engine=result.engine||engine;backend=result.backend||backend;gpuNote=result.gpuNote||gpuNote;silence=silence&&!!result.silence;segments=mergeUtteranceSegments(segments,result.segments||[],offsetSamples/16000,duration);}return {segments,engine,silence,backend,gpuNote};}
  resetSpeakers(){return this.call('resetSpeakers');}
  stop(error=Error('Local speech processing cancelled')){if(this.closed)return;this.closed=true;this.worker.terminate();this.signal?.removeEventListener('abort',this.abort);if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(error);this.pending=null;}}
 }

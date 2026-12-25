@@ -182,7 +182,7 @@ export async function mount(root,ctx){
  }
  async function transcribeOne(id,pack){
   await assert(true);if(transcribing)return;if(activeCapture()&&!activeCapture().capture.closed||sessionList().some(s=>activeState(s.state)))throw Error('Finish recording before running local speech inference');if(processingOwner&&processingOwner!==scope)throw Error('Another local processing job is active');const x=selector.create(pack,{signal});const manualOwner=!processingOwner;if(manualOwner)processingOwner=scope;transcribing=true;speech=x;let generated=0,segmentCount=sortedRecords(records,TRANSCRIPT,id).length;
-  try{if(!(await x.status(pack)).installed)throw Error('Install the selected local speech model first');await x.resetSpeakers();const chunks=sortedRecords(records,CHUNKS,id);for(let clip=0;clip<chunks.length;clip++){const rec=chunks[clip];await assert(true);if(get(DELETED,id))throw Error('Recording audio was removed');
+  try{const verified=await x.status(pack);if(verified.installed!==true||verified.verified!==true)throw Error('Install the verified selected local speech model first');await x.resetSpeakers();const chunks=sortedRecords(records,CHUNKS,id);for(let clip=0;clip<chunks.length;clip++){const rec=chunks[clip];await assert(true);if(get(DELETED,id))throw Error('Recording audio was removed');
     // Existing user corrections must never be overwritten by a retry.
     const key=chunkId(id,rec.index);if(get(TRANSCRIPT_STATE,key)?.complete)continue;
     const bytes=await getBytes(id,rec);status.textContent='Transcribing clip '+(clip+1)+' of '+chunks.length+' locally…';let result=await x.transcribe(pack,bytes,'auto');const segs=result.segments||[];
@@ -200,7 +200,7 @@ export async function mount(root,ctx){
    if(disposed||signal?.aborted||autoPause||get(DELETED,id))throw error;
    // Only the same selected model on another installed backend is a fallback;
    // never download or substitute another model in response to failure.
-   for(const fallback of selector.fallbacks(pack)){const x=selector.create(fallback,{signal});let installed=false;try{installed=(await x.status(fallback)).installed===true;}finally{x.stop();}
+   for(const fallback of selector.fallbacks(pack)){const x=selector.create(fallback,{signal});let installed=false;try{const verified=await x.status(fallback);installed=verified.installed===true&&verified.verified===true;}finally{x.stop();}
     if(installed){await assert(true);status.textContent='Preferred local backend unavailable. Continuing with the same installed model on another supported backend.';return transcribeOne(id,fallback);}
    }
    throw error;
@@ -255,7 +255,7 @@ export async function mount(root,ctx){
   const pane=detail('Meeting AI',false);
   pane.append(el('p',aiStatus.ready?'Both required local meeting AI models are verified. Transcription and Qwen3.5 2B summary run automatically after Stop.':aiStatus.reason||'Both required local models must be installed and verified.','muted'));
   if(!aiStatus.ready&&aiStatus.available&&aiStatus.downloadRequired)pane.append(button('Download Meeting AI',()=>act(setupMeetingAI),{disabled:!editable||busy,primary:true}));
-  if(aiStatus.requiredBytes)pane.append(el('p',Math.round(aiStatus.requiredBytes/1024/1024)+' MiB total local model storage. No audio or transcript is sent to a model service.','muted'));
+  if(aiStatus.requiredBytes)pane.append(el('p',Math.round(aiStatus.requiredBytes/1024/1024)+' MiB local model storage'+(aiStatus.runtimeBytes?' (plus up to '+Math.ceil(aiStatus.runtimeBytes/1024**2)+' MiB browser runtime if not cached)':'')+'. No audio or transcript is sent to a model service.','muted'));
   return pane;
  }
  function renderRecordings(){

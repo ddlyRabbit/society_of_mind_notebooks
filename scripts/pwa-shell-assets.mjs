@@ -12,7 +12,7 @@ const allowed=/^(?:src\/(?:[\w.-]+\.(?:js|mjs|txt|css)|vendor\/noble-hashes\/(?:
 const files=[...fixed,...readdirSync(root,{recursive:true}).filter(p=>allowed.test(p)&&statSync(join(root,p)).isFile())].sort();
 // Large bundled public runtime files are fetched/cache-on-demand; merely installing
 // the PWA must not download the speech runtime or any private recording.
-const lazyCandidates=['vendor/meeting-asr/transformers.min.js','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.wasm','vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm'];
+const lazyCandidates=['vendor/meeting-asr/transformers.min.js','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.wasm','vendor/meeting-asr/ort.webgpu.min.mjs','vendor/meeting-asr/silero_vad_16k_op15.onnx','vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm'];
 const lazy=lazyCandidates.filter(p=>{try{return statSync(join(root,p)).isFile()}catch{return false;}});
 const hash=createHash('sha256');
 hash.update(readFileSync(join(root,'notebooks-sw.js')));
