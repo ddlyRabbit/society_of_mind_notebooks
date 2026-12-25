@@ -33,8 +33,7 @@ export class ObjectHistory{
    if(!target){result=await this.library.removeObject(docId,currentId);state.ids.set(entry.logical,null);}
    else if(!expected){
     let bytes;if(target.kind!=='text'){bytes=await this.library.asset(docId,target.assetHash);if(!bytes)throw Error('The media is not available offline yet');}
-    result=await this.library.addObject(docId,pageId,target,{bytes});
-    const restored=result.objects.at(-1);if(!restored||!same(restored,target))throw Error('Object restore identity mismatch');
+    let restored;if(target.cleanup){const cleanup=await this.library.addCleanupObject(docId,pageId,target);result=cleanup.document;restored=cleanup.object;}else{result=await this.library.addObject(docId,pageId,target,{bytes});restored=result.objects.at(-1);}if(!restored||!same(restored,target))throw Error('Object restore identity mismatch');
     state.ids.set(entry.logical,restored.id);
    }else result=await this.library.updateObject(docId,currentId,mutablePatch(target));
    from.pop();to.push(entry);return result;

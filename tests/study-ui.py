@@ -45,8 +45,8 @@ with sync_playwright() as p:
     page.locator('#search').fill('Controls')
     page.get_by_text('★ Robotics notes',exact=True).click()
     page.locator('#studyOpen').click()
-    page.get_by_role('button',name='Remove',exact=True).click()
-    page.get_by_role('button',name='Remove',exact=True).click()
+    page.get_by_role('button',name='Move to Trash',exact=True).click()
+    page.get_by_role('button',name='Move to Trash',exact=True).click()
     page.get_by_text('No sources saved yet.',exact=True).wait_for()
     assert not errors,errors
     print('PASS: mobile study-reference add + timestamp, persistence, tagging/pinning, excerpt search and removal; zero page errors')

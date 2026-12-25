@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download} from '../web/src/cloud.js';
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
@@ -23,6 +24,18 @@ test('Google native limited grant; private folder, immutable writes and account 
  let path='docs/a/p1/ink';await uploadPrivate('google',path,bytes,{accountId:conn.accountId});assert.equal(n,1);
  assert.deepEqual(await readPrivate('google',path),bytes);assert.equal((await listPrivate('google','docs/a/')).length,1);
  await uploadPrivate('google',path,bytes);assert.equal(n,1);
+ // Drive filenames are not unique. Concurrent exact logical course PDF
+ // copies must resolve the same stable original and never delete anything.
+ const hash=await sha256(bytes),pdfPath='p/pdf-'+'1'.repeat(40)+'/'+hash+'.pdf',name=physicalName(pdfPath,hash);
+ const mk=(id,body)=>({id,name,size:String(body.length),ownedByMe:true,shared:false,body});
+ rows.set('z-copy',mk('z-copy',bytes));rows.set('a-copy',mk('a-copy',bytes));
+ let duplicate=(await listPrivate('google',pdfPath))[0];assert.equal(duplicate.id,'a-copy');assert.deepEqual(duplicate.alternateIds,['z-copy']);assert.deepEqual(await readPrivate('google',pdfPath),bytes);
+ // Reverse provider listing order; canonical choice remains stable. A corrupt
+ // same-sized copy cannot be rendered; the next exact verified copy is used.
+ rows.delete('a-copy');rows.set('a-copy',mk('a-copy',new Uint8Array(bytes.length)));
+ duplicate=(await listPrivate('google',pdfPath))[0];assert.equal(duplicate.id,'a-copy');assert.deepEqual(await readPrivate('google',pdfPath,{entry:duplicate}),bytes);
+ const reused=await uploadPrivate('google',pdfPath,bytes);assert.equal(reused.id,'z-copy');assert.equal(n,1);assert.ok(rows.has('a-copy')&&rows.has('z-copy'));
+ rows.delete('a-copy');rows.delete('z-copy');
  await assert.rejects(()=>uploadPrivate('google',path,new Uint8Array([1])),/different bytes/);
  let before=calls.length;await assert.rejects(()=>listPrivate('google','',{accountId:'wrong'}),/account mismatch/);assert.equal(calls.length,before);
  shared=true;await assert.rejects(()=>uploadPrivate('google','docs/a/p2/ink',bytes),/shared/);assert.equal(n,1);
@@ -68,4 +81,60 @@ test('large Drive files use aligned resumable chunks; fresh inventory avoids rep
   throw Error('Unexpected request '+url);
  };
  const saved=await uploadPrivate('google','p/doc/large.pdf',large,{accountId:'g',knownAbsent:true});assert.equal(saved.path,'p/doc/large.pdf');assert.equal(saved.size,large.length);assert.equal(stored,large.length);assert.equal(n,2);assert.equal(calls.length,4);
+});
+
+test('early Google 401 requests one forced token refresh and local-only disconnect',async()=>{
+ configureCloudForTests({});const store=new Map(),calls=[];let token='first-token',fail=true,localDisconnect=0;
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{
+  getSecret:async({key})=>({value:store.get(key)||null}),setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),
+  googleAuthorize:async({scopes,interactive,force})=>{calls.push({interactive,force});if(force)token='renewed-token';return{accessToken:token,grantedScopes:scopes};},
+  googleDisconnect:async()=>{localDisconnect++;}
+ }}};
+ globalThis.fetch=async(url,init)=>{
+  const u=new URL(url);assert.equal(init.headers.Authorization,'Bearer '+token);assert.equal(init.redirect,'error');
+  if(u.pathname==='/drive/v3/about')return json({user:{permissionId:'account',displayName:'Test'}});
+  if(u.pathname==='/drive/v3/files'){
+   const q=u.searchParams.get('q');
+   if(q.includes('appProperties'))return json({files:[{id:'folder',name:'Private',ownedByMe:true,shared:false}]});
+   if(fail){fail=false;return json({error:'revoked'},401);}
+   return json({files:[]});
+  }
+  throw Error('Unexpected '+url);
+ };
+ await connect('google');
+ assert.equal((await listPrivate('google')).length,0);
+ assert.deepEqual(calls,[{interactive:true,force:false},{interactive:false,force:true}]);
+ await disconnect('google');assert.equal(localDisconnect,1);assert.deepEqual(await listConnections(),[]);assert.equal(store.size,0);
+ const config=JSON.parse(await readFile(new URL('../capacitor.config.json',import.meta.url),'utf8'));
+ // Capacitor debug logs include whole plugin methodData, including tokens.
+ assert.equal(config.loggingBehavior,'none');
+ const java=await readFile(new URL('../android/app/src/main/java/co/societyofmind/notebooks/WorkspaceNative.java',import.meta.url),'utf8');
+ const swift=await readFile(new URL('../ios/App/App/WorkspaceNative.swift',import.meta.url),'utf8');
+ assert.match(java,/googleDisconnect\(PluginCall call\)/);assert.match(java,/clearToken\(ClearTokenRequest/);assert.doesNotMatch(java,/\.revokeAccess\s*\(/);
+ const iosDisconnect=swift.split('@objc func googleDisconnect')[1].split('private func key')[0];
+ assert.match(iosDisconnect,/\.signOut\(\)/);assert.doesNotMatch(iosDisconnect,/\.disconnect\s*\(/);
+});
+
+test('pending disconnect and late secure storage results cannot offer or resurrect an old account',async()=>{
+ configureCloudForTests({});
+ const key='workspace.cloud.v1.google';
+ const old={provider:'google',mode:'selected',accountId:'A',displayName:'A',folderId:'folder-A',accessToken:'token-A',expiresAt:Date.now()+30000};
+ const store=new Map([[key,JSON.stringify(old)]]);let account='A',releaseOldRead,readStarted,releaseDisconnect,disconnectStarted,holdRead=true;
+ const firstRead=new Promise(r=>readStarted=r),firstDisconnect=new Promise(r=>disconnectStarted=r);
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{
+  getSecret:async({key:k})=>{const value=store.get(k)??null;if(k===key&&holdRead){holdRead=false;readStarted();await new Promise(r=>releaseOldRead=r);}return{value};},
+  setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),
+  googleDisconnect:async()=>{disconnectStarted();await new Promise(r=>releaseDisconnect=r);},
+  googleAuthorize:async({scopes})=>({accessToken:'token-'+account,grantedScopes:scopes})
+ }}};
+ let calls=[];
+ globalThis.fetch=async(url,init)=>{const u=new URL(url);calls.push(u.href);assert.equal(init.headers.Authorization,'Bearer token-'+account);if(u.pathname==='/drive/v3/about')return json({user:{permissionId:account,displayName:account}});if(u.pathname==='/drive/v3/files'&&u.searchParams.get('q')?.includes('appProperties'))return json({files:[{id:'folder-'+account,name:'Private',ownedByMe:true,shared:false}]});throw Error('Unexpected '+url);};
+ // Old A still exists in secure storage throughout the native disconnect.
+ const late=listConnections();await firstRead;
+ const disconnecting=disconnect('google');await firstDisconnect;assert.ok(store.has(key));assert.deepEqual(await listConnections(),[]);
+ releaseDisconnect();await disconnecting;account='B';
+ const b=await connect('google','selected',{allowCreate:false});assert.equal(b.accountId,'B');
+ releaseOldRead();assert.deepEqual(await late,[]);assert.deepEqual(await listConnections(),[b]);
+ let before=calls.length;await assert.rejects(()=>listFiles('google',null,{accountId:'A'}),/account mismatch/);
+ await assert.rejects(()=>download('google','source-pdf',{accountId:'A'}),/account mismatch/);assert.equal(calls.length,before);
 });

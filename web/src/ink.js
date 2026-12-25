@@ -9,7 +9,7 @@ export const INK_TOOLS=Object.freeze(['pen','ballpoint','fountain','pencil','mar
 const validPage=page=>validId(page)||(Number.isSafeInteger(page)&&page>=0);
 const pageKey=(doc,page)=>{if(!validId(doc)||!validPage(page))throw new Error('Invalid document/page identity');return [doc,page]};
 function validateStroke(s){
- if(!s||!validId(s.id)||!INK_TOOLS.includes(s.tool)||typeof s.color!=='string'||!/^#[\da-fA-F]{6}$/.test(s.color)||!finite(s.width)||s.width<=0||s.width>1||!Array.isArray(s.points)||!s.points.length||s.points.length>MAX_POINTS)throw new Error('Invalid vector stroke');
+ if(!s||(s.nonHandwriting!==undefined&&s.nonHandwriting!==true)||!validId(s.id)||!INK_TOOLS.includes(s.tool)||typeof s.color!=='string'||!/^#[\da-fA-F]{6}$/.test(s.color)||!finite(s.width)||s.width<=0||s.width>1||!Array.isArray(s.points)||!s.points.length||s.points.length>MAX_POINTS)throw new Error('Invalid vector stroke');
  for(const p of s.points)if(!p||!normalized(p.x)||!normalized(p.y)||!normalized(p.pressure))throw new Error('Invalid stroke point');
  return s;
 }
@@ -22,7 +22,7 @@ export function validateOp(op){
 }
 const compare=(a,b)=>(a.time-b.time)||(a.id<b.id?-1:a.id>b.id?1:0);
 // Erasures always win, even if the add arrives afterwards. Identical retries are idempotent.
-function canonical(op){return op.kind==='add'?JSON.stringify([op.id,op.doc,op.page,op.time,'add',op.stroke.tool,op.stroke.color,op.stroke.width,op.stroke.points.map(p=>[p.x,p.y,p.pressure])]):JSON.stringify([op.id,op.doc,op.page,op.time,'erase',[...new Set(op.targets)].sort()]);}
+function canonical(op){return op.kind==='add'?JSON.stringify([op.id,op.doc,op.page,op.time,'add',op.stroke.tool,op.stroke.color,op.stroke.width,op.stroke.points.map(p=>[p.x,p.y,p.pressure]),op.stroke.nonHandwriting===true]):JSON.stringify([op.id,op.doc,op.page,op.time,'erase',[...new Set(op.targets)].sort()]);}
 function checkSame(a,b){if(canonical(a)!==canonical(b))throw new Error('Conflicting immutable operation ID')}
 export function materialize(ops){
  const seen=new Map(), gone=new Set(), added=[];
@@ -38,6 +38,9 @@ export class InkStore{
  close(){this.db.close()}
  async _records(doc,page){const key=pageKey(doc,page);const tx=this.db.transaction('ops');const done=transactionDone(tx);const rows=await request(tx.objectStore('ops').index('byPage').getAll(key));await done;return rows}
  async getPage(doc,page){return materialize((await this._records(doc,page)).map(x=>x.op))}
+ // Page identities only: avoids loading or decoding ink across a notebook at startup.
+ async pageIds(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=this.db.transaction('ops'),done=transactionDone(tx),pages=new Set();await new Promise((ok,no)=>{const r=tx.objectStore('ops').index('byPage').openKeyCursor(IDBKeyRange.bound([doc,''],[doc,'\uffff']), 'nextunique');r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}pages.add(c.key[1]);c.continue();};});await done;return [...pages];}
+
  async _apply(doc,page,make){
  const key=pageKey(doc,page), tx=this.db.transaction(['ops','history'],'readwrite'), done=transactionDone(tx), os=tx.objectStore('ops'), hs=tx.objectStore('history');
  try{
@@ -55,12 +58,12 @@ export class InkStore{
  if(changed)hs.put(next);
  }
  if(out.newHistory)hs.put({...out.newHistory,doc,page});
- await done;return out.result;
+ await done;if(byId.size>rows.length&&this.onChange){const change={doc,page};queueMicrotask(()=>{try{this.onChange?.(change);}catch{}});}return out.result;
  }catch(e){try{tx.abort()}catch{} await done.catch(()=>{});throw e}
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}
  _addOp(doc,page,stroke){
- const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:p.x,y:p.y,pressure:p.pressure??.5}))};validateStroke(op.stroke);return op;
+ const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:p.x,y:p.y,pressure:p.pressure??.5}))};validateStroke(op.stroke);return op;
  }
  _change(doc,page,live,fragments,before){
  const ops=[];if(live.length)ops.push(this._op(doc,page,'erase',{targets:live.map(s=>s.id)}));
@@ -97,6 +100,10 @@ export class InkStore{
  async pendingPages(){const tx=this.db.transaction('ops'), done=transactionDone(tx), result=new Map();await new Promise((resolve,reject)=>{const req=tx.objectStore('ops').index('pending').openKeyCursor(IDBKeyRange.only(1));req.onerror=()=>reject(req.error);req.onsuccess=()=>{const c=req.result;if(!c){resolve();return;}const [doc,page]=c.primaryKey;result.set(JSON.stringify([doc,page]),{doc,page});c.continue()}});await done;return [...result.values()]}
  async getOperations(doc,page){return (await this._records(doc,page)).map(r=>r.op)}
  async markSynced(doc,page,ids){pageKey(doc,page);const idSet=new Set(ids),tx=this.db.transaction('ops','readwrite'),done=transactionDone(tx),store=tx.objectStore('ops');const rows=await request(store.index('byPage').getAll([doc,page]));for(const row of rows){if(idSet.has(row.id)&&row.pending===1){row.pending=0;store.put(row)}}await done}
+ async operationIds(doc,page){const tx=this.db.transaction('ops'),finished=transactionDone(tx),keys=await request(tx.objectStore('ops').index('byPage').getAllKeys(pageKey(doc,page)));await finished;return keys.map(k=>k[2]).sort();}
+ // Only a never-published, fresh archive import namespace may be discarded.
+ async discardImportStage(doc,pages){if(!/^[-0-9a-f]{36}(?::[a-f0-9]{64})?$/.test(doc)||!Array.isArray(pages)||pages.length>3000)throw Error('Invalid unpublished import stage');const tx=this.db.transaction(['ops','history'],'readwrite'),finished=transactionDone(tx);for(const page of pages)for(const store of ['ops','history']){const os=tx.objectStore(store),ids=await request(os.index('byPage').getAllKeys(pageKey(doc,page)));for(const key of ids)os.delete(key);}await finished;}
+ async importPageOperations(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>{if(existing.length)throw Error('Archive destination already contains ink');return {ops,remote:false,result:materialize(ops)};});}
  async mergeRemote(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>({ops,remote:true,result:materialize([...existing,...ops])}))}
 }
 // Compact, exact Float64 coordinate blocks; metadata is UTF-8. Optionally gzip,
@@ -114,7 +121,7 @@ async function transform(bytes,kind,max=MAX_BYTES){
  }
  const trans=kind==='compress'?new CompressionStream('gzip'):new DecompressionStream('gzip');const reader=new Blob([bytes]).stream().pipeThrough(trans).getReader();const chunks=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error('Ink archive exceeds safe size');chunks.push(value);}}catch(e){await reader.cancel().catch(()=>{});throw e}const result=new Uint8Array(size);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length}return result}
 export async function encodeOps(ops,{compress=true}={}){
- if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');let size=4;const encoded=ops.map(op=>{validateOp(op);const meta=op.kind==='add'?{id:op.id,doc:op.doc,page:op.page,time:op.time,kind:'add',tool:op.stroke.tool,color:op.stroke.color,width:op.stroke.width}:op;
+ if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');let size=4;const encoded=ops.map(op=>{validateOp(op);const meta=op.kind==='add'?{id:op.id,doc:op.doc,page:op.page,time:op.time,kind:'add',tool:op.stroke.tool,color:op.stroke.color,width:op.stroke.width,...(op.stroke.nonHandwriting===true?{nonHandwriting:true}:{})}:op;
  const metaBytes=utf8.encode(JSON.stringify(meta)),points=op.kind==='add'?op.stroke.points:[];size+=8+metaBytes.length+points.length*24;if(size>MAX_BYTES)throw Error('Ink archive exceeds safe size');return {metaBytes,points}});
  const raw=new Uint8Array(size),dv=new DataView(raw.buffer);let off=0;dv.setUint32(off,ops.length,true);off+=4;
  for(const {metaBytes,points} of encoded){dv.setUint32(off,metaBytes.length,true);dv.setUint32(off+4,points.length,true);off+=8;raw.set(metaBytes,off);off+=metaBytes.length;for(const p of points){dv.setFloat64(off,p.x,true);dv.setFloat64(off+8,p.y,true);dv.setFloat64(off+16,p.pressure,true);off+=24}}
@@ -124,7 +131,7 @@ export async function encodeOps(ops,{compress=true}={}){
 export async function decodeOps(data){
  const bytes=toU8(data);if(bytes.length<10||bytes.length>MAX_BYTES+6||!magic.every((n,i)=>bytes[i]===n)||![0,1].includes(bytes[5]))throw Error('Unknown or invalid ink archive');const raw=bytes[5]?await transform(bytes.subarray(6),'decompress'):bytes.subarray(6);if(bytes[5])verifyGzip(bytes.subarray(6),raw);const dv=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);let off=0;const requireBytes=n=>{if(!Number.isSafeInteger(n)||n<0||n>raw.length-off)throw Error('Truncated ink archive')};requireBytes(4);const count=dv.getUint32(off,true);off+=4;if(count>MAX_OPS)throw Error('Too many ink operations');const ops=[];
  for(let i=0;i<count;i++){requireBytes(8);const len=dv.getUint32(off,true),n=dv.getUint32(off+4,true);off+=8;if(n>MAX_POINTS)throw Error('Too many points');requireBytes(len+n*24);const meta=JSON.parse(decodeUtf8.decode(raw.subarray(off,off+len)));off+=len;let op=meta;
- if(meta.kind==='add'){const points=[];for(let j=0;j<n;j++){points.push({x:dv.getFloat64(off,true),y:dv.getFloat64(off+8,true),pressure:dv.getFloat64(off+16,true)});off+=24}op={id:meta.id,doc:meta.doc,page:meta.page,time:meta.time,kind:'add',stroke:{id:meta.id,tool:meta.tool,color:meta.color,width:meta.width,points}}}else if(n!==0)throw Error('Invalid points on an erasure');ops.push(validateOp(op))}
+ if(meta.kind==='add'){const points=[];for(let j=0;j<n;j++){points.push({x:dv.getFloat64(off,true),y:dv.getFloat64(off+8,true),pressure:dv.getFloat64(off+16,true)});off+=24}op={id:meta.id,doc:meta.doc,page:meta.page,time:meta.time,kind:'add',stroke:{id:meta.id,tool:meta.tool,color:meta.color,width:meta.width,points,...(meta.nonHandwriting===true?{nonHandwriting:true}:{})}}}else if(n!==0)throw Error('Invalid points on an erasure');ops.push(validateOp(op))}
  if(off!==raw.length)throw Error('Unexpected trailing ink bytes');return ops;
 }
 // Legacy 'pen' uses its original pressure response; newer pen styles share the same

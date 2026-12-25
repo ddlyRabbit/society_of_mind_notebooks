@@ -1,0 +1,44 @@
+name: Standalone web release checks
+on:
+  pull_request:
+    branches: [main]
+    paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
+  push:
+    branches: [main]
+    paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: node scripts/pwa-shell-assets.mjs --check
+      - name: Web-only model, import, folder, archive and security contracts
+        run: |
+          node --test tests/section-folder.test.mjs tests/course-notebooks.test.mjs tests/course-pdfs.test.mjs tests/archive-share.test.mjs tests/section-meeting-archive.test.mjs tests/meeting-ai-pack.test.mjs tests/meeting-template-gate.test.mjs tests/meeting-speakers.test.mjs tests/meeting-processing-queue.test.mjs tests/meeting-recording-journal.test.mjs tests/meeting-long-import.test.mjs tests/web-google-drive.test.mjs tests/web-microsoft-drive.test.mjs tests/release-policy.test.mjs tests/tracker-section.test.mjs tests/storage-action-ui.test.mjs tests/search-index.test.mjs tests/reliability.test.mjs tests/pdf-range.test.mjs tests/ink.test.mjs tests/ink-tools.test.mjs
+      - name: Install actual browser test tools
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
+      - name: Actual Chromium essential web controls (synthetic local records only)
+        shell: bash
+        run: |
+          export CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')"
+          export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM" NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          python tests/ui-smoke.py
+          python tests/section-folder-browser.py
+          python tests/pdf-import-account-switch-browser.py
+          python tests/link-capture-browser.py
+          python tests/storage-action-ui-browser.py
+          node tests/pwa-install-browser.cjs
+          python tests/web-disabled-meeting-proof.py .
+          node tests/web-google-drive-disabled-browser.cjs .
+          node tests/web-google-whole-drive-browser.cjs
+          node tests/web-microsoft-drive-browser.cjs

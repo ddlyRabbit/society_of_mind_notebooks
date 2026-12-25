@@ -71,8 +71,9 @@ function rasterize(prepared){
   if(!png||png.length>4*1024*1024)throw Error('Select a smaller area for recognition');
   return png;
 }
-export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,language='en-US',bridge=bridgeDefault()}={}){
-  const status=await recognitionStatus(language,bridge);
+export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,language='en-US',bridge=bridgeDefault(),signal}={}){
+  const check=()=>{if(signal?.aborted)throw new DOMException('Recognition cancelled','AbortError');};check();
+  const status=await recognitionStatus(language,bridge);check();
   if(!status.available)throw Error('Automatic handwriting recognition is unavailable here. Enter the transcription manually.');
   if(!status.ready)throw Error('Install the optional handwriting language model first.');
   const prepared=prepareRecognition(strokes,{pageWidth,pageHeight});
@@ -85,7 +86,12 @@ export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,languag
     if(!bridge?.recognizeImage)throw Error('Handwriting recognition is not installed.');
     result=await bridge.recognizeImage({...args,png:rasterize(prepared)});
   }else throw Error('Unsupported local handwriting recognition engine.');
-  const candidates=Array.isArray(result?.candidates)?[...new Set(result.candidates.filter(s=>typeof s==='string').map(s=>s.trim().slice(0,12000)).filter(Boolean))].slice(0,5):[];
+  check();const entries=[];
+  for(let i=0;i<Math.min(5,result?.candidates?.length||0);i++){
+    const text=typeof result.candidates[i]==="string"?result.candidates[i].trim().slice(0,12000):"";
+    if(text&&!entries.some(e=>e.text===text))entries.push({text,score:result.scores?.[i]});
+  }
+  const candidates=entries.map(e=>e.text);
   if(!candidates.length)throw Error('No handwriting was recognized. Try a smaller selection or enter the text manually.');
-  return {text:candidates[0],candidates,bounds:prepared.bounds,engine:status.engine};
+  return {text:candidates[0],candidates,scores:entries.map(e=>Number.isFinite(e.score)?e.score:null),confidence:Number.isFinite(result?.confidence)&&result.confidence>=0&&result.confidence<=1?result.confidence:undefined,bounds:prepared.bounds,engine:status.engine};
 }

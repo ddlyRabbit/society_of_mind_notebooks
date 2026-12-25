@@ -13,13 +13,18 @@ export function objectGeometry(g){
  if(![x,y,w,h].every(finite)||x<0||y<0||w<.01||h<.01||x+w>1.00000001||y+h>1.00000001)throw Error('Invalid object geometry');
  return {x,y,w,h};
 }
+export function cleanCleanup(raw){
+ if(!raw||raw.version!==1||!Array.isArray(raw.lines)||!raw.lines.length||raw.lines.length>80)throw Error('Invalid handwriting cleanup');
+ const all=new Set(),lines=raw.lines.map(line=>{const g=objectGeometry(line);if(typeof line.text!=='string'||!line.text.trim()||line.text.length>500||/[\r\n]/.test(line.text)||!Array.isArray(line.ids)||!line.ids.length)throw Error('Invalid cleanup line');
+ const ids=line.ids.map(id=>{if(typeof id!=='string'||!id.length||id.length>256||/[\x00-\x1f]/.test(id)||all.has(id)||all.size>=1600)throw Error('Invalid cleanup stroke ID');all.add(id);return id;});return {...g,text:line.text,ids};});return {version:1,lines};
+}
 export function cleanObject(o){
  if(!o||!validId(o.id)||!validId(o.pageId)||!['text','image','audio'].includes(o.kind))throw Error('Invalid page object');
  const base={id:o.id,pageId:o.pageId,kind:o.kind,...objectGeometry(o)};
  if(o.kind==='text'){
    const {text,color,fontSize,fontFamily,bold,italic,align}=o;
    if(typeof text!=='string'||text.length>16000||!HEX.test(color)||!finite(fontSize)||fontSize<.008||fontSize>.2||!['sans','serif','mono','handwriting'].includes(fontFamily)||typeof bold!=='boolean'||typeof italic!=='boolean'||!['left','center','right'].includes(align))throw Error('Invalid typed note');
-   return {...base,text,color,fontSize,fontFamily,bold,italic,align};
+   return {...base,text,color,fontSize,fontFamily,bold,italic,align,...(o.cleanup?{cleanup:cleanCleanup(o.cleanup)}:{})};
  }
  if(o.kind==='audio'){
    if(!HASH.test(o.assetHash)||!AUDIO_TYPES.includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_AUDIO_BYTES||!Number.isSafeInteger(o.durationMs)||o.durationMs<1||o.durationMs>MAX_AUDIO_MS+5000||typeof o.name!=='string'||o.name.length>180)throw Error('Invalid voice recording manifest');
@@ -27,7 +32,7 @@ export function cleanObject(o){
  }
  if(!HASH.test(o.assetHash)||!['image/png','image/jpeg'].includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_IMAGE_BYTES||!Number.isSafeInteger(o.pixelWidth)||!Number.isSafeInteger(o.pixelHeight)||o.pixelWidth<1||o.pixelHeight<1||o.pixelWidth*o.pixelHeight>MAX_IMAGE_PIXELS)throw Error('Invalid image manifest');
  if(typeof o.name!=='string'||o.name.length>180)throw Error('Invalid image name');
- return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name};
+ return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name,...(o.paperBackground===true&&o.x===0&&o.y===0&&o.w===1&&o.h===1?{paperBackground:true}:{})};
 }
 const patchKeys=new Set(['x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align']);
 export function cleanObjectPatch(patch){

@@ -1,0 +1,18 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https:; frame-src 'self' blob: https://accounts.google.com https://docs.google.com https://login.microsoftonline.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/notebooks-sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/notebooks-sw-assets.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/microsoft-auth-redirect.html
+  Cache-Control: private, no-store

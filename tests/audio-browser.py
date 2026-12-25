@@ -39,7 +39,9 @@ with sync_playwright() as p:
     page.locator('.object-dialog').get_by_role('button',name='Cancel').click();page.wait_for_timeout(200)
     assert page.evaluate('window.__tracks.every(t=>t.readyState==="ended")');assert len(page.evaluate(objects))==1
     page.reload();page.locator('#inkCanvas').wait_for();assert len(page.evaluate(objects))==1
-    with page.expect_download() as dl:page.locator('#exportPDF').click()
+    page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
+    page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
+    with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
     assert open(dl.value.path(),'rb').read(5)==b'%PDF-'
     assert not errors,errors
     print('PASS: fake-mic explicit Record, private audio, actual playback metadata, cancel stops tracks, reopen and PDF placeholder export')

@@ -1,0 +1,36 @@
+/* Only the standalone library homepage has this second, compact home nav. */
+.notebooks-home-links[hidden],.notebooks-home-links button[hidden]{display:none!important}
+.notebooks-home-links{height:46px;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left));background:var(--panel);border-bottom:1px solid var(--border);font-size:13px;font-weight:650}
+.notebooks-home-links a{display:inline-flex;min-height:44px;align-items:center;text-underline-offset:.2em}
+.notebooks-home-links button{min-height:38px;padding:5px 10px;font:inherit}
+.notebooks-home-links [role=status]:empty{display:none}
+.notebooks-home-links [role=status]:not(:empty){position:fixed;z-index:100;bottom:16px;left:10px;right:10px;background:var(--panel);border:1px solid var(--border);padding:12px}
+body.notebooks-home-nav .shell{height:calc(100dvh - 112px - env(safe-area-inset-top))}
+@media(max-width:720px){
+ .notebooks-home-links{justify-content:space-between;gap:6px;padding-left:12px;padding-right:12px}
+ body.notebooks-home-nav .shell{height:calc(100dvh - 102px - env(safe-area-inset-top))}
+ body.notebooks-home-nav aside{top:calc(102px + env(safe-area-inset-top))}
+}
+.pwa-install-help{width:min(420px,calc(100% - 30px));padding:22px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:16px}
+.pwa-install-help h2{font-size:20px;margin-top:0}.pwa-install-help button{min-height:44px}
+.pwa-install-help::backdrop{background:#18162270}
+
+.mac-download-help section{padding:12px 0;border-top:1px solid var(--border)}
+.mac-download-help h3{font-size:15px;margin:0 0 6px}
+.mac-download-help a{display:inline-flex;min-height:44px;align-items:center;overflow-wrap:anywhere}
+.mac-download-help details{margin-top:8px}.mac-download-help code{display:block;font-size:11px;overflow-wrap:anywhere}
+
+/* Native downloads are a collapsible standalone-home footer, not an editor pane. */
+.notebooks-downloads[hidden]{display:none!important}
+.notebooks-downloads{color:var(--ink);border-bottom:1px solid var(--border);padding:3px 0 8px;min-width:0}
+.notebooks-downloads>summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:700}
+.notebooks-downloads>summary::before{content:"▸";color:var(--accent)}
+.notebooks-downloads[open]>summary::before{content:"▾"}
+.notebooks-downloads>ul{list-style:none;display:grid;gap:8px;max-height: min(240px,30dvh);overflow:auto;margin:0;padding:0 5px 0 0}
+.notebooks-downloads li{display:grid;gap:3px;padding:7px 8px;border:1px solid var(--border);border-radius:8px;min-width:0}
+.notebooks-downloads li strong{font-size:13px}
+.notebooks-downloads li small,.notebooks-downloads p{color:var(--muted);font-size:12px;margin:0}
+.notebooks-downloads p{margin-top:7px}
+.notebooks-downloads a{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere;text-underline-offset:.2em}
+.notebooks-downloads li details summary{cursor:pointer;min-height:25px;color:var(--muted)}
+.notebooks-downloads code{display:block;overflow-wrap:anywhere;font-size:11px;color:var(--ink)}

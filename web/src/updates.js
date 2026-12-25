@@ -3,7 +3,7 @@
 export function createUpdateClient(cap=globalThis.Capacitor) {
  const platform=cap?.getPlatform?.()||'web';
  const android=platform==='android'?cap?.Plugins?.UpdateNative:null;
- const ios=platform==='ios'?cap?.Plugins?.WorkspaceNative:null;
+ const ios=['ios','macos'].includes(platform)?cap?.Plugins?.WorkspaceNative:null;
  if(android) return {
   platform,check:()=>android.check(),download:()=>android.download(),install:()=>android.install(),
   store:()=>android.openStore()
@@ -25,7 +25,7 @@ export function updateMessage(s) {
   case 'permissionRequired':return 'Android needs permission to install updates from Notebooks. Return here after allowing it, then tap Install update again.';
   case 'installerOpened':return 'Confirm the update in the system installer. You can cancel and keep using Notebooks.';
   case 'storeOpened':return 'The store will handle availability, download and installation.';
-  case 'store':return s.channel==='appstore'?'Check the App Store for updates.':'Check Google Play for updates. Availability depends on your account and release track.';
+  case 'store':return s.channel==='appstore'?'Check the App Store for updates.':s.channel==='mac-direct'?'Check the verified Notebooks download page for a new macOS release.':'Check Google Play for updates. Availability depends on your account and release track.';
   default:return 'Check for updates to see the available release.';
  }
 }
@@ -50,7 +50,7 @@ export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,repo
   if(state?.installedVersion)nodes.push(el('p','Installed version: '+state.installedVersion,{class:'small muted'}));
   if(state?.version)nodes.push(el('p','Release '+state.version+(state.size?' · '+(state.size/1048576).toFixed(1)+' MiB':'')));
   if(state?.notes)nodes.push(el('p',state.notes,{class:'update-notes'}));
-  const controls=updateActions(state).map(action=>button(action==='download'?'Download update':action==='install'?'Install update':state.channel==='appstore'?'Open App Store':'Open Google Play',()=>perform(action),'primary'));
+  const controls=updateActions(state).map(action=>button(action==='download'?'Download update':action==='install'?'Install update':state.channel==='appstore'?'Open App Store':state.channel==='mac-direct'?'Open download page':'Open Google Play',()=>perform(action),'primary'));
   if(client.platform!=='web')controls.unshift(button('Check for updates',()=>perform('check')));
   for(const control of controls)control.disabled=!!operation;
   modal('App updates',...nodes,actions(button('Done',()=>{active=false;close();}),...controls));
