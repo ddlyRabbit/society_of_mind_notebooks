@@ -8,6 +8,7 @@ version="${SOM_MAC_VERSION:-0.1.0}"; build="${SOM_MAC_BUILD:-1}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]] || exit 2
 bash scripts/prepare-native-whisper-ios.sh
 bash scripts/prepare-native-qwen-apple.sh
+[[ -f ios/App/NativeQwen-SPM/SomQwen.xcframework/Info.plist && -f ios/App/NativeQwen-SPM/.source-receipt ]] || { echo "Native Qwen build did not produce verified artifact receipt" >&2; exit 1; }
 python3 scripts/prepare-macos-native.py
 swift build --package-path macos -c release --arch arm64
 out="$PWD/macos/dist"; mkdir -p "$out"

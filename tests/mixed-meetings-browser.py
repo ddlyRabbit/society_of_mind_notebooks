@@ -8,12 +8,14 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:%s/'%server.server_address[1]
+pack="""const ids=['multilingual-thewhisper-turbo','qwen3.5-2b'];export async function getMeetingAIStatus(){return {available:true,ready:true,requiredModelIds:['thewhisper-turbo','qwen3.5-2b'],modelIds:ids,verifiedModelIds:ids,downloadRequired:false,requiredBytes:123};}export async function installMeetingAI(){throw Error('Unexpected download');}export async function summarizeMeetingAI(){throw Error('Synthetic media UI only; no inference');}"""
+selector="""export const SELECTED_TRANSCRIPTION_FAMILY='thewhisper-turbo';export const THEWHISPER_NATIVE_TARGET={id:'native-thewhisper-turbo-q5_0'};export async function meetingSpeechSelector(){const preferred='multilingual-thewhisper-turbo',packs={[preferred]:{label:'Synthetic UI fixture—not real model',backend:'web',bytes:123}};return {preferred,packs,available:true,packSize:()=>123,fallbacks:()=>[],create:()=>({async status(){return {installed:true,verified:true}},async resetSpeakers(){},async transcribe(){throw Error('Synthetic media UI only; no inference')},stop(){}})}}"""
 try:
  with sync_playwright() as p:
   browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM','/tmp/chromium'),args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-dev-shm-usage'])
   for mobile in [False,True]:
    ctx=browser.new_context(permissions=['microphone'],viewport={'width':390,'height':844} if mobile else {'width':1280,'height':900},is_mobile=mobile,has_touch=mobile,color_scheme='dark' if mobile else 'light')
-   page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+   ctx.route('**/*',lambda r:r.fulfill(content_type='text/javascript',body=pack) if r.request.url==url+'src/meeting-ai-pack.js' else r.fulfill(content_type='text/javascript',body=selector) if r.request.url==url+'src/meeting-speech-selector.js' else r.continue_() if r.request.url.startswith(url) else r.abort());page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("localStorage.setItem('som-notebooks-tour-v1',JSON.stringify({status:'done',step:0}))")
    page.goto(url);page.wait_for_function("Boolean(document.querySelector('#newTemplateNotebook')?.onclick)")
    def ready():page.locator('#pageFrame[data-page-ready=true]').wait_for()
@@ -23,7 +25,7 @@ try:
    page.locator('#folderFilter').select_option(label='Client A');page.locator('#newTemplateNotebook').click();page.get_by_role('button',name='Meeting',exact=True).click();page.get_by_label('Section name').fill('Kickoff');page.get_by_role('button',name='Use template').click()
    ready();page.get_by_role('button',name='Start recording').wait_for();page.locator('#rename').click();page.get_by_label('Name').fill('Client record');page.get_by_role('button',name='Rename',exact=True).click()
    def record(draw=False):
-    page.get_by_role('checkbox',name='Recording consent').check();page.get_by_role('button',name='Start recording').click();page.get_by_text('● Recording',exact=True).wait_for(timeout=15000)
+    page.get_by_role('button',name='Start recording').click();page.get_by_text('● Recording',exact=True).wait_for(timeout=15000)
     if draw:
      r=page.locator('#inkCanvas').bounding_box()
      page.mouse.move(r['x']+r['width']*.25,r['y']+min(r['height']*.25,60));page.mouse.down();page.mouse.move(r['x']+r['width']*.25+30,r['y']+min(r['height']*.25,60)+16,steps=5);page.mouse.up()
@@ -32,13 +34,13 @@ try:
     page.get_by_role('button',name='Play from time').wait_for(timeout=15000)
    record(draw=True)
    page.get_by_text('Transcript',exact=True).click();page.locator("textarea[placeholder='Add additional transcript text']").fill('Alice will send the revised design.');page.get_by_role('button',name='Add transcript segment').click()
-   page.get_by_text('Summary, decisions and actions',exact=True).click();page.get_by_role('button',name='Create local extractive summary').click()
+   page.get_by_text('Summary, decisions and actions',exact=True).click();page.get_by_role('button',name='Create local summary').click()
    for _ in range(50):
     first=snapshot()
     if first and first['sections'][0]['records'].get('meetingSummary'):break
     page.wait_for_timeout(100)
    else:raise AssertionError('Summary not durable')
-   assert first['sections'][0]['ink'][0] and first['sections'][0]['audio'][0],first
+   assert next(iter(first['sections'][0]['records']['meetingSummary'].values()))['qwenFallback'] is True;assert first['sections'][0]['ink'][0] and first['sections'][0]['audio'][0],first
    page.locator('#addSection').click();page.get_by_role('button',name='Meeting',exact=True).click();page.get_by_label('Section name').fill('Follow-up');page.get_by_role('button',name='Use template').click()
    page.get_by_role('button',name='Start recording').wait_for();ready();record()
    two=snapshot();assert len(two['sections'])==2 and two['pages']==2 and all(s['audio'][0] for s in two['sections']),two

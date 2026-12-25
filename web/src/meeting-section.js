@@ -80,7 +80,7 @@ export async function mount(root,ctx){
   const chunks=async rec=>{if(!journal)return onChunk(rec);await journal.putChunk(rec);if(!disposed&&!signal?.aborted){await ctx.refresh?.();records=structuredClone(ctx.records||records);}};
   const state=next=>{void trackCaptureJournalWrite((async()=>{if(!journal){await onState(id,next);return;}const old=get(RECORDINGS,id);await journal.putState(next);if(!activeState(next.state)){resumeMeetingProcessingAfterCapture();if(!disposed&&!signal?.aborted)await flushMarkers();}
    if(disposed||signal?.aborted)return;liveStatus=next;updateSourceLevels(next);await ctx.refresh?.();records=structuredClone(ctx.records||records);
-   if(old&&activeState(old.state)&&!activeState(next.state)){if(next.state==='stopped'&&ctx.section.type==='meeting')nudge=updateNudge(ownerKey,id);if(old.syncAudio&&!ctx.isUpdateRequired?.())void syncAudio(id);scheduleAutomatic();render();}else{const node=body.querySelector('.meeting-timer');if(node)node.textContent=fmt(next.elapsedMs||0);}
+   if(old&&activeState(old.state)&&!activeState(next.state)){if(next.state==='stopped'&&ctx.section.type==='meeting')nudge=updateNudge(ownerKey,id);if(old.syncAudio&&!ctx.isUpdateRequired?.())void syncAudio(id);scheduleAutomatic();render();}else if(old?.state!==next.state){render();}else{const node=body.querySelector('.meeting-timer');if(node)node.textContent=fmt(next.elapsedMs||0);}
   })()).catch(report);};if(active){active.capture.onChunk=chunks;active.capture.onState=state;}return {onChunk:chunks,onState:state};}
 
  async function syncAudio(id){
