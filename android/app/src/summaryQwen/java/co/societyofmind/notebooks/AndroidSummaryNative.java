@@ -117,7 +117,7 @@ public final class AndroidSummaryNative extends Plugin {
         });}catch(java.util.concurrent.RejectedExecutionException e){synchronized(lock){busy=false;if(current==s)current=null;}call.reject("Local Qwen closed");}
     }
     private JSObject statusRow(boolean ready){
-        JSObject r=new JSObject();r.put("available",capable());r.put("compiled",QwenNativeEngine.COMPILED);r.put("modelId",MODEL);r.put("bytes",SIZE);r.put("runtime",RUNTIME);
+        JSObject r=new JSObject();r.put("available",capable());r.put("compiled",QwenNativeEngine.COMPILED);r.put("runtimeBuildVerified",BuildConfig.SOM_QWEN_BUILD_VERIFIED);r.put("modelId",MODEL);r.put("bytes",SIZE);r.put("runtime",RUNTIME);
         r.put("backend",BACKEND);r.put("installed",ready);r.put("verified",ready);r.put("runtimeVerified",ready);r.put("gpuVerified",false);r.put("npu",false);return r;
     }
     @PluginMethod public void probe(PluginCall c){c.resolve(statusRow(false));}
@@ -201,14 +201,23 @@ public final class AndroidSummaryNative extends Plugin {
         return selection;
     }
     private static boolean contains(JSONArray rows,String id)throws Exception{for(int i=0;i<rows.length();i++)if(id.equals(rows.get(i)))return true;return false;}
+    private void fixtureStage(Session s,String stage){
+        if(!("fixture-integrity".equals(stage)||"fixture-grounded-selection".equals(stage)||"fixture-receipt".equals(stage)))throw new IllegalArgumentException("Invalid verification stage");
+        s.stage=stage;
+        if(BuildConfig.DEBUG)synchronized(lock){
+            if(s.cancelled||destroyed)return;
+            JSObject event=new JSObject();event.put("session",s.id);event.put("stage",stage);
+            notifyListeners("modelVerificationProgress",event);
+        }
+    }
     private void fixture(Session s)throws Exception{
-        s.stage="fixture-integrity";if(!exact(model(),s))throw NativeModelPolicy.failure("digest");
+        fixtureStage(s,"fixture-integrity");if(!exact(model(),s))throw NativeModelPolicy.failure("digest");
         JSONArray samples=rows(new JSONArray("[{\"id\":\"s1\",\"source\":\"transcript\",\"text\":\"The group approved releasing the new editor.\"},{\"id\":\"s2\",\"source\":\"typed-note\",\"text\":\"Aman will test the tablet by Friday.\"},{\"id\":\"s3\",\"source\":\"transcript\",\"text\":\"Open question: which scanner format should we use?\"},{\"id\":\"s4\",\"source\":\"transcript\",\"text\":\"The chairs are blue.\"}]"));
-        s.stage="fixture-grounded-selection";JSONObject selection=select(samples,s);
+        fixtureStage(s,"fixture-grounded-selection");JSONObject selection=select(samples,s);
         if(!contains(selection.getJSONArray("decisions"),"s1")||!contains(selection.getJSONArray("actions"),"s2")||!contains(selection.getJSONArray("questions"),"s3")||
             contains(selection.getJSONArray("decisions"),"s4")||contains(selection.getJSONArray("actions"),"s4")||contains(selection.getJSONArray("questions"),"s4"))
             throw new IllegalStateException("Grounded runtime self-test failed");
-        s.stage="fixture-receipt";String stamp=fingerprint(model());byte[] bytes=new JSONObject().put("fingerprint",stamp).put("modelId",MODEL).put("fixture","selection-v1").put("backend",BACKEND).toString().getBytes(StandardCharsets.UTF_8);
+        fixtureStage(s,"fixture-receipt");String stamp=fingerprint(model());byte[] bytes=new JSONObject().put("fingerprint",stamp).put("modelId",MODEL).put("fixture","selection-v1").put("backend",BACKEND).toString().getBytes(StandardCharsets.UTF_8);
         synchronized(lock){check(s);AtomicFile f=receipt();FileOutputStream out=f.startWrite();try{out.write(bytes);f.finishWrite(out);}catch(Exception e){f.failWrite(out);throw e;}s.fingerprint=stamp;}
     }
     @PluginMethod public void selectSources(PluginCall call){

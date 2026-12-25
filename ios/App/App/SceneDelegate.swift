@@ -16,8 +16,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
     // native and CSS padding. The surrounding surface matches the web panel.
     private let safeSurfaceColor = UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 32.0/255.0, green: 32.0/255.0, blue: 39.0/255.0, alpha: 1)
-            : UIColor(red: 255.0/255.0, green: 253.0/255.0, blue: 248.0/255.0, alpha: 1)
+            ? UIColor(red: 28.0/255.0, green: 30.0/255.0, blue: 38.0/255.0, alpha: 1)
+            : UIColor(red: 255.0/255.0, green: 242.0/255.0, blue: 228.0/255.0, alpha: 1)
     }
     override var preferredStatusBarStyle: UIStatusBarStyle {
         traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent

@@ -1,0 +1,13 @@
+NVIDIA Nemotron-3-Diarization, original upstream:
+https://huggingface.co/nvidia/Nemotron-3-Diarization
+Original revision 52a432672732425e4c19765b9fec9b5810e6f4ba.
+Exact public ONNX FP32 conversion: onnx-community/Nemotron-3-Diarization-ONNX,
+revision 353b6f8ad2cac3580e982d7fbdf0a010786b0406.
+https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX
+Model materials governed by OpenMDW License Agreement version 1.1:
+https://openmdw.ai/license/1-1/
+See unmodified NEMOTRON-OPENMDW-1.1-LICENSE.txt.
+Model files are not bundled or redistributed in this source branch. Future
+explicit device download is pinned to the public original conversion URLs.
+No inferred human identity, no persistent voiceprints or cross-recording
+speaker comparison. Anonymous within-recording activity only.

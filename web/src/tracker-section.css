@@ -1,40 +1,40 @@
 /* Scope all changes to the supplemental structured section; the pen canvas and other notebook pages keep their existing layout. */
-.som-tracker{color:var(--ink,#29283b);background:var(--panel,#fffdf8);border:1px solid var(--border,#dfddd9);border-radius:12px;padding:12px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;line-height:1.4;overflow-wrap:anywhere;touch-action:pan-y;user-select:text}
+.som-tracker{color:var(--ink,#1C1E2A);background:var(--panel,#FFF2E4);border:1px solid var(--border,#DFCBB9);border-radius:12px;padding:12px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;line-height:1.4;overflow-wrap:anywhere;touch-action:pan-y;user-select:text}
 .som-tracker *{box-sizing:border-box}
 .som-tracker h3,.som-tracker h4{margin:0;font-weight:680}
 .som-tracker h3{font-size:1rem}.som-tracker h4{font-size:.88rem}
 .som-tracker-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-.som-tracker-summary{font-weight:650;color:var(--accent,#6b60ad);font-variant-numeric:tabular-nums}
-.som-tracker-status{margin:4px 0;font-size:.85rem;min-height:1.25em;color:var(--accent,#6b60ad)}
-.som-tracker-caption{margin:0;font-size:.83rem;color:var(--muted,#78778b)}
+.som-tracker-summary{font-weight:650;color:var(--accent,#4D418D);font-variant-numeric:tabular-nums}
+.som-tracker-status{margin:4px 0;font-size:.85rem;min-height:1.25em;color:var(--accent,#4D418D)}
+.som-tracker-caption{margin:0;font-size:.83rem;color:var(--muted,#58585F)}
 .som-tracker-content{display:grid;gap:10px;min-width:0}
-.som-tracker-form{display:flex;align-items:end;flex-wrap:wrap;gap:8px;padding:8px;background:var(--bg,#f6f4ee);border:1px solid var(--border,#dfddd9);border-radius:9px;min-width:0}
+.som-tracker-form{display:flex;align-items:end;flex-wrap:wrap;gap:8px;padding:8px;background:var(--bg,#F1E7DE);border:1px solid var(--border,#DFCBB9);border-radius:9px;min-width:0}
 .som-tracker-field{display:grid;gap:4px;flex:1 1 130px;min-width:0;font-size:.80rem;font-weight:620}
-.som-tracker-field input,.som-tracker-field textarea,.som-tracker-filters select{font:inherit;color:inherit;background:var(--panel,#fffdf8);border:1px solid var(--border,#dfddd9);border-radius:8px;min-width:0;width:100%;padding:9px;min-height:44px}
+.som-tracker-field input,.som-tracker-field textarea,.som-tracker-filters select{font:inherit;color:inherit;background:var(--panel,#FFF2E4);border:1px solid var(--border,#DFCBB9);border-radius:8px;min-width:0;width:100%;padding:9px;min-height:44px}
 .som-tracker-field input[type=date]{width:100%;max-width:100%;min-inline-size:0}
 .som-tracker-field textarea{resize:vertical;min-height:44px}
-.som-tracker button{font:inherit;font-size:.86rem;font-weight:650;min-height:44px;min-width:44px;padding:7px 10px;border:1px solid var(--border,#dfddd9);border-radius:8px;background:var(--panel,#fffdf8);color:inherit;white-space:normal;cursor:pointer}
-.som-tracker button.primary{background:var(--accent,#6b60ad);color:#fff;border-color:var(--accent,#6b60ad)}
-@media(prefers-color-scheme:dark){.som-tracker button.primary{color:#18122c}}
+.som-tracker button{font:inherit;font-size:.86rem;font-weight:650;min-height:44px;min-width:44px;padding:7px 10px;border:1px solid var(--border,#DFCBB9);border-radius:8px;background:var(--panel,#FFF2E4);color:inherit;white-space:normal;cursor:pointer}
+.som-tracker button.primary{background:var(--btn,#4E418E);color:var(--on-color,#FFF2E4);border-color:var(--btn,#4E418E)}
+.som-tracker button.primary:hover{border-color:var(--accent,#4D418D)}
 .som-tracker button:disabled{opacity:.48;cursor:not-allowed}
-.som-tracker button:focus-visible,.som-tracker input:focus-visible,.som-tracker textarea:focus-visible,.som-tracker select:focus-visible{outline:2px solid var(--accent,#6b60ad);outline-offset:2px}
+.som-tracker button:focus-visible,.som-tracker input:focus-visible,.som-tracker textarea:focus-visible,.som-tracker select:focus-visible{outline:2px solid var(--accent,#4D418D);outline-offset:2px}
 .som-tracker button.danger{color:#a53240}
 @media(prefers-color-scheme:dark){.som-tracker button.danger{color:#f7a3a9!important}}
 .som-tracker-filters{display:flex;gap:8px;flex-wrap:wrap}
 .som-tracker-filters select{flex:1 1 120px}
 .som-tracker-list{display:grid;gap:7px;min-width:0}
-.som-tracker-row{padding:9px;border:1px solid var(--border,#dfddd9);border-radius:9px;display:grid;gap:6px;min-width:0}
+.som-tracker-row{padding:9px;border:1px solid var(--border,#DFCBB9);border-radius:9px;display:grid;gap:6px;min-width:0}
 .som-tracker-row-top{display:flex;align-items:flex-start;gap:9px;min-width:0}
-.som-tracker-row-top input[type=checkbox]{align-self:flex-start;width:24px;height:24px;margin:7px 3px;accent-color:var(--accent,#6b60ad);flex-shrink:0}
+.som-tracker-row-top input[type=checkbox]{align-self:flex-start;width:24px;height:24px;margin:7px 3px;accent-color:var(--accent,#4D418D);flex-shrink:0}
 .som-tracker-row-text{display:grid;gap:3px;flex:1;min-width:0;align-self:center;overflow-wrap:anywhere}
-.som-tracker-done{text-decoration:line-through;color:var(--muted,#78778b)}
+.som-tracker-done{text-decoration:line-through;color:var(--muted,#58585F)}
 .som-tracker-actions{display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .som-tracker-edit{margin-top:2px}
 .som-tracker-manual{display:flex;align-items:end;flex:1 1 100%;gap:8px;flex-wrap:wrap;min-width:0}
 .som-tracker [hidden]{display:none!important}
-.som-tracker-clock{font-variant-numeric:tabular-nums;color:var(--accent,#6b60ad);flex-shrink:0;line-height:1.5}
+.som-tracker-clock{font-variant-numeric:tabular-nums;color:var(--accent,#4D418D);flex-shrink:0;line-height:1.5}
 .som-tracker-note{font-size:.86rem;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-.som-tracker-projects{display:grid;gap:5px;padding:7px 8px;border:1px solid var(--border,#dfddd9);border-radius:9px}
+.som-tracker-projects{display:grid;gap:5px;padding:7px 8px;border:1px solid var(--border,#DFCBB9);border-radius:9px}
 .som-tracker-projects:empty{display:none}
 .som-tracker-project{display:flex;justify-content:space-between;gap:8px;min-width:0}
 .som-tracker-project span{min-width:0;overflow-wrap:anywhere}

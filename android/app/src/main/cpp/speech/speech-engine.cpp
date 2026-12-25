@@ -175,6 +175,9 @@ std::string Engine::transcribe(const std::vector<float>& pcm,const std::string& 
  bool available=qualityValid&&comma&&!aggregateTokens.empty()&&lang&&languageConfidence>=0;
  out<<"],\"qualityAvailable\":"<<(available?"true":"false");
  if(available)out<<",\"meanTokenPosterior\":"<<std::exp(aggregateLog/aggregateTokens.size())<<",\"noSpeechProbability\":"<<aggregateNoSpeech/aggregateTokens.size()<<",\"repeatedTrigramRatio\":"<<repetition(aggregateTokens);
+#ifndef __EMSCRIPTEN__
+ if(available)out<<",\"tokenCount\":"<<aggregateTokens.size();
+#endif
  out<<",\"uncertain\":"<<(!available||v.primary==0?"true":"false")<<"}";
  return out.str();
 }

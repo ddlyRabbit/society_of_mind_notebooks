@@ -4,12 +4,15 @@ import Metal
 import Capacitor
 import whisper
 import SomQwen
+#if canImport(SomDiarization)
+import SomDiarization
+#endif
 
 // This bridge has no recording APIs, arbitrary URL/paths, inference networking,
 // or permission requests. Only public pinned model downloads use the network.
 private struct MeetingModelPack {
     let id: String, file: String, hash: String, bytes: Int64, name: String, minimumRAM: UInt64
-    var url: URL? { if id=="native-thewhisper-turbo-q5_0"{return Self.selectedURL};if id=="silero-v6.2.0"{return URL(string:"https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/"+file)};if id=="qwen3.5-2b"{return URL(string:"https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/resolve/7d26695454df6de5fbcce2e58681e62dae06ce43/"+file)!};let revision=id=="native-whisper-turbo-q5_0" ? "fb5ed9369c26eaf08392504d8446da431e0fffb9":"c521a4b02f422512d734391fdf08bb08c0862f68";return URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/"+revision+"/"+file)! }
+    var url: URL? { if id=="diarization-graph" || id=="diarization-data" { return URL(string:"https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX/resolve/353b6f8ad2cac3580e982d7fbdf0a010786b0406/onnx/"+file) }; if id=="native-thewhisper-turbo-q5_0"{return Self.selectedURL};if id=="silero-v6.2.0"{return URL(string:"https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/"+file)};if id=="qwen3.5-2b"{return URL(string:"https://huggingface.co/bartowski/Qwen_Qwen3.5-2B-GGUF/resolve/7d26695454df6de5fbcce2e58681e62dae06ce43/"+file)!};let revision=id=="native-whisper-turbo-q5_0" ? "fb5ed9369c26eaf08392504d8446da431e0fffb9":"c521a4b02f422512d734391fdf08bb08c0862f68";return URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/"+revision+"/"+file)! }
     static let selected=MeetingModelPack(id:"native-thewhisper-turbo-q5_0",file:"thewhisper-turbo-q5_0.ggml",hash:"fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3",bytes:574040862,name:"TheWhisper Turbo",minimumRAM:6_000_000_000)
     static let vad=MeetingModelPack(id:"silero-v6.2.0",file:"ggml-silero-v6.2.0.bin",hash:"2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987",bytes:885098,name:"Silero VAD v6.2.0",minimumRAM:0)
     static var selectedURL:URL?{
@@ -255,7 +258,7 @@ private final class MeetingWhisperEngine {
         if selected{
             out["vadProbabilities"]=vadProbabilities
             if validQuality,totalTokens>0,!segments.isEmpty,let actualLanguage,let lang=whisper_lang_str(whisper_full_lang_id(context)),String(cString:lang)==actualLanguage.0,actualLanguage.0.range(of:"^[a-z]{2,3}$",options:.regularExpression) != nil {
-                out["qualityAvailable"]=true;out["languageCode"]=actualLanguage.0;out["languageConfidence"]=actualLanguage.1;out["meanTokenPosterior"]=tokenPosterior/Double(totalTokens);out["noSpeechProbability"]=noSpeechWeighted/Double(totalTokens)
+                out["qualityAvailable"]=true;out["languageCode"]=actualLanguage.0;out["languageConfidence"]=actualLanguage.1;out["meanTokenPosterior"]=tokenPosterior/Double(totalTokens);out["noSpeechProbability"]=noSpeechWeighted/Double(totalTokens);out["tokenCount"]=totalTokens
             }else{out["qualityAvailable"]=false}
         }
         return out
@@ -267,7 +270,9 @@ private final class MeetingWhisperEngine {
 private final class MeetingQwenEngine {
     static let pack=MeetingModelPack.summary,runtime="llama.cpp-b11146-7fe450e"
     private var verifiedFingerprint:String?
-    static var available:Bool{ProcessInfo.processInfo.physicalMemory>=pack.minimumRAM}
+    static var runtimeCandidate:Bool{ProcessInfo.processInfo.physicalMemory>=pack.minimumRAM}
+    static var runtimeBuildVerified:Bool{runtimeCandidate && Bundle.main.object(forInfoDictionaryKey:"SOMQwenNativeBuildVerified") as? Bool==true}
+    static var available:Bool{runtimeBuildVerified}
     static var metalCapable:Bool{MeetingWhisperEngine.metalCapable}
     private static let categories=["overview","decisions","actions","questions"]
     private static let synthetic:[[String:String]]=[
@@ -361,15 +366,137 @@ private final class MeetingQwenEngine {
     }
     func unload(){som_qwen_release();verifiedFingerprint=nil}
 }
+// BEGIN SHARED APPLE DIARIZATION: optional official CPU graph runtime.
+// No speaker identity, voiceprint persistence, arbitrary paths or network audio.
+private final class MeetingDiarizationEngine {
+    static let id="nemotron3-diarization-fp32", bytes:Int64=398487914
+    static let graph=MeetingModelPack(id:"diarization-graph",file:"model.onnx",hash:"12a7c98fc1ee6ec98ea728c7ffd9fcf6b245f3c9c1ea9f7c2a7cc47c023e3f9d",bytes:303466,name:"Nemotron3 graph",minimumRAM:0)
+    static let data=MeetingModelPack(id:"diarization-data",file:"model.onnx_data",hash:"c293d9b5930eb9f6172f095ced052c0d1bbdbeb2594a115497583ca209b1dbd6",bytes:398184448,name:"Nemotron3 weights",minimumRAM:0)
+    #if os(macOS)
+    static let runtime="official-ort-cpu-1.23.2"
+    #else
+    static let runtime="official-ort-cpu-1.20.1"
+    #endif
+    static var compiled:Bool {
+        #if canImport(SomDiarization)
+        return true
+        #else
+        return false
+        #endif
+    }
+    static var candidate:Bool {
+        guard compiled,ProcessInfo.processInfo.physicalMemory>=5_000_000_000 else{return false}
+        #if os(macOS)
+        guard #available(macOS 13.4,*) else{return false}
+        guard let fw=Bundle.main.privateFrameworksURL,FileManager.default.fileExists(atPath:fw.appendingPathComponent("libonnxruntime.1.23.2.dylib").path) else{return false}
+        #endif
+        return Bundle.main.url(forResource:"diar-quiet-selftest",withExtension:"f32") != nil && Bundle.main.url(forResource:"diar-speech-selftest",withExtension:"f32") != nil
+    }
+    static var buildVerified:Bool {candidate && Bundle.main.object(forInfoDictionaryKey:"SOMDiarizationNativeBuildVerified") as? Bool==true}
+    static var capability:[String:Any]{["available":buildVerified,"runtimeCandidate":candidate,"runtimeBuildVerified":buildVerified,"runtime":runtime,"modelId":id,"bytes":bytes,"backend":"native-cpu"]}
+    private var context:OpaquePointer?
+    private var fingerprint:String?
+    private func stamp()throws->String{
+        var fields=[Self.runtime,Self.graph.hash,Self.data.hash,Bundle.main.bundleIdentifier ?? "",Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "",Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "","feature-fixture-v1"]
+        for pack in [Self.graph,Self.data]{let u=try NativeModelStore.path(pack),v=try u.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey,.contentModificationDateKey]);guard v.isRegularFile==true,v.isSymbolicLink != true,Int64(v.fileSize ?? -1)==pack.bytes,let date=v.contentModificationDate else{throw LocalInferenceError.integrity};fields.append(String(date.timeIntervalSince1970))}
+        return fields.joined(separator:":")
+    }
+    private func receipt()throws->URL{try NativeModelStore.folder().appendingPathComponent("nemotron3-native-runtime-v1.json")}
+    private func admitted()throws->Bool{
+        guard Self.buildVerified,let url=try? receipt(),let n=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,n<4096,let bytes=try? Data(contentsOf:url),let row=try? JSONSerialization.jsonObject(with:bytes) as? [String:String] else{return false}
+        return row["fingerprint"]==(try stamp()) && row["modelId"]==Self.id && row["fixture"]=="quiet-speech-exclusive-v1"
+    }
+    func status(_ t:InferenceCancellation)throws->[String:Any]{
+        try t.check();let ok=(try? admitted())==true;return ["modelId":Self.id,"bytes":Self.bytes,"installed":ok,"verified":ok,"runtimeVerified":ok,"backend":"native-cpu"]
+    }
+    func unload(){
+        #if canImport(SomDiarization)
+        if let context{som_diarization_close(context)}
+        #endif
+        context=nil;fingerprint=nil
+    }
+    deinit{unload()}
+    private func open(_ t:InferenceCancellation,requireReceipt:Bool)throws{
+        guard Self.buildVerified else{throw LocalInferenceError.unavailable}
+        if requireReceipt{guard try admitted() else{throw LocalInferenceError.integrity}}
+        let key=try stamp();if context != nil && fingerprint==key{return}
+        unload();for pack in [Self.graph,Self.data]{guard try NativeModelStore.verified(NativeModelStore.path(pack),pack,t) else{throw LocalInferenceError.integrity}}
+        try t.check()
+        #if canImport(SomDiarization)
+        let model=try NativeModelStore.path(Self.graph)
+        #if os(macOS)
+        guard let dir=Bundle.main.privateFrameworksURL else{throw LocalInferenceError.unavailable}
+        let lib=dir.appendingPathComponent("libonnxruntime.1.23.2.dylib")
+        context=lib.path.withCString{library in model.path.withCString{som_diarization_open(library,$0)}}
+        #else
+        context=model.path.withCString{som_diarization_open(nil,$0)}
+        #endif
+        guard context != nil else{throw LocalInferenceError.unavailable};fingerprint=key
+        #else
+        throw LocalInferenceError.unavailable
+        #endif
+    }
+    private static func floats(_ data:Data)throws->[Float]{
+        guard data.count%4==0 else{throw LocalInferenceError.invalid}
+        let a:[Float]=data.withUnsafeBytes{raw in (0..<data.count/4).map{i in Float(bitPattern:UInt32(littleEndian:raw.loadUnaligned(fromByteOffset:i*4,as:UInt32.self)))}}
+        guard a.allSatisfy({$0.isFinite}) else{throw LocalInferenceError.invalid};return a
+    }
+    private static func encode(_ a:[Float])->String{
+        var d=Data();d.reserveCapacity(a.count*4);for x in a{var v=x.bitPattern.littleEndian;withUnsafeBytes(of:&v){d.append(contentsOf:$0)}};return d.base64EncodedString()
+    }
+    private func infer(_ features:[Float],_ frames:Int,_ cached:[Float],_ attention:[Int64],_ t:InferenceCancellation)throws->([Float],[Float],[Float]){
+        try t.check();guard frames>0,frames<=3040,features.count==frames*128,cached.count%512==0,cached.count<=304*512,attention.count==cached.count/512+(frames+7)/8,attention.allSatisfy({$0==0||$0==1}),let context else{throw LocalInferenceError.invalid}
+        #if canImport(SomDiarization)
+        var logits=[Float](repeating:0,count:attention.count*64),emb=[Float](repeating:0,count:((frames+7)/8)*512),sil=[Float](repeating:0,count:512),ln=0,en=0
+        let lcap=logits.count,ecap=emb.count
+        let ok=features.withUnsafeBufferPointer{f in cached.withUnsafeBufferPointer{c in attention.withUnsafeBufferPointer{a in logits.withUnsafeMutableBufferPointer{l in emb.withUnsafeMutableBufferPointer{e in sil.withUnsafeMutableBufferPointer{z in
+            som_diarization_run(context,f.baseAddress,frames,c.baseAddress,cached.count/512,a.baseAddress,attention.count,l.baseAddress,lcap,&ln,e.baseAddress,ecap,&en,z.baseAddress,512)
+        }}}}}}
+        try t.check();guard ok==1,ln==lcap,en==ecap else{throw LocalInferenceError.unavailable};return(logits,emb,sil)
+        #else
+        throw LocalInferenceError.unavailable
+        #endif
+    }
+    private func fixture(_ name:String,_ frames:Int,_ valid:Int,_ hash:String,_ t:InferenceCancellation)throws->[(Int,Int,Int)]{
+        guard let url=Bundle.main.url(forResource:"diar-"+name+"-selftest",withExtension:"f32") else{throw LocalInferenceError.unavailable}
+        let d=try Data(contentsOf:url);guard d.count==frames*128*4,SHA256.hash(data:d).map({String(format:"%02x",$0)}).joined()==hash else{throw LocalInferenceError.integrity}
+        let att=(0..<((frames+7)/8)).map{Int64($0*8<valid ? 1:0)},f=try Self.floats(d)
+        let (logits,_,_)=try infer(f,frames,[],att,t);var intervals=[(Int,Int,Int)]()
+        for slot in 0..<8{var from:Int?;for frame in 0...valid{let active=frame<valid && logits[frame*8+slot]>0;if active && from==nil{from=frame}else if !active,let first=from{intervals.append((slot,first*10,frame*10));from=nil}}}
+        return intervals
+    }
+    func verifyFixture(_ t:InferenceCancellation)throws->[String:Any]{
+        try open(t,requireReceipt:false)
+        defer{unload()}
+        let quiet=try fixture("quiet",101,100,"0d862eeab187d458a4ec43c3964c0a30780b948f465aed05d4b7fa2131652d97",t)
+        let words=try fixture("speech",275,274,"616cf22f14e9c55813bcfb4a70656716d62b84cd7dee0990de328b1e49224d0b",t)
+        guard quiet.isEmpty,words.contains(where:{x in x.2-x.1>=1000 && words.allSatisfy{y in y.0==x.0 || max(x.1,y.1)>=min(x.2,y.2)}}) else{throw LocalInferenceError.integrity}
+        try t.check();let row=["fingerprint":try stamp(),"modelId":Self.id,"fixture":"quiet-speech-exclusive-v1"]
+        try JSONSerialization.data(withJSONObject:row).write(to:receipt(),options:.atomic)
+        return ["modelId":Self.id,"bytes":Self.bytes,"installed":true,"verified":true,"runtimeVerified":true,"backend":"native-cpu"]
+    }
+    func start(_ t:InferenceCancellation)throws->[String:Any]{try open(t,requireReceipt:true);return ["modelId":Self.id,"verified":true]}
+    func step(_ rawF:String,_ rawC:String,_ frames:Int,_ attention:[Int64],_ t:InferenceCancellation)throws->[String:Any]{
+        guard context != nil,(try? admitted())==true,rawF.utf8.count<=2_075_312,rawC.utf8.count<=830_124,let f=Data(base64Encoded:rawF),let c=Data(base64Encoded:rawC) else{throw LocalInferenceError.invalid}
+        let (logits,emb,sil)=try infer(Self.floats(f),frames,Self.floats(c),attention,t)
+        return ["modelId":Self.id,"logits":Self.encode(logits),"emb":Self.encode(emb),"sil":Self.encode(sil)]
+    }
+    func install(_ t:InferenceCancellation,queue:DispatchQueue,progress:@escaping(Int64)->Void,complete:@escaping(Bool)->Void){
+        guard Self.buildVerified else{complete(false);return}
+        let packs=[Self.graph,Self.data]
+        func next(_ index:Int,_ done:Int64){queue.async{do{try t.check();if index==packs.count{_ = try self.verifyFixture(t);complete(true);return};let pack=packs[index];if try NativeModelStore.verified(NativeModelStore.path(pack),pack,t){next(index+1,done+pack.bytes);return};let download=PinnedModelDownload(pack:pack,token:t,progress:{progress(done+$0)},complete:{ok in if ok && !t.cancelled{next(index+1,done+pack.bytes)}else{complete(false)}});download.start()}catch{self.unload();complete(false)}}}
+        next(0,0)
+    }
+}
 @objc(MeetingInferenceNative)
 public final class MeetingInferenceNative: CAPPlugin, CAPBridgedPlugin {
     public let identifier="MeetingInferenceNative",jsName="MeetingInferenceNative"
-    public let pluginMethods:[CAPPluginMethod]=[.init(name:"probe",returnType:CAPPluginReturnPromise),.init(name:"modelStatus",returnType:CAPPluginReturnPromise),.init(name:"installModel",returnType:CAPPluginReturnPromise),.init(name:"transcribePCM",returnType:CAPPluginReturnPromise),.init(name:"probeLanguagePCM",returnType:CAPPluginReturnPromise),.init(name:"summaryCapability",returnType:CAPPluginReturnPromise),.init(name:"summaryStatus",returnType:CAPPluginReturnPromise),.init(name:"installSummary",returnType:CAPPluginReturnPromise),.init(name:"selectSummary",returnType:CAPPluginReturnPromise),.init(name:"releaseSummary",returnType:CAPPluginReturnPromise),.init(name:"cancel",returnType:CAPPluginReturnPromise),.init(name:"releaseEngine",returnType:CAPPluginReturnPromise)]
-    private let queue=DispatchQueue(label:"som.meeting.inference",qos:.userInitiated),stateLock=NSLock();private var active:[String:InferenceCancellation]=[:];private let engine=MeetingWhisperEngine();private let qwen=MeetingQwenEngine()
+    public let pluginMethods:[CAPPluginMethod]=[.init(name:"probe",returnType:CAPPluginReturnPromise),.init(name:"modelStatus",returnType:CAPPluginReturnPromise),.init(name:"installModel",returnType:CAPPluginReturnPromise),.init(name:"transcribePCM",returnType:CAPPluginReturnPromise),.init(name:"probeLanguagePCM",returnType:CAPPluginReturnPromise),.init(name:"summaryCapability",returnType:CAPPluginReturnPromise),.init(name:"summaryStatus",returnType:CAPPluginReturnPromise),.init(name:"installSummary",returnType:CAPPluginReturnPromise),.init(name:"selectSummary",returnType:CAPPluginReturnPromise),.init(name:"releaseSummary",returnType:CAPPluginReturnPromise),.init(name:"cancel",returnType:CAPPluginReturnPromise),.init(name:"releaseEngine",returnType:CAPPluginReturnPromise),.init(name:"diarizationCapability",returnType:CAPPluginReturnPromise),.init(name:"diarizationStatus",returnType:CAPPluginReturnPromise),.init(name:"installDiarization",returnType:CAPPluginReturnPromise),.init(name:"startDiarization",returnType:CAPPluginReturnPromise),.init(name:"stepDiarization",returnType:CAPPluginReturnPromise),.init(name:"releaseDiarization",returnType:CAPPluginReturnPromise)]
+    private let queue=DispatchQueue(label:"som.meeting.inference",qos:.userInitiated),stateLock=NSLock();private var active:[String:InferenceCancellation]=[:];private let engine=MeetingWhisperEngine();private let qwen=MeetingQwenEngine();private let diarization=MeetingDiarizationEngine()
     private func start(_ call:CAPPluginCall,seconds:TimeInterval=180)throws->(String,InferenceCancellation){guard let id=call.getString("requestId"),UUID(uuidString:id) != nil else{throw LocalInferenceError.invalid};stateLock.lock();defer{stateLock.unlock()};guard active.isEmpty else{throw LocalInferenceError.busy};let token=InferenceCancellation(seconds:seconds);active[id]=token;return(id,token)}
     private func complete(_ id:String,_ token:InferenceCancellation){stateLock.lock();if active[id]===token{active.removeValue(forKey:id)};stateLock.unlock();token.stop()}
     private func rejectInference(_ call:CAPPluginCall){call.reject("Local inference unavailable or cancelled. Your recording and notes are retained.")}
-    @objc public func probe(_ call:CAPPluginCall){call.resolve(["speechAvailable":!MeetingModelPack.values.filter{MeetingModelPack.named($0.id) != nil}.isEmpty,"packs":MeetingModelPack.values.compactMap{MeetingModelPack.named($0.id)?.id},"metalCapable":MeetingWhisperEngine.metalCapable,"runtime":MeetingModelPack.runtime,"runtimeCandidate":MeetingModelPack.selectedAvailable,"vadVerified":false,"vadVersion":"6.2.0","vadModelSHA256":MeetingModelPack.vad.hash])}
+    @objc public func probe(_ call:CAPPluginCall){call.resolve(["speechAvailable":!MeetingModelPack.values.filter{MeetingModelPack.named($0.id) != nil}.isEmpty,"packs":MeetingModelPack.values.compactMap{MeetingModelPack.named($0.id)?.id},"metalCapable":MeetingWhisperEngine.metalCapable,"runtime":MeetingModelPack.runtime,"runtimeCandidate":MeetingModelPack.selectedAvailable,"runtimeBuildVerified":MeetingModelPack.selectedAvailable,"vadVerified":false,"vadVersion":"6.2.0","vadModelSHA256":MeetingModelPack.vad.hash])}
     @objc public func modelStatus(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{let ready=try MeetingSpeechAssets.ready(pack,token);call.resolve(["installed":ready,"verified":ready,"vadVerified":ready && pack.id==MeetingModelPack.selected.id])}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
     @objc public func installModel(_ call:CAPPluginCall){guard call.getBool("consent")==true,let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call,seconds:900);queue.async{self.engine.unload();self.qwen.unload();MeetingSpeechAssets.install(pack,token,queue:self.queue,progress:{loaded in self.notifyListeners("modelProgress",data:["requestId":id,"loaded":loaded,"total":pack.totalBytes])},complete:{ok in let accepted=ok && !token.cancelled;self.complete(id,token);if accepted{call.resolve(["installed":true,"verified":true,"vadVerified":pack.id==MeetingModelPack.selected.id])}else{self.rejectInference(call)}})} }catch{rejectInference(call)}}
     @objc public func transcribePCM(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack")),let raw=call.getString("pcmBase64"),raw.utf8.count<=2_560_004,let pcm=Data(base64Encoded:raw),let language=call.getString("language") else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{self.qwen.unload();if pack.id==MeetingModelPack.selected.id{guard try MeetingSpeechAssets.admitted(pack) else{throw LocalInferenceError.integrity}};let response=try self.engine.run(pack,pcm:pcm,language:language,token:token);try token.check();call.resolve(response)}catch{self.engine.unload();self.rejectInference(call)}}}catch{rejectInference(call)}}
@@ -377,7 +504,13 @@ public final class MeetingInferenceNative: CAPPlugin, CAPBridgedPlugin {
     @objc public func cancel(_ call:CAPPluginCall){if let id=call.getString("requestId"){stateLock.lock();let token=active[id];stateLock.unlock();token?.stop()};call.resolve()}
     @objc public func releaseEngine(_ call:CAPPluginCall){queue.async{self.engine.unload();call.resolve()}}
 
-    @objc public func summaryCapability(_ call:CAPPluginCall){call.resolve(["available":MeetingQwenEngine.available,"compiled":true,"modelId":"qwen3.5-2b","bytes":MeetingQwenEngine.pack.bytes,"runtime":MeetingQwenEngine.runtime,"metalCapable":MeetingQwenEngine.metalCapable])}
+    @objc public func diarizationCapability(_ call:CAPPluginCall){call.resolve(MeetingDiarizationEngine.capability)}
+    @objc public func diarizationStatus(_ call:CAPPluginCall){do{let(id,t)=try start(call);queue.async{defer{self.complete(id,t)};do{call.resolve(try self.diarization.status(t))}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
+    @objc public func installDiarization(_ call:CAPPluginCall){guard call.getBool("consent")==true,MeetingDiarizationEngine.buildVerified else{rejectInference(call);return};do{let(id,t)=try start(call,seconds:1200);queue.async{self.engine.unload();self.qwen.unload();self.diarization.unload();self.diarization.install(t,queue:self.queue,progress:{loaded in self.notifyListeners("modelProgress",data:["requestId":id,"loaded":loaded,"total":MeetingDiarizationEngine.bytes])},complete:{ok in let accepted=ok && !t.cancelled;self.complete(id,t);if accepted{call.resolve(["modelId":MeetingDiarizationEngine.id,"bytes":MeetingDiarizationEngine.bytes,"installed":true,"verified":true,"runtimeVerified":true])}else{self.rejectInference(call)}})}}catch{rejectInference(call)}}
+    @objc public func startDiarization(_ call:CAPPluginCall){do{let(id,t)=try start(call);queue.async{defer{self.complete(id,t)};do{self.engine.unload();self.qwen.unload();call.resolve(try self.diarization.start(t))}catch{self.diarization.unload();self.rejectInference(call)}}}catch{rejectInference(call)}}
+    @objc public func stepDiarization(_ call:CAPPluginCall){guard let f=call.getString("features"),let c=call.getString("cached"),let frames=call.getInt("frames"),let attention=call.getArray("attention",Int.self),attention.count<=684 else{rejectInference(call);return};do{let(id,t)=try start(call);queue.async{defer{self.complete(id,t)};do{call.resolve(try self.diarization.step(f,c,frames,attention.map{Int64($0)},t))}catch{self.diarization.unload();self.rejectInference(call)}}}catch{rejectInference(call)}}
+    @objc public func releaseDiarization(_ call:CAPPluginCall){queue.async{self.diarization.unload();call.resolve()}}
+    @objc public func summaryCapability(_ call:CAPPluginCall){call.resolve(["available":MeetingQwenEngine.available,"compiled":true,"runtimeCandidate":MeetingQwenEngine.runtimeCandidate,"runtimeBuildVerified":MeetingQwenEngine.runtimeBuildVerified,"modelId":"qwen3.5-2b","bytes":MeetingQwenEngine.pack.bytes,"runtime":MeetingQwenEngine.runtime,"metalCapable":MeetingQwenEngine.metalCapable])}
     @objc public func summaryStatus(_ call:CAPPluginCall){do{let(id,token)=try start(call,seconds:180);queue.async{defer{self.complete(id,token)};do{call.resolve(try self.qwen.status(token))}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
     @objc public func installSummary(_ call:CAPPluginCall){
         guard call.getBool("consent")==true,MeetingQwenEngine.available else{rejectInference(call);return}

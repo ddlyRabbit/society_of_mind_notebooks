@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {AndroidDiarization,probeAndroidDiarization} from '../../web/src/meeting-native-android-diarization.js';
+import {NEMOTRON} from '../../web/src/meeting-diarization-model.js';
+const row={modelId:NEMOTRON.id,bytes:NEMOTRON.bytes,backend:'native-cpu',available:true,runtimeCandidate:true,runtimeBuildVerified:true,runtimeVerified:false,installed:false,verified:false};
+function setup(build=true){
+ let closed=0,installed=false,calls=0,sids=new Set();
+ const api={probe:async()=>({...row,runtimeBuildVerified:build}),status:async x=>{sids.add(x.session);return {...row,installed,verified:installed,runtimeVerified:installed}},async install(x){assert.equal(x.confirmed,true);installed=true;return this.status(x)},addListener:async()=>({remove:async()=>{}}),async infer(x){assert.ok(installed);calls++;sids.add(x.session);assert.equal(x.features.length,4*Math.ceil(x.frames*128*4/3));const k=Math.ceil(x.frames/8);const b=n=>Buffer.alloc(n*4).toString('base64');return {verified:true,logits:b((x.cacheFrames+k)*64),emb:b(k*512),sil:b(512)};},close:async()=>{closed++}};
+ return {api,cap:{getPlatform:()=> 'android',isNativePlatform:()=>true,Plugins:{AndroidSpeakerNative:api}},stats:()=>({closed,calls,sessions:sids.size})};
+}
+test('unreviewed build and absent native capability are never offered',async()=>{assert.deepEqual(await probeAndroidDiarization({cap:setup(false).cap}),{available:false});assert.deepEqual(await probeAndroidDiarization({cap:null}),{available:false});});
+test('candidate is not installed or runtime verified',async()=>{const s=setup();const p=await probeAndroidDiarization({cap:s.cap});assert.equal(p.runtimeVerified,false);assert.equal(p.runtimeBuildVerified,true);const d=p.create({});assert.equal((await d.status()).installed,false);await assert.rejects(d.start({onFrames:()=>{}}),/not installed/);d.stop();});
+test('same verified helper resets bounded state across source runs, no provider restart needed',async()=>{const s=setup(),d=new AndroidDiarization({cap:s.cap});assert.equal((await d.install()).verified,true);for(let i=0;i<2;i++){let frames=0;const run=await d.start({onFrames:f=>frames+=f.frames});await run.push(new Float32Array(16000));await run.finish();await run.stop();assert.equal(frames,100);}assert.equal(s.stats().calls,2);assert.equal(s.stats().sessions,1);d.stop();await new Promise(r=>setImmediate(r));assert.equal(s.stats().closed,1);});
+test('abort and malicious output are fail-closed',async()=>{const s=setup(),c=new AbortController(),d=new AndroidDiarization({cap:s.cap,signal:c.signal});await d.install();s.api.infer=async()=>({verified:true,logits:'AAAA',emb:'',sil:''});await assert.rejects(d.infer({features:new Float32Array(128),frames:1,cached:new Float32Array(0),attention:[1]}),/output bytes/);c.abort();await assert.rejects(async()=>await d.status(),/cancelled/);});

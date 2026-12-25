@@ -21,3 +21,27 @@ Run explicitly: `npm run prepare:meeting-ggml-runtime` with Emscripten 4.0.9, CM
 ## Isolated browser evidence (not readiness)
 
 First actual OPFS test completed the 64 MiB cancel/resume and streamed verified model staging but the Chromium renderer crashed before the self-test receipt. One permitted retry used a physical-disk profile and browser-only flash-attention kernel. Exact hashed Blob import, read-only WORKERFS model mount, quiet/noise checks and actual synthetic English speech verification passed (446.627 seconds, peak WASM heap 1,367,801,856 bytes, ordinary nonisolated single-thread Chromium). Real HTTP Range resumed at 67,108,864 bytes. The final receipt write failed because a reopened OPFS File snapshot had a different transient `lastModified` fingerprint. **The full end-to-end install/reload gate did not pass.** The corrected receipt logic now always rehashes exact current bytes after self-test and on status/reload, instead of treating transient fingerprint as integrity authority. Focused unit evidence covers changing fingerprints, changed bytes with unchanged stamp, failed model checksum, cancellation and receipt/reload. No third expensive model inference was run; persistent receipt after this fix remains unverified on the actual full browser model. The product browser gate stays explicitly off.
+
+## Guarded WebGPU variant (not released)
+
+Same exact GGML speech + Silero files in the same private OPFS directory; no
+alternate weights or browser-wide COOP/COEP/auth changes. The optional developer
+build `scripts/prepare-meeting-ggml-webgpu-runtime.sh` uses pinned Emscripten
+4.0.9, exact whisper.cpp revision and Dawn package v20261105.214757 SHA recorded
+in the script. Build-time patches are exact anchored transformations: remove
+upstream forced pthread flags; reject fallback/unknown adapters and missing
+shader-f16 in the actual Dawn adapter path; count nonempty successfully completed
+native WebGPU graphs only after queue completion. The separate generated module
+and WASM are exact hash-verified before executable loading. See Dawn/Emscripten
+notices shipped with the public source.
+
+The release flag remains **false**. Static source and compile proof never
+imply hardware performance. On a reviewed build, physical adapter + shader-f16
++ JSPI + actual native backend must pass before offering a model download. The
+first consented download selftests quiet/noise and exact synthetic speech; a
+second warm real decode (including safety checks) must take at most the audio
+duration. A fresh engine repeats the self-test before private audio processing.
+No implicit CPU fallback; ordinary nonisolated SIMD is too slow and stays off.
+If GPU support vanishes, processing fails safely and original recording remains.
+Actual hardware GPU inference, sustained-switch and persistent product runtime
+proof remain required before a release flag can be changed.

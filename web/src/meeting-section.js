@@ -283,7 +283,8 @@ export async function mount(root,ctx){
  function renderAutomation(editable){
   if(!localSpeechAllowed)return null;
   const pane=detail('Meeting AI',false);
-  pane.append(el('p',aiStatus.ready?'Both required local meeting AI models are verified. Transcription and Qwen3.5 2B summary run automatically after Stop.':aiStatus.reason||'Both required local models must be installed and verified.','muted'));
+  pane.append(el('p',aiStatus.ready?'Required local meeting AI models are verified. Transcription and Qwen3.5 2B summary run automatically after Stop.':aiStatus.reason||'Both required local models must be installed and verified.','muted'));
+  if(aiStatus.speakerAssignment?.reason)pane.append(el('p',aiStatus.speakerAssignment.reason,'muted'));
   if(!aiStatus.ready&&aiStatus.available&&aiStatus.downloadRequired)pane.append(button('Download Meeting AI',()=>act(setupMeetingAI),{disabled:!editable||busy,primary:true}));
   if(aiStatus.requiredBytes)pane.append(el('p',Math.round(aiStatus.requiredBytes/1024/1024)+' MiB local model storage'+(aiStatus.runtimeBytes?' (plus up to '+Math.ceil(aiStatus.runtimeBytes/1024**2)+' MiB browser runtime if not cached)':'')+'. No audio or transcript is sent to a model service.','muted'));
   return pane;

@@ -24,3 +24,7 @@ else{
   console.log('Pinned local VAD runtime and model staged');
  }finally{rmSync(tmp,{recursive:true,force:true});}
 }
+
+// Synthetic local speaker self-test, shared existing reproducible eSpeak fixture.
+if(!valid(join(root,'web/meeting-runtime-notices/NEMOTRON-OPENMDW-1.1-LICENSE.txt'),'2ab44b68365473c112f5092211a38f231cb23e50de68b75a13369adbd76a74df'))throw Error('Missing exact Nemotron source license');
+const speakerFixture=readFileSync(join(root,'native/browser-speech/selftest-en.pcm'));if(speakerFixture.length!==87984||digest(speakerFixture)!=='c523907714d73fc771b3cd5a56f2154d7ee25ba20a781a92825e44e9745a9ae7')throw Error('Pinned speaker selftest fixture mismatch');mkdirSync(dst,{recursive:true});writeFileSync(join(dst,'diar-selftest-en.pcm'),speakerFixture);

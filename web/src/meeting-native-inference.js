@@ -3,6 +3,9 @@
 import {suggestSpeakers} from './meeting-model.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
+import {applySpeakerChanges,SPEAKER_CHANGE_ENABLED} from './meeting-speaker-change.js';
+// Independent native Apple qualification; no activation from another backend.
+const APPLE_SPEAKER_CHANGE_RUNTIME_VERIFIED=false;
 import {splitSpeechUtterances,mergeUtteranceSegments,canonicalSpeechWindows} from './meeting-language.js';
 export const APPLE_SELECTED_SPEECH='native-thewhisper-turbo-q5_0';
 export const NATIVE_APPLE_SPEECH_PACKS=Object.freeze({
@@ -13,7 +16,7 @@ export const NATIVE_APPLE_SPEECH_PACKS=Object.freeze({
 });
 const bridge=()=>{const platform=globalThis.Capacitor?.getPlatform?.();return ['ios','macos'].includes(platform)?globalThis.Capacitor?.Plugins?.MeetingInferenceNative:null;};
 const timed=async(p,ms)=>{let timer;try{return await Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Native capability check timed out')),ms)})]);}finally{clearTimeout(timer);}};
-export async function probeAppleNativeSpeech(){const api=bridge();if(!api?.probe||!api.modelStatus||!api.installModel||!api.transcribePCM||!api.cancel)return {available:false,packs:{}};try{const status=await timed(api.probe(),1400);if(status?.speechAvailable!==true||!Array.isArray(status.packs))return {available:false,packs:{}};const proof=status.runtimeCandidate===true&&status.vadVersion==='6.2.0'&&status.vadModelSHA256===NATIVE_APPLE_SPEECH_PACKS[APPLE_SELECTED_SPEECH].vadSHA256;const packs=Object.fromEntries(status.packs.filter(id=>Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,id)&&(id!==APPLE_SELECTED_SPEECH||proof)).map(id=>[id,NATIVE_APPLE_SPEECH_PACKS[id]]));return {available:Object.keys(packs).length>0,packs,metalCapable:status.metalCapable===true,runtime:status.runtime,runtimeCandidate:proof,vadVerified:false,vadVersion:status.vadVersion,vadModelSHA256:status.vadModelSHA256};}catch{return {available:false,packs:{}};}}
+export async function probeAppleNativeSpeech(){const api=bridge();if(!api?.probe||!api.modelStatus||!api.installModel||!api.transcribePCM||!api.cancel)return {available:false,packs:{}};try{const status=await timed(api.probe(),1400);if(status?.speechAvailable!==true||!Array.isArray(status.packs))return {available:false,packs:{}};const proof=status.runtimeCandidate===true&&status.vadVersion==='6.2.0'&&status.vadModelSHA256===NATIVE_APPLE_SPEECH_PACKS[APPLE_SELECTED_SPEECH].vadSHA256;const packs=Object.fromEntries(status.packs.filter(id=>Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,id)&&(id!==APPLE_SELECTED_SPEECH||proof)).map(id=>[id,NATIVE_APPLE_SPEECH_PACKS[id]]));return {available:Object.keys(packs).length>0,packs,metalCapable:status.metalCapable===true,runtime:status.runtime,runtimeCandidate:proof,runtimeBuildVerified:proof&&status.runtimeBuildVerified===true,vadVerified:false,vadVersion:status.vadVersion,vadModelSHA256:status.vadModelSHA256};}catch{return {available:false,packs:{}};}}
 export async function nativeSpeechPacks(){return (await probeAppleNativeSpeech()).packs;}
 export const nativeApplePackSize=id=>NATIVE_APPLE_SPEECH_PACKS[id]?.bytes??0;
 const cancelled=()=>new DOMException('Local processing cancelled','AbortError');
@@ -33,7 +36,7 @@ export class NativeSpeech {
  }
  async status(pack){pack=validPack(pack);const r=await this.call('modelStatus',{pack});const ok=r?.installed===true&&(pack!==APPLE_SELECTED_SPEECH||r.verified===true&&r.vadVerified===true);if(ok)this.installed.add(pack);else this.installed.delete(pack);return {installed:ok,verified:ok&&r.verified===true};}
  async install(pack,progress){pack=validPack(pack);const r=await this.call('installModel',{pack,consent:true},15*60*1000,progress);if(r?.installed!==true||pack===APPLE_SELECTED_SPEECH&&(r.verified!==true||r.vadVerified!==true))throw Error('Verified model was not installed');this.installed.add(pack);return {installed:true,verified:r.verified===true};}
- async transcribe(pack,bytes){
+ async transcribe(pack,bytes,_language,options={}){
   pack=validPack(pack);if(!this.installed.has(pack)&&!(await this.status(pack)).installed)throw Error('Download the verified native speech model first.');
   const decode=this.decoder||(await import('./meeting-asr.js')).decodeMono;const samples=await decode(bytes);if(this.closed||this.signal?.aborted)throw cancelled();if(!(samples instanceof Float32Array)||samples.length>301*16000||!samples.length)throw Error('Invalid local audio');
   let segments=[];let silence=true;const backends=new Set();
@@ -45,16 +48,22 @@ export class NativeSpeech {
    if(!check())throw cancelled();const r=await this.call('transcribePCM',{pack,language:'auto',pcmBase64:pcmBase64(part)}),duration=part.length/16000;
    if(r?.modelId!==pack||selected&&r.vadVerified!==true||!['native-metal-selected','native-cpu','native-silence-check'].includes(r.backend)||!Array.isArray(r.segments)||r.segments.length>512||r.backend==='native-metal-selected'&&r.metalBackendSelected!==true)throw Error('Unverified native inference response');
    const clean=r.segments.map(s=>{if(typeof s?.text!=='string'||!s.text.trim()||s.text.length>4000||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<0||s.end<s.start||s.end>duration+.001)throw Error('Invalid native transcript segment');return {text:s.text.trim(),start:s.start,end:s.end,...(selected?{speaker:'Unknown speaker',speakerSuggested:false,languageUncertain:s.languageUncertain===true}:{})};});
-   const repeated=selected&&repeatedTrigramRatio(clean.map(x=>x.text).join(' '))>.25;
+   const repetition=selected?repeatedTrigramRatio(clean.map(x=>x.text).join(' ')):null;const repeated=selected&&repetition>.25;
    const probability=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
    const quality=selected&&r.qualityAvailable===true&&/^[a-z]{2,3}$/.test(r.languageCode||'')&&[r.languageConfidence,r.meanTokenPosterior,r.noSpeechProbability].every(probability);
    const decorated=selected?clean.map(x=>({...x,languageUncertain:x.languageUncertain||repeated,...(quality?{languageCode:r.languageCode,languageConfidence:r.languageConfidence}: {})})):suggestSpeakers(part,16000,clean,this.tracker);
-   return {segments:decorated,backend:r.backend,silence:r.silence===true,vadProbabilities:r.vadProbabilities,qualityAvailable:quality,...(quality?{languageCode:r.languageCode,languageConfidence:r.languageConfidence,meanTokenPosterior:r.meanTokenPosterior,noSpeechProbability:r.noSpeechProbability}:{})};
+   return {segments:decorated,backend:r.backend,silence:r.silence===true,vadProbabilities:r.vadProbabilities,qualityAvailable:quality,...(quality?{languageCode:r.languageCode,languageConfidence:r.languageConfidence,meanTokenPosterior:r.meanTokenPosterior,noSpeechProbability:r.noSpeechProbability,repeatedTrigramRatio:repetition,...(Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?{tokenCount:r.tokenCount}:{})}:{})};
   };
   for(const {offsetSamples:offset,samples:part} of (selected?canonicalSpeechWindows(samples):splitSpeechUtterances(samples))){
    const whole=await decodePart(part);silence=silence&&whole.silence;
-   let rows=whole.segments,acceptedBackends=[whole.backend];
-   if(selected&&!whole.silence&&whole.qualityAvailable&&typeof this.api.probeLanguagePCM==='function'){
+   let rows=whole.segments,acceptedBackends=[whole.backend],speakerAttempted=false;
+   if(selected&&!whole.silence&&whole.qualityAvailable&&SPEAKER_CHANGE_ENABLED&&APPLE_SPEAKER_CHANGE_RUNTIME_VERIFIED&&Array.isArray(options?.speakerActivity)){
+    const startMs=offset/16,endMs=startMs+part.length/16;
+    const intervals=options.speakerActivity.map(x=>({...x,startMs:Math.max(0,x.startMs-startMs),endMs:Math.min(endMs-startMs,x.endMs-startMs)})).filter(x=>x.endMs>x.startMs);
+    const sideBackends=[];const result=await applySpeakerChanges({samples:part,probabilities:whole.vadProbabilities,whole,intervals,qualityAvailable:true,check,decode:async side=>{const r=await decodePart(side);sideBackends.push(r.backend);return r;}});
+    if(!check())throw cancelled();speakerAttempted=result.attempted;if(result.accepted){rows=result.segments;acceptedBackends=sideBackends;}
+   }
+   if(!speakerAttempted&&selected&&!whole.silence&&whole.qualityAvailable&&typeof this.api.probeLanguagePCM==='function'){
     const sideBackends=[];
     const result=await applySustainedSwitch({samples:part,probabilities:whole.vadProbabilities,whole,qualityAvailable:true,check,
      probe:async samples=>{const r=await this.call('probeLanguagePCM',{pack,pcmBase64:pcmBase64(samples)});if(r?.modelId!==pack)throw Error('Native language probe model changed');return {languageCode:r.languageCode,languageConfidence:r.languageConfidence};},
@@ -94,8 +103,8 @@ function checkedEvidence(rows){
  const json=JSON.stringify(result);if(new TextEncoder().encode(json).length>10000)throw Error('Local summary evidence exceeds source limit.');return {ids,json};
 }
 export class AppleQwenSummary extends NativeSpeech{
- async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)throw Error('Unexpected native Qwen status');return {modelId:r.modelId,installed:r.installed===true&&r.verified===true,verified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
- async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('Native Qwen download or grounded inference self-test did not pass.');return {modelId:r.modelId,installed:true,verified:true,backend:r.backend};}
+ async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)throw Error('Unexpected native Qwen status');return {modelId:r.modelId,bytes:r.bytes,installed:r.installed===true&&r.verified===true&&r.runtimeVerified===true,verified:r.verified===true&&r.runtimeVerified===true,runtimeVerified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
+ async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('Native Qwen download or grounded inference self-test did not pass.');return {modelId:r.modelId,bytes:r.bytes,installed:true,verified:true,runtimeVerified:true,backend:r.backend};}
  async selectSources(entries){const {ids,json}=checkedEvidence(entries),r=await this.call('selectSummary',{evidenceJSON:json});const selection=r?.selection;
   if(r?.modelId!=='qwen3.5-2b'||r.verified!==true||!['native-metal-selected','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('Native Qwen did not return valid source-grounded categories.');
   return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
@@ -104,7 +113,8 @@ export class AppleQwenSummary extends NativeSpeech{
 }
 export async function probeAppleQwenSummary(){
  const api=bridge();if(!api?.summaryCapability||!api.summaryStatus||!api.installSummary||!api.selectSummary||!api.releaseSummary||!api.cancel)return {available:false};
- try{const r=await timed(api.summaryCapability(),1400);if(r?.available!==true||r.compiled!==true||r.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)return {available:false};
-  return {available:true,runtimeCandidate:true,runtimeVerified:false,modelId:'qwen3.5-2b',bytes:APPLE_QWEN_2B_BYTES,backend:r.metalCapable?'native-metal-capable':'native-cpu',create:options=>new AppleQwenSummary(options)};
+ try{const r=await timed(api.summaryCapability(),1400);if(r?.compiled!==true||r.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)return {available:false};
+  const candidate=r.runtimeCandidate===true,buildVerified=candidate&&r.runtimeBuildVerified===true&&r.available===true;
+  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:'qwen3.5-2b',bytes:APPLE_QWEN_2B_BYTES,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new AppleQwenSummary(options)}:{})};
  }catch{return {available:false};}
 }

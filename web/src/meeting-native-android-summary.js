@@ -26,7 +26,7 @@ export async function probeAndroidQwenSummary({cap=globalThis.Capacitor}={}){
  try{
   const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Native check timed out')),1400))]);
   if(p?.available!==true||p.compiled!==true||p.modelId!==MODEL||p.bytes!==ANDROID_QWEN_BYTES||p.backend!=='native-cpu'||p.gpuVerified!==false||p.npu!==false)return {available:false};
-  return {available:true,runtimeCandidate:true,runtimeVerified:false,modelId:MODEL,bytes:ANDROID_QWEN_BYTES,backend:BACKEND,create:options=>new AndroidQwenSummary({...options,cap})};
+  return {available:true,runtimeCandidate:true,runtimeBuildVerified:p.runtimeBuildVerified===true,runtimeVerified:false,modelId:MODEL,bytes:ANDROID_QWEN_BYTES,backend:BACKEND,create:options=>new AndroidQwenSummary({...options,cap})};
  }catch{return {available:false};}finally{clearTimeout(timer);}
 }
 export class AndroidQwenSummary {

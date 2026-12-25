@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {GGML_BROWSER_ENABLED} from '../web/src/meeting-ggml-model.js';
+import {GGML_BROWSER_ENABLED,GGML_WEBGPU_RELEASE_VERIFIED} from '../web/src/meeting-ggml-model.js';
+import {NEMOTRON_BROWSER_ENABLED} from '../web/src/meeting-diarization-model.js';
 const root=fileURLToPath(new URL('../web/',import.meta.url));
 const output=join(root,'notebooks-sw-assets.js');
 const fixed=['index.html','style.css','pwa.css','notebooks.webmanifest','notebooks-192.png','notebooks-512.png',
@@ -15,8 +16,12 @@ const files=[...fixed,...readdirSync(root,{recursive:true}).filter(p=>allowed.te
 // Large bundled public runtime files are fetched/cache-on-demand; merely installing
 // the PWA must not download the speech runtime or any private recording.
 const ggmlLazy=['vendor/meeting-ggml/som-selected-speech.mjs','vendor/meeting-ggml/som-selected-speech.wasm','vendor/meeting-ggml/selftest-en.pcm'];
-if(GGML_BROWSER_ENABLED)for(const p of ggmlLazy)if(!statSync(join(root,p)).isFile())throw Error('Stage exact browser GGML runtime before enabling Meeting AI');
-const lazyCandidates=[...(GGML_BROWSER_ENABLED?ggmlLazy:[]),'vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm',...optionalAuthBundles];
+const webgpuLazy=['vendor/meeting-ggml/som-selected-webgpu.mjs','vendor/meeting-ggml/som-selected-webgpu.wasm','vendor/meeting-ggml/selftest-en.pcm'];
+const selectedSpeechLazy=[...new Set([...(GGML_BROWSER_ENABLED?ggmlLazy:[]),...(GGML_WEBGPU_RELEASE_VERIFIED?webgpuLazy:[])])];
+for(const p of selectedSpeechLazy)if(!statSync(join(root,p)).isFile())throw Error('Stage exact browser GGML runtime before enabling Meeting AI');
+const diarLazy=['vendor/meeting-asr/ort.webgpu.min.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.wasm','vendor/meeting-asr/diar-selftest-en.pcm'];
+if(NEMOTRON_BROWSER_ENABLED)for(const p of diarLazy)if(!statSync(join(root,p)).isFile())throw Error('Stage exact local speaker runtime before enabling automatic speaker assignment');
+const lazyCandidates=[...new Set([...(NEMOTRON_BROWSER_ENABLED?diarLazy:[]),...selectedSpeechLazy,'vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm',...optionalAuthBundles])];
 const lazy=lazyCandidates.filter(p=>{try{return statSync(join(root,p)).isFile()}catch{return false;}});
 const hash=createHash('sha256');
 hash.update(readFileSync(join(root,'notebooks-sw.js')));

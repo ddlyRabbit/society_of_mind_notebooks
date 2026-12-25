@@ -243,22 +243,35 @@ public final class AndroidSpeechNative extends Plugin {
         result.put("pack",PACK).put("vadVerified",true).put("vadVersion",VAD_VERSION).put("vadModelSHA256",VAD_SHA);
         return result;
     }
+    // Debug-only exact public fixture progress. No recognized words, model
+    // input, URLs, local paths or user/account data are included. Diagnostic
+    // tooling may record independent process CPU/RSS through adb.
+    private void fixtureStage(Session s,String stage){
+        if(!("fixture-integrity".equals(stage)||"fixture-silence".equals(stage)||"fixture-voice".equals(stage)||
+             "fixture-language-probe".equals(stage)||"fixture-receipt".equals(stage)))throw new IllegalArgumentException("Invalid verification stage");
+        s.stage=stage;
+        if(BuildConfig.DEBUG)synchronized(lock){
+            if(s.cancelled||destroyed)return;
+            JSObject event=new JSObject();event.put("session",s.id);event.put("stage",stage);
+            notifyListeners("modelVerificationProgress",event);
+        }
+    }
     private void fixture(Session s)throws Exception{
-        s.stage="fixture-integrity";if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw NativeModelPolicy.failure("digest");
+        fixtureStage(s,"fixture-integrity");if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw NativeModelPolicy.failure("digest");
         byte[] spoken=readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA);
-        s.stage="fixture-silence";JSONObject quiet=decode(s,new byte[32000]);
+        fixtureStage(s,"fixture-silence");JSONObject quiet=decode(s,new byte[32000]);
         if(!quiet.getBoolean("silence")||quiet.getJSONArray("segments").length()!=0)throw new IllegalStateException("Local VAD silence self-test failed");
-        s.stage="fixture-voice";JSONObject voice=decode(s,spoken);StringBuilder text=new StringBuilder();JSONArray segments=voice.getJSONArray("segments");
+        fixtureStage(s,"fixture-voice");JSONObject voice=decode(s,spoken);StringBuilder text=new StringBuilder();JSONArray segments=voice.getJSONArray("segments");
         for(int i=0;i<segments.length();i++)text.append(segments.getJSONObject(i).getString("text")).append(' ');
         String lower=text.toString().toLowerCase(Locale.ROOT);
         if(voice.getBoolean("silence")||voice.getInt("vadSegments")==0||!lower.contains("meeting")||!lower.contains("tomorrow"))
             throw new IllegalStateException("Selected model voiced self-test failed");
         // Confirm the actual language-only probe endpoint on real eight-second
         // licensed public English speech, not a padded short clip or constant score.
-        s.stage="fixture-language-probe";JSONObject probe=languageProbe(s,readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA));
+        fixtureStage(s,"fixture-language-probe");JSONObject probe=languageProbe(s,readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA));
         if(!"en".equals(probe.getString("languageCode"))||probe.getDouble("languageConfidence")<.80||!voice.optBoolean("qualityAvailable",false))
             throw new IllegalStateException("Actual selected-model language/quality self-test failed");
-        s.stage="fixture-receipt";String stamp=fingerprint();byte[] data=new JSONObject().put("fingerprint",stamp).put("pack",PACK).put("fixture","spoken-silence-probe-v2").toString().getBytes(StandardCharsets.UTF_8);
+        fixtureStage(s,"fixture-receipt");String stamp=fingerprint();byte[] data=new JSONObject().put("fingerprint",stamp).put("pack",PACK).put("fixture","spoken-silence-probe-v2").toString().getBytes(StandardCharsets.UTF_8);
         synchronized(lock){check(s);AtomicFile file=receipt();FileOutputStream out=file.startWrite();try{out.write(data);file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}s.verifiedFingerprint=stamp;}
     }
     @PluginMethod public void transcribe(PluginCall c){

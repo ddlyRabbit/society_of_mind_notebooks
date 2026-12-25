@@ -2,7 +2,7 @@ package co.societyofmind.notebooks;
 
 import android.app.KeyguardManager;
 import android.content.Context;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -80,12 +80,12 @@ final class MeetingRecordingOverlay {
         if(params.x!=x||params.y!=y){params.x=x;params.y=y;window.updateViewLayout(panel,params);}
     }
     private Button control(String label,Runnable action){
-        Button b=new Button(context);b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setMinWidth(dp(64));b.setPadding(dp(8),0,dp(8),0);b.setOnClickListener(v->action.run());return b;
+        Button b=new Button(context);b.setText(label);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(0xfff4e7d8);b.setBackgroundTintList(ColorStateList.valueOf(0xff514491));b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setMinWidth(dp(64));b.setPadding(dp(8),0,dp(8),0);b.setOnClickListener(v->action.run());return b;
     }
     private void show(){
         LinearLayout v=new LinearLayout(context);v.setOrientation(LinearLayout.VERTICAL);v.setPadding(dp(8),dp(4),dp(8),dp(4));
-        GradientDrawable background=new GradientDrawable();background.setColor(0xff201d34);background.setCornerRadius(dp(14));background.setStroke(dp(1),0xffa79bd4);v.setBackground(background);
-        timer=new TextView(context);timer.setTextColor(Color.WHITE);timer.setTextSize(14);timer.setGravity(Gravity.CENTER_VERTICAL);timer.setPadding(dp(8),0,dp(8),0);timer.setMinimumHeight(dp(44));timer.setContentDescription("Notebooks recording status. Drag to move.");
+        GradientDrawable background=new GradientDrawable();background.setColor(0xff1c1e26);background.setCornerRadius(dp(14));background.setStroke(dp(1),0xffb29fc8);v.setBackground(background);
+        timer=new TextView(context);timer.setTextColor(0xffe4d9cf);timer.setTextSize(14);timer.setGravity(Gravity.CENTER_VERTICAL);timer.setPadding(dp(8),0,dp(8),0);timer.setMinimumHeight(dp(44));timer.setContentDescription("Notebooks recording status. Drag to move.");
         v.addView(timer,new LinearLayout.LayoutParams(-1,-2));
         final float[] down=new float[2];final int[] start=new int[2];
         timer.setOnTouchListener((view,event)->{

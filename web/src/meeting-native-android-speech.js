@@ -1,6 +1,8 @@
 // Exact selected transcription model; one pack includes its verified Silero
 // helper. Native candidate capability is not installed/device runtime proof.
 import {mergeUtteranceSegments} from './meeting-language.js';
+import {applySpeakerChanges,SPEAKER_CHANGE_ENABLED} from './meeting-speaker-change.js';
+const ANDROID_SPEAKER_CHANGE_RUNTIME_VERIFIED=false;
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
 export const ANDROID_NATIVE_SPEECH_PACK='native-thewhisper-turbo-q5_0';
 export const ANDROID_NATIVE_MODEL_BYTES=574040862;
@@ -63,7 +65,7 @@ function validateResult(r,duration){
  return {segments,languageCode,languageConfidence,probabilities:exactTimeline?probabilities:null,
   qualityAvailable:!!qualityAvailable,meanTokenPosterior:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.meanTokenPosterior:undefined,
   noSpeechProbability:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.noSpeechProbability:undefined,
-  repeatedTrigramRatio:qualityAvailable?r.repeatedTrigramRatio:undefined,silence:r.silence};
+  repeatedTrigramRatio:qualityAvailable?r.repeatedTrigramRatio:undefined,tokenCount:qualityAvailable&&Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?r.tokenCount:undefined,silence:r.silence};
 }
 export class NativeAndroidSpeech{
  constructor({signal,decodeMono,cap}={}){
@@ -87,7 +89,7 @@ export class NativeAndroidSpeech{
    if(!status.installed)throw Error('Exact speech/VAD runtime self-test did not pass');this.installed=true;this.switchVerified=status.sustainedSwitchVerified;return status;
   }finally{await listener?.remove?.().catch?.(()=>{});}
  }
- async transcribe(pack,bytes){
+ async transcribe(pack,bytes,language,speakerOptions){
   this.assertPack(pack);this.assert();
   if(!this.installed&&!(await this.status(pack)).installed)throw Error('Download and verify the selected speech/VAD pack first');
   const samples=await this.decodeMono(bytes);this.assert();
@@ -106,7 +108,8 @@ export class NativeAndroidSpeech{
    // Shared conservative policy alone proposes at most one sustained split.
    // Missing runtime receipt, actual frame/quality metadata or either actual
    // posterior never triggers a speculative decode or a fallback model.
-   const result=await applySustainedSwitch({samples:part,probabilities:whole.probabilities,whole,probe:probeWindow,decode:decodeWindow,
+   const speaker= SPEAKER_CHANGE_ENABLED&&ANDROID_SPEAKER_CHANGE_RUNTIME_VERIFIED&&offset===0&&part.length===samples.length&&Array.isArray(speakerOptions?.speakerActivity)?await applySpeakerChanges({samples:part,probabilities:whole.probabilities,whole,intervals:speakerOptions.speakerActivity,decode:decodeWindow,qualityAvailable:this.switchVerified&&whole.qualityAvailable,check:()=>this.assert()}):null;
+   const result=speaker?.attempted?speaker:await applySustainedSwitch({samples:part,probabilities:whole.probabilities,whole,probe:probeWindow,decode:decodeWindow,
     qualityAvailable:this.switchVerified&&whole.qualityAvailable&&typeof this.plugin.probeLanguage==='function',check:()=>this.assert()});
    const segs=result.segments;
    if(offset===0&&part.length===samples.length)all=segs;

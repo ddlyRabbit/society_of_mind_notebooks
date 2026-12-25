@@ -1,14 +1,29 @@
 import Foundation
 final class MacInference {
- static let methods=["probe","modelStatus","installModel","transcribePCM","probeLanguagePCM","cancel","releaseEngine","summaryCapability","summaryStatus","installSummary","selectSummary","releaseSummary"]
+ static let methods=["probe","modelStatus","installModel","transcribePCM","probeLanguagePCM","cancel","releaseEngine","summaryCapability","summaryStatus","installSummary","selectSummary","releaseSummary","diarizationCapability","diarizationStatus","installDiarization","startDiarization","stepDiarization","releaseDiarization"]
  private let queue=DispatchQueue(label:"som.mac.inference"),lock=NSLock(),engine=MeetingWhisperEngine()
- private var active:[String:InferenceCancellation]=[:];private let qwen=MeetingQwenEngine()
+ private var active:[String:InferenceCancellation]=[:];private let qwen=MeetingQwenEngine();private let diarization=MeetingDiarizationEngine()
  var emit:((String,[String:Any])->Void)?
  private func start(_ a:[String:Any],_ seconds:TimeInterval)throws->(String,InferenceCancellation){guard let id=a["requestId"] as? String,UUID(uuidString:id) != nil else{throw LocalInferenceError.invalid};lock.lock();defer{lock.unlock()};guard active.isEmpty else{throw LocalInferenceError.busy};let t=InferenceCancellation(seconds:seconds);active[id]=t;return(id,t)}
  private func done(_ id:String,_ t:InferenceCancellation){lock.lock();if active[id]===t{active.removeValue(forKey:id)};lock.unlock();t.stop()}
  func call(_ method:String,_ a:[String:Any],_ reply:@escaping Reply){
-  if method=="probe"{reply(["speechAvailable":MeetingModelPack.values.contains{MeetingModelPack.named($0.id) != nil},"packs":MeetingModelPack.values.compactMap{MeetingModelPack.named($0.id)?.id},"metalCapable":MeetingWhisperEngine.metalCapable,"runtime":MeetingModelPack.runtime,"runtimeCandidate":MeetingModelPack.selectedAvailable,"vadVerified":false,"vadVersion":"6.2.0","vadModelSHA256":MeetingModelPack.vad.hash],nil);return}
-  if method=="summaryCapability"{reply(["available":MeetingQwenEngine.available,"compiled":true,"modelId":"qwen3.5-2b","bytes":MeetingQwenEngine.pack.bytes,"runtime":MeetingQwenEngine.runtime,"metalCapable":MeetingQwenEngine.metalCapable],nil);return}
+  if method=="probe"{reply(["speechAvailable":MeetingModelPack.values.contains{MeetingModelPack.named($0.id) != nil},"packs":MeetingModelPack.values.compactMap{MeetingModelPack.named($0.id)?.id},"metalCapable":MeetingWhisperEngine.metalCapable,"runtime":MeetingModelPack.runtime,"runtimeCandidate":MeetingModelPack.selectedAvailable,"runtimeBuildVerified":MeetingModelPack.selectedAvailable,"vadVerified":false,"vadVersion":"6.2.0","vadModelSHA256":MeetingModelPack.vad.hash],nil);return}
+  if method=="diarizationCapability"{reply(MeetingDiarizationEngine.capability,nil);return}
+  if method=="releaseDiarization"{queue.async{self.diarization.unload();reply([:],nil)};return}
+  if ["diarizationStatus","installDiarization","startDiarization","stepDiarization"].contains(method){
+   let failure={reply(nil,"Verified local speaker helper unavailable or cancelled. Notes retained.")}
+   do{
+    if method=="installDiarization"{guard a["consent"] as? Bool==true,MeetingDiarizationEngine.buildVerified else{throw LocalInferenceError.invalid}}
+    let(id,t)=try start(a,method=="installDiarization" ? 1200:180)
+    queue.async{do{
+      if method=="diarizationStatus"{let out=try self.diarization.status(t);self.done(id,t);reply(out,nil);return}
+      if method=="startDiarization"{self.engine.unload();self.qwen.unload();let out=try self.diarization.start(t);self.done(id,t);reply(out,nil);return}
+      if method=="stepDiarization"{guard let f=a["features"] as? String,let c=a["cached"] as? String,let frames=a["frames"] as? Int,let attention=a["attention"] as? [Int],attention.count<=684 else{throw LocalInferenceError.invalid};let out=try self.diarization.step(f,c,frames,attention.map{Int64($0)},t);self.done(id,t);reply(out,nil);return}
+      self.engine.unload();self.qwen.unload();self.diarization.unload();self.diarization.install(t,queue:self.queue,progress:{loaded in self.emit?("modelProgress",["requestId":id,"loaded":loaded,"total":MeetingDiarizationEngine.bytes])},complete:{ok in let accepted=ok && !t.cancelled;self.done(id,t);if accepted{reply(["modelId":MeetingDiarizationEngine.id,"bytes":MeetingDiarizationEngine.bytes,"installed":true,"verified":true,"runtimeVerified":true],nil)}else{failure()}})
+    }catch{self.diarization.unload();self.done(id,t);failure()}}
+   }catch{failure()};return
+  }
+  if method=="summaryCapability"{reply(["available":MeetingQwenEngine.available,"compiled":true,"runtimeCandidate":MeetingQwenEngine.runtimeCandidate,"runtimeBuildVerified":MeetingQwenEngine.runtimeBuildVerified,"modelId":"qwen3.5-2b","bytes":MeetingQwenEngine.pack.bytes,"runtime":MeetingQwenEngine.runtime,"metalCapable":MeetingQwenEngine.metalCapable],nil);return}
   if method=="releaseSummary"{queue.async{self.qwen.unload();reply([:],nil)};return}
   if ["summaryStatus","installSummary","selectSummary"].contains(method){
    let failure={reply(nil,"Verified local Qwen summary unavailable or cancelled. Notes retained.")}
