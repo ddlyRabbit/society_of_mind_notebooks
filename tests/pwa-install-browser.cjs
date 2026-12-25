@@ -1,6 +1,6 @@
 // Actual Chromium local application entry point, with synthetic browser prompt
 // objects ONLY for deterministic gesture/outcome testing. No real account.
-const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'../web');
 let offline=false;
@@ -17,7 +17,8 @@ const server=http.createServer((req,res)=>{
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const launch={headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox','--disable-dev-shm-usage']};
+ const browser=await chromium.launch(launch),profile=fs.mkdtempSync(path.join(os.tmpdir(),'som-pwa-installability-'));let persistent=null;
  const init=(kind='fallback')=>async context=>{
   await context.addInitScript(kind=>{
    if(location.protocol.startsWith('http'))localStorage.setItem('som-notebooks-tour-v1',JSON.stringify({status:'done',step:0}));
@@ -34,7 +35,10 @@ const server=http.createServer((req,res)=>{
   await context.route(/https:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
  };
  try{
-  const context=await browser.newContext({viewport:{width:360,height:780}});await init()(context);
+  // CDP installability must run in an ordinary temporary browser profile,
+  // not Playwright's off-the-record context (Chromium correctly rejects PWA
+  // installation in incognito). The exact empty-error assertion stays.
+  const context=persistent=await chromium.launchPersistentContext(profile,{...launch,viewport:{width:360,height:780}});await init()(context);
   const page=await context.newPage();page.setDefaultTimeout(12000);await page.goto(base+'/');
   const install=page.locator('#installNotebooksApp'),nav=page.locator('#notebooksHomeNav');
   await install.waitFor({state:'visible'});
@@ -84,7 +88,7 @@ const server=http.createServer((req,res)=>{
   for(const runtime of runtimes)assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,runtime),'Public runtime cached after explicit use');
   await page.locator('#newNotebook').waitFor({state:'visible'});await page.locator('#newNotebook').click();
   await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#editor').waitFor({state:'visible'});await nav.waitFor({state:'hidden'});
-  offline=false;await context.setOffline(false);await context.close();
+  offline=false;await context.setOffline(false);await context.close();persistent=null;
   for(const kind of ['api','standalone','native','installed-event','safari','edge','android','ios']){
    const options={viewport:{width:390,height:800}};
    if(kind==='safari')options.userAgent='Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15';
@@ -109,5 +113,5 @@ const server=http.createServer((req,res)=>{
   await framePage.goto(base+'/frame');await framePage.frameLocator('iframe').locator('#notebooksHomeNav').waitFor({state:'hidden'});
   await frameContext.close();
   console.log('PASS: Notebooks actual Chromium home/editor, real installability manifest+SW/offline reopen, 4 viewport sizes, prompt fixture acceptance/dismissal, feature-detected install fixture, installed/native/embedded suppression, native fixed HTTPS link and 4 manual browser instructions.');
- }finally{await browser.close();server.close()}
+ }finally{await persistent?.close();await browser.close();fs.rmSync(profile,{recursive:true,force:true});server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
