@@ -21,7 +21,7 @@ jobs:
       - run: node scripts/pwa-shell-assets.mjs --check
       - name: Web-only model, import, folder, archive and security contracts
         run: |
-          node --test tests/section-folder.test.mjs tests/course-notebooks.test.mjs tests/course-pdfs.test.mjs tests/archive-share.test.mjs tests/section-meeting-archive.test.mjs tests/meeting-ai-pack.test.mjs tests/meeting-template-gate.test.mjs tests/meeting-speakers.test.mjs tests/meeting-processing-queue.test.mjs tests/meeting-recording-journal.test.mjs tests/meeting-long-import.test.mjs tests/web-google-drive.test.mjs tests/web-microsoft-drive.test.mjs tests/release-policy.test.mjs tests/tracker-section.test.mjs tests/storage-action-ui.test.mjs tests/search-index.test.mjs tests/reliability.test.mjs tests/pdf-range.test.mjs tests/ink.test.mjs tests/ink-tools.test.mjs
+          node --test tests/section-folder.test.mjs tests/course-notebooks.test.mjs tests/course-pdfs.test.mjs tests/archive-share.test.mjs tests/section-meeting-archive.test.mjs tests/meeting-ai-pack.test.mjs tests/meeting-template-gate.test.mjs tests/meeting-speakers.test.mjs tests/meeting-processing-queue.test.mjs tests/meeting-recording-journal.test.mjs tests/meeting-long-import.test.mjs tests/web-google-drive.test.mjs tests/web-microsoft-drive.test.mjs tests/release-policy.test.mjs tests/platform-downloads.test.mjs tests/tracker-section.test.mjs tests/storage-action-ui.test.mjs tests/search-index.test.mjs tests/reliability.test.mjs tests/pdf-range.test.mjs tests/ink.test.mjs tests/ink-tools.test.mjs
       - name: Install actual browser test tools
         run: |
           python -m pip install playwright
@@ -34,10 +34,12 @@ jobs:
           export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM" NODE_PATH="$RUNNER_TEMP/browser/node_modules"
           python tests/ui-smoke.py
           python tests/section-folder-browser.py
+          python tests/section-action-readiness-browser.py .
           python tests/pdf-import-account-switch-browser.py
           python tests/link-capture-browser.py
           python tests/storage-action-ui-browser.py
           node tests/pwa-install-browser.cjs
+          python tests/platform-downloads-browser.py
           python tests/web-disabled-meeting-proof.py .
           node tests/web-google-drive-disabled-browser.cjs .
           node tests/web-google-whole-drive-browser.cjs

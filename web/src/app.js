@@ -104,6 +104,7 @@ function openMembership(){
 function updateReadOnly(){
  const allowed=canEditWorkspace();
  if(!current)return;
+ updateSectionActionState();
  const editing=['pen','highlighter','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','paperStyle','cleanInk','recordAudio','capturePdf','addPage','rename'];
  for(const id of editing){const b=$(id);if(b)b.disabled=!allowed||(id==="rename"&&Boolean(currentPrivatePdf));}
  if(!allowed&&!['pan','objects'].includes(tool))selectTool('pan');
@@ -115,7 +116,7 @@ async function membershipForeground(){
 
 const library=new Library();await library.open();const ink=await InkStore.open();const sync=new SyncEngine(library,ink,{cloudAdapter:cloud,admitSync:()=>!updateRequired()&&releasePolicy.canStart()});const courses=new CourseNotebooks({library,ink,cloudAdapter:cloud,sync});const privatePdfs=new CoursePdfs({library,cloudAdapter:cloud,sync});sync.onDiscovery=async()=>{await reconcileDriveView();await refreshLibrary();};
 let selectedInk=[],inkMove=null,stylusOnly=false,pencilAdapter=null,pencilReady=false,cleanupTask=null,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
-function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
+function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;updateSectionActionState();const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
 let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
 let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool='pen',drawing=null,busy=false,zoom=1,toastTimeout,syncTimer,fitSize={w:0,h:0};
 const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['cornell','Cornell notes'],['isometric','Isometric'],['music','Music staff']];
@@ -174,11 +175,17 @@ function stopSectionPanel(){
 }
 let meetingAuthorityEpoch=0,processingScanGeneration=0,processingScanning=false,processingScanPending=false;const processingJournals=new Map();
 function invalidateMeeting(reason,docId=null){processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
+function updateSectionActionState(){
+ // Rendering or an open document transition must not expose an enabled
+ // section control that addSectionDialog would silently reject.
+ const section=sectionForPage(current,currentPage()?.id),blocked=!section||!pencilReady||Boolean(pendingOpen)||inputFinishing>0||!canEditWorkspace();
+ $('addSection').disabled=blocked;$('sectionTemplates').disabled=blocked;$('sectionOptions').disabled=blocked||Boolean(section?.course);
+}
 function renderSectionControls(){
  const nav=$('sectionBar'),list=sectionsFor(current),pg=currentPage(),section=sectionForPage(current,pg?.id);
  nav.hidden=current?.type!=='notebook'||!section;if(nav.hidden){stopSectionPanel();sectionControlSignature='';return;}
  const sig=JSON.stringify(list.map(s=>[s.id,s.title,s.type,s.pageIds.length]));if(sig!==sectionControlSignature){sectionControlSignature=sig;$('sectionPicker').replaceChildren(...list.map(s=>new Option(s.title+' · '+templateLabel(s.type)+(s.pageIds.length?'':' (recover page)'),s.id)));}
- $('sectionPicker').value=section.id;$('sectionOptions').disabled=!canEditWorkspace()||section.course;$('addSection').disabled=!canEditWorkspace();$('sectionTemplates').disabled=!canEditWorkspace();
+ $('sectionPicker').value=section.id;updateSectionActionState();
  if(activeSectionPanel&&(activeSectionPanel.docId!==current.id||activeSectionPanel.sectionId!==section.id||activeSectionPanel.type!==section.type))stopSectionPanel();
 }
 async function sectionAuthority(docId,sectionId=null,{write=false}={}){
@@ -268,7 +275,7 @@ function templateChooser(title,{choose,selected='handwritten',defaultTitle='',au
  modal(title,field('Section name',name),grid,status,progress,actions(button('Cancel',close),download,use));owner=dialogRevision;meetingTemplateAbort=cancel;void update();
 }
 function addSectionDialog(){
- if(!currentPage()||!canEditWorkspace()||viewRefreshBlocked())return;const target=current,anchor=currentPage().id,section=sectionForPage(target,anchor);
+ if(!currentPage()||!canEditWorkspace()){blockedEdit();return;}if(viewRefreshBlocked()){toast('Wait for the page to finish loading, then add your section.');return;}const target=current,anchor=currentPage().id,section=sectionForPage(target,anchor);
  templateChooser('Add section',{authorize:()=>sectionAuthority(target.id,section.id,{write:true}),choose:async(type,title,guard)=>{
   const auth=await sectionAuthority(target.id,section.id,{write:true});
   // Ink lives in a separate journal; inspect complete operation history (even
@@ -1134,7 +1141,7 @@ async function reconcileDriveView(){
  }catch{if(current?.id===doc.id){await clearCourseView();const message=isCoursePdf(doc)?'Course PDF removed or unavailable. Your private annotations have not been deleted.':'Reconnect the notebook’s original private Drive account.';toast(message);hostSend({type:'som-notebooks:error',message});}return false;}
 }
 function viewRefreshBlocked(){return Boolean(!current||pendingOpen||!pencilReady||drawing||activePointer!==null||objectEditor.drag||pinch||inputFinishing);}
-function replayDeferredView(){continuous.replay();if(resizePending&&pencilReady&&!pendingOpen)schedulePageResize();if(syncViewPending&&!syncViewRefreshing&&!viewRefreshBlocked())void safe(refreshCurrentFromSync)();}
+function replayDeferredView(){updateSectionActionState();continuous.replay();if(resizePending&&pencilReady&&!pendingOpen)schedulePageResize();if(syncViewPending&&!syncViewRefreshing&&!viewRefreshBlocked())void safe(refreshCurrentFromSync)();}
 async function refreshCurrentFromSync({asset=false}={}){
  syncViewEpoch++;if(!current){syncViewPending=false;syncAssetRefreshKeys.clear();return;}
  if(asset&&currentPage())syncAssetRefreshKeys.add(viewKey(current.id,currentPage().id));
