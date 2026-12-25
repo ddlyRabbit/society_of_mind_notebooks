@@ -1,15 +1,15 @@
 name: Windows and Ubuntu Notebooks private desktop candidate
 on:
   push:
-    branches: [dot/desktop-private-build-20261226]
+    branches: [dot/desktop-private-build-retry-20261226]
 permissions:
   contents: read
 concurrency:
-  group: desktop-private-build-${{ github.ref }}-${{ matrix.platform }}
+  group: desktop-private-build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   private-build:
-    if: github.ref == 'refs/heads/dot/desktop-private-build-20261226'
+    if: github.ref == 'refs/heads/dot/desktop-private-build-retry-20261226'
     strategy:
       fail-fast: false
       matrix:
