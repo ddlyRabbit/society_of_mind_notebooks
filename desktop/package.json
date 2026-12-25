@@ -1,0 +1,89 @@
+{
+  "name": "som-notebooks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private notebook and PDF workspace (desktop test candidate)",
+  "author": {
+    "name": "Society of Mind",
+    "email": "notebooks-maintainer@example.invalid"
+  },
+  "homepage": "https://societyofmind.co/",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "pack:linux": "electron-builder --linux deb --x64 --publish never",
+    "pack:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "co.societyofmind.notebooks",
+    "productName": "Notebooks",
+    "asar": true,
+    "asarUnpack": [],
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "src/**/*.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web",
+        "to": "web",
+        "filter": [
+          "**/*",
+          "!notebooks-sw*",
+          "!**/*.map",
+          "!vendor/meeting-ggml/**",
+          "!vendor/meeting-ggml-gpu/**",
+          "!vendor/meeting-qwen/**",
+          "!vendor/meeting-asr/**",
+          "!vendor/msal*",
+          "!microsoft-auth-redirect*"
+        ]
+      },
+      {
+        "from": "native-bin",
+        "to": "native-bin"
+      },
+      {
+        "from": "../android/app/src/main/speechNotices",
+        "to": "fixtures"
+      },
+      {
+        "from": "../android/app/src/main/qwenNotices",
+        "to": "native-model-notices"
+      }
+    ],
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Education",
+      "maintainer": "Society of Mind <notebooks-maintainer@example.invalid>",
+      "icon": "../web/notebooks-512.png",
+      "artifactName": "Notebooks-${version}-ubuntu-amd64.deb"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "../web/notebooks-512.png",
+      "artifactName": "Notebooks-${version}-windows-x64.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": null
+  }
+}

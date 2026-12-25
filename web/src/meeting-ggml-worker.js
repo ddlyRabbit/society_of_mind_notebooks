@@ -2,11 +2,10 @@
 // manifest until explicit user decision + immutable public artifact + usable
 // actual runtime. No override from page data, no alternate model. This worker
 // never exchanges raw audio with any network service.
-import {GGML_BROWSER_PACK,GGML_BROWSER_ENABLED,GGML_SPEECH_MODEL,GGML_VAD_MODEL,GGML_ASR_BYTES,GGML_RUNTIME_ID,GGML_WEBGPU_RUNTIME_ID,GGML_WEBGPU_RELEASE_VERIFIED,GGML_SUSTAINED_SWITCH_RUNTIME_VERIFIED,GGML_SPEAKER_CHANGE_RUNTIME_VERIFIED,immutableHFURL} from './meeting-ggml-model.js';
+import {GGML_BROWSER_PACK,GGML_BROWSER_ENABLED,GGML_SPEECH_MODEL,GGML_VAD_MODEL,GGML_ASR_BYTES,GGML_RUNTIME_ID,GGML_WEBGPU_RUNTIME_ID,GGML_WEBGPU_RELEASE_VERIFIED,GGML_SUSTAINED_SWITCH_RUNTIME_VERIFIED,immutableHFURL} from './meeting-ggml-model.js';
 import {GGMLModelStore} from './meeting-ggml-opfs.js';
 import {openGGML,recognizeGGML,probeGGMLRuntime} from './meeting-ggml-engine.js';
 import {CPU_BACKEND,WEBGPU_BACKEND,assertWebGPUTime} from './meeting-ggml-webgpu-gate.js';
-import {SPEAKER_CHANGE_ENABLED} from './meeting-speaker-change.js';
 import {readSelftest,verifyGGMLSelftest} from './meeting-ggml-selftest.js';
 const runtime=new URL('../vendor/meeting-ggml/',import.meta.url),controller=new AbortController();
 let engine=null,installed=false,busy=false,receipt=null,chosenBackend=null,gpuPreflight=false;const check=()=>{if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');};
@@ -32,10 +31,10 @@ async function ensure(){check();if(engine)return engine;if(!installed||!receipt?
  // engine before accepting any private audio.
  try{if(chosenBackend===WEBGPU_BACKEND)await testActual(opened);check();engine=opened;return engine;}catch(e){await opened.close();throw e;}
 }
-self.onmessage=async event=>{const {job,kind,pack,samples,backend,speakerActivity}=event.data||{};if(kind==='cancel'){controller.abort();await engine?.close();return;}if(busy){postMessage({job,error:'Local speech engine busy'});return;}busy=true;try{enabled(pack,backend);check();let result;
+self.onmessage=async event=>{const {job,kind,pack,samples,backend}=event.data||{};if(kind==='cancel'){controller.abort();await engine?.close();return;}if(busy){postMessage({job,error:'Local speech engine busy'});return;}busy=true;try{enabled(pack,backend);check();let result;
  if(kind==='capability'){await preflight();result={available:true,backend:chosenBackend};}
  else if(kind==='status'||kind==='verify'){await preflight();receipt=await store().status();installed=receipt.verified===true;result=publicStatus(receipt);}
  else if(kind==='install')result=await install(job);
- else if(kind==='transcribe'){if(!(samples instanceof Float32Array)||!samples.length||samples.length>480000)throw Error('Invalid canonical speech audio');const x=await ensure();result=await recognizeGGML(x,samples,{sustainedSwitchVerified:GGML_SUSTAINED_SWITCH_RUNTIME_VERIFIED===true&&receipt.sustainedSwitchVerified===true,speakerChangeVerified:SPEAKER_CHANGE_ENABLED===true&&GGML_SPEAKER_CHANGE_RUNTIME_VERIFIED===true,speakerActivity,check});}
+ else if(kind==='transcribe'){if(!(samples instanceof Float32Array)||!samples.length||samples.length>480000)throw Error('Invalid canonical speech audio');const x=await ensure();result=await recognizeGGML(x,samples,{sustainedSwitchVerified:GGML_SUSTAINED_SWITCH_RUNTIME_VERIFIED===true&&receipt.sustainedSwitchVerified===true,check});}
  else if(kind==='resetSpeakers')result={ok:true};else throw Error('Invalid local speech request');check();postMessage({job,result});}
  catch(e){postMessage({job,error:String(e.message||e).slice(0,220)});}finally{busy=false;}};

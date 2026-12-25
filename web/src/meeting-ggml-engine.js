@@ -2,7 +2,6 @@
 // No remote model or audio inference. Only public runtime bytes loaded.
 import {GGML_ENGINE,GGML_RUNTIME_FILES,GGML_WEBGPU_RUNTIME_FILES} from './meeting-ggml-model.js';
 import {CPU_BACKEND,WEBGPU_BACKEND,physicalWebGPU,assertWebGPUExecution} from './meeting-ggml-webgpu-gate.js';
-import {applySpeakerChanges} from './meeting-speaker-change.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async b=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',b)));
@@ -49,13 +48,7 @@ export async function openGGML({runtime,files,signal,fetchPublic=globalThis.fetc
  }
  return {backend,decode:s=>call(s,'decode'),probe:s=>call(s,'probe'),heapBytes:()=>mod.HEAPU8.byteLength,async close(){if(closed)return;closed=true;try{await mod._som_close();}finally{try{mod.FS.unmount('/models');}catch{}}}};
 }
-export async function recognizeGGML(engine,samples,{sustainedSwitchVerified=false,speakerChangeVerified=false,speakerActivity,check=()=>{}}={}){const whole=await engine.decode(samples);check();if(whole.silence)return {segments:[],silence:true,engine:GGML_ENGINE,backend:engine.backend??CPU_BACKEND};
- if(speakerChangeVerified===true&&Array.isArray(speakerActivity)){
-  const split=await applySpeakerChanges({samples,probabilities:whole.probabilities,whole,intervals:speakerActivity,decode:s=>engine.decode(s),qualityAvailable:whole.qualityAvailable===true,check});
-  // An attempted, unqualified partition keeps the exact whole context. Do
-  // not try a second independent split over failed evidence.
-  if(split.accepted||split.attempted)return {segments:split.segments,silence:false,engine:GGML_ENGINE,backend:engine.backend??CPU_BACKEND};
- }
+export async function recognizeGGML(engine,samples,{sustainedSwitchVerified=false,check=()=>{}}={}){const whole=await engine.decode(samples);check();if(whole.silence)return {segments:[],silence:true,engine:GGML_ENGINE,backend:engine.backend??CPU_BACKEND};
  const result=await applySustainedSwitch({samples,probabilities:whole.probabilities,whole,probe:s=>engine.probe(s),decode:s=>engine.decode(s),qualityAvailable:sustainedSwitchVerified===true&&whole.qualityAvailable===true,check});
  return {segments:result.segments,silence:false,engine:GGML_ENGINE,backend:engine.backend??CPU_BACKEND};
 }

@@ -1,8 +1,7 @@
-import {GGML_BROWSER_ENABLED,GGML_WEBGPU_RELEASE_VERIFIED,GGML_WEBGPU_RUNTIME_FILES,GGML_SPEAKER_CHANGE_RUNTIME_VERIFIED,GGML_BROWSER_PACK,GGML_SPEECH_MODEL,GGML_VAD_MODEL,GGML_ASR_BYTES,GGML_RUNTIME_FILES,immutableHFURL,GGML_ENGINE} from './meeting-ggml-model.js';
+import {GGML_BROWSER_ENABLED,GGML_WEBGPU_RELEASE_VERIFIED,GGML_WEBGPU_RUNTIME_FILES,GGML_BROWSER_PACK,GGML_SPEECH_MODEL,GGML_VAD_MODEL,GGML_ASR_BYTES,GGML_RUNTIME_FILES,immutableHFURL,GGML_ENGINE} from './meeting-ggml-model.js';
 import {CPU_BACKEND,WEBGPU_BACKEND,physicalWebGPU} from './meeting-ggml-webgpu-gate.js';
 import {canonicalSpeechWindows,mergeUtteranceSegments} from './meeting-language.js';
 import {decodeMono} from './meeting-asr.js';
-import {SPEAKER_CHANGE_ENABLED} from './meeting-speaker-change.js';
 export async function probeBrowserGGML({signal,cap=globalThis.Capacitor}={}){
  if(signal?.aborted||cap?.isNativePlatform?.()===true||!immutableHFURL(GGML_SPEECH_MODEL.url)||!immutableHFURL(GGML_VAD_MODEL.url))return {available:false,reason:'Selected browser meeting processing unavailable'};
  // One exact model, automatically select an actually capable released runtime;
@@ -21,7 +20,7 @@ export class BrowserGGMLSpeech{
  status(pack,{verify=false}={}){return this.call(verify?'verify':'status',pack);}
  install(pack,progress){return this.call('install',pack,{},[],progress);}
  async transcribe(pack,bytes,_language='auto',options={}){const samples=await decodeMono(bytes);if(this.closed)throw Error('Speech engine closed');let segments=[],silence=true;
-  for(const {offsetSamples,samples:part} of canonicalSpeechWindows(samples)){const local=part.slice(),lo=offsetSamples/16,hi=lo+part.length/16,activity=SPEAKER_CHANGE_ENABLED===true&&GGML_SPEAKER_CHANGE_RUNTIME_VERIFIED===true&&Array.isArray(options?.speakerActivity)?options.speakerActivity.map(x=>({slot:x.slot,startMs:Math.max(0,x.startMs-lo),endMs:Math.min(hi-lo,x.endMs-lo)})).filter(x=>x.endMs>x.startMs):undefined,r=await this.call('transcribe',pack,{samples:local,speakerActivity:activity},[local.buffer]);if(r?.engine!==GGML_ENGINE||r.backend!==this.backend||!Array.isArray(r.segments))throw Error('Invalid exact local speech result');silence=silence&&r.silence===true;
+  for(const {offsetSamples,samples:part} of canonicalSpeechWindows(samples)){const local=part.slice(),r=await this.call('transcribe',pack,{samples:local},[local.buffer]);if(r?.engine!==GGML_ENGINE||r.backend!==this.backend||!Array.isArray(r.segments))throw Error('Invalid exact local speech result');silence=silence&&r.silence===true;
    if(offsetSamples===0&&part.length===samples.length)segments=r.segments;else{const zero=r.segments.filter(s=>s.end===s.start).map(s=>({...s,start:s.start+offsetSamples/16000,end:s.end+offsetSamples/16000,languageUncertain:true})),oldZero=segments.filter(s=>s.end===s.start);segments=[...mergeUtteranceSegments(segments.filter(s=>s.end>s.start),r.segments.filter(s=>s.end>s.start),offsetSamples/16000,part.length/16000),...oldZero,...zero].sort((a,b)=>a.start-b.start||a.end-b.end);}}
   return {segments,silence,engine:GGML_ENGINE,backend:this.backend};
  }

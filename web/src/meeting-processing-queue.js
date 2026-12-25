@@ -9,9 +9,6 @@ import {getMeetingAIStatus,summarizeMeetingAI} from './meeting-ai-pack.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {activeCapture} from './meeting-capture.js';
 import {meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
-import {openVerifiedMeetingDiarization} from './meeting-diarization-provider.js';
-import {SPEAKER_CHANGE_ENABLED} from './meeting-speaker-change.js';
-import {collectSpeakerActivity,suggestionFor,anonymousSpeakerId,speakerActivityForWindow} from './meeting-diarization-assignment.js';
 
 const stopError=()=>new DOMException('Local meeting processing cancelled','AbortError');
 const signalCheck=signal=>{if(signal?.aborted)throw stopError();};
@@ -36,7 +33,7 @@ export async function buildAuthorizedMeetingSummary({segments,notes={items:[]},s
  }catch(e){signalCheck(signal);if(!await check())throw stopError();return {...fallback,qwenFallback:true};}
 }
 
-export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,summarize=summarizeMeetingAI,getOrigin=localOrigin,getCapture=activeCapture,onStatus=display,decodeWindowClip,getDiarization=openVerifiedMeetingDiarization}={}){
+export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,summarize=summarizeMeetingAI,getOrigin=localOrigin,getCapture=activeCapture,onStatus=display,decodeWindowClip}={}){
  const pending=new Map();let active=null,activePromise=null,pausedForCapture=false,scheduled=null;
  const keyFor=(scope,id)=>scope+'/'+id;
  const emit=(job,{stage='idle',completed=0,total=0}={})=>onStatus({active:!!active,queued:pending.size,docId:job?.docId||null,sectionId:job?.sectionId||null,recordingId:job?.recordingId||null,stage,completed,total});
@@ -87,13 +84,6 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    const chunks=sortedRecords(records,CHUNKS,job.recordingId);if(!chunks.length)throw Error('No completed audio clips are available');
    const windows=meetingWindowPlans(job.recordingId,chunks,records[TRANSCRIPT_STATE],records[TRANSCRIPT]);let completed=chunks.filter(c=>records[TRANSCRIPT_STATE]?.[chunkId(job.recordingId,c.index)]?.complete).length;
    async function loadClip(rec){await audioContext();let bytes=await storage.read(audioScope,job.recordingId,rec.index);if(!bytes&&recordingAudio.binding&&session.syncAudio){bytes=await cloud.read(job.recordingId,rec);await audioContext();if(bytes)await storage.put(audioScope,job.recordingId,rec,bytes);}if(!bytes)throw Error('Audio clip is not available on this device');if(session.state==='interrupted'&&(bytes.byteLength!==rec.size||!rec.sha256||await sha256(bytes)!==rec.sha256))throw Error('A finalized partial audio clip failed integrity verification; existing transcript retained');return bytes;}
-   // Optional verified local helper runs sequentially before speech. No
-   // embeddings are saved; only genuinely supported new transcript segments
-   // may receive a stable source-run-scoped anonymous roster ID.
-   let diarActivity=null;
-   if(ai.speakerAssignment?.verified===true&&job.journal.ensureAutoSpeaker&&windows.some(w=>!w.checkpoint?.complete)){
-    let diar=null;try{diar=await getDiarization({signal});await guard(job);if(diar){emit(job,{stage:'Finding supported anonymous speakers',completed:0,total:chunks.length});diarActivity=await collectSpeakerActivity({chunks,load:async c=>{const b=await loadClip(c);if(b.byteLength!==c.size||await sha256(b)!==c.sha256)throw Error('Speaker audio integrity failed');return b;},provider:diar,signal,authorize:()=>guard(job),progress:(n,t)=>emit(job,{stage:'Finding supported anonymous speakers',completed:n,total:t}),...(decodeWindowClip?{decode:decodeWindowClip}:{})});diar=null;}}catch(e){signalCheck(signal);await guard(job);diarActivity=null;}finally{diar?.stop();}
-   }
    let chosen=await resolveEngine(job,selector,selected,signal);speech=chosen.engine;await speech.resetSpeakers();
    for(const window of windows){
     const anchor=window.clips[0],id=chunkId(job.recordingId,anchor.index),fresh=await read(job);
@@ -105,9 +95,8 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      emit(job,{stage:'Transcribing locally',completed,total:chunks.length});
      if(!Array.isArray(checkpoint.pendingSegments)){
       const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
-      const speakerOptions=SPEAKER_CHANGE_ENABLED?{speakerActivity:speakerActivityForWindow(window,diarActivity)}:undefined;
-      let data;try{data=await speech.transcribe(chosen.pack,bytes,'auto',speakerOptions);}
-      catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto',speakerOptions);}
+      let data;try{data=await speech.transcribe(chosen.pack,bytes,'auto');}
+      catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto');}
       await guard(job,true);const staged={...checkpoint,...stageWindowSegments(job.recordingId,window,data),pack:chosen.pack};await put(job,TRANSCRIPT_STATE,id,staged,checkpoint);checkpoint=staged;
      }
      // A durable bounded result packet is committed BEFORE visible segments.
@@ -117,8 +106,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      for(const item of validateStagedWindow(job.recordingId,window,checkpoint.pendingSegments)){
       const latest=await read(job);if(latest[TRANSCRIPT]?.[item.id])continue;if(sortedRecords(latest,TRANSCRIPT,job.recordingId).length>=MAX_SEGMENTS)throw Error('Transcript segment limit reached; completed text retained');
       if(matchingDigitalEcho(sortedRecords(latest,TRANSCRIPT,job.recordingId),item.value)){echoSuppressed++;continue;}
-      let value=item.value;const hint=suggestionFor(value,diarActivity);if(hint&&ai.speakerAssignment?.verified===true&&job.journal.ensureAutoSpeaker&&!value.speakerId&&!value.overlapUncertain){try{const expected=await anonymousSpeakerId(job.recordingId,hint.source,hint.runStartMs,hint.slot);await guard(job,true);const speakerId=await job.journal.ensureAutoSpeaker(hint);await guard(job,true);if(speakerId===expected)value=transcriptSegment({...value,speaker:'Unknown speaker',speakerId,speakerSuggested:true});}catch(e){signalCheck(signal);await guard(job);}}
-      await putGenerated(job,TRANSCRIPT,item.id,value);
+      await putGenerated(job,TRANSCRIPT,item.id,item.value);
      }
      const {pendingSegments,...finished}=checkpoint;const terminal={...finished,complete:true,echoSuppressed};await put(job,TRANSCRIPT_STATE,id,terminal,checkpoint);checkpoint=terminal;completed++;
     }
@@ -130,7 +118,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
     }
    }
    // Release the speech engine/model before loading the separate Qwen model.
-   speech.stop();speech=null;diarActivity=null;await guard(job,true);const final=await read(job);
+   speech.stop();speech=null;await guard(job,true);const final=await read(job);
    if(!final[SUMMARY]?.[job.recordingId]){
     emit(job,{stage:'Reading section notes locally'});const notes=job.journal.getSummaryNoteEvidence?await job.journal.getSummaryNoteEvidence({recordingId:job.recordingId}):{items:[]};await guard(job);
     const segments=sortedRecords(final,TRANSCRIPT,job.recordingId),value=await buildAuthorizedMeetingSummary({segments,notes,signal,check:async()=>{try{await guard(job,true);return true;}catch{return false;}},progress:p=>emit(job,{stage:'Qwen3.5 2B local summary',completed:p.completed,total:p.total}),summarize});

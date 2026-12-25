@@ -3,9 +3,7 @@
 import {suggestSpeakers} from './meeting-model.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
-import {applySpeakerChanges,SPEAKER_CHANGE_ENABLED} from './meeting-speaker-change.js';
 // Independent native Apple qualification; no activation from another backend.
-const APPLE_SPEAKER_CHANGE_RUNTIME_VERIFIED=false;
 import {splitSpeechUtterances,mergeUtteranceSegments,canonicalSpeechWindows} from './meeting-language.js';
 export const APPLE_SELECTED_SPEECH='native-thewhisper-turbo-q5_0';
 export const NATIVE_APPLE_SPEECH_PACKS=Object.freeze({
@@ -14,7 +12,7 @@ export const NATIVE_APPLE_SPEECH_PACKS=Object.freeze({
  'native-whisper-small-q5_1':Object.freeze({label:'Native Whisper Small (local, higher quality)',languages:'Multilingual; automatic detection per utterance',model:'Whisper Small multilingual q5_1',bytes:190085487,notice:'Larger optional model. Native local inference; Metal selection is reported only by the engine. Verify all draft text.'}),
  'native-whisper-turbo-q5_0':Object.freeze({label:'Native Whisper Large V3 Turbo (local)',languages:'Multilingual; automatic detection per utterance',model:'Whisper Large V3 Turbo multilingual q5_0',bytes:574041195,notice:'Optional 574 MB download; capability requires Metal and at least 6 GB reported RAM. Device throughput and quality vary; verify all draft text.'})
 });
-const bridge=()=>{const platform=globalThis.Capacitor?.getPlatform?.();return ['ios','macos'].includes(platform)?globalThis.Capacitor?.Plugins?.MeetingInferenceNative:null;};
+const bridge=()=>{const platform=globalThis.Capacitor?.getPlatform?.();return ['ios','macos','windows','linux'].includes(platform)?globalThis.Capacitor?.Plugins?.MeetingInferenceNative:null;};
 const timed=async(p,ms)=>{let timer;try{return await Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Native capability check timed out')),ms)})]);}finally{clearTimeout(timer);}};
 export async function probeAppleNativeSpeech(){const api=bridge();if(!api?.probe||!api.modelStatus||!api.installModel||!api.transcribePCM||!api.cancel)return {available:false,packs:{}};try{const status=await timed(api.probe(),1400);if(status?.speechAvailable!==true||!Array.isArray(status.packs))return {available:false,packs:{}};const proof=status.runtimeCandidate===true&&status.vadVersion==='6.2.0'&&status.vadModelSHA256===NATIVE_APPLE_SPEECH_PACKS[APPLE_SELECTED_SPEECH].vadSHA256;const packs=Object.fromEntries(status.packs.filter(id=>Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,id)&&(id!==APPLE_SELECTED_SPEECH||proof)).map(id=>[id,NATIVE_APPLE_SPEECH_PACKS[id]]));return {available:Object.keys(packs).length>0,packs,metalCapable:status.metalCapable===true,runtime:status.runtime,runtimeCandidate:proof,runtimeBuildVerified:proof&&status.runtimeBuildVerified===true,vadVerified:false,vadVersion:status.vadVersion,vadModelSHA256:status.vadModelSHA256};}catch{return {available:false,packs:{}};}}
 export async function nativeSpeechPacks(){return (await probeAppleNativeSpeech()).packs;}
@@ -24,7 +22,7 @@ function validPack(pack){if(!Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,pack))throw
 const uuid=()=>crypto.randomUUID();
 const pcmBase64=samples=>{const bytes=new Uint8Array(samples.length*4),view=new DataView(bytes.buffer);for(let i=0;i<samples.length;i++){if(!Number.isFinite(samples[i])||Math.abs(samples[i])>1.001)throw Error('Invalid PCM audio');view.setFloat32(i*4,samples[i],true);}let binary='';for(let i=0;i<bytes.length;i+=0x4000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x4000));return btoa(binary);};
 export class NativeSpeech {
- constructor({signal,decoder}={}){this.api=bridge();if(!this.api)throw Error('Apple native local speech unavailable');this.signal=signal;this.decoder=decoder;this.closed=false;this.pending=null;this.installed=new Set();this.tracker={centers:[]};this.abort=()=>this.stop(cancelled());signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.abort();}
+ constructor({signal,decoder}={}){this.api=bridge();if(!this.api)throw Error('Desktop or Apple native local speech unavailable');this.signal=signal;this.decoder=decoder;this.closed=false;this.pending=null;this.installed=new Set();this.tracker={centers:[]};this.abort=()=>this.stop(cancelled());signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.abort();}
  call(method,args={},timeout=180000,progress){if(this.closed||this.signal?.aborted)return Promise.reject(cancelled());if(this.pending)return Promise.reject(Error('Native engine busy'));
   const id=uuid();return new Promise((resolve,reject)=>{const task={id,resolve,reject,listener:null,timer:null,completed:false};this.pending=task;
    const finish=(error,value)=>{if(task.completed)return;task.completed=true;clearTimeout(task.timer);task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;if(error)reject(error);else resolve(value);};task.finish=finish;
@@ -56,14 +54,8 @@ export class NativeSpeech {
   };
   for(const {offsetSamples:offset,samples:part} of (selected?canonicalSpeechWindows(samples):splitSpeechUtterances(samples))){
    const whole=await decodePart(part);silence=silence&&whole.silence;
-   let rows=whole.segments,acceptedBackends=[whole.backend],speakerAttempted=false;
-   if(selected&&!whole.silence&&whole.qualityAvailable&&SPEAKER_CHANGE_ENABLED&&APPLE_SPEAKER_CHANGE_RUNTIME_VERIFIED&&Array.isArray(options?.speakerActivity)){
-    const startMs=offset/16,endMs=startMs+part.length/16;
-    const intervals=options.speakerActivity.map(x=>({...x,startMs:Math.max(0,x.startMs-startMs),endMs:Math.min(endMs-startMs,x.endMs-startMs)})).filter(x=>x.endMs>x.startMs);
-    const sideBackends=[];const result=await applySpeakerChanges({samples:part,probabilities:whole.vadProbabilities,whole,intervals,qualityAvailable:true,check,decode:async side=>{const r=await decodePart(side);sideBackends.push(r.backend);return r;}});
-    if(!check())throw cancelled();speakerAttempted=result.attempted;if(result.accepted){rows=result.segments;acceptedBackends=sideBackends;}
-   }
-   if(!speakerAttempted&&selected&&!whole.silence&&whole.qualityAvailable&&typeof this.api.probeLanguagePCM==='function'){
+   let rows=whole.segments,acceptedBackends=[whole.backend];
+   if(selected&&!whole.silence&&whole.qualityAvailable&&typeof this.api.probeLanguagePCM==='function'){
     const sideBackends=[];
     const result=await applySustainedSwitch({samples:part,probabilities:whole.vadProbabilities,whole,qualityAvailable:true,check,
      probe:async samples=>{const r=await this.call('probeLanguagePCM',{pack,pcmBase64:pcmBase64(samples)});if(r?.modelId!==pack)throw Error('Native language probe model changed');return {languageCode:r.languageCode,languageConfidence:r.languageConfidence};},

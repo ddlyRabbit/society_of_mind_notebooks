@@ -6,6 +6,7 @@ const fail=()=>new DOMException('Recording source selection cancelled','AbortErr
 const stopStream=stream=>{for(const track of stream?.getTracks?.()||[])try{track.stop();}catch{}};
 const micOptions={audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false};
 export async function onlineCaptureCapability({media=navigator.mediaDevices}={}){
+ if(globalThis.somDesktop?.native)return {supported:false,reason:'Direct same-device online audio capture is not verified in this desktop build. Use your microphone or import an authorized recording.'};
  const native=nativeBridge();if(native){if(!native.onlineCapability||!native.selectOnlineSource)return {supported:false,reason:'Direct online meeting audio capture is unavailable on this device. Record microphone audio only or import a permitted recording.'};try{return await native.onlineCapability();}catch{return {supported:false,reason:'Online source capability unavailable.'};}}
  const mobile=navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent);
  return !mobile&&typeof media?.getDisplayMedia==='function'?{supported:true,native:false,reason:'Choose a tab/window with audio sharing enabled. System audio support depends on browser and OS.'}:{supported:false,reason:'Online capture requires a supporting desktop browser. Record the microphone or import a permitted recording.'};

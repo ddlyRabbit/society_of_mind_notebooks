@@ -12,7 +12,6 @@ export const GGML_BROWSER_ENABLED=false;
 export const GGML_WEBGPU_RELEASE_VERIFIED=false;
 export const GGML_WEBGPU_RUNTIME_ID='whisper.cpp-96ec4d9-emscripten4.0.9-dawn-v20261105.214757-webgpu-jspi-graph-v1';
 export const GGML_SUSTAINED_SWITCH_RUNTIME_VERIFIED=false;
-export const GGML_SPEAKER_CHANGE_RUNTIME_VERIFIED=false; // compiled exact token metadata and measured browser proof required
 export const GGML_ENGINE='thewhisper.cpp turbo q5_0';
 export const GGML_RUNTIME_ID='whisper.cpp-96ec4d9-emscripten4.0.9-simd-single-native-engine-flash-v2';
 // Exact generated runtime bytes are stamped only from the isolated product

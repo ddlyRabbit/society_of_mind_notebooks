@@ -10,7 +10,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MeetingNative.class);
         registerPlugin(AndroidSummaryNative.class);
         registerPlugin(AndroidSpeechNative.class);
-        registerPlugin(AndroidSpeakerNative.class);
         registerPlugin(AccountNative.class);
         registerPlugin(HandwritingNative.class);
         registerPlugin(UpdateNative.class);
