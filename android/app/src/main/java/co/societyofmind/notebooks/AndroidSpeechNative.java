@@ -64,7 +64,7 @@ public final class AndroidSpeechNative extends Plugin {
     private Session current;
     private boolean busy,destroyed,nnapiBusy;
     private static final class Session {
-        final String id;volatile boolean cancelled;long engine;Call request;String verifiedFingerprint;
+        final String id;volatile boolean cancelled;long engine;Call request;String verifiedFingerprint;String stage="operation";
         Session(String id){this.id=id;}
     }
     private static boolean configured(){
@@ -79,7 +79,7 @@ public final class AndroidSpeechNative extends Plugin {
     private void memoryCheck(){
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);
-        if(info.lowMemory||info.availMem<1536L*1024*1024)throw new IllegalStateException("Insufficient available device memory");
+        if(info.lowMemory||info.availMem<1536L*1024*1024)throw NativeModelPolicy.failure("memory");
     }
     private File dir(){return new File(getContext().getNoBackupFilesDir(),"native-speech-models-v1");}
     private File model(){return new File(dir(),MODEL_FILE);}
@@ -90,7 +90,7 @@ public final class AndroidSpeechNative extends Plugin {
     private static String hex(byte[] bytes){StringBuilder b=new StringBuilder(bytes.length*2);for(byte v:bytes)b.append(String.format(Locale.ROOT,"%02x",v&255));return b.toString();}
     private static boolean approvedHost(HttpUrl u){
         if(u==null||!"https".equals(u.scheme())||!u.username().isEmpty()||!u.password().isEmpty()||u.port()!=443)return false;
-        String h=u.host();return h.equals("huggingface.co")||h.equals("cdn-lfs.huggingface.co")||h.equals("cdn-lfs-us-1.hf.co")||h.equals("cdn-lfs-eu-1.hf.co")||h.equals("cas-bridge.xethub.hf.co");
+        return NativeModelPolicy.allowedHost(u.host());
     }
     private boolean verified(File file,long size,String sha,Session s)throws Exception{
         if(!file.isFile()||file.length()!=size||Files.isSymbolicLink(file.toPath()))return false;
@@ -129,7 +129,7 @@ public final class AndroidSpeechNative extends Plugin {
         }
         try{worker.execute(()->{
             JSObject result=null;String failure=null;
-            try{check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failure=s.cancelled?"Native speech cancelled":"Local speech model or runtime verification failed. Your recording is retained.";}
+            try{s.stage="operation";check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failure=s.cancelled?"Native speech cancelled":"Local speech model or runtime verification failed ("+NativeModelPolicy.diagnostic(s.stage,e)+"). Your recording is retained.";}
             synchronized(lock){busy=false;if(s.cancelled||destroyed||failure!=null){release(s);if(current==s)current=null;if(s.cancelled||destroyed)failure="Native speech cancelled";}
                 if(failure!=null)c.reject(failure);else c.resolve(result);}
         });}catch(java.util.concurrent.RejectedExecutionException e){synchronized(lock){busy=false;if(current==s){cancel(s);release(s);current=null;}}c.reject("Native speech session closed");}
@@ -164,37 +164,42 @@ public final class AndroidSpeechNative extends Plugin {
     @PluginMethod public void install(PluginCall c){
         if(!Boolean.TRUE.equals(c.getBoolean("confirmed"))){c.reject("Confirm the single public speech and VAD pack download");return;}
         submit(c,s->{
-            if(ready(s))return state(true);
-            File folder=dir();if(!folder.mkdirs()&&!folder.isDirectory())throw new IllegalStateException("Model folder unavailable");
-            boolean modelOK=verified(model(),MODEL_BYTES,MODEL_SHA,s),vadOK=verified(vad(),VAD_BYTES,VAD_SHA,s);
+            s.stage="install-status";if(ready(s))return state(true);
+            s.stage="install-storage";File folder=dir();if(!folder.mkdirs()&&!folder.isDirectory())throw NativeModelPolicy.failure("storage");
+            s.stage="install-integrity";boolean modelOK=verified(model(),MODEL_BYTES,MODEL_SHA,s),vadOK=verified(vad(),VAD_BYTES,VAD_SHA,s);s.stage="install-storage";
             long missing=(modelOK?0:MODEL_BYTES)+(vadOK?0:VAD_BYTES);
-            if(new StatFs(folder.getAbsolutePath()).getAvailableBytes()<missing+32L*1024*1024)throw new IllegalStateException("Insufficient private model storage");
+            if(new StatFs(folder.getAbsolutePath()).getAvailableBytes()<missing+32L*1024*1024)throw NativeModelPolicy.failure("storage");
             if(!modelOK)download(s,model(),BuildConfig.SOM_THEWHISPER_NATIVE_URL,MODEL_BYTES,MODEL_SHA,0);else progress(s,MODEL_BYTES);
             if(!vadOK)download(s,vad(),VAD_URL,VAD_BYTES,VAD_SHA,MODEL_BYTES);else progress(s,TOTAL_BYTES);
             try{fixture(s);}finally{release(s);}return state(true);
         });
     }
     private void download(Session s,File dest,String origin,long expected,String sha,long offset)throws Exception{
+        String step=offset==0?"speech-download":"vad-download";s.stage=step+"-storage";
         File[] stale=dir().listFiles((parent,name)->name.startsWith("selected-whisper-")&&name.endsWith(".partial"));
         if(stale!=null)for(File f:stale)if(f.isFile())f.delete();
         File tmp=File.createTempFile("selected-whisper-",".partial",dir());
         try{
             MessageDigest digest=MessageDigest.getInstance("SHA-256");long loaded=0,last=0;HttpUrl target=HttpUrl.get(origin);
             for(int redirect=0;;redirect++){
-                check(s);if(redirect>5||!approvedHost(target))throw new IllegalStateException("Denied model redirect");
+                s.stage=step+"-redirect";check(s);if(redirect>5||!approvedHost(target))throw NativeModelPolicy.failure("redirect-denied");
+                s.stage=step+"-connect";
                 Call request=downloader.newCall(new Request.Builder().url(target).header("Accept-Encoding","identity").get().build());
                 synchronized(lock){check(s);s.request=request;}
                 try(Response response=request.execute()){
                     if(response.isRedirect()){String loc=response.header("Location");target=loc==null?null:target.resolve(loc);continue;}
-                    ResponseBody body=response.body();if(!response.isSuccessful()||body==null||(body.contentLength()>=0&&body.contentLength()!=expected))throw new IllegalStateException("Model length mismatch");
+                    s.stage=step+"-response";ResponseBody body=response.body();if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
+                    if(body==null)throw NativeModelPolicy.failure("missing-body");if(body.contentLength()>=0&&body.contentLength()!=expected)throw NativeModelPolicy.failure("response-length");
+                    s.stage=step+"-body";
                     byte[] block=new byte[128*1024];try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(tmp)){
-                        for(int n;(n=in.read(block))!=-1;){check(s);loaded+=n;if(loaded>expected)throw new IllegalStateException("Oversize model");out.write(block,0,n);digest.update(block,0,n);
+                        for(int n;(n=in.read(block))!=-1;){check(s);loaded+=n;if(loaded>expected)throw NativeModelPolicy.failure("oversize");out.write(block,0,n);digest.update(block,0,n);
                             if(loaded-last>=1024*1024){last=loaded;progress(s,offset+loaded);}}
                         out.getFD().sync();
                     }break;
                 }finally{synchronized(lock){if(s.request==request)s.request=null;}}
             }
-            if(loaded!=expected||!sha.equals(hex(digest.digest())))throw new IllegalStateException("Selected model integrity failure");
+            s.stage=step+"-integrity";if(loaded!=expected||!sha.equals(hex(digest.digest())))throw NativeModelPolicy.failure("digest");
+            s.stage=step+"-commit";
             synchronized(lock){check(s);release(s);receipt().delete();s.verifiedFingerprint=null;
                 Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             progress(s,offset+expected);
@@ -239,21 +244,21 @@ public final class AndroidSpeechNative extends Plugin {
         return result;
     }
     private void fixture(Session s)throws Exception{
-        if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw new IllegalStateException("Both exact pack files required");
+        s.stage="fixture-integrity";if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw NativeModelPolicy.failure("digest");
         byte[] spoken=readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA);
-        JSONObject quiet=decode(s,new byte[32000]);
+        s.stage="fixture-silence";JSONObject quiet=decode(s,new byte[32000]);
         if(!quiet.getBoolean("silence")||quiet.getJSONArray("segments").length()!=0)throw new IllegalStateException("Local VAD silence self-test failed");
-        JSONObject voice=decode(s,spoken);StringBuilder text=new StringBuilder();JSONArray segments=voice.getJSONArray("segments");
+        s.stage="fixture-voice";JSONObject voice=decode(s,spoken);StringBuilder text=new StringBuilder();JSONArray segments=voice.getJSONArray("segments");
         for(int i=0;i<segments.length();i++)text.append(segments.getJSONObject(i).getString("text")).append(' ');
         String lower=text.toString().toLowerCase(Locale.ROOT);
         if(voice.getBoolean("silence")||voice.getInt("vadSegments")==0||!lower.contains("meeting")||!lower.contains("tomorrow"))
             throw new IllegalStateException("Selected model voiced self-test failed");
         // Confirm the actual language-only probe endpoint on real eight-second
         // licensed public English speech, not a padded short clip or constant score.
-        JSONObject probe=languageProbe(s,readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA));
+        s.stage="fixture-language-probe";JSONObject probe=languageProbe(s,readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA));
         if(!"en".equals(probe.getString("languageCode"))||probe.getDouble("languageConfidence")<.80||!voice.optBoolean("qualityAvailable",false))
             throw new IllegalStateException("Actual selected-model language/quality self-test failed");
-        String stamp=fingerprint();byte[] data=new JSONObject().put("fingerprint",stamp).put("pack",PACK).put("fixture","spoken-silence-probe-v2").toString().getBytes(StandardCharsets.UTF_8);
+        s.stage="fixture-receipt";String stamp=fingerprint();byte[] data=new JSONObject().put("fingerprint",stamp).put("pack",PACK).put("fixture","spoken-silence-probe-v2").toString().getBytes(StandardCharsets.UTF_8);
         synchronized(lock){check(s);AtomicFile file=receipt();FileOutputStream out=file.startWrite();try{out.write(data);file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}s.verifiedFingerprint=stamp;}
     }
     @PluginMethod public void transcribe(PluginCall c){

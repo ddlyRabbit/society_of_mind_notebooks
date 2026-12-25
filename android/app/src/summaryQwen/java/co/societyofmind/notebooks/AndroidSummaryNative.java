@@ -55,7 +55,7 @@ public final class AndroidSummaryNative extends Plugin {
     private boolean busy,destroyed;
     private static final class Session{
         final String id;volatile boolean cancelled;volatile QwenNativeEngine token;volatile Call download;
-        String fingerprint;
+        String fingerprint;String stage="operation";
         Session(String id){this.id=id;}
     }
     private boolean capable(){
@@ -68,7 +68,7 @@ public final class AndroidSummaryNative extends Plugin {
     private void memoryCheck(){
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo mem=new ActivityManager.MemoryInfo();am.getMemoryInfo(mem);
-        if(mem.lowMemory||mem.availMem<2800000000L)throw new IllegalStateException("Insufficient available memory");
+        if(mem.lowMemory||mem.availMem<2800000000L)throw NativeModelPolicy.failure("memory");
     }
     private File dir(){return new File(getContext().getNoBackupFilesDir(),"native-summary-model-v1");}
     private File model(){return new File(dir(),FILE);}
@@ -77,7 +77,7 @@ public final class AndroidSummaryNative extends Plugin {
     private static void check(Session s){if(s.cancelled)throw new IllegalStateException("Local summary cancelled");}
     private static boolean allowed(HttpUrl u){
         if(u==null||!"https".equals(u.scheme())||u.port()!=443||!u.username().isEmpty()||!u.password().isEmpty())return false;
-        String h=u.host();return h.equals("huggingface.co")||h.equals("cdn-lfs.huggingface.co")||h.equals("cdn-lfs-us-1.hf.co")||h.equals("cdn-lfs-eu-1.hf.co")||h.equals("cas-bridge.xethub.hf.co");
+        return NativeModelPolicy.allowedHost(u.host());
     }
     private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
     private String fingerprint(File file)throws Exception{
@@ -110,9 +110,9 @@ public final class AndroidSummaryNative extends Plugin {
             if(current==null||previous!=null)current=new Session(sid);s=current;busy=true;
         }
         try{worker.execute(()->{
-            JSObject result=null;boolean failed=false;
-            try{if(previous!=null)release(previous);check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failed=true;}
-            synchronized(lock){busy=false;if(s.cancelled||destroyed||failed){release(s);if(current==s)current=null;call.reject(s.cancelled?"Local Qwen cancelled or unavailable":"Local Qwen unavailable");}
+            JSObject result=null;String failure=null;
+            try{s.stage="operation";if(previous!=null)release(previous);check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failure=NativeModelPolicy.diagnostic(s.stage,e);}
+            synchronized(lock){busy=false;if(s.cancelled||destroyed||failure!=null){boolean cancelled=s.cancelled||destroyed;release(s);if(current==s)current=null;call.reject(cancelled?"Local Qwen cancelled or unavailable":"Local Qwen unavailable ("+failure+")");}
                 else call.resolve(result);}
         });}catch(java.util.concurrent.RejectedExecutionException e){synchronized(lock){busy=false;if(current==s)current=null;}call.reject("Local Qwen closed");}
     }
@@ -125,8 +125,8 @@ public final class AndroidSummaryNative extends Plugin {
     @PluginMethod public void install(PluginCall c){
         if(!Boolean.TRUE.equals(c.getBoolean("confirmed"))){c.reject("Confirm the public model download");return;}
         submit(c,s->{
-            if(installed(s))return statusRow(true);
-            if(!exact(model(),s))download(s);
+            s.stage="install-status";if(installed(s))return statusRow(true);
+            s.stage="install-integrity";if(!exact(model(),s))download(s);
             try{fixture(s);}finally{QwenNativeEngine.release();}
             return statusRow(true);
         });
@@ -135,27 +135,31 @@ public final class AndroidSummaryNative extends Plugin {
         synchronized(lock){if(s.cancelled||destroyed)return;JSObject e=new JSObject();e.put("session",s.id);e.put("loaded",loaded);e.put("total",SIZE);notifyListeners("modelProgress",e);}
     }
     private void download(Session s)throws Exception{
-        File d=dir();if(!d.mkdirs()&&!d.isDirectory())throw new IllegalStateException("Model storage unavailable");
-        if(new StatFs(d.getAbsolutePath()).getAvailableBytes()<SIZE+64L*1024*1024)throw new IllegalStateException("Insufficient space");
+        s.stage="qwen-download-storage";File d=dir();if(!d.mkdirs()&&!d.isDirectory())throw NativeModelPolicy.failure("storage");
+        if(new StatFs(d.getAbsolutePath()).getAvailableBytes()<SIZE+64L*1024*1024)throw NativeModelPolicy.failure("storage");
         File[] stale=d.listFiles((parent,n)->n.startsWith("qwen-")&&n.endsWith(".partial"));if(stale!=null)for(File f:stale)if(f.isFile())f.delete();
         File temp=File.createTempFile("qwen-",".partial",d);
         try{
             MessageDigest digest=MessageDigest.getInstance("SHA-256");long n=0,last=0;HttpUrl url=HttpUrl.get(URL);
             for(int redirects=0;;redirects++){
-                check(s);if(redirects>5||!allowed(url))throw new IllegalStateException("Unapproved public model source");
+                s.stage="qwen-download-redirect";check(s);if(redirects>5||!allowed(url))throw NativeModelPolicy.failure("redirect-denied");
+                s.stage="qwen-download-connect";
                 Call request=downloader.newCall(new Request.Builder().url(url).header("Accept-Encoding","identity").get().build());
                 synchronized(lock){check(s);s.download=request;}
                 try(Response response=request.execute()){
                     if(response.isRedirect()){String loc=response.header("Location");url=loc==null?null:url.resolve(loc);continue;}
-                    ResponseBody body=response.body();if(!response.isSuccessful()||body==null||(body.contentLength()>=0&&body.contentLength()!=SIZE))throw new IllegalStateException("Model size mismatch");
+                    s.stage="qwen-download-response";ResponseBody body=response.body();if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
+                    if(body==null)throw NativeModelPolicy.failure("missing-body");if(body.contentLength()>=0&&body.contentLength()!=SIZE)throw NativeModelPolicy.failure("response-length");
+                    s.stage="qwen-download-body";
                     byte[] block=new byte[262144];
                     try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(temp)){
-                        for(int got;(got=in.read(block))!=-1;){check(s);n+=got;if(n>SIZE)throw new IllegalStateException("Oversize model");out.write(block,0,got);digest.update(block,0,got);if(n-last>=4*1024*1024){last=n;progress(s,n);}}
+                        for(int got;(got=in.read(block))!=-1;){check(s);n+=got;if(n>SIZE)throw NativeModelPolicy.failure("oversize");out.write(block,0,got);digest.update(block,0,got);if(n-last>=4*1024*1024){last=n;progress(s,n);}}
                         out.getFD().sync();
                     }break;
                 }finally{synchronized(lock){if(s.download==request)s.download=null;}}
             }
-            if(n!=SIZE||!SHA.equals(hex(digest.digest())))throw new IllegalStateException("Model integrity failure");
+            s.stage="qwen-download-integrity";if(n!=SIZE||!SHA.equals(hex(digest.digest())))throw NativeModelPolicy.failure("digest");
+            s.stage="qwen-download-commit";
             synchronized(lock){check(s);QwenNativeEngine.release();receipt().delete();Files.move(temp.toPath(),model().toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             progress(s,SIZE);
         }finally{temp.delete();}
@@ -198,13 +202,13 @@ public final class AndroidSummaryNative extends Plugin {
     }
     private static boolean contains(JSONArray rows,String id)throws Exception{for(int i=0;i<rows.length();i++)if(id.equals(rows.get(i)))return true;return false;}
     private void fixture(Session s)throws Exception{
-        if(!exact(model(),s))throw new IllegalStateException("Model integrity failure");
+        s.stage="fixture-integrity";if(!exact(model(),s))throw NativeModelPolicy.failure("digest");
         JSONArray samples=rows(new JSONArray("[{\"id\":\"s1\",\"source\":\"transcript\",\"text\":\"The group approved releasing the new editor.\"},{\"id\":\"s2\",\"source\":\"typed-note\",\"text\":\"Aman will test the tablet by Friday.\"},{\"id\":\"s3\",\"source\":\"transcript\",\"text\":\"Open question: which scanner format should we use?\"},{\"id\":\"s4\",\"source\":\"transcript\",\"text\":\"The chairs are blue.\"}]"));
-        JSONObject selection=select(samples,s);
+        s.stage="fixture-grounded-selection";JSONObject selection=select(samples,s);
         if(!contains(selection.getJSONArray("decisions"),"s1")||!contains(selection.getJSONArray("actions"),"s2")||!contains(selection.getJSONArray("questions"),"s3")||
             contains(selection.getJSONArray("decisions"),"s4")||contains(selection.getJSONArray("actions"),"s4")||contains(selection.getJSONArray("questions"),"s4"))
             throw new IllegalStateException("Grounded runtime self-test failed");
-        String stamp=fingerprint(model());byte[] bytes=new JSONObject().put("fingerprint",stamp).put("modelId",MODEL).put("fixture","selection-v1").put("backend",BACKEND).toString().getBytes(StandardCharsets.UTF_8);
+        s.stage="fixture-receipt";String stamp=fingerprint(model());byte[] bytes=new JSONObject().put("fingerprint",stamp).put("modelId",MODEL).put("fixture","selection-v1").put("backend",BACKEND).toString().getBytes(StandardCharsets.UTF_8);
         synchronized(lock){check(s);AtomicFile f=receipt();FileOutputStream out=f.startWrite();try{out.write(bytes);f.finishWrite(out);}catch(Exception e){f.failWrite(out);throw e;}s.fingerprint=stamp;}
     }
     @PluginMethod public void selectSources(PluginCall call){
