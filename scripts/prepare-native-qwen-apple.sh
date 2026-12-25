@@ -9,7 +9,7 @@ verify_framework(){
  local artifact="$1"
  [[ -f "$artifact/Info.plist" ]] || { echo "Missing native Qwen XCFramework" >&2; return 1; }
  /usr/bin/plutil -p "$artifact/Info.plist"
- python3 - "$artifact" <<'PYVERIFY'
+ python3 - "$artifact" "$source/SomQwen.h" <<'PYVERIFY'
 import pathlib,plistlib,sys
 root=pathlib.Path(sys.argv[1])
 entries=plistlib.loads((root/'Info.plist').read_bytes())['AvailableLibraries']
@@ -28,7 +28,8 @@ for entry in entries:
  assert binary.is_file() and binary.stat().st_size>1024*1024,binary
  module=framework/'Modules'/'module.modulemap'
  assert module.is_file() and 'framework module SomQwen' in module.read_text(),module
- assert (framework/'Headers'/'SomQwen.h').is_file(),framework
+ header=framework/'Headers'/'SomQwen.h'
+ assert header.is_file() and header.read_bytes()==pathlib.Path(sys.argv[2]).read_bytes(),header
  print(key,entry['SupportedArchitectures'],binary,binary.stat().st_size)
 assert not expected,expected
 PYVERIFY
@@ -71,9 +72,15 @@ for flavor in device simulator mac; do
  framework="$(find "$work/$flavor" -name SomQwen.framework -type d | head -1)"
  [[ -n "$framework" ]]
  if [[ "$flavor" == mac ]]; then
-  binary="$framework/Versions/A/SomQwen";modules="$framework/Versions/A/Modules"
-  mkdir -p "$modules";[[ -e "$framework/Modules" ]] || ln -s Versions/Current/Modules "$framework/Modules"
- else binary="$framework/SomQwen";modules="$framework/Modules";mkdir -p "$modules";fi
+  binary="$framework/Versions/A/SomQwen";modules="$framework/Versions/A/Modules";headers="$framework/Versions/A/Headers"
+  mkdir -p "$modules" "$headers"
+  [[ -e "$framework/Modules" ]] || ln -s Versions/Current/Modules "$framework/Modules"
+  [[ -e "$framework/Headers" ]] || ln -s Versions/Current/Headers "$framework/Headers"
+ else binary="$framework/SomQwen";modules="$framework/Modules";headers="$framework/Headers";mkdir -p "$modules" "$headers";fi
+ # Xcode's generated framework omitted the declared PUBLIC_HEADER for the
+ # actual simulator slice. Install the same reviewed narrow C ABI explicitly.
+ cp "$source/SomQwen.h" "$headers/SomQwen.h"
+ cmp "$source/SomQwen.h" "$framework/Headers/SomQwen.h"
  cat > "$modules/module.modulemap" <<'MODULE'
 framework module SomQwen {
  header "SomQwen.h"
