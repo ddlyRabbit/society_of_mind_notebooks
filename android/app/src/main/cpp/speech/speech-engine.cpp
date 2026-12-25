@@ -90,7 +90,14 @@ Engine::Engine(const std::string& path,const std::string& vadPath,int threads,bo
 void Engine::load_model(){
  if(context_)return;if(cancelled())throw std::runtime_error("Native speech cancelled");
  if(gpu_){bool found=false;for(size_t i=0;i<ggml_backend_dev_count();i++){auto type=ggml_backend_dev_type(ggml_backend_dev_get(i));if(type==GGML_BACKEND_DEVICE_TYPE_GPU||type==GGML_BACKEND_DEVICE_TYPE_IGPU){found=true;break;}}gpu_=found;}
- auto cfg=whisper_context_default_params();cfg.use_gpu=gpu_;cfg.flash_attn=false;
+ auto cfg=whisper_context_default_params();cfg.use_gpu=gpu_;
+#ifdef SOM_SPEECH_WEB_FLASH_ATTN
+ // Browser SIMD path uses the already-benchmarked memory-bounded attention
+ // kernel. Native builds do not define this and retain their existing behavior.
+ cfg.flash_attn=true;
+#else
+ cfg.flash_attn=false;
+#endif
  context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);
  if(!context_&&gpu_){gpu_=false;cfg.use_gpu=false;context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);}
  if(!context_)throw std::runtime_error("Selected native speech model could not load");

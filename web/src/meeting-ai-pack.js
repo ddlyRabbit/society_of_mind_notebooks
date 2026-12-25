@@ -6,7 +6,7 @@ import {selectQwenEvidence} from './meeting-qwen-grounding.js';
 export const REQUIRED_QWEN_MODEL='qwen3.5-2b';
 // Upper bound for all exact staged standalone browser runtime/helper bytes
 // (ASR runtime, VAD, both compatible Qwen WASM paths). Cached bytes may be reused.
-export const MEETING_WEB_RUNTIME_BYTES=51319810;
+export const MEETING_WEB_RUNTIME_BYTES=28498204;
 const unsupportedQwen=reason=>({available:false,modelId:REQUIRED_QWEN_MODEL,reason,bytes:null});
 function cancelled(signal){if(signal?.aborted)throw new DOMException('Meeting AI setup cancelled','AbortError');}
 function reportProgress(onProgress,progress){if(typeof onProgress==='function')onProgress(progress);}
@@ -25,7 +25,7 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=
  let installing=false;
  async function inspect({signal,verify=true}={}){
   cancelled(signal);const speech=await getSpeech({enabled:true});cancelled(signal);const qwen=await getQwen({signal});cancelled(signal);
-  const asrId=speech.preferred,asr=['native-thewhisper-turbo-q5_0','multilingual-thewhisper-turbo'].includes(asrId)&&speech.packs[asrId],asrBytes=safeBytes(asr?.bytes),qwenBytes=safeBytes(qwen?.bytes),modelIds=[...(asrId?[asrId]:[]),REQUIRED_QWEN_MODEL];
+  const asrId=speech.preferred,asr=['native-thewhisper-turbo-q5_0','web-thewhisper-turbo-q5_0'].includes(asrId)&&speech.packs[asrId],asrBytes=safeBytes(asr?.bytes),qwenBytes=safeBytes(qwen?.bytes),modelIds=[...(asrId?[asrId]:[]),REQUIRED_QWEN_MODEL];
   const qwenAvailable=qwen?.available===true&&qwen.modelId===REQUIRED_QWEN_MODEL&&qwen.runtimeVerified===true&&qwenBytes>0&&typeof qwen.create==='function';
   // No independent ASR download once the required Qwen runtime is unavailable.
   if(!asr||!qwenAvailable)return {ready:false,available:false,requiredBytes:asrBytes&&qwenBytes?asrBytes+qwenBytes:null,installedBytes:0,reason:!asr?'The selected multilingual transcription model is not available on this device.':qwen?.reason||'Qwen3.5 2B local inference is not verified on this device.',modelIds,verifiedModelIds:[],backend:asr?.backend||null,downloadRequired:false,speech,qwen,asrId};

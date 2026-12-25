@@ -36,3 +36,6 @@ ios/App/NativeWhisper-SPM/.whisper-staging/
 /ios/App/NativeQwen-SPM/.staging/
 
 /web/vendor/meeting-qwen/
+
+# Generated exact optional browser GGML runtime; weights never in repository.
+/web/vendor/meeting-ggml/

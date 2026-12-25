@@ -1,8 +1,8 @@
 // Capability-gated local model registry. Platform builds may add separately
 // verified native adapters; absent/disabled native engines never get a model
 // picker entry or a fabricated backend label. No model is downloaded here.
-import {LocalSpeech, speechAvailable, SPEECH_PACKS, packSize, decodeMono} from './meeting-asr.js';
-import {hasVerifiedVad} from './meeting-asr-models.js';
+import {decodeMono} from './meeting-asr.js';
+import {GGML_BROWSER_PACK,GGML_ASR_BYTES} from './meeting-ggml-model.js';
 // One product-selected transcription family; there is no user model picker.
 // The successor is development-only until comparative results choose the final
 // family. Native/web quantization may differ, but a different base model is
@@ -16,11 +16,12 @@ export const THEWHISPER_NATIVE_VAD=Object.freeze({version:'6.2.0',bytes:885098,s
 // itself requires configured immutable URL/build and device capability, then
 // verifies both weights and a real local runtime self-test during status/install.
 const nativeVadCandidate=info=>info?.runtimeCandidate===true&&info.vadVersion===THEWHISPER_NATIVE_VAD.version&&info.vadModelSHA256===THEWHISPER_NATIVE_VAD.sha256;
-const familyOf=id=>id===THEWHISPER_NATIVE_TARGET.id||id==='multilingual-thewhisper-turbo'?'thewhisper-turbo':id?.includes('turbo')?'original-whisper-turbo':id?.includes('small')?'whisper-small':null;
+const familyOf=id=>id===THEWHISPER_NATIVE_TARGET.id||id===GGML_BROWSER_PACK?'thewhisper-turbo':id?.includes('turbo')?'original-whisper-turbo':id?.includes('small')?'whisper-small':null;
 const within=(p,ms)=>new Promise(resolve=>{let done=false;const finish=x=>{if(done)return;done=true;clearTimeout(timer);resolve(x);},timer=setTimeout(()=>finish(null),ms);Promise.resolve(p).then(finish,()=>finish(null));});
 export async function meetingSpeechSelector({enabled=true,cap=globalThis.Capacitor}={}){
  const packs=Object.create(null),factories=new Map();
- if(enabled&&speechAvailable())for(const [id,value] of Object.entries(SPEECH_PACKS)){if(familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||!hasVerifiedVad(value)||value.exactTokenizerVerified!==true)continue;packs[id]={...value,bytes:packSize(id),backend:'web'};factories.set(id,options=>new LocalSpeech(options));}
+ // A single exact GGML family/format: the old ONNX variant is never a fallback.
+ if(enabled&&cap?.isNativePlatform?.()!==true){const m=await within(import('./meeting-web-ggml.js'),1500);if(m){const p=await within(m.probeBrowserGGML({cap}),1500);if(p?.available===true&&p.runtimeCandidate===true&&p.id===GGML_BROWSER_PACK&&p.bytes===GGML_ASR_BYTES&&p.modelBytes===THEWHISPER_NATIVE_TARGET.bytes&&p.sha256===THEWHISPER_NATIVE_TARGET.sha256&&p.vadVersion===THEWHISPER_NATIVE_VAD.version&&p.vadModelSHA256===THEWHISPER_NATIVE_VAD.sha256&&typeof p.create==='function'){packs[p.id]={label:'TheWhisper Turbo (on-device)',languages:'Automatic multilingual',bytes:p.bytes,backend:'web',notice:'Local selected browser GGML engine; performance depends on actual device.'};factories.set(p.id,p.create);}}}
  if(enabled&&cap?.isNativePlatform?.()===true&&cap?.getPlatform?.()==='android'){
   const m=await within(import('./meeting-native-android-speech.js'),1500);
   if(m){const info=await within(m.androidNativeSpeechCapabilities(cap),1500);
@@ -33,6 +34,6 @@ export async function meetingSpeechSelector({enabled=true,cap=globalThis.Capacit
    if(info?.available)for(const [id,value] of Object.entries(info.packs||{})){if(familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||value.modelBytes!==THEWHISPER_NATIVE_TARGET.bytes||value.sha256!==THEWHISPER_NATIVE_TARGET.sha256||!nativeVadCandidate(info)||value.bytes!==THEWHISPER_NATIVE_TARGET.bytes+THEWHISPER_NATIVE_VAD.bytes)continue;packs[id]={...value,backend:'native-apple'};factories.set(id,options=>new m.NativeSpeech({...options,decoder:decodeMono}));}
   }
  }
- const preferred=[THEWHISPER_NATIVE_TARGET.id,'multilingual-thewhisper-turbo'].find(id=>Object.hasOwn(packs,id));
+ const preferred=[THEWHISPER_NATIVE_TARGET.id,GGML_BROWSER_PACK].find(id=>Object.hasOwn(packs,id));
  return {packs,preferred,available:Object.keys(packs).length>0,fallbacks(id){return Object.keys(packs).filter(key=>key!==id&&familyOf(key)===familyOf(id));},packSize(id){if(!Object.hasOwn(packs,id))throw Error('No supported local model selected');return packs[id].bytes;},create(id,options){const factory=factories.get(id);if(!factory)throw Error('This local model is unavailable on this device; use an installed supported model');return factory(options);}};
 }

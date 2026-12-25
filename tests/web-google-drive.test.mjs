@@ -3,19 +3,19 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {createStandaloneGoogleDrive,validateWebGoogleConfig,checkGrant} from '../web/src/web-google-drive.js';
 import {Library} from '../web/src/library.js';
-const ORIGIN='https://notebooks.societyofmind.co',SCOPE='https://www.googleapis.com/auth/drive.file';
+const ORIGIN='https://notebooks.societyofmind.co',SCOPE='https://www.googleapis.com/auth/drive.file',FULL='https://www.googleapis.com/auth/drive';
 const config={enabled:true,origin:ORIGIN,clientId:'123456789-test.apps.googleusercontent.com',pickerProjectNumber:'123456789',pickerApiKey:'AIza'+'x'.repeat(35)};
 const bytes=new TextEncoder().encode('%PDF-1.4\n%%EOF\n');
 let serial=0;
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
-async function fixture({root=true}={}){
+async function fixture({root=true,wholeDriveEnabled=false,wholeDriveVerified=false}={}){
  delete globalThis.Capacitor;
  const provider=await import('../web/src/cloud.js?webfixture='+ ++serial);
  let account='A',scope=SCOPE,responseState=null,holdAuth=false,authCallback,opts,holdPicker=false,pickerCallback,pickerResult='picked_pdf',fileShared=false,lateStream=false,streamStarted=false,streamController,broadRequests=0,popups=0,created=0;
  let roots=new Set(root?['A','B']:[]),requests=[],rows=new Map(),pickerConfig={},seq=0;
  const windowObj={location:{origin:ORIGIN},google:{accounts:{oauth2:{initTokenClient:c=>{
-  opts=c;assert.equal(c.scope,SCOPE);assert.equal(c.include_granted_scopes,false);
-  return{requestAccessToken(o){assert.equal(o.prompt,'select_account');assert.equal(o.scope,SCOPE);assert.equal(o.include_granted_scopes,false);popups++;
+  opts=c;assert.ok(c.scope===SCOPE||wholeDriveEnabled&&wholeDriveVerified&&c.scope===FULL);assert.equal(c.include_granted_scopes,false);
+  return{requestAccessToken(o){assert.equal(o.prompt,c.scope===FULL?'select_account consent':'select_account');assert.equal(o.scope,c.scope);assert.equal(o.include_granted_scopes,false);popups++;
    const callback=()=>c.callback({access_token:'token_'+account,scope,state:responseState??c.state,token_type:'Bearer',expires_in:120});
    if(holdAuth)authCallback=callback;else queueMicrotask(callback);
   }};
@@ -67,8 +67,8 @@ async function fixture({root=true}={}){
   throw Error('Unexpected '+u.pathname+' '+u.search);
  };
  globalThis.fetch=fetcher;
- const app=createStandaloneGoogleDrive({provider,config,windowObj,documentObj:null,fetcher});
- return {app,provider,requests,rows,get popups(){return popups;},get created(){return created;},get broad(){return broadRequests;},get pickerConfig(){return pickerConfig;},setAccount:v=>account=v,setScope:v=>scope=v,setState:v=>responseState=v,setHoldAuth:v=>holdAuth=v,respondAuth:()=>authCallback(),setHoldPicker:v=>holdPicker=v,respondPicker:()=>pickerCallback({action:'picked',docs:[{id:'picked_pdf'}]}),setPickerResult:v=>pickerResult=v,setShared:v=>fileShared=v,setLateStream:v=>lateStream=v,streamStarted:()=>streamStarted,finishStream:()=>{streamController.enqueue(bytes.slice(4));streamController.close();}};
+ const app=createStandaloneGoogleDrive({provider,config:{...config,wholeDriveEnabled,wholeDriveVerified},windowObj,documentObj:null,fetcher});
+ return {app,provider,requests,rows,get requestedScope(){return opts?.scope;},get popups(){return popups;},get created(){return created;},get broad(){return broadRequests;},get pickerConfig(){return pickerConfig;},setAccount:v=>account=v,setScope:v=>scope=v,setState:v=>responseState=v,setHoldAuth:v=>holdAuth=v,respondAuth:()=>authCallback(),setHoldPicker:v=>holdPicker=v,respondPicker:()=>pickerCallback({action:'picked',docs:[{id:'picked_pdf'}]}),setPickerResult:v=>pickerResult=v,setShared:v=>fileShared=v,setLateStream:v=>lateStream=v,streamStarted:()=>streamStarted,finishStream:()=>{streamController.enqueue(bytes.slice(4));streamController.close();}};
 }
 test('closed configuration, exact origin/project, no implicit authorization',()=>{
  assert.equal(validateWebGoogleConfig({...config,enabled:false},ORIGIN),null);
@@ -152,4 +152,25 @@ test('browser scoped recording deletion is account-bound and cannot touch other 
  assert.deepEqual(await a.readPrivate('google','p/ordinary/pdf',opts),bytes);
  assert.deepEqual(await a.readPrivate('google',marker,opts),tomb);
  assert.ok(f.requests.filter(r=>r.method==='DELETE').every(r=>r.auth==='Bearer token_A'));
+});
+
+
+test('whole-drive is separately configured and cannot silently upgrade or downgrade an existing connection',async()=>{
+ assert.equal(validateWebGoogleConfig({...config,wholeDriveEnabled:true},ORIGIN).fullAccessEnabled,false);
+ assert.equal(validateWebGoogleConfig({...config,wholeDriveVerified:true},ORIGIN).fullAccessEnabled,false);
+ const disabled=await fixture({wholeDriveEnabled:true});await assert.rejects(()=>disabled.app.adapter.connect('google','full'),/not verified/);assert.equal(disabled.popups,0);
+ const f=await fixture({wholeDriveEnabled:true,wholeDriveVerified:true});assert.equal(f.app.fullAccessEnabled,true);await f.app.prepare();assert.equal(f.popups,0);
+ await f.app.connect();assert.equal(f.requestedScope,SCOPE);assert.equal((await f.app.adapter.listConnections())[0].mode,'selected');
+ await assert.rejects(()=>f.app.adapter.connect('google','full'),/Disconnect/);assert.equal(f.popups,1);assert.equal(f.requestedScope,SCOPE);
+ await f.app.disconnect();f.setScope(SCOPE);await assert.rejects(()=>f.app.adapter.connect('google','full'),/exactly the requested whole-drive/);assert.equal(f.requestedScope,FULL);assert.deepEqual(await f.app.adapter.listConnections(),[]);
+ f.setScope(FULL+' '+SCOPE);await assert.rejects(()=>f.app.adapter.connect('google','full'),/exactly the requested whole-drive/);assert.deepEqual(await f.app.adapter.listConnections(),[]);
+ f.setScope(FULL);const a=await f.app.adapter.connect('google','full');assert.equal(a.mode,'full');assert.equal(a.accountId,'user_A');assert.equal(a.folderId,'root_A');assert.equal('accessToken' in a,false);assert.equal(f.broad,0);
+ const before=f.popups;await assert.rejects(()=>f.app.connect(),/Disconnect/);assert.equal(f.popups,before);await f.app.adapter.uploadPrivate('google','fixture/full',bytes,{accountId:a.accountId});assert.deepEqual(await f.app.adapter.readPrivate('google','fixture/full',{accountId:a.accountId}),bytes);assert.equal(f.broad,0);
+ const original=await f.app.choosePdf();assert.equal(original.accountId,a.accountId);f.setLateStream(true);const late=f.app.choosePdf();for(let i=0;i<100&&!f.streamStarted();i++)await new Promise(r=>setTimeout(r,5));assert.ok(f.streamStarted());await f.app.disconnect();await assert.rejects(late,/Cancelled|changed/);assert.throws(()=>f.app.assertSelection(original),/changed/);
+ f.setLateStream(false);f.setAccount('B');f.setScope(SCOPE);const b=await f.app.connect();assert.equal(b.mode,'selected');assert.equal(b.accountId,'user_B');assert.equal(f.requestedScope,SCOPE);await assert.rejects(()=>f.app.adapter.listPrivate('google','',{accountId:a.accountId}),/account mismatch/);assert.equal(await f.app.adapter.readPrivate('google','fixture/full',{accountId:b.accountId}),null);
+});
+test('missing private workspace creation receipt binds mode, account and exact prior grant',async()=>{
+ const f=await fixture({wholeDriveEnabled:true,wholeDriveVerified:true,root:false});f.setScope(FULL);await assert.rejects(()=>f.app.adapter.connect('google','full'),/No private workspace/);
+ await assert.rejects(()=>f.app.connect({allowCreate:true}),/original Google account/);assert.equal(f.created,0);
+ const a=await f.app.adapter.connect('google','full',{allowCreate:true});assert.equal(a.mode,'full');assert.equal(f.created,1);assert.equal(f.popups,1);
 });

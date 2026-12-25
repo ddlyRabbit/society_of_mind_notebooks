@@ -2,10 +2,11 @@
 // existing notebook record journal; no audio/transcripts are stored in a new
 // server or global process state. Host journals re-authorize exact account,
 // notebook, section, recording and lock for every operation.
-import {RECORDINGS,CHUNKS,TRANSCRIPT,TRANSCRIPT_STATE,SUMMARY,DELETED,MAX_SEGMENTS,scopeHash,chunkId,sortedRecords,transcriptSegment,summarizeMeetingSources,extractSummary,normalizeText,matchingDigitalEcho} from './meeting-model.js';
+import {RECORDINGS,CHUNKS,TRANSCRIPT,TRANSCRIPT_STATE,SUMMARY,DELETED,MAX_SEGMENTS,sha256,scopeHash,chunkId,sortedRecords,transcriptSegment,summarizeMeetingSources,extractSummary,normalizeText,matchingDigitalEcho} from './meeting-model.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingSpeechSelector} from './meeting-speech-selector.js';
 import {getMeetingAIStatus,summarizeMeetingAI} from './meeting-ai-pack.js';
+import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {activeCapture} from './meeting-capture.js';
 import {meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
 
@@ -44,7 +45,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   try{
    if(ownsJournal(journal))return false;
    if(!journal||journal.signal?.aborted)return false;const {a,scope}=await initial(journal),id=journal.recordingId,records=await journal.getRecords();const session=records?.[RECORDINGS]?.[id],origin=await getOrigin(a);
-   if(!origin||session?.state!=='stopped'||!queued(session.processing?.state)||session.processing.origin!==origin||records?.[DELETED]?.[id]||session.audioOmitted){if(!ownsJournal(journal))journal.dispose?.();return false;}
+   if(!origin||!finalizedMeetingEligible(session)||!queued(session.processing?.state)||session.processing.origin!==origin||records?.[DELETED]?.[id]||session.audioOmitted){if(!ownsJournal(journal))journal.dispose?.();return false;}
    const key=keyFor(scope,id);if(active?.key===key||pending.has(key)){if(!ownsJournal(journal))journal.dispose?.();return false;}
    const job={key,scope,journal,recordingId:id,docId:journal.docId,sectionId:journal.sectionId,origin,revoked:false,pause:false};
    job.revoke=()=>{job.revoked=true;job.controller?.abort();if(pending.delete(key))journal.dispose?.();};journal.signal?.addEventListener('abort',job.revoke,{once:true});
@@ -69,7 +70,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   job.controller=new AbortController();const signal=job.controller.signal;let speech=null;
   try{
    const authority=await guard(job,true),records=await read(job),session=records[RECORDINGS]?.[job.recordingId];
-   if(session?.state!=='stopped'||!queued(session.processing?.state)||session.processing.origin!==job.origin||session.audioOmitted)throw Error('Processing job no longer eligible');
+   if(!finalizedMeetingEligible(session)||!queued(session.processing?.state)||session.processing.origin!==job.origin||session.audioOmitted)throw Error('Processing job no longer eligible');
    const ai=await getAIStatus({signal});await guard(job,true);if(!ai.ready){await setState(job,'queued',ai.reason||'Waiting for both verified Meeting AI models');emit(job,{stage:'Waiting for verified Meeting AI'});return;}
    const selector=await getSelector({enabled:true});const selected=session.processing.pack;
    if(!selector.packs[selected])throw Error('The originally selected transcription model is unavailable');
@@ -82,7 +83,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    const cloud=new MeetingCloud({cloud:recordingAudio.cloud||job.journal.cloud,authority:audioContext,scope:audioScope,storage});
    const chunks=sortedRecords(records,CHUNKS,job.recordingId);if(!chunks.length)throw Error('No completed audio clips are available');
    const windows=meetingWindowPlans(job.recordingId,chunks,records[TRANSCRIPT_STATE],records[TRANSCRIPT]);let completed=chunks.filter(c=>records[TRANSCRIPT_STATE]?.[chunkId(job.recordingId,c.index)]?.complete).length;
-   async function loadClip(rec){await audioContext();let bytes=await storage.read(audioScope,job.recordingId,rec.index);if(!bytes&&recordingAudio.binding&&session.syncAudio){bytes=await cloud.read(job.recordingId,rec);await audioContext();if(bytes)await storage.put(audioScope,job.recordingId,rec,bytes);}if(!bytes)throw Error('Audio clip is not available on this device');return bytes;}
+   async function loadClip(rec){await audioContext();let bytes=await storage.read(audioScope,job.recordingId,rec.index);if(!bytes&&recordingAudio.binding&&session.syncAudio){bytes=await cloud.read(job.recordingId,rec);await audioContext();if(bytes)await storage.put(audioScope,job.recordingId,rec,bytes);}if(!bytes)throw Error('Audio clip is not available on this device');if(session.state==='interrupted'&&(bytes.byteLength!==rec.size||!rec.sha256||await sha256(bytes)!==rec.sha256))throw Error('A finalized partial audio clip failed integrity verification; existing transcript retained');return bytes;}
    for(const window of windows){
     const anchor=window.clips[0],id=chunkId(job.recordingId,anchor.index),fresh=await read(job);
     let checkpoint=fresh[TRANSCRIPT_STATE]?.[id];const expected=newWindowCheckpoint(job.recordingId,window);
@@ -120,7 +121,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    if(!final[SUMMARY]?.[job.recordingId]){
     emit(job,{stage:'Reading section notes locally'});const notes=job.journal.getSummaryNoteEvidence?await job.journal.getSummaryNoteEvidence({recordingId:job.recordingId}):{items:[]};await guard(job);
     const segments=sortedRecords(final,TRANSCRIPT,job.recordingId),value=await buildAuthorizedMeetingSummary({segments,notes,signal,check:async()=>{try{await guard(job,true);return true;}catch{return false;}},progress:p=>emit(job,{stage:'Qwen3.5 2B local summary',completed:p.completed,total:p.total}),summarize});
-    await guard(job,true);const latest=await read(job);if(!latest[SUMMARY]?.[job.recordingId])await putGenerated(job,SUMMARY,job.recordingId,{...value,recordingId:job.recordingId});
+    await guard(job,true);const latest=await read(job);if(!latest[SUMMARY]?.[job.recordingId])await putGenerated(job,SUMMARY,job.recordingId,{...value,recordingId:job.recordingId,...(session.state==='interrupted'?{partialAudio:true}:{})});
    }
    await setState(job,'complete');emit(job,{stage:'Complete'});
   }catch(e){

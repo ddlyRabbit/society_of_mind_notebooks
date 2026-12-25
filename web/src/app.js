@@ -19,6 +19,7 @@ import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanu
 import {installPencilAdapter} from './native-pencil-adapter.js';
 import * as standaloneCloud from './cloud.js';
 import {createStandaloneGoogleDrive} from './web-google-drive.js';
+import {createStandaloneMicrosoftDrive,combineWebCloud} from './web-microsoft-drive.js';
 import {webCloudConfig} from './web-cloud-config.js';
 import {CourseNotebooks,pagesFor} from './course-notebooks.js';
 import {CoursePdfs,isCoursePdf} from './course-pdfs.js';
@@ -29,6 +30,8 @@ import {collectSectionNoteEvidence} from './meeting-note-evidence.js';
 import {MeetingTemplateGate,requiresMeetingAI,packIsReady} from './meeting-template-gate.js';
 import {createRecordingJournal} from './meeting-recording-journal.js';
 import {activeCapture,mountRecordingIndicator,captureJournalBusy} from './meeting-capture.js';
+import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
+import {recordMeetingCompletion} from './meeting-nudge.js';
 import {scopeHash as meetingScopeHash} from './meeting-model.js';
 import {createNativeMeetingAudioContext} from './native-meeting-audio.js';
 import {sectionsFor,sectionForPage,recordCurrent,canConvertSection} from './section-model.js';
@@ -38,7 +41,8 @@ const embedded=window.parent!==window&&new URLSearchParams(location.search).get(
 const browserOnly=!embedded&&!globalThis.Capacitor?.isNativePlatform?.()&&!globalThis.Capacitor?.Plugins?.WorkspaceNative;
 const standaloneWeb=browserOnly&&window.parent===window;
 const webDrive=standaloneWeb?createStandaloneGoogleDrive({provider:standaloneCloud,config:webCloudConfig.google}):null;
-const cloud=embedded?(await import('./host-cloud.js')).studyDriveAdapter:webDrive?.available?webDrive.adapter:standaloneCloud;
+const webOneDrive=standaloneWeb?createStandaloneMicrosoftDrive({provider:standaloneCloud,config:webCloudConfig.microsoft}):null;
+const cloud=embedded?(await import('./host-cloud.js')).studyDriveAdapter:standaloneWeb?combineWebCloud(standaloneCloud,webDrive,webOneDrive):standaloneCloud;
 const hostSend=message=>{if(embedded)window.parent.postMessage(message,location.origin);};
 
 import {SyncEngine,inkDocumentId} from './sync.js';
@@ -198,8 +202,8 @@ async function makeProcessingJournal(docId,sectionId,recordingId,{grant=null}={}
   getSummaryNoteEvidence:({recordingId:id}={})=>{if(id!==recordingId)throw Error('Wrong processing session');return collectSectionNoteEvidence({docId,sectionId,recordingId,authorize:check,readInk:(d,p)=>ink.getPage(inkDocumentId(d),p),signal:controller.signal,language:cleanupLanguage,allowLocalOCR:true});}};
  await check();const competing=processingJournals.get(key);if(competing&&!competing.signal.aborted){journal.dispose();return competing;}processingJournals.set(key,journal);return journal;
 }
-async function enqueueDetachedProcessing(docId,sectionId,recordingId,grant){const queue=await processingQueue();if(!queue?.enqueue)return;const journal=await makeProcessingJournal(docId,sectionId,recordingId,{grant});const r=(await journal.getRecords()).meetingSessions?.[recordingId];if(!r?.processing||!['queued','running'].includes(r.processing.state)||r.state!=='stopped'){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}
-async function scanMeetingProcessing(){if(embedded||meetingUpdateRequired()||document.visibilityState!=='visible')return;if(processingScanning){processingScanPending=true;return;}processingScanning=true;const generation=processingScanGeneration;try{const queue=await processingQueue();if(!queue?.enqueue)return;for(const doc of await library.list()){if(generation!==processingScanGeneration)return;if(doc.type!=='notebook'||doc.trashed||doc.deleted||!await notebookLock.canRead(doc.id))continue;let authority;try{authority=await reliability.authority(doc);}catch{continue;}const binding=authority.local?null:authority,owner=await meetingScopeHash({docId:'meeting-nudge',sectionId:'all',binding});let origin;try{origin=localStorage.getItem('som-meeting-device:'+owner);}catch{}if(!origin)continue;for(const section of sectionsFor(doc))for(const session of Object.values(section.records?.meetingSessions||{})){if(generation!==processingScanGeneration)return;if(session.state!=='stopped'||!['queued','running'].includes(session.processing?.state)||session.processing.origin!==origin||section.records?.meetingAudioDeletion?.[session.recordingId])continue;try{const journal=await makeProcessingJournal(doc.id,section.id,session.recordingId);if(generation!==processingScanGeneration){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}catch{/* locked, unavailable or read-only; resume after authorized reopen */}}}}finally{processingScanning=false;if(processingScanPending){processingScanPending=false;queueMicrotask(()=>void scanMeetingProcessing());}}}
+async function enqueueDetachedProcessing(docId,sectionId,recordingId,grant){const queue=await processingQueue();if(!queue?.enqueue)return;const journal=await makeProcessingJournal(docId,sectionId,recordingId,{grant});const r=(await journal.getRecords()).meetingSessions?.[recordingId];if(!r?.processing||!['queued','running'].includes(r.processing.state)||!finalizedMeetingEligible(r)){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}
+async function scanMeetingProcessing(){if(embedded||meetingUpdateRequired()||document.visibilityState!=='visible')return;if(processingScanning){processingScanPending=true;return;}processingScanning=true;const generation=processingScanGeneration;try{const queue=await processingQueue();for(const doc of await library.list()){if(generation!==processingScanGeneration)return;if(doc.type!=='notebook'||doc.trashed||doc.deleted||!await notebookLock.canRead(doc.id))continue;let authority;try{authority=await reliability.authority(doc);}catch{continue;}const binding=authority.local?null:authority,owner=await meetingScopeHash({docId:'meeting-nudge',sectionId:'all',binding});let origin;try{origin=localStorage.getItem('som-meeting-device:'+owner);}catch{}if(!origin)continue;for(const section of sectionsFor(doc))for(const session of Object.values(section.records?.meetingSessions||{})){if(generation!==processingScanGeneration)return;if(section.type==='meeting'&&session.state==='stopped'&&session.deviceKey===origin)recordMeetingCompletion(owner,session.recordingId);if(!queue?.enqueue||!finalizedMeetingEligible(session)||!['queued','running'].includes(session.processing?.state)||session.processing.origin!==origin||section.records?.meetingAudioDeletion?.[session.recordingId])continue;try{const journal=await makeProcessingJournal(doc.id,section.id,session.recordingId);if(generation!==processingScanGeneration){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}catch{/* locked, unavailable or read-only; resume after authorized reopen */}}}}finally{processingScanning=false;if(processingScanPending){processingScanPending=false;queueMicrotask(()=>void scanMeetingProcessing());}}}
 function sectionSignature(section){return JSON.stringify([section.title,section.type,section.records,section.pageIds]);}
 async function ensureSectionPanel(){
  const doc=current,section=sectionForPage(doc,currentPage()?.id);
@@ -229,7 +233,7 @@ async function ensureSectionPanel(){
   createCaptureJournal:async recordingId=>{if(embedded)throw Error('Record in standalone Notebooks');const a=await check({write:true}),grant=editorWriteSession,epoch=meetingAuthorityEpoch,identity=membershipScope();
    const authorize=async()=>{if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||!grant?.writable||!grant.stillCurrent())throw Error('Recording account or permission changed');const live=await library.get(doc.id);if(!live||live.deleted||live.trashed||!sectionsFor(live).some(s=>s.id===section.id&&s.pageIds.length)||!await notebookLock.canRead(doc.id))throw Error('Recording notebook unavailable');const currentAuthority=await reliability.authority(live),binding=currentAuthority.local?null:currentAuthority;
     if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||!grant.stillCurrent()||folderScope(binding)!==folderScope(a.binding)||JSON.stringify(live.lockTokens||[])!==JSON.stringify(a.lockTokens))throw Error('Recording account or lock changed');return {doc:live,binding,lockTokens:[...(live.lockTokens||[])]};};
-   const journal=createRecordingJournal({library,docId:doc.id,sectionId:section.id,recordingId,authorize}),putState=journal.putState.bind(journal);journal.putState=async state=>{const result=await putState(state);if(state.state==='stopped')void enqueueDetachedProcessing(doc.id,section.id,recordingId,grant).catch(()=>{});return result;};return journal;},
+   const journal=createRecordingJournal({library,docId:doc.id,sectionId:section.id,recordingId,authorize}),putState=journal.putState.bind(journal);journal.putState=async state=>{const result=await putState(state);if(state.state==='stopped'){if(section.type==='meeting'){try{const checked=await authorize();const owner=await meetingScopeHash({docId:'meeting-nudge',sectionId:'all',binding:checked.binding});recordMeetingCompletion(owner,recordingId);}catch{/* durable state already saved; recovery will account for completion */}}void enqueueDetachedProcessing(doc.id,section.id,recordingId,grant).catch(()=>{});}return result;};return journal;},
   getNativeAudioContext:({create=false}={})=>{if(embedded)throw Error('Portable recording audio requires standalone Notebooks');return createNativeMeetingAudioContext({library,docId:doc.id,sectionId:section.id,authorize:()=>check({write:create}),create});},
   createProcessingJournal:async recordingId=>{await check({write:true});return makeProcessingJournal(doc.id,section.id,recordingId,{grant:editorWriteSession});},
   subscribeInk:fn=>subscribe(session.inkListeners,fn),subscribePage:fn=>subscribe(session.pageListeners,fn),
@@ -445,7 +449,7 @@ if(d.type==='pdf'&&!reusable){
  if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;
 }
 if(d.type==='pdf'&&privatePdf?.page!=null){if(privatePdf.page<1||privatePdf.page>pdf.numPages)throw Error('PDF page outside document');pageIndex=privatePdf.page-1;}
-if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');$('library').classList.remove('open');updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||webDrive?.available&&latest.provider==='google'){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
+if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');$('library').classList.remove('open');updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
 function updateHead(){if(!current)return;
  const context=currentPage()?.context;
  $('courseContext').hidden=!context&&!currentPrivatePdf;$('courseContext').replaceChildren();
@@ -1015,7 +1019,7 @@ async function connectStorage(provider,mode,allowCreate=false){
 async function disconnectStorage(provider){
  await storageAction('Disconnecting '+providerName(provider),async()=>{
   const hold=syncQueueUI.pause();let disconnected=false,kept=false;
-  try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('Disconnect cancelled. Existing connection kept.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;if(current)await reconcileDriveView();await refreshLibrary();}
+  try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('Disconnect cancelled. Existing connection kept.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;if(current)await reconcileDriveView();await refreshLibrary();}
   finally{syncQueueUI.finish(hold,disconnected||kept);if(disconnected||kept)scheduleSync(true);else syncStatus('Sync paused');}
  },cloudDialog);
 }
@@ -1026,6 +1030,13 @@ function webConnectButton(row,label,mode='selected'){
  // genuine popup gesture. Loading the library is not an OAuth request.
  void webDrive.prepare().then(()=>{b.disabled=Boolean(storageActionUI.pending);state.textContent='Google authorization is ready.';}).catch(e=>{state.textContent=e.message;row.append(button('Retry',cloudDialog));});
 }
+function webOneDriveButton(row,label,mode='selected'){
+ const state=el('p','Loading Microsoft sign-in…',{class:'muted',role:'status'}),b=storageButton(label,()=>connectStorage('microsoft',mode));
+ b.disabled=true;row.append(state,b);void webOneDrive.prepare().then(()=>{b.disabled=Boolean(storageActionUI.pending);state.textContent='Microsoft authorization is ready.';}).catch(e=>{state.textContent=e.message;row.append(button('Retry',cloudDialog));});
+}
+function oneDriveFullButton(row){if(!webOneDrive?.fullAccess)return;row.append(storageButton('Allow whole-drive access…',()=>{
+ const body=el('div',undefined,{class:'storage-row'});body.append(el('p','Whole-drive permission lets Notebooks browse and copy other files in your OneDrive, including files shared with your account. Limited mode is safer. Private notebook sync remains in the same app folder.'));webOneDriveButton(body,'Authorize whole-drive access','full');modal('Whole-drive access',body,actions(button('Cancel',cloudDialog)));
+ }));}
 async function importWebPickerPdf(expectedAccountId){
  let reopenRevision=null;
  const outcome=await storageActionUI.run('Choosing private PDF',async()=>{
@@ -1070,15 +1081,18 @@ async function cloudDialog(){
    row.append(el('p','Connected · '+(c.mode==='full'?'Whole-drive access':'Limited access'),{class:'muted'}));
    if(webDrive?.available&&p==='google'){
     if(webDrive.needsAuthorization())row.append(el('p','Google access expired. Reconnect to continue sync. Local work stays saved.',{class:'muted'}));
-    webConnectButton(row,'Reconnect Google Drive');
+    webConnectButton(row,'Reconnect Google Drive',c.mode);
     if(webDrive.pickerAvailable)row.append(storageButton('Choose PDF from Google Drive',()=>importWebPickerPdf(c.accountId)));
     else row.append(el('p','Drive Picker is not configured. Import a PDF from your device instead.',{class:'muted'}));
+   }else if(webOneDrive?.available&&p==='microsoft'){if(webOneDrive.needsAuthorization())row.append(el('p','OneDrive access expired. Reconnect to continue sync. Local work stays saved.',{class:'muted'}));webOneDriveButton(row,'Reconnect OneDrive',c.mode);row.append(storageButton('Browse and import',()=>browse(p,c.accountId)));
    }else row.append(storageButton('Browse and import',()=>browse(p,c.accountId)));
    row.append(storageButton('Sync now',async()=>{const activeDialog=dialogRevision;await runSync(p,c.accountId);if(ownsDialog(activeDialog)&&!storageActionUI.pending)await cloudDialog();}),storageButton('Disconnect',()=>disconnectStorage(p)));
   }else if(browserOnly){
    if(p==='google'&&webDrive?.available){
     row.append(el('p','Limited access covers only individual files you explicitly select or that this app creates. Connect again after reopening this website. Your Google Drive account is separate from membership.',{class:'muted'}));
     webConnectButton(row,'Connect with limited access');
+    if(webDrive.fullAccessEnabled)row.append(storageButton('Allow whole-drive access…',()=>{const body=el('div');body.append(el('p','Limited access is recommended. Whole-drive access lets Notebooks access all files your Google account can access, not just files you choose or create with this app. Notebooks continues to store its own copies in your private workspace and never sends documents to a Notebooks server.'),el('p','You can disconnect in Storage connections at any time. Revoke prior whole-drive permission in Google before returning to limited access if Google requests it.',{class:'muted'}));webConnectButton(body,'Continue with whole-drive access','full');modal('Whole-drive access',body,actions(button('Cancel',cloudDialog)));}));
+   }else if(p==='microsoft'&&webOneDrive?.available){row.append(el('p','Limited access is restricted to Notebooks’ app folder in your personal OneDrive. Reconnect after reopening this website.',{class:'muted'}));webOneDriveButton(row,'Connect with limited access');oneDriveFullButton(row);
    }else row.append(el('p',p==='google'?'Google Drive is not configured for this web origin. Local notebooks remain available.':'OneDrive web sign-in is not configured. Use the installed app or import a local file.',{class:'muted'}));
   }else row.append(el('p',p==='google'?'Limited access covers individual files opened or created with this app. It does not grant access to every file in a chosen folder.':'Limited access keeps files within this app’s own folder.',{class:'muted'}),storageButton('Connect with limited access',async()=>{await connectStorage(p,'selected');}),storageButton('Allow whole-drive access…',()=>modal('Whole-drive access',el('p','Allow '+providerName(p)+' to grant Notebooks access to your drive. Your documents never pass through a Notebooks server. You can disconnect any time.'),actions(button('Cancel',cloudDialog),storageButton('Continue',async()=>{await connectStorage(p,'full');},'primary')))));
   panel.append(row);
@@ -1089,17 +1103,21 @@ async function cloudDialog(){
 $('cloudOpen').onclick=safe(cloudDialog);
 async function browse(provider,accountId,folderId){
  const owner=dialogRevision;if(!await selectedCloudAccount(provider,accountId))throw Error('Storage account changed. Reopen storage to browse the correct account.');
+ const connection=(await cloud.listConnections()).find(c=>c.provider===provider&&c.accountId===accountId);
  const options={accountId},list=await cloud.listFiles(provider,folderId,options);if(!ownsDialog(owner))return;
  if(!await selectedCloudAccount(provider,accountId))throw Error('Storage account changed. Reopen storage to browse the correct account.');
  const body=el('div',undefined,{class:'page-list'});
  for(const f of list){if(!f.isFolder&&!f.folder&&f.mimeType!=='application/vnd.google-apps.folder'&&!/\.pdf$/i.test(f.name))continue;
   const isDir=f.isFolder||f.folder||f.mimeType==='application/vnd.google-apps.folder';
+  if(isDir&&provider==='microsoft'&&connection?.mode==='selected')continue;
   body.append(button((isDir?'▱ ':'PDF ')+f.name,async()=>{
    if(isDir)return browse(provider,accountId,f.id);if(busy||!await checkNewWorkspace())return;
    const selectionRevision=dialogRevision;busy=true;try{
     if(!await selectedCloudAccount(provider,accountId))throw Error('Storage account changed. Reopen storage to choose the correct PDF.');
+    const proof=webOneDrive?.available&&provider==='microsoft'?webOneDrive.capture(accountId):null;
     const bytes=await cloud.download(provider,f.id,options);
     if(!ownsDialog(selectionRevision))return;
+    if(proof){const authorize=()=>{if(!ownsDialog(selectionRevision))throw Error('PDF selection changed. Private import stopped.');return webOneDrive.assertSelection(proof);};authorize();const probe=await loadPdf(bytes);let pageCount;try{pageCount=probe.numPages;}finally{await probe.destroy();}authorize();if(!await checkNewWorkspace())throw Error('Read-only workspace: new PDF not imported.');authorize();const d=await library.importBoundWebPdf(f.name,bytes,{binding:{provider,accountId},source:{provider,id:f.id},pageCount,authorize});authorize();close();await openDoc(d.id);scheduleSync(true);return;}
     if(!await selectedCloudAccount(provider,accountId))throw Error('Storage account changed. PDF was not imported.');
     close();const d=await importBytes(f.name,bytes,{source:{provider,id:f.id}});current=await bindImportedCloud(d,provider,accountId);scheduleSync(true);
    }finally{busy=false;}

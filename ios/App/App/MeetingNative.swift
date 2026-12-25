@@ -48,7 +48,7 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
             } catch { call.reject(error.localizedDescription) }
         }
     }
-    private func command(_ call:CAPPluginCall,_ action:(String,String)throws->Void){
+    @MainActor private func command(_ call:CAPPluginCall,_ action:(String,String)throws->Void){
         do{let (scope,id)=try identity(call);try action(scope,id);self.activity.refresh();call.resolve()}catch{call.reject(error.localizedDescription)}
     }
     @objc public func invalidate(_ call:CAPPluginCall){DispatchQueue.main.async{self.startEpoch += 1;self.activity.end();self.engine.invalidate();call.resolve()}}

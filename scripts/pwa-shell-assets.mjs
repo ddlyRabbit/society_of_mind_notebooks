@@ -4,15 +4,19 @@ import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {GGML_BROWSER_ENABLED} from '../web/src/meeting-ggml-model.js';
 const root=fileURLToPath(new URL('../web/',import.meta.url));
 const output=join(root,'notebooks-sw-assets.js');
 const fixed=['index.html','style.css','pwa.css','notebooks.webmanifest','notebooks-192.png','notebooks-512.png',
  'native-pencil-host.js','local-ocr.mjs','local-ocr-assets.mjs','local-ocr-worker.mjs','local-ocr-ctc.mjs'];
 const allowed=/^(?:src\/(?:[\w.-]+\.(?:js|mjs|txt|css)|vendor\/noble-hashes\/(?:sha2\.js|_md\.js|_u64\.js|utils\.js|LICENSE))|fonts\/[\w.-]+\.(?:ttf|txt)|meeting-runtime-notices\/[\w.-]+\.txt|vendor\/(?:pdfjs\/[\w.-]+|ocr\/[\w.-]+|[\w.-]+\.(?:png|mjs|md)))$/;
-const files=[...fixed,...readdirSync(root,{recursive:true}).filter(p=>allowed.test(p)&&statSync(join(root,p)).isFile())].sort();
+const optionalAuthBundles=new Set(['vendor/msal-browser-5.32.0.mjs','vendor/msal-redirect-bridge-5.32.0.mjs']);
+const files=[...fixed,...readdirSync(root,{recursive:true}).filter(p=>allowed.test(p)&&!optionalAuthBundles.has(p)&&statSync(join(root,p)).isFile())].sort();
 // Large bundled public runtime files are fetched/cache-on-demand; merely installing
 // the PWA must not download the speech runtime or any private recording.
-const lazyCandidates=['vendor/meeting-asr/transformers.min.js','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.mjs','vendor/meeting-asr/ort-wasm-simd-threaded.jsep.wasm','vendor/meeting-asr/ort.webgpu.min.mjs','vendor/meeting-asr/silero_vad_16k_op15.onnx','vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm'];
+const ggmlLazy=['vendor/meeting-ggml/som-selected-speech.mjs','vendor/meeting-ggml/som-selected-speech.wasm','vendor/meeting-ggml/selftest-en.pcm'];
+if(GGML_BROWSER_ENABLED)for(const p of ggmlLazy)if(!statSync(join(root,p)).isFile())throw Error('Stage exact browser GGML runtime before enabling Meeting AI');
+const lazyCandidates=[...(GGML_BROWSER_ENABLED?ggmlLazy:[]),'vendor/meeting-qwen/index.js','vendor/meeting-qwen/wllama.wasm','vendor/meeting-qwen/wllama-compat.wasm',...optionalAuthBundles];
 const lazy=lazyCandidates.filter(p=>{try{return statSync(join(root,p)).isFile()}catch{return false;}});
 const hash=createHash('sha256');
 hash.update(readFileSync(join(root,'notebooks-sw.js')));

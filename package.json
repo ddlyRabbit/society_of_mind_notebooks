@@ -14,7 +14,8 @@
   "prepare:meeting-runtime": "node scripts/prepare-meeting-runtime.mjs",
   "postinstall": "node scripts/prepare-meeting-runtime.mjs && node scripts/prepare-meeting-qwen-runtime.mjs && node scripts/prepare-meeting-vad-runtime.mjs",
   "prepare:meeting-qwen-runtime": "node scripts/prepare-meeting-qwen-runtime.mjs",
-  "prepare:meeting-vad-runtime": "node scripts/prepare-meeting-vad-runtime.mjs"
+  "prepare:meeting-vad-runtime": "node scripts/prepare-meeting-vad-runtime.mjs",
+  "prepare:meeting-ggml-runtime": "bash scripts/prepare-meeting-ggml-runtime.sh"
  },
  "dependencies": {
   "@capacitor/android": "8.7.2",

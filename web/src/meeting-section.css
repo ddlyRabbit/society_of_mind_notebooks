@@ -7,3 +7,9 @@
 .meeting-workspace textarea{display:block;width:100%;margin:.35rem 0;resize:vertical}.meeting-workspace button{white-space:normal;min-height:36px;margin:.2rem 0}
 .meeting-transcript-segment,.meeting-summary-item{padding:.45rem;border-bottom:1px solid var(--border,#aaa4);overflow-wrap:anywhere}.meeting-transcript-segment input{width:60%;min-width:120px;margin:.3rem}.meeting-nudge{padding:.45rem;border:1px solid var(--border,#aaa7);border-radius:.4rem}
 @media(max-width:500px){.meeting-workspace{padding:.55rem}.meeting-transcript-segment input{width:100%;margin:0}.meeting-controls input[type=range]{flex:1}}
+
+.meeting-nudge-host:empty{display:none}
+
+.meeting-speakers{padding:.6rem;border:1px solid var(--line,#8885);border-radius:.5rem}.meeting-speakers h4{margin:0}.meeting-speaker-row{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}.meeting-speaker-row input{min-width:0;flex:1}.meeting-speaker-bulk{flex-wrap:wrap}.meeting-transcript-segment select{max-width:100%;min-width:0}
+
+.meeting-transcript-segment input[type=checkbox]{width:20px;min-width:20px;height:20px;margin:.25rem}

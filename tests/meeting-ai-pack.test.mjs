@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createMeetingAIManager,REQUIRED_QWEN_MODEL} from '../web/src/meeting-ai-pack.js';
-const id='multilingual-thewhisper-turbo',asrBytes=100,qwenBytes=200;
+const id='web-thewhisper-turbo-q5_0',asrBytes=100,qwenBytes=200;
 function setup({available=true,asrInstalled=false,asrVerified=true,asrBackend='web',qwenInstalled=false,qwenVerified=true,quota=1e9,failQwen=false}={}){
  let a=asrInstalled,q=qwenInstalled,calls=[];
  const getSpeech=async()=>({preferred:id,packs:{[id]:{bytes:asrBytes,backend:asrBackend}},create(){return {status:async()=>({installed:a,verified:a&&asrVerified}),install:async(_,p)=>{calls.push('asr');a=true;p({loaded:100,total:100})},stop(){}}}});

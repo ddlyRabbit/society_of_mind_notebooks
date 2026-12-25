@@ -29,7 +29,7 @@ import CryptoKit
     let alert=NSAlert();alert.messageText="Select online meeting audio";alert.informativeText="Only audio from the selected application is recorded. No video is received or saved. Please obtain participant consent first. The OS may ask for screen and system audio recording permission.";alert.accessoryView=popup;alert.addButton(withTitle:"Select");alert.addButton(withTitle:"Cancel")
     alert.beginSheetModal(for:window){result in
      self.selectionBusy=false;guard result == .alertFirstButtonReturn,self.epoch==request,popup.indexOfSelectedItem>=0,popup.indexOfSelectedItem<apps.count else{reply(nil,"Source selection cancelled");return}
-     let app=apps[popup.indexOfSelectedItem],token=UUID().uuidString.lowercased(),filter=SCContentFilter(display:display,includingApplications:[app],exceptingWindows:[])
+     let app=apps[popup.indexOfSelectedItem],token=UUID().uuidString.lowercased(),filter=SCContentFilter(display:display,including:[app],exceptingWindows:[])
      self.chosen=[token:Selection(filter:filter,pid:app.processID,bundle:app.bundleIdentifier,name:app.applicationName,expires:ProcessInfo.processInfo.systemUptime+120)]
      reply(["sourceToken":token,"displayName":app.applicationName],nil)
     }

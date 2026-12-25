@@ -1,6 +1,6 @@
 # SoM Notebooks
 
-A standalone local-first handwriting and PDF annotation application for Android and iOS. It is separate from Society of Mind Learn and uses no Learn database, account, or storage service.
+A standalone local-first handwriting and PDF annotation application for Android, iOS/iPadOS and web, with a native Apple Silicon macOS developer candidate. It is separate from Society of Mind Learn and uses no Learn database, account, or storage service.
 
 ## Run
 `npm ci` installs the pinned Capacitor packages. `npm test` runs core unit and mocked provider tests. Serve the `web/` directory on localhost and open it in Chromium to use the web development build. Native builds require the appropriate SDK (see platform release notes in `docs/`).
@@ -21,7 +21,7 @@ A standalone local-first handwriting and PDF annotation application for Android 
 
 The app does not ship a registered OAuth client or signing credentials. Register Google Android/iOS clients and a Microsoft public mobile client, then configure the app as described in docs/cloud.md and native release documentation. Google restricted whole-drive scope may require verification before distribution; folder-only OS picker access is a separate mechanism. Apple Files access does not provide full iCloud storage access on Android.
 
-This source includes platform projects and release workflow preparation, not an assertion of App Store or Play approval. Physical device, live Google/Microsoft account, real cloud folder and store-review tests are **required** before declaring the application ready to ship.
+This source includes platform projects, PWA and release workflow preparation, not an assertion of App Store, Play or Mac signing approval. Physical device, live Google/Microsoft account, real cloud folder and store-review tests are **required** before declaring the application ready to ship.
 
 ## Privacy
 
@@ -36,6 +36,9 @@ All user notebooks/PDF originals and annotations are held locally or in user-aut
 - Folder filters, tags, pinning, PDF text search, direct page jump, and original-preserving annotated PDF export. Voice notes stay in the notebook; PDF export represents them by a labeled placeholder, not embedded media.
 
 Native builds, real account/device checks and store signing/registration are still required; this repository does not contain signed installable binaries.
+
+## Recording and templates
+Flat user-defined folders and mixed named sections include handwriting, Meeting/Voice/Lecture/Interview, Task Tracker and Time Tracker. Meeting sections preserve ordinary editable pages; verified local recording/processing, timestamped transcript, partial-recording handling, summary and action evidence use the original private notebook scope. Recording/speech capabilities are gated on verified platform support and the combined model pack; see [recording](MEETING-RECORDING.md), [status](docs/recording-indicator.md) and [sections/folders](docs/sections-folders.md). Actual account/device/AI verification and signed deployment remain release gates. Browser OneDrive and whole-drive OAuth are not enabled; browser Drive.file/Picker needs exact configured origin.
 
 ## App updates
 Use Library → App updates. Google Play and iOS use their official update mechanisms; a separate direct Android APK channel checks this repository’s public GitHub Releases and can verify/install signed updates with explicit confirmation. See [App updates](docs/app-updates.md) for channel separation, required release configuration and device verification.

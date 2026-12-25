@@ -1,0 +1,31 @@
+Selected local speech model candidate — not distributed or hosted by this build.
+
+TheStageAI/thewhisper-large-v3-turbo, exact public standard checkpoint revision
+6990767a4b1c15bd7d3a77ba6953236bc8acdb1d:
+https://huggingface.co/TheStageAI/thewhisper-large-v3-turbo/tree/6990767a4b1c15bd7d3a77ba6953236bc8acdb1d
+The standard safetensors checkpoint SHA-256 is
+e64bba564f1a50277c1731e5b7a4722a8fa6c1bde0c3da4759f642dec0533002.
+Source model attribution: TheStageAI; original Whisper by OpenAI (MIT, see
+OPENAI-WHISPER-LICENSE.txt). Local research conversion to whisper.cpp GGML
+q5_0 preserves the exact selected model and tokenizer; quantization changes
+representation, not the model family. Candidate GGML 574,040,862 bytes,
+SHA-256 fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3.
+Treat the TheStage checkpoint and derived weights under CC BY 4.0, subject to
+final exact artifact/attribution verification before authorized publication.
+https://creativecommons.org/licenses/by/4.0/
+No separate licensed TheStage SDK, proprietary inference engine, account key,
+or paid inference provider is used. No model weights are part of this repository.
+
+Silero VAD v6.2.0 GGML helper, MIT (see SILERO-VAD-LICENSE.txt), converted and
+published by ggml-org/whisper-vad, exact revision
+c5c26827b67dfd053856f92e824e14fdcc123daf, 885,098 bytes SHA-256
+2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987.
+https://huggingface.co/ggml-org/whisper-vad/tree/c5c26827b67dfd053856f92e824e14fdcc123daf
+
+Browser executable uses the existing native speech-engine with whisper.cpp
+source revision 96ec4d9823e9d0211944172da35f9f29134af990 under MIT (see
+WHISPER-CPP-LICENSE.txt). The ordinary-browser build removes only forced
+pthread compiler flags, uses wasm SIMD128 single thread with the browser-specific flash-attention kernel
+(native builds retain their existing configuration), and does not claim
+WebGPU/NPU or real-time processing. No hosted derivative URL or browser
+Meeting AI availability is enabled in this build.

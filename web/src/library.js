@@ -365,16 +365,17 @@ export class Library {
  // document. The original, initial page manifest and old account's binding
  // commit atomically; a lost browser authorization aborts the transaction.
  async importBoundWebPdf(name,bytes,{binding,source,pageCount,signal,onProgress,authorize}={}){
-  if(binding?.provider!=='google'||typeof binding.accountId!=='string'||!/^[-\w]{1,200}$/.test(binding.accountId)||
-    source?.provider!=='google'||typeof source.id!=='string'||!/^[-\w]{1,200}$/.test(source.id)||
-    !Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000||typeof authorize!=='function')throw Error('Invalid private Google PDF import.');
-  const guard=()=>{abortIfNeeded(signal);if(authorize()!==true)throw Error('Google Drive account changed during import.');};
-  const owner={provider:'google',accountId:binding.accountId},origin={provider:'google',id:source.id};
+  const provider=binding?.provider,idPattern=provider==='google'?/^[-\w]{1,200}$/:/^[A-Za-z0-9_.!:-]{1,512}$/;
+  if(!['google','microsoft'].includes(provider)||typeof binding.accountId!=='string'||!idPattern.test(binding.accountId)||
+    source?.provider!==provider||typeof source.id!=='string'||!idPattern.test(source.id)||
+    !Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000||typeof authorize!=='function')throw Error('Invalid private cloud PDF import.');
+  const guard=()=>{abortIfNeeded(signal);if(authorize()!==true)throw Error('Private storage account changed during import.');};
+  const owner={provider,accountId:binding.accountId},origin={provider,id:source.id};
   guard();bytes=validatePdf(bytes);const descriptor=await preparePdfOriginal(bytes,null,{signal,onProgress});guard();
   const id=uuid(),pages=Array.from({length:pageCount},(_,i)=>page('blank','pdf-'+(i+1)));
   return this._run(['events','docs','bytes','state'],'readwrite',async t=>{
    guard();const state=t.objectStore('state'),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
-   guard();const e={id:uuid(),docId:id,clock,kind:'create',payload:{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider:'google',source:origin,contentHash:descriptor.contentHash,size:bytes.length,pages}};
+   guard();const e={id:uuid(),docId:id,clock,kind:'create',payload:{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider,source:origin,contentHash:descriptor.contentHash,size:bytes.length,pages}};
    await req(state.put(clock,'clock'));await req(state.put(owner,'binding:'+id));
    await req(t.objectStore('events').add(e));const doc=reduceEvents([e]);await req(t.objectStore('docs').put(doc));
    await writeOriginal(t.objectStore('bytes'),id,bytes,descriptor);guard();return doc;

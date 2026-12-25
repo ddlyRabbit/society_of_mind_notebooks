@@ -135,7 +135,7 @@ export function recordCurrent(doc,sectionId,collection,recordId){return sections
 export function recordMatches(actual,expected){return expected===undefined||JSON.stringify(cleanRecord(actual))===JSON.stringify(cleanRecord(expected));}
 export function sectionSearchStrings(section){
  const out=[section.title];let n=section.title.length;
- const keys=new Set(['title','name','label','text','summary','notes','description','action','owner','deadline','decision','question','speakerLabel','speaker','overview','task','assignee','project','details','bullet','takeaway','quote']);
+ const keys=new Set(['title','name','label','text','summary','notes','description','action','owner','deadline','decision','question','speakerLabel','speakerName','speaker','overview','task','assignee','project','details','bullet','takeaway','quote']);
  const scan=(v,key,depth=0)=>{
   if(n>=100000||depth>12||out.length>=1400)return;
   if(typeof v==='string'&&keys.has(key)){const s=v.slice(0,Math.min(12000,100000-n));if(s.trim()){out.push(s);n+=s.length;}}

@@ -2,6 +2,7 @@
 // omitted from a notebook PDF. Original handwriting/pages are unchanged.
 import {PDFDocument,StandardFonts,rgb} from '../vendor/pdf-lib.mjs';
 import {sectionsFor,sectionSearchStrings} from './section-model.js';
+import {resolvedSpeaker,speakerEvidenceLabel,rosterEntries,SPEAKERS} from './meeting-speakers.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
 const clean=v=>typeof v==='string'?v:String(v??'');
 const hh=ms=>{const sec=Math.max(0,Math.floor((Number(ms)||0)/1000));return [Math.floor(sec/3600),String(Math.floor(sec%3600/60)).padStart(2,'0'),String(sec%60).padStart(2,'0')].join(':');};
@@ -23,12 +24,13 @@ export function structuredSectionLines(section,now=Date.now()){
  const sessions=Object.entries(section.records?.meetingSessions||{}),deleted=section.records?.meetingAudioDeletion||{};
  if(sessions.length){result.push('Recordings');for(const [i,[id,session]] of sessions.entries()){const removed=session.audioDeleted||deleted[id]||Object.values(deleted).some(r=>r?.recordingId===id);const label=clean(session.title||'Recording '+(i+1)),retention=removed?'deleted':session.audioOmitted?'omitted from archive':'not embedded in a PDF';result.push(label+' — '+hh(session.elapsedMs??session.durationMs)+' (audio '+retention+')');}}
  const transcript=values(section,'meetingTranscript').sort((a,b)=>(a.startMs||0)-(b.startMs||0));
- if(transcript.length){result.push('Transcript');for(const t of transcript)result.push('['+hh(t.startMs)+'] '+clean(t.speakerLabel||t.speakerName||t.speaker||'Speaker')+': '+clean(t.text));}
- const summaries=values(section,'meetingSummary');if(summaries.length){result.push('Summary and action items');for(const summary of summaries){const text=textOf(summary)||textOf(summary?.result)||textOf(summary?.data);if(text)result.push(text);
+ if(transcript.length){result.push('Transcript');for(const t of transcript)result.push('['+hh(t.startMs)+'] '+clean(resolvedSpeaker(t,section.records))+': '+clean(t.text));}
+ const roster=rosterEntries(section.records);if(roster.length){result.push('Speakers');for(const r of roster)result.push(clean(r.speakerName));}
+ const summaries=values(section,'meetingSummary');if(summaries.length){result.push('Summary and action items');for(const summary of summaries){if(summary.partialAudio)result.push('Partial recording: summary uses only available finalized audio and notes. Missing intervals are not reconstructed.');const text=textOf(summary)||textOf(summary?.result)||textOf(summary?.data);if(text)result.push(text);for(const field of ['overview','decisions','actions','questions'])for(const item of summary[field]||[]){const label=speakerEvidenceLabel(item,section.records,summary.recordingId);if(label)result.push('Spoken evidence ['+hh(item.startMs)+'] '+clean(label)+': '+clean(item.quote));}
   if(summary.noteCoverage){const c=summary.noteCoverage;result.push('Written notes evidence: '+(Number(c.included)||0)+' included; '+(Number(c.omittedUncertain)||0)+' uncertain; '+(Number(c.omittedUnprocessed)||0)+' unprocessed. Written notes may differ from the recording.');}
   for(const [label,key] of [['Written notes: highlights','noteHighlights'],['Written notes: possible decisions','noteDecisions'],['Written notes: possible actions','noteActions'],['Written notes: open questions','noteQuestions']]){const rows=summary[key]||[];if(!rows.length)continue;result.push(label);for(const item of rows){const source=item.source==='typed-note'?'Typed section note':item.reviewed?'Reviewed handwritten text':item.acceptedCleanup?'Previously accepted handwriting cleanup':'Handwritten section note (review OCR)';result.push(source+(Number.isFinite(item.startMs)?' ['+hh(item.startMs)+']':' (no recording timestamp)')+': '+clean(item.quote));if(key==='noteActions'){add('Possible owner',item.owner);add('Possible deadline',item.deadline);}}}
  }}
- const recognized=new Set(['tasks','timeEntries','meetingSessions','meetingTranscript','meetingSummary','meetingChunks','meetingInk','meetingSettings','meetingAudioDeletion','meetingTranscriptState']);
+ const recognized=new Set(['tasks','timeEntries','meetingSessions','meetingTranscript','meetingSummary','meetingChunks','meetingInk','meetingSettings','meetingAudioDeletion','meetingTranscriptState',SPEAKERS]);
  for(const [key,records] of Object.entries(section.records||{}))if(!recognized.has(key)&&Object.keys(records).length){const strings=sectionSearchStrings({title:'',records:{[key]:records}}).filter(Boolean);if(strings.length)result.push(...strings);}
  return result;
 }

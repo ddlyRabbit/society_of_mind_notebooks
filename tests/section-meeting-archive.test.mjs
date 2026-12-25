@@ -15,13 +15,14 @@ test('full meeting archive verifies and restores raw audio under a new private n
  d=await library.putSectionRecord(d.id,sectionId,'meetingSessions',recordingId,{recordingId,state:'recording',elapsedMs:90000,deviceKey:'private-device-key'},auth);
  const rec={recordingId,index:0,startMs:0,durationMs:1000,mime:'audio/wav',size:bytes.length,sha256:digest};
  d=await library.putSectionRecord(d.id,sectionId,'meetingChunks',chunkId,rec,auth);
- d=await library.putSectionRecord(d.id,sectionId,'meetingTranscript','t0',{recordingId,chunkIndex:0,startMs:0,endMs:1000,speaker:'Unknown speaker',text:'Approve calibration',engine:'manual'},auth);
+ d=await library.putSectionRecord(d.id,sectionId,'meetingSpeakers','speaker-a',{speakerId:'speaker-a',speakerName:'Alicia',createdAt:1},auth);
+ d=await library.putSectionRecord(d.id,sectionId,'meetingTranscript','t0',{recordingId,chunkIndex:0,startMs:0,endMs:1000,speaker:'Unknown speaker',speakerId:'speaker-a',text:'Approve calibration',engine:'manual'},auth);
  const scope=await scopeHash({docId:d.id,sectionId,binding:null});
  await assert.rejects(createEditableArchive(d,{library,ink}),/not stored/);
  await storage.put(scope,recordingId,rec,bytes);
  const archive=await createEditableArchive(d,{library,ink}),snapshot=await inspectEditableArchive(archive);
  assert.equal(snapshot.meetingAudio.length,1);assert.deepEqual(snapshot.meetingAudio[0].bytes,bytes);
- const restored=await importEditableArchive(archive,{library,ink}),copyScope=await scopeHash({docId:restored.id,sectionId,binding:null});assert.notEqual(copyScope,scope);assert.equal(restored.sections[0].records.meetingSessions[recordingId].state,'interrupted');assert.deepEqual(await storage.read(copyScope,recordingId,0),bytes);
+ const restored=await importEditableArchive(archive,{library,ink}),copyScope=await scopeHash({docId:restored.id,sectionId,binding:null});assert.notEqual(copyScope,scope);assert.equal(restored.sections[0].records.meetingSessions[recordingId].state,'interrupted');assert.equal(restored.sections[0].records.meetingSpeakers['speaker-a'].speakerName,'Alicia');assert.equal(restored.sections[0].records.meetingTranscript.t0.speakerId,'speaker-a');assert.ok(structuredSectionLines(restored.sections[0]).some(x=>x.includes('Alicia: Approve calibration')));assert.deepEqual(await storage.read(copyScope,recordingId,0),bytes);
  const omitted=await inspectEditableArchive(await createEditableArchive(d,{library,ink,includeMeetingAudio:false}));assert.equal(omitted.meetingAudio.length,0);assert.equal(omitted.sections[0].records.meetingSessions[recordingId].audioOmitted,true);assert.equal(omitted.sections[0].records.meetingTranscript.t0.text,'Approve calibration');
  const noAudio=await importEditableArchive(await createEditableArchive(d,{library,ink,includeMeetingAudio:false}),{library,ink});assert.equal(await storage.read(await scopeHash({docId:noAudio.id,sectionId,binding:null}),recordingId,0),null);ink.close();
 });

@@ -19,12 +19,20 @@ load GIS/Picker scripts in an unconfigured origin or in an iframe.
    on the existing Google web client. This does not require a client secret in
    the browser or a new redirect URI for the GIS popup token model. Configure
    consent screen, domain/test users or publication status as appropriate.
-3. Enable Drive API. Request only
-   https://www.googleapis.com/auth/drive.file, not Drive-wide or read-only
-   variants. First explicit Connect or reconnect opens account selection.
-   Confirm the grant is limited. Revoke a previously overbroad project grant
-   via Google Account settings only if the owner explicitly chooses to do so;
-   this may affect other clients.
+3. Enable Drive API. The default and recommended mode requests only
+   https://www.googleapis.com/auth/drive.file. First explicit Connect or
+   reconnect opens account selection; no background consent. Whole-drive
+   access (`https://www.googleapis.com/auth/drive`) is a **restricted scope**
+   and must remain disabled until the exact public OAuth project/client and
+   origin have completed any required Google restricted-scope verification
+   and security assessment. Only then set both `wholeDriveEnabled` and
+   `wholeDriveVerified` true. This enables a separate, clearly labeled
+   opt-in screen, requiring explicit consent before requesting that exact
+   scope. The app accepts only the requested single scope, never incremental
+   broader grants. Existing mode cannot be upgraded/downgraded while
+   connected. Disconnect first; revoke a previously broad project grant
+   via Google Account settings only if the owner explicitly chooses, since
+   this may affect other clients. No actual broad grant has been made.
 4. Optional PDF Picker: enable Google Picker API in that **same project**;
    configure its public project number and browser API key. Restrict the key
    to the exact Notebooks website and https://docs.google.com/* (Picker iframe
@@ -65,13 +73,16 @@ synthetic SDKs/API; **they do not prove the deployed CSP/real OAuth handshake**.
   that same Drive is re-authorized. Local-only notebooks remain available.
 * Background sync cannot open OAuth popups. Expired/revoked grants leave local
   changes pending; a reconnect validates original Google permissionId and
-  immutable private-folder ID. Disconnect invalidates in-flight operations
+  immutable private-folder ID and access mode. Reconnect cannot change mode.
+  Disconnect invalidates in-flight operations
   and does not revoke the whole project's access or delete files.
 * The existing immutable private-folder marker is reused. If the original
   root is missing, shared, or duplicate, do not create a replacement. First
   setup allows creation only after failed discovery and explicit second
   confirmation with the same still-valid account/authorization.
-* PDF Picker is invoked explicitly and filters PDF files. The selected file's
+* Both modes keep all sync writes/deletes inside the same verified private
+  app folder. Whole-drive mode does not silently scan other files or modify
+  selected originals. PDF Picker is invoked explicitly and filters PDF files. The selected file's
   id, true MIME, private ownership, download capability, not trashed, and
   size up to 200 MiB are rechecked directly against selected account.
   Download is streamed, bounded and cancellable, never uses a Picker-supplied
@@ -107,11 +118,11 @@ purchase or fabricate entitlement from Drive consent.
 ## OneDrive browser (separate, not enabled)
 
 The existing native custom-scheme public client is not a registered SPA
-redirect. For a future web integration independently register exact HTTPS SPA
+redirect. The separately implemented, default-disabled browser adapter is documented in [OneDrive setup](STANDALONE-WEB-ONEDRIVE.md). Before enabling it independently register exact HTTPS SPA
 redirect URI on the same Microsoft Entra application as intended native app
 folder if compatible. Use official MSAL browser authorization-code PKCE with
 pinned local dependency; memory-only token cache, explicit user interaction,
-no client secret, no broad scopes. For personal Microsoft accounts use
+no client secret; broader access is a separate default-off explicit opt-in. For personal Microsoft accounts use
 delegated Files.ReadWrite.AppFolder (not Files.ReadWrite.All), verify Graph
 /me/drive/special/approot account/folder identifiers, then existing immutable
 folder protocol. This scope is documented for personal accounts; support for
@@ -126,7 +137,9 @@ Run node --test tests/web-google-drive.test.mjs for model/actual provider REST
 fixtures including no authorization when config is off, exact limited scope,
 explicit first creation and identity, immutable writes/reads, Picker, expiry
 and no background popup, late auth/stream cancel, transaction rollback and
-exact durable owner binding.
+exact durable owner binding; optional whole-drive config double-gate, exact
+full scope, mode-bound root creation, rejection of mode changes, and late
+transfer cancellation across accounts.
 
 Run NODE_PATH=/path/to/playwright/node_modules CHROMIUM_PATH=/path/to/chromium
 node tests/web-google-drive-browser.cjs for actual Notebooks page using proposed
@@ -134,7 +147,11 @@ HTTPS origin with **all** provider requests intercepted. Desktop light and
 mobile dark cover selection cancel, actual PDF parsing with two pages, exact
 immutable uploads, disconnect, other account, reload/reconnect, separate local
 account bindings, and no OAuth token in storage. Unconfigured web performs no
-provider requests.
+provider requests. `node tests/web-google-whole-drive-browser.cjs` uses
+the actual desktop and touch-mobile storage UI with synthetic provider routes.
+It verifies separate modal consent/no OAuth on cancel, scope-exact full
+connection, private owned PDF copies and independent accounts, reconnect to
+limited only after disconnect, no token persistence, unverified option hidden.
 
 Still needed before runtime config or claiming public web provider readiness:
 actual approved domain and OAuth origin, public identifier verification,
