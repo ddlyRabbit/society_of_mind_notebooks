@@ -46,5 +46,17 @@ test "$(timeout -k 3s 10s adb shell getprop sys.boot_completed | tr -d '\r')" = 
 timeout -k 3s 10s adb shell input keyevent 82
 timeout -k 5s 120s adb install -r "$(find android/app/build/outputs/apk/debug -name '*.apk' -print -quit)"
 python -m pip install websocket-client
+if [[ "${SOM_QA_LEARN_LINK:-0}" == 1 ]]; then
+  timeout -k 5s 120s adb install -r "$(find android/app/build/outputs/apk/androidTest/debug -name '*.apk' -print -quit)"
+  timeout -k 5s 120s adb shell am instrument -w -r -e class co.societyofmind.notebooks.LearnHomeLinkDeviceTest co.societyofmind.notebooks.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/notebooks-learn-home-link-instrumentation.log
+  grep -Fq 'OK (2 tests)' /tmp/notebooks-learn-home-link-instrumentation.log
+  ! grep -Eq 'FAILURES|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' /tmp/notebooks-learn-home-link-instrumentation.log
+  timeout -k 5s 120s adb install "$RUNNER_TEMP/Learn-0.1.82.apk"
+  PYTHONUNBUFFERED=1 timeout -k 5s 3m python tests/android-learn-home-link-actual.py | tee /tmp/notebooks-learn-home-link-actual.log
+  grep -Fq 'PASS actual installed Learn launcher from Notebooks home' /tmp/notebooks-learn-home-link-actual.log
+  adb uninstall co.societyofmind.learn.preview
+  # Keep the original native editor smoke independent on clean disposable data.
+  adb shell pm clear co.societyofmind.notebooks
+fi
 PYTHONUNBUFFERED=1 timeout -k 5s "$((8 + SOM_NATIVE_SOAK_MINUTES + 5))m" python tests/android-native-smoke.py
 adb exec-out screencap -p > /tmp/notebooks-android-runtime.png

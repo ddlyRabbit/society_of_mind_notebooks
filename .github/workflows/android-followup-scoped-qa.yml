@@ -1,0 +1,73 @@
+name: Android follow-up scoped QA only
+on:
+  workflow_dispatch:
+  push:
+    branches: [dot/android-followup-scoped-qa-20261225]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Exact source and public development SDKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdk" ]; then sdk="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"; fi
+          test -x "$sdk"
+          "$sdk" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          npm ci --ignore-scripts
+          node scripts/pwa-shell-assets.mjs --check
+          npx cap sync android
+          bash scripts/prepare-android-speech.sh
+          env ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" SOM_QWEN_JOBS=4 bash scripts/prepare-android-qwen.sh
+      - name: Compile dual ABI CPU candidate, all readiness flags left false
+        working-directory: android
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest -PsomNativeSpeech=cpu -PsomNativeQwen=cpu -PsomQwenBuildVerified=false
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/(arm64-v8a|x86_64)/libsom_native_qwen.so'
+          grep -R -q 'SOM_QWEN_BUILD_VERIFIED = false' app/build/generated/source/buildConfig
+      - name: Pin genuine prior public Learn APK, verify exact digest and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-time 180 -o "$RUNNER_TEMP/Learn-0.1.82.apk" 'https://github.com/ddlyRabbit/knowledge_fountain/releases/download/learn-android-0.1.82/Learn-0.1.82.apk'
+          printf '291948bdcd9e96063aa7d24c7ca451e6c600258f2687accac0ef6c096fca11b1  %s\n' "$RUNNER_TEMP/Learn-0.1.82.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Learn-0.1.82.apk" | tee /tmp/notebooks-prior-learn-signer.log
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/Learn-0.1.82.apk" | grep -F "package: name='co.societyofmind.learn.preview'"
+      - name: Actual API36 native editor plus scoped navigation
+        shell: bash
+        timeout-minutes: 25
+        env:
+          SOM_NATIVE_SOAK_MINUTES: '0'
+          SOM_QA_LEARN_LINK: '1'
+        run: bash tests/android-runtime-ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-followup-scoped-evidence
+          path: |
+            /tmp/notebooks-prior-learn-signer.log
+            /tmp/notebooks-learn-home-link-instrumentation.log
+            /tmp/notebooks-learn-home-link-actual.log
+            /tmp/notebooks-android-runtime.png
+            /tmp/notebooks-emulator.log
+            /tmp/notebooks-android-logcat.log
+          if-no-files-found: warn
