@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <type_traits>
 namespace {
 struct Api {
     void* lib=dlopen("libneuralnetworks.so",RTLD_NOW|RTLD_LOCAL);
@@ -18,34 +19,37 @@ struct Api {
         if(!lib)return false;
         ptr=reinterpret_cast<T>(dlsym(lib,name));return ptr!=nullptr;
     }
-    decltype(&ANeuralNetworks_getDeviceCount) count=nullptr;
-    decltype(&ANeuralNetworks_getDevice) get=nullptr;
-    decltype(&ANeuralNetworksDevice_getType) type=nullptr;
-    decltype(&ANeuralNetworksDevice_getName) name=nullptr;
-    decltype(&ANeuralNetworksDevice_getFeatureLevel) feature=nullptr;
+    // Keep these ABI-exact dlsym types independent of direct function names.
+    // NDK marks API27–30 symbol references unavailable at our minSdk24,
+    // even in decltype; every call still requires successful public symbol binding.
+    int (*count)(uint32_t*)=nullptr;
+    int (*get)(uint32_t,ANeuralNetworksDevice**)=nullptr;
+    int (*type)(const ANeuralNetworksDevice*,int32_t*)=nullptr;
+    int (*name)(const ANeuralNetworksDevice*,const char**)=nullptr;
+    int (*feature)(const ANeuralNetworksDevice*,int64_t*)=nullptr;
     bool discover(){
         return bind(count,"ANeuralNetworks_getDeviceCount")&&bind(get,"ANeuralNetworks_getDevice")&&
                bind(type,"ANeuralNetworksDevice_getType")&&bind(name,"ANeuralNetworksDevice_getName")&&
                bind(feature,"ANeuralNetworksDevice_getFeatureLevel");
     }
-    decltype(&ANeuralNetworksModel_create) modelCreate=nullptr;
-    decltype(&ANeuralNetworksModel_free) modelFree=nullptr;
-    decltype(&ANeuralNetworksModel_addOperand) operand=nullptr;
-    decltype(&ANeuralNetworksModel_setOperandValue) value=nullptr;
-    decltype(&ANeuralNetworksModel_addOperation) operation=nullptr;
-    decltype(&ANeuralNetworksModel_identifyInputsAndOutputs) io=nullptr;
-    decltype(&ANeuralNetworksModel_finish) modelFinish=nullptr;
-    decltype(&ANeuralNetworksModel_getSupportedOperationsForDevices) supported=nullptr;
-    decltype(&ANeuralNetworksCompilation_createForDevices) compile=nullptr;
-    decltype(&ANeuralNetworksCompilation_free) compileFree=nullptr;
-    decltype(&ANeuralNetworksCompilation_finish) compileFinish=nullptr;
-    decltype(&ANeuralNetworksCompilation_setTimeout) compileTimeout=nullptr;
-    decltype(&ANeuralNetworksExecution_create) execute=nullptr;
-    decltype(&ANeuralNetworksExecution_free) executeFree=nullptr;
-    decltype(&ANeuralNetworksExecution_setInput) input=nullptr;
-    decltype(&ANeuralNetworksExecution_setOutput) output=nullptr;
-    decltype(&ANeuralNetworksExecution_compute) compute=nullptr;
-    decltype(&ANeuralNetworksExecution_setTimeout) executeTimeout=nullptr;
+    int (*modelCreate)(ANeuralNetworksModel**)=nullptr;
+    void (*modelFree)(ANeuralNetworksModel*)=nullptr;
+    int (*operand)(ANeuralNetworksModel*,const ANeuralNetworksOperandType*)=nullptr;
+    int (*value)(ANeuralNetworksModel*,int32_t,const void*,size_t)=nullptr;
+    int (*operation)(ANeuralNetworksModel*,ANeuralNetworksOperationType,uint32_t,const uint32_t*,uint32_t,const uint32_t*)=nullptr;
+    int (*io)(ANeuralNetworksModel*,uint32_t,const uint32_t*,uint32_t,const uint32_t*)=nullptr;
+    int (*modelFinish)(ANeuralNetworksModel*)=nullptr;
+    int (*supported)(const ANeuralNetworksModel*,const ANeuralNetworksDevice* const*,uint32_t,bool*)=nullptr;
+    int (*compile)(ANeuralNetworksModel*,const ANeuralNetworksDevice* const*,uint32_t,ANeuralNetworksCompilation**)=nullptr;
+    void (*compileFree)(ANeuralNetworksCompilation*)=nullptr;
+    int (*compileFinish)(ANeuralNetworksCompilation*)=nullptr;
+    int (*compileTimeout)(ANeuralNetworksCompilation*,uint64_t)=nullptr;
+    int (*execute)(ANeuralNetworksCompilation*,ANeuralNetworksExecution**)=nullptr;
+    void (*executeFree)(ANeuralNetworksExecution*)=nullptr;
+    int (*input)(ANeuralNetworksExecution*,int32_t,const ANeuralNetworksOperandType*,const void*,size_t)=nullptr;
+    int (*output)(ANeuralNetworksExecution*,int32_t,const ANeuralNetworksOperandType*,void*,size_t)=nullptr;
+    int (*compute)(ANeuralNetworksExecution*)=nullptr;
+    int (*executeTimeout)(ANeuralNetworksExecution*,uint64_t)=nullptr;
     bool smokeApi(){
         return bind(modelCreate,"ANeuralNetworksModel_create")&&bind(modelFree,"ANeuralNetworksModel_free")&&
           bind(operand,"ANeuralNetworksModel_addOperand")&&bind(value,"ANeuralNetworksModel_setOperandValue")&&
@@ -58,6 +62,32 @@ struct Api {
           bind(compute,"ANeuralNetworksExecution_compute")&&bind(executeTimeout,"ANeuralNetworksExecution_setTimeout");
     }
 };
+#if __ANDROID_API__ >= 30
+// Compile-time ABI cross-check when all official declarations are available.
+static_assert(std::is_same_v<decltype(Api::count),decltype(&ANeuralNetworks_getDeviceCount)>);
+static_assert(std::is_same_v<decltype(Api::get),decltype(&ANeuralNetworks_getDevice)>);
+static_assert(std::is_same_v<decltype(Api::type),decltype(&ANeuralNetworksDevice_getType)>);
+static_assert(std::is_same_v<decltype(Api::name),decltype(&ANeuralNetworksDevice_getName)>);
+static_assert(std::is_same_v<decltype(Api::feature),decltype(&ANeuralNetworksDevice_getFeatureLevel)>);
+static_assert(std::is_same_v<decltype(Api::modelCreate),decltype(&ANeuralNetworksModel_create)>);
+static_assert(std::is_same_v<decltype(Api::modelFree),decltype(&ANeuralNetworksModel_free)>);
+static_assert(std::is_same_v<decltype(Api::operand),decltype(&ANeuralNetworksModel_addOperand)>);
+static_assert(std::is_same_v<decltype(Api::value),decltype(&ANeuralNetworksModel_setOperandValue)>);
+static_assert(std::is_same_v<decltype(Api::operation),decltype(&ANeuralNetworksModel_addOperation)>);
+static_assert(std::is_same_v<decltype(Api::io),decltype(&ANeuralNetworksModel_identifyInputsAndOutputs)>);
+static_assert(std::is_same_v<decltype(Api::modelFinish),decltype(&ANeuralNetworksModel_finish)>);
+static_assert(std::is_same_v<decltype(Api::supported),decltype(&ANeuralNetworksModel_getSupportedOperationsForDevices)>);
+static_assert(std::is_same_v<decltype(Api::compile),decltype(&ANeuralNetworksCompilation_createForDevices)>);
+static_assert(std::is_same_v<decltype(Api::compileFree),decltype(&ANeuralNetworksCompilation_free)>);
+static_assert(std::is_same_v<decltype(Api::compileFinish),decltype(&ANeuralNetworksCompilation_finish)>);
+static_assert(std::is_same_v<decltype(Api::compileTimeout),decltype(&ANeuralNetworksCompilation_setTimeout)>);
+static_assert(std::is_same_v<decltype(Api::execute),decltype(&ANeuralNetworksExecution_create)>);
+static_assert(std::is_same_v<decltype(Api::executeFree),decltype(&ANeuralNetworksExecution_free)>);
+static_assert(std::is_same_v<decltype(Api::input),decltype(&ANeuralNetworksExecution_setInput)>);
+static_assert(std::is_same_v<decltype(Api::output),decltype(&ANeuralNetworksExecution_setOutput)>);
+static_assert(std::is_same_v<decltype(Api::compute),decltype(&ANeuralNetworksExecution_compute)>);
+static_assert(std::is_same_v<decltype(Api::executeTimeout),decltype(&ANeuralNetworksExecution_setTimeout)>);
+#endif
 bool addSmoke(Api& a,ANeuralNetworksDevice* device){
     ANeuralNetworksModel* m=nullptr;ANeuralNetworksCompilation* c=nullptr;ANeuralNetworksExecution* e=nullptr;
     const ANeuralNetworksDevice* selected[]={device};
