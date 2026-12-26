@@ -93,7 +93,7 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 }
 { // One download button, the right file for this computer.
  const u=navigator.userAgent,os=/Android|iPhone|iPad|iPod|CrOS/.test(u)||/Mac/.test(u)&&navigator.maxTouchPoints>1?'':/Windows/.test(u)?'windows':/Mac/.test(u)?'mac':'linux';
- const put=k=>{for(const a of $$('[data-os]')){const all=JSON.parse(a.dataset.os),[label,url]=all[k]||all.mac;a.textContent=label;a.classList.toggle('soon',!url);if(url)a.href=url;else a.removeAttribute('href');}};
+ const put=k=>{for(const a of $$('[data-os]')){const all=JSON.parse(a.dataset.os),[label,url]=all[k]||all.mac;const b=document.createElement(url?'a':'span');b.className=a.className;b.dataset.os=a.dataset.os;b.textContent=label;b.classList.toggle('soon',!url);if(url)b.href=url;a.replaceWith(b);}};
  if(os)put(os);
  // Only some browsers tell an Intel Mac from a newer one. The others get the newer one, with the Intel file listed below it.
  if(os==='mac')navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then(v=>{if(v.architecture==='x86')put('macIntel');}).catch(()=>{});
