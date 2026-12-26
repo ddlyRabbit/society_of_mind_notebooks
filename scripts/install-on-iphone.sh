@@ -45,7 +45,6 @@ for t,(paid,name) in sorted(found.items(),key=lambda r:r[1]): print(t,"free" if 
   else stop 'No Apple account is in Xcode yet. In Xcode, open Settings, then Accounts, press +, and sign in with your Apple Account. Then run this again.'; fi
   [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || stop "That is not a team ID: $team"
   say "Signing with $team. To use another one: NOTEBOOKS_TEAM=<its ID> bash scripts/install-on-iphone.sh"
-  id="$id.$(printf %s "$team" | tr '[:upper:]' '[:lower:]')"
 
   xcrun devicectl list devices --json-output "$work/devices.json" >/dev/null 2>&1 || true
   devices="$(python3 - "$work/devices.json" <<'PY'
@@ -87,6 +86,10 @@ while IFS=$'\t' read -r udid mode pair model os; do
     if [[ "$memory" == yes ]] && grep -qi 'increased.memory' "$log"; then
       say 'This Apple account does not allow the extra memory. Building without it: handwriting and summaries may not start on a device with 8 GB.'
       memory=no; python3 scripts/ios-test-project.py "$id" no
+      build "${sign[@]}" </dev/null || { grep -E 'error:' "$log" | sort -u | head -12; stop "It did not build. The whole record is in $log"; }
+    elif grep -q 'Failed Registering Bundle Identifier\|cannot be registered' "$log"; then
+      # Another Apple team already holds the plain ID, so this Mac's team gets one of its own.
+      id="co.societyofmind.notebooks.test.$(printf %s "$team" | tr '[:upper:]' '[:lower:]')"; python3 scripts/ios-test-project.py "$id" "$memory"
       build "${sign[@]}" </dev/null || { grep -E 'error:' "$log" | sort -u | head -12; stop "It did not build. The whole record is in $log"; }
     else grep -E 'error:' "$log" | sort -u | head -12; stop "It did not build. The whole record is in $log"; fi
   fi

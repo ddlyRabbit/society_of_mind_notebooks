@@ -42,7 +42,7 @@ summary is made by copying the transcript into ChatGPT or Claude.
 ## Different from the real app
 
 - No purchases.
-- Google Drive appears once the iPhone's own Google client exists.
+- Google Drive appears once the test copy has its own Google client. See google-iphone.md.
 
 ## Not tested yet
 
