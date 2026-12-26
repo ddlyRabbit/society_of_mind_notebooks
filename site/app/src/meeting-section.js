@@ -1,4 +1,4 @@
-import {createPlayer} from './web-player.js';
+import {createPlayer} from './meeting-player.js';
 import {RECORDINGS,CHUNKS,TRANSCRIPT,SUMMARY,INK,DELETED,MAX_RECORD_MS,scopeHash,chunkId,sortedRecords,normalizeText,validId} from './meeting-model.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock} from './meeting-compose.js';
 import {MEETING_INFO,HEADER,mountMeetingHeader} from './meeting-header.js';
@@ -26,10 +26,9 @@ function detail(title,open=true,...tools){const d=el('details',null,'meeting-det
 function askPerson(title,parts,choices){return new Promise(done=>{
  const d=el('dialog',null,'ask-dialog'),row=el('div',null,'ask-actions');let answer=null;for(const [label,value,primary] of choices)row.append(button(label,()=>{answer=value();d.close();},{primary}));
  d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
+const plainMic=e=>({NotAllowedError:'Allow the microphone for Notebooks, then try again.',NotFoundError:'No microphone found.',NotReadableError:'Another app is using the microphone.'})[e?.name]||String(e?.message||e);
 const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
-import {onPhone} from './phone-gemma.js';
-const handwritingModel=()=>import('../trocr-assets.mjs');
 export async function mount(root,ctx){
  root.replaceChildren(el('p','Checking meeting models…','meeting-loading'));
  installMeetingLifecycle();installMeetingProcessing();const signal=ctx.signal;if(signal?.aborted)return ()=>{};const authority=await ctx.authorize();const scope=await scopeHash(authority);if(ctx.refresh){await ctx.refresh();if(signal?.aborted||await scopeHash(await ctx.authorize())!==scope)return ()=>{};}
@@ -38,16 +37,8 @@ export async function mount(root,ctx){
  let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:null;
  // Right after a download or an update the models are tried once, which can take a minute. The page does not wait for that.
  const fullStatus=aiStatus?null:getMeetingAIStatus({signal}),CHECKING={ready:false,available:true,textAvailable:false,textState:'checking'};if(fullStatus)aiStatus=ai?await Promise.race([fullStatus,new Promise(r=>setTimeout(()=>r(CHECKING),1500))]):await fullStatus;if(signal?.aborted)return ()=>{};
- // null: this device cannot run it. Otherwise whether it is installed.
- // On a phone the notes model reads handwriting too, so there is nothing more to download.
- // Installed apps get their models beside sign-in (local-ai.js), the reader included.
- let reader=ctx.embedded===true||ai||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
- async function installReader(){
-  const m=await handwritingModel();progress={label:'Downloading handwriting reader',download:0};render();
-  try{await m.loadAssets({allowDownload:true,signal,progress:(n,total)=>{if(!disposed){progress={label:'Downloading handwriting reader',download:n/total};drawProgress();}}});reader={...reader,ready:true};}finally{progress=null;}
- }
  const installation=deviceKey();let auto={enabled:aiStatus.ready,pack:selector.preferred,language:'auto',includeNotes:true},autoTimer=null;
- let records=structuredClone(ctx.records||{}),selected=null,disposed=false,busy=false,playURL=null,playEpoch=0,liveStatus=null,timer=null,inkTimer=null,markers=[],seenChunks=new Set();
+ let records=structuredClone(ctx.records||{}),selected=null,disposed=false,busy=false,playEpoch=0,liveStatus=null,timer=null,inkTimer=null,markers=[],seenChunks=new Set();
  const assert=async(write=false)=>{if(disposed||signal?.aborted)throw Error('Notebook access changed');const a=await ctx.authorize({write});if(await scopeHash(a)!==scope)throw Error('Notebook access changed');return {...a,scope};};
  async function nativeWorkspace({create=false,expected=null,write=false}={}){
   const a=await assert(write);if(a.binding?.provider!=='native'||typeof ctx.getNativeAudioContext!=='function')throw Error('Select the original native cloud folder to access recording audio');
@@ -69,7 +60,9 @@ export async function mount(root,ctx){
  const wrap=el('section',null,'meeting-workspace'),status=el('p','','meeting-status'),body=el('div',null,'meeting-body');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
  wrap.append(el('h3',ctx.section.title,'meeting-title'),header.element,body);root.replaceChildren(wrap);header.sync();
- let sessionList=()=>items(RECORDINGS).map(([id,v])=>({...v,id})).sort((a,b)=>b.startedAt-a.startedAt);const current=()=>selected?get(RECORDINGS,selected):null;
+ // A recording that never got a microphone holds nothing, so it is no recording.
+ const began=s=>activeState(s.state)||s.elapsedMs>0||s.audioOmitted||s.processing?.state==='complete'||Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===s.id);
+ let sessionList=()=>items(RECORDINGS).map(([id,v])=>({...v,id})).filter(began).sort((a,b)=>b.startedAt-a.startedAt);const current=()=>selected?get(RECORDINGS,selected):null;
  selected=sessionList()[0]?.id||null;
  const baseCapture=captureCapability(),captureAllowed=ctx.allowRecording!==false&&ctx.embedded!==true,localSpeechAllowed=ctx.allowLocalSpeech!==false&&ctx.embedded!==true,capture={...baseCapture,available:baseCapture.available&&captureAllowed,background:captureAllowed?baseCapture.background:'Record or transcribe in Notebooks. Existing transcript and authorized audio playback remain available.'};
  const appleAudioImport=captureAllowed&&await nativeMeetingImportCapability();
@@ -103,7 +96,7 @@ export async function mount(root,ctx){
   if(syncJobs.has(id))return syncJobs.get(id);
   const task=(async()=>{try{await trackStorage(async()=>{await assert();const session=get(RECORDINGS,id);if(!session?.syncAudio||session.audioOmitted||get(DELETED,id))return;const {audio,cloud}=await audioCloud(id);const audioScope=audio.scope;if(await storage.deleted(audioScope,id))return;
     if(await cloud.checkDeleted(id)){await purgeNative(audioScope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});return;}
-    const chunks=await storage.list(audioScope,id);if(!chunks.length){if(!disposed)status.textContent='No local audio chunks available to sync.';return;}const got=await globalThis.somWeb.sentSoFar(audioScope,id);if(!disposed)status.textContent=!got.ms?'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.':got.left?'Saved in your Google Drive up to '+fmt(got.ms)+'.':'Saved in your Google Drive.';
+    const chunks=await storage.list(audioScope,id);if(!chunks.length){if(!disposed&&session.deviceKey===installation)status.textContent='No local audio chunks available to sync.';return;}const got=await globalThis.somWeb.sentSoFar(audioScope,id);if(!disposed)status.textContent=!got.ms?'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.':got.left?'Saved in your Google Drive up to '+fmt(got.ms)+'.':'Saved in your Google Drive.';
   });}catch(e){if(!disposed)status.textContent='The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.';}finally{syncJobs.delete(id);}})();
   syncJobs.set(id,task);return task;
  }
@@ -118,7 +111,7 @@ export async function mount(root,ctx){
    const sources=mode==='online'?(preparedOnline?.native&&preparedOnline.microphoneEnabled===false?['remote']:['microphone','remote']):['microphone'];
    meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,syncAudio:!!syncRequested&&!!recordingAudio.binding,engine:capture.native?'native-aac':'browser-mediarecorder',bitrate:48000,consent:true,mode,sources,...(recordingAudio.workspaceId?{audioWorkspaceId:recordingAudio.workspaceId}:{}),};
    await save(RECORDINGS,id,meta);captureJournal=await ctx.createCaptureJournal?.(id);const callbacks=attachCaptureCallbacks(null,id,captureJournal);await beginCapture({scope:recordingAudio.scope,id,docId:ctx.doc.id,sectionId:ctx.section.id,journal:captureJournal,consent:true,mode,preparedOnline,authorize:captureJournal?captureJournal.authorize:()=>audioContext(id,true),store:storage,...callbacks});
-  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(globalThis.somWeb.plain(e),160)});}catch{}throw e;}
+  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{if(Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===id))await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});else{const now=get(RECORDINGS,id);await ctx.deleteRecord(RECORDINGS,id,now);delete records[RECORDINGS][id];selected=sessionList()[0]?.id||null;}}catch{/* an empty one is not shown either way */}throw Error(plainMic(e));}
  }
  // An imported recording is copied to the person's own Drive like a new one. An old
  // sync folder files its audio under a workspace of its own, which imports do not have.
@@ -229,11 +222,24 @@ export async function mount(root,ctx){
   aiStatus=await installMeetingAI({signal,onProgress:p=>{if(!disposed){progress={label:'Downloading',download:p.loaded/Math.max(1,p.total)};drawProgress();}}}).finally(()=>{progress=null;});
   await assert(true);if(!aiStatus.ready)throw Error('The download could not be verified. Try again.');
   auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};status.textContent='';
-  // Meetings work without it, so a failure here must not undo the rest.
-  if(reader&&!reader.ready)await installReader().catch(report);
+ }
+ // A meeting recorded in the web app has sound but no transcript, because a browser has no
+ // models. The first device with the notebook open and transcription ready takes it, once
+ // all of its sound has come from Drive. Two devices doing so write the same records.
+ let adopting=null,adoptAgain=0,arriving='';
+ const fromWeb=s=>s.engine==='browser-mediarecorder'&&s.deviceKey!==installation&&s.syncAudio===true&&!s.audioOmitted&&!s.processing&&!get(DELETED,s.id)&&sortedRecords(records,CHUNKS,s.id).length>0&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length;
+ function adoptWebMeetings(){
+  if(adopting||!ai||!ctx.canWrite()||Date.now()<adoptAgain||!authority.binding)return;const s=sessionList().find(x=>['stopped','interrupted'].includes(x.state)&&fromWeb(x));if(!s)return;
+  adopting=(async()=>{
+   const {audio,cloud}=await audioCloud(s.id),chunks=sortedRecords(records,CHUNKS,s.id);let have=0;
+   for(const c of chunks){if(disposed)return;let bytes=await storage.read(audio.scope,s.id,c.index);if(!bytes){bytes=await cloud.read(s.id,c);if(bytes)await storage.put(audio.scope,s.id,c,bytes);}if(bytes)have++;
+    const now='Getting the recording from Drive · '+have+' of '+chunks.length;if(now!==arriving&&have<chunks.length){arriving=now;render();}if(!bytes)break;}
+   if(have<chunks.length){arriving='The rest of the recording is still on its way to Drive.';adoptAgain=Date.now()+30000;render();return;}
+   arriving='';if(!disposed&&fromWeb({...s,...get(RECORDINGS,s.id),id:s.id}))await transcribe(s.id,selector.preferred);
+  })().catch(()=>{adoptAgain=Date.now()+60000;arriving='The recording could not be read from Drive yet.';if(!disposed)render();}).finally(()=>{adopting=null;});
  }
  function scheduleAutomatic(){
-  if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;
+  if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;adoptWebMeetings();
   autoTimer=setTimeout(()=>{autoTimer=null;if(ctx.createProcessingJournal){void (async()=>{for(const session of sessionList().filter(s=>finalizedMeetingEligible(s)&&s.processing?.origin===installation&&['queued','running'].includes(s.processing.state)&&!get(DELETED,s.id)&&!isMeetingProcessing(scope,s.id))){try{await assert(true);const journal=await ctx.createProcessingJournal(session.id);await enqueueMeetingProcessing(journal);}catch(e){report(e);}}})();}},600);
  }
  // Three stages, one line. The fill eases between updates so it never jumps.
@@ -260,13 +266,12 @@ export async function mount(root,ctx){
    if(!aiStatus.ready&&ai&&aiStatus.available){
     const s=ai.state.speech;bar.append(el('span',speechText(s),'muted meeting-speech'));if(speechCanStart(s))bar.append(button(s.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},{primary:true}));
    }else if(!aiStatus.ready){
-    if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+((aiStatus.requiredBytes+(reader&&!reader.ready?reader.bytes:0))/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
+    if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+(aiStatus.requiredBytes/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
     const more=finished().some(s=>s.elapsedMs>0);bar.append(button(more?'● Resume':'● Record',()=>act(()=>start('in-person',sync)),{disabled:busy||!capture.available,primary:true}));
     if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
     const file=el('input');file.type='file';file.accept='audio/*,.m4a,.wav,.ogg,.webm,.mp3';file.hidden=true;file.onchange=()=>{const chosen=file.files?.[0];file.value='';if(chosen)void act(()=>importAudio(chosen));};
-    if(reader&&!reader.ready)bar.append(button('Read my handwriting · '+Math.round(reader.bytes/1e6)+' MB, once',()=>act(installReader),{disabled:busy}));
     bar.append(file,button('Import audio',()=>nativeImport.available?void act(importNativeAudio):appleAudioImport?void act(()=>importAudio(null)):file.click(),{disabled:busy}));
    }
   }
@@ -287,6 +292,7 @@ export async function mount(root,ctx){
    const latest=audio.filter(s=>get(SUMMARY,s.id)?.schema>=2).sort((a,b)=>get(SUMMARY,b.id).generatedAt-get(SUMMARY,a.id).generatedAt)[0];if(!retry.length&&latest&&get(SUMMARY,latest.id).schema<SUMMARY_SCHEMA&&!isMeetingProcessing(scope,latest.id)&&aiStatus.ready&&writes()&&ctx.canWrite())row.append(button('Update summary',()=>act(()=>transcribe(latest.id,selector.preferred)),{disabled:busy}));
    if(retry.length&&aiStatus.ready&&!aiStatus.recordsOnly&&ctx.canWrite())row.append(button('Create notes',()=>act(async()=>{for(const s of retry)await transcribe(s.id,selector.preferred);}),{disabled:busy}));
   }
+  if(arriving&&parts.some(fromWeb))row.append(el('span',arriving,'muted'));
   for(const s of parts)if(problem(s)||s.reason)row.append(el('span',problem(s)||s.reason,'muted'));
   return row;
  }
@@ -296,16 +302,16 @@ export async function mount(root,ctx){
   const lines=transcriptLines(),info=get(MEETING_INFO,HEADER)||{},read=info.read||{};
   await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, instructions included.';
  }
-  // What to do on a device that can record and transcribe but not summarise.
- const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().some(s=>s.elapsedMs>0),transcript:transcriptLines().length>0});const box=el('div',null,'meeting-help muted'),list=el('ol');
-  const state=aiStatus.textState,s=ai?.state;
-  if(state==='checking'){box.append(el('p','Checking the models on this device…'));return box;}
+ // A device that records and transcribes but does not summarise says so in one line.
+ const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().some(s=>s.elapsedMs>0),transcript:transcriptLines().length>0});const box=el('div',null,'meeting-help muted'),state=aiStatus.textState,s=ai?.state;
+  if(state==='checking'){box.append(el('p','Checking…'));return box;}
   if(state==='download'&&s){
-   if(s.progress){box.append(el('p','Downloading '+s.name+' · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%. You can record meanwhile.'));return box;}
-   box.append(el('p','The transcript is written here by itself. For the summary, download '+(s.name||'the notes model')+' once.'),button('Download · '+sizeText(s.remaining||s.bytes),()=>{void ai.download().catch(report);},{primary:true,disabled:busy}));if(s.problem)box.append(el('p',s.problem));
-   box.append(el('p','Or do it elsewhere:'));
-  }else box.append(el('p',state==='off'?'Local AI is off on this device, so meetings are recorded and transcribed here but not summarised. You can turn it on beside your notebooks, or:':'This device can record and write the transcript, but not the summary. '+(aiStatus.textReason||'')));
-  list.append(el('li','On a computer: open this notebook in Notebooks with the same Google Drive, then press Create notes.'),el('li','With ChatGPT or Claude: press Copy transcript and paste it there. What to do is already in the text. Copy the answer, then press Paste summary here.'));box.append(list);return box;};
+   if(s.progress)box.append(el('p','Downloading Gemma 4 · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%. You can record meanwhile.'));
+   else box.append(button('Download Gemma 4 · '+sizeText(s.remaining||s.bytes),()=>{void ai.download().catch(report);},{primary:true,disabled:busy}));
+   if(s.problem)box.append(el('p',s.problem));return box;
+  }
+  box.append(el('p',(state==='off'?'Local AI is off on this device.':aiStatus.textReason)+' Use Copy transcript for ChatGPT or Claude.'));
+  if(transcriptLines().length)box.append(button('Copy transcript',()=>void act(copyTranscript,{rendered:false}),{primary:true}));return box;};
  async function pasteSummary(){
   let text=await readClipboard();if(text===null){const box=el('textarea');box.rows=8;box.placeholder='Paste the summary here';box.setAttribute('aria-label','Summary to paste');text=await askPerson('Paste the summary',[box],[['Cancel',()=>null],['Use it',()=>box.value,true]]);if(text===null)return;}
   if(!text.trim()){status.textContent='Copy the summary first.';return;}

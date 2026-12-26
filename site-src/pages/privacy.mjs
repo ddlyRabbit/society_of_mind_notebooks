@@ -6,7 +6,7 @@ export const body=({facts})=>`
 
 <section class="band"><div class="wrap"><div class="head"><h2>What leaves the device</h2><p class="lede">The whole list.</p></div>
 <table class="fold"><thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Where it goes</th></tr></thead><tbody>
-${row('Notes, PDFs and recordings','While you’re signed in to Google Drive'+(facts.meetingAudio==='choice'?'. Audio only if you switch it on.':', <strong>meeting audio included</strong>.')+(facts.driveLater?' '+facts.driveLater:''),'<strong>Your own Drive</strong>, as normal private files, not end-to-end encrypted.')}
+${row('Notes, PDFs and recordings','While you’re signed in to Google Drive'+(facts.meetingAudio==='choice'?'. Audio only if you switch it on.':', <strong>meeting audio included</strong>.'),'<strong>Your own Drive</strong>, as normal private files, not end-to-end encrypted.')}
 ${row('A request for an AI model',facts.aiSwitch?'Transcription: after install. Gemma: when you download it.':'When you download it.','Hugging Face, and jsDelivr for one small file. They see your internet address, never your notes or speech.')}
 ${row('A web address','When you paste a link.','That website, with none of your sign-ins.')}
 ${facts.web!=='open'?'':row('A link pasted in the web app','When you press Import.','Our server fetches the PDF and passes it to you, after checking your sign-in with Google. It keeps neither.')}

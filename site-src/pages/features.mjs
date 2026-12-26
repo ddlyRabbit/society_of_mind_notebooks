@@ -10,18 +10,18 @@ export const body=({pic,win,film,show,films,facts})=>`
 
 <section class="band night"><div class="wrap"><div class="head"><h2>Meetings</h2><p class="lede">Record on any page, next to what you wrote.</p></div>
 ${film('film-meeting','The app recording a meeting, then writing its transcript and summary')}
-${f3([['Three lists','Key points, action items, open questions. All editable.'],['Your notes steer it','What you write during the meeting guides the summary.'],['15 languages','English, Hindi, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Arabic, Turkish, Indonesian, Japanese, Korean and Chinese. Other languages are translated into yours.'],['ChatGPT or Claude','Copy the transcript, paste the summary back.'],facts.web==='open'&&['In a browser too','The web app records to your Drive. '+(facts.syncApp?'An installed app writes the notes.':'The next Ubuntu update writes the notes.')]])}</div></section>
+${f3([['Three lists','Key points, action items, open questions. All editable.'],['Your notes steer it','What you write during the meeting guides the summary.'],['15 languages','English, Hindi, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Arabic, Turkish, Indonesian, Japanese, Korean and Chinese. Other languages are translated into yours.'],['ChatGPT or Claude','Copy the transcript, paste the summary back.'],facts.web==='open'&&['In a browser too','The web app records to your Drive. An installed app writes the notes.']])}</div></section>
 
 ${facts.aiSwitch?`<section class="band"><div class="wrap"><div class="head"><h2>AI only on the devices you choose</h2><p class="lede">One switch per device. Off deletes the models. Transcription stays.</p></div></div></section>
 
-`:''}${facts.sync?`<section class="band tint"><div class="wrap"><div class="head"><h2>Sync through your own Drive</h2><p class="lede">Notebooks, PDFs and recordings on every device.${facts.driveLater?' '+facts.driveLater:''}</p></div>
+`:''}${facts.sync?`<section class="band tint"><div class="wrap"><div class="head"><h2>Sync through your own Drive</h2><p class="lede">Notebooks, PDFs and recordings on every device.</p></div>
 <div class="trio">${win('desk-diagram','A hand-drawn telescope diagram on an Ubuntu computer','(max-width:760px) 90vw, 700px')}<div class="hand tab">${pic('tablet-moon-38','A Moon sketch from the same notebook on a tablet','(max-width:760px) 60vw, 330px')}</div><div class="hand">${pic('phone-notebook-b','The same notebook on a phone','(max-width:760px) 26vw, 190px')}</div></div>
 ${f3([['Offline','Changes go up when you’re back.'],['Both sides kept','Two devices at once never overwrite each other.'],['Only its own files','Nothing else in your Drive is visible to it.']])}</div></section>
 
 `:''}<section class="band"><div class="wrap two flip"><div class="stack"><h2>PDFs you can write on</h2><p class="lede">Same pens. The original never changes, and you can export a marked copy.</p></div>${win('desk-pdf','A PDF about observing the Moon with a highlight, a red circle and handwritten notes','(max-width:1000px) 92vw, 780px')}</div></section>
 
 <section class="band tint"><div class="wrap"><div class="gallery"><figure class="big">${win('desk-library','The library with folders for astronomy, kitchen, reading and workshop','(max-width:1320px) 90vw, 1200px')}<figcaption><h3>Library</h3><p>Folders, sorting, drag to move.</p></figcaption></figure></div>
-${f3([['Search inside','Titles, typed notes, tables and PDFs.'],['Folder passwords','A door, not encryption.'],['Paste a link','It becomes a PDF. In a browser, PDF links only. <a href="/#paste">Watch</a>'],['Bring in Obsidian','Notes, links and folders.'],['Trash','Restore anything.'],['Export all','Everything in one zip.']])}</div></section>
+${f3([['Search inside','Titles, typed notes, tables and PDFs.'],['Folder passwords','A door, not encryption.'],['Paste a link','It becomes a PDF. <a href="/#paste">Watch</a>'],['Bring in Obsidian','Notes, links and folders.'],['Trash','Restore anything.'],['Export all','Everything in one zip.']])}</div></section>
 
 <section class="band"><div class="wrap two"><div class="stack"><h2>Dark mode</h2><p class="lede">The paper stays light, so your ink keeps its colours.</p></div>${win('dark-parts','The app in dark mode with the paper still light','(max-width:1000px) 92vw, 780px')}</div></section>
 

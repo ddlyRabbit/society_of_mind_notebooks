@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="3108eaa6faa0b5cd1584";
+const SHELL_VERSION="54973d881f982695a37e";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -35,6 +35,7 @@ const SHELL_FILES=[
  "page-cleanup.mjs",
  "pwa.css",
  "src/account.js",
+ "src/agreement.js",
  "src/app.js",
  "src/audio.js",
  "src/bulk-export.js",
@@ -55,6 +56,7 @@ const SHELL_FILES=[
  "src/folder-ui.js",
  "src/font-menu.js",
  "src/fonts.js",
+ "src/gemma-reader.js",
  "src/handwriting.js",
  "src/ink-pako-LICENSE.txt",
  "src/ink-pako.js",
@@ -73,6 +75,7 @@ const SHELL_FILES=[
  "src/meeting-native-audio-import.js",
  "src/meeting-note-evidence.js",
  "src/meeting-online-capture.js",
+ "src/meeting-player.js",
  "src/meeting-processing-eligibility.js",
  "src/meeting-processing-queue.js",
  "src/meeting-recording-journal.js",
@@ -116,6 +119,7 @@ const SHELL_FILES=[
  "src/section-model.js",
  "src/section-templates.js",
  "src/share-output.js",
+ "src/speed-log.js",
  "src/stay-awake.js",
  "src/storage-action-ui.js",
  "src/stored-zip.js",
@@ -137,10 +141,8 @@ const SHELL_FILES=[
  "src/web-gate.js",
  "src/web-google-drive.js",
  "src/web-microsoft-drive.js",
- "src/web-player.js",
  "src/web-record.js",
  "style.css",
- "trocr.mjs",
  "vendor/google-signin-dark.png",
  "vendor/google-signin.png",
  "vendor/pdf-lib-LICENSE.md",

@@ -3,8 +3,7 @@ import {stripInline} from './text-blocks.js';
 import {entry,normalizeEntries,pdfEntries} from './search-index.js';
 import {sha256} from './library.js';
 import {projectPageCleanup,buildPageCleanup} from './page-cleanup.js';
-import {recognitionStatus,recognizeHandwriting,prepareRecognition,installRecognitionModel} from './handwriting.js';
-import {onPhone,PhoneGemma} from './phone-gemma.js';
+import {recognitionStatus,readsWithGemma,openReader,recognizeHandwriting,prepareRecognition,installRecognitionModel} from './handwriting.js';
 import * as reader from './reader.js';
 import {sectionForPage,sectionSearchStrings} from './section-model.js';
 const {NOTE_SIZE,loadPdf}=reader;
@@ -64,22 +63,15 @@ function boundedRecognizer(raw,limit=30000){
 // Never downloads a recognizer unless the learner explicitly requests it.
 export async function searchRecognizer(language,signal,{download=false,progress=()=>{}}={}){
  if(signal?.aborted||hasLocalAI()&&!localAIOn())return null;
- if(onPhone()){
+ if(readsWithGemma()){
   // The model file may need a full check the first time, so allow it more time.
   let state=await bounded(()=>recognitionStatus(language).catch(()=>({available:false})),signal,60000)||{available:false};
   if(download&&state.available&&!state.ready)state=await installRecognitionModel(language,{signal,progress:p=>progress(p.loaded,p.total)});
-  if(signal?.aborted||!state.ready)return null;const model=new PhoneGemma({signal});
+  if(signal?.aborted||!state.ready)return null;const model=await openReader({signal});
   // The first line also waits for the model to open.
-  return boundedRecognizer({recognize:(group,geometry)=>recognizeHandwriting(group,{...geometry,language,model}),stop:()=>model.stop(),kind:'gemma'},120000);
+  return boundedRecognizer({recognize:(group,geometry)=>recognizeHandwriting(group,{...geometry,language,model}),stop:()=>model.stop(),kind:'gemma'},600000);
  }
- // The computer reader knows English only.
- if(!/^en(?:-|$)/i.test(language))return null;
- let m;try{m=await import('../trocr.mjs');}catch{return null;}
- if(signal?.aborted||!m.canLocalOCR()||(!download&&!await m.modelReady().catch(()=>false))||signal?.aborted)return null;
- const model=await m.startLocalOCR({allowDownload:download,signal,progress});
- if(signal?.aborted){model.stop();return null;}
- const recognize=(group,geometry)=>model.recognize(prepareRecognition(group,geometry));
- return boundedRecognizer({recognize,stop:()=>model.stop(),kind:m.ENGINE});
+ return null;
 }
 export async function recognisePage(visible,objects,geometry,language,recognizer,check){
  if(!recognizer||!visible.length)return [];

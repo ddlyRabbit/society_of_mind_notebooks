@@ -176,6 +176,12 @@ export async function uploadPrivate(provider,path,bytes,options={}){validatedPat
 export async function readPrivate(provider,path,options={}){validatedPath(path);return withConnection(provider,async c=>{let f=options.entry;if(f){if(f.path!==path||typeof f.id!=='string'||!c.folderId||!/^[a-f0-9]{64}$/.test(f.hash))throw Error('Invalid cloud listing entry');}else f=(await privateEntries(c,path)).find(x=>x.path===path);if(!f)return null;return (await readVerifiedEntry(c,f,options)).bytes;},options);}
 // Destructive storage operation restricted to generated, session-owned meeting
 // audio records. No arbitrary file IDs, prefixes, notes, originals or metadata.
+/** The person takes back their agreement: only its own small records go, nothing else. */
+export async function deleteAgreement(provider){
+ if(assertProvider(provider)!=='google')throw Error('Not available');
+ return withConnection(provider,async c=>{for(let i=0;i<20;i++){const found=(await privateEntries(c,'accepted/')).filter(f=>/^accepted\/(terms|privacy)-[\w.-]+\.json$/.test(f.path));if(!found.length)return {ok:true};
+  for(const f of found){const r=await rawApi(c,`${GOOGLE}/files/${idPart(f.id)}`,{method:'DELETE'},true);if(r.status!==204&&r.status!==404)throw await errorResponse(r);}}throw Error('Try again.');});
+}
 export async function deletePrivateAudioSession(provider,{scope,id}={},options={}){
  if(!/^[a-f0-9]{64}$/.test(scope||'')||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id||'')||!options.accountId)throw Error('Invalid scoped audio deletion request');
  provider=assertProvider(provider);const expectedEpoch=epoch(provider),prefix='r/'+scope+'/'+id+'/',tombstonePath=prefix+'deleted.json';

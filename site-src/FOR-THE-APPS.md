@@ -30,19 +30,6 @@ Two things the website and the web app already do and the installed apps don't y
 
 **If an app starts to handle new personal data,** change `site-src/pages/privacy-policy.mjs` first, raise `PRIVACY`, and build both. The policy's lines about Android (version check, the scanner) appear by themselves when `facts.android` is on in `releases.json`. The Society of Mind account window on phones isn't in the policy yet: add it before Android comes out with it.
 
-## 2. The playback bar that stays at 100%
-
-**Cause.** In `web/src/meeting-section.js`, `play()` hands each recorded piece to a plain `<audio controls>`. The pieces a browser writes (WebM on Ubuntu) hold no length, so the duration reads as infinite and the browser's own bar sits at the end. It also starts again with every piece, because each piece is a file of its own.
-
-**Fix, as in the web app.** One bar for the whole meeting, made from the lengths that are already stored. Each piece is decoded to plain sound first, so it can start anywhere.
-
-1. Copy `site-src/app/web-player.js` to `web/src/meeting-player.js`. It needs only `pcmWav` from `./audio.js`.
-2. In `web/src/meeting-section.js`, add `import {createPlayer} from './meeting-player.js';`, then make the first three replacements listed under `'src/meeting-section.js'` in `site-src/app/build.mjs`. They are exact text.
-3. Copy the last line of `site-src/app/gate.css` (`.meeting-player`, `.meeting-recording.playing`, `.meeting-play`) into `web/src/meeting-section.css`.
-4. Once it is in `web/`, delete those three entries and `web-player.js` from the website's build. The build stops and says so if you forget.
-
-**Check on each app:** the bar starts at 0 and shows the full length, dragging starts from there, it runs on from one piece to the next, pauses, stops at the end, and starts again. Browser versions of these checks are in `site-src/app/check/record.mjs`, after "It plays back here". The transcript's time buttons now start at the exact second too.
-
 ## 3. The website in `main`
 
 The branch `website` isn't merged into `main`, because an Android release was being prepared from there. It adds only `site/`, `site-src/`, `functions/` and `.github/workflows/website-*.yml`, and changes no app file. Merge it when `main` can move.

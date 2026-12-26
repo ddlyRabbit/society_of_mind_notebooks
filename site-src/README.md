@@ -29,7 +29,7 @@ Everything is in the app repo, on branch `website`. It isn't merged into `main`.
 
 ```
 git switch website
-git worktree add ../app-src <app commit>        # the web app was built from cfdb7d3
+git worktree add ../app-src <app commit>        # the web app was built from claude/android-gpu
 node site-src/build.mjs
 node site-src/app/build.mjs ../app-src
 node site-src/check/serve.cjs                    # look at it on this computer
