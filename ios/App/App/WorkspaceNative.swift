@@ -25,6 +25,8 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         .init(name: "authorize", returnType: CAPPluginReturnPromise),
         .init(name: "googleAuthorize", returnType: CAPPluginReturnPromise),
         .init(name: "googleDisconnect", returnType: CAPPluginReturnPromise),
+        .init(name: "googleReady", returnType: CAPPluginReturnPromise),
+        .init(name: "readClipboard", returnType: CAPPluginReturnPromise),
         .init(name: "setSecret", returnType: CAPPluginReturnPromise),
         .init(name: "getSecret", returnType: CAPPluginReturnPromise),
         .init(name: "deleteSecret", returnType: CAPPluginReturnPromise),
@@ -184,6 +186,15 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
             if let user = GIDSignIn.sharedInstance.currentUser { continueWithUser(user) }
             else { GIDSignIn.sharedInstance.restorePreviousSignIn { user, _ in continueWithUser(user) } }
         }
+    }
+    /// Text only, and only when the person taps Paste summary. iOS asks them itself.
+    @objc func readClipboard(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["text": String((UIPasteboard.general.string ?? "").prefix(200_000))]) }
+    }
+    /// Whether this build has a Google client of its own. Without one, no button is shown.
+    @objc func googleReady(_ call: CAPPluginCall) {
+        let client = Bundle.main.object(forInfoDictionaryKey: "GIDClientID") as? String ?? ""
+        call.resolve(["ready": client.hasSuffix(".apps.googleusercontent.com") && !client.contains("REPLACE")])
     }
     @objc func googleDisconnect(_ call: CAPPluginCall) {
         DispatchQueue.main.async {

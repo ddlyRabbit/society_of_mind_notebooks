@@ -4,15 +4,25 @@
 const {_electron:electron}=require('playwright-core'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=process.argv.slice(2),memo=path.join(profile,'journey-seed.json');
 (async()=>{
- fs.mkdirSync(profile,{recursive:true});fs.writeFileSync(path.join(profile,'microphone-allowed'),'1');/* the question before first use of the microphone is the system's own window */const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
+ fs.mkdirSync(profile,{recursive:true});
+ // DRIVE names a file with the contents of a stand-in Google Drive; no real account is used.
+ const drive=process.env.DRIVE;if(drive)fs.writeFileSync(path.join(profile,'google-client.json'),JSON.stringify({installed:{client_id:'stand-in-for-tests.apps.googleusercontent.com',client_secret:'stand-in-for-tests'}}));
+ fs.writeFileSync(path.join(profile,'microphone-allowed'),'1');/* the question before first use of the microphone is the system's own window */const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
  const app=await electron.launch({chromiumSandbox:true,timeout:100000,args:exe?args:[path.resolve(__dirname,'..'),...args],...(exe?{executablePath:exe}:{})});
- let failed;try{
+ let failed,keepDrive;try{
   const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});
   for(const step of steps){
    J.log('—',step);
-   if(step==='seed')fs.writeFileSync(memo,JSON.stringify(await J.seed(page)));
+   if(step==='drive'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page);}
+   else if(step==='web-meetings')await J.webMeetings(page);
+   else if(step==='sync'){await J.synced(page);J.log('files in Drive',(await keepDrive()).length);}
+   else if(step==='create-notes'){await J.createNotes(page);await keepDrive();}
+   else if(step==='seed')fs.writeFileSync(memo,JSON.stringify(await J.seed(page)));
    else if(step==='first')await J.firstStart(page);
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(memo,'utf8')));
+   else if(step==='speech')await J.speechArrives(page);
+   else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const left=fs.readdirSync(path.join(profile,'meeting-models-v1'));J.log('  on the disk:',left.join(' '));assert.ok(!left.some(f=>/gguf|trocr|handwriting|gemma|qwen/i.test(f)));assert.ok(left.some(f=>/whisper/.test(f)));});
+   else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);});

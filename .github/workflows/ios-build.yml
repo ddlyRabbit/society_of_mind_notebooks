@@ -68,12 +68,12 @@ jobs:
           xcrun simctl shutdown "$PAD"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b > /dev/null
       - name: Handwriting to text with Gemma 4
         timeout-minutes: 60
-        run: sysctl hw.memsize; node tests/ios-journey.cjs install handwriting
+        run: sysctl hw.memsize; node tests/ios-journey.cjs speech install handwriting
       - name: A recording becomes a transcript and notes
         if: ${{ !cancelled() }}
         run: |
           brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
-          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen
+          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen local-ai-off restart reopen drive-without-ai
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: {name: ios-journey, path: /tmp/shots}

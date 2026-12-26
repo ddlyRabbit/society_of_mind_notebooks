@@ -46,3 +46,6 @@ test('heading lines build an ordered contents list',()=>{assert.deepEqual(parseL
  const o=(id,pageId,y,text)=>({id,pageId,y,x:0,h:.1,kind:'text',text});assert.deepEqual(headingsOf({pages:[{id:'a'},{id:'b'}],objects:[o('1','b',0,'# Last'),o('2','a',.5,'body\n## Second'),o('3','a',.1,'# First')]}).map(h=>[h.level,h.text]),[[1,'First'],[2,'Second'],[1,'Last']]);});
 test('the pen matches Learn: 1.8 pt, nib 0.4 + 1.2 x pressure, constant for mouse',()=>{const page=595.28,w=(type,p)=>{const s=penStroke({pointerType:type,pressure:p},page);return nibWidth({tool:'pen',width:s.width},s)*page;};
  for(const p of [0,.25,.5,1])assert.ok(Math.abs(w('pen',p)-1.8*(.4+1.2*p))<1e-9);assert.ok(Math.abs(w('mouse',.5)-1.8)<1e-9);});
+test('an action that starts with "write to" or "talk to" keeps its first word',()=>{const said=['I will write to the principal tomorrow morning.','Talk to customers about the price.'];
+ for(const item of ['Write to the principal tomorrow morning.','Talk to customers about the price.','Speak to her about it.','Reply to suppliers.'])assert.equal(settleOwner(item,said),item);
+ assert.equal(settleOwner('Mark to call the bank.',['Mark, can you call the bank?']),'Call the bank (Mark).');});

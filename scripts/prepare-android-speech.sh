@@ -14,3 +14,11 @@ printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
 rm -rf "speech-deps/whisper.cpp-$rev"
 tar -xzf "$archive" -C speech-deps
 test -f "speech-deps/whisper.cpp-$rev/LICENSE"
+# The graphics engine needs Vulkan's C++ headers and SPIR-V's, which the Android tools do
+# not have. Copied apart, so that nothing else of this machine's headers is seen.
+rm -rf speech-deps/vulkan
+if [ -f /usr/include/vulkan/vulkan.hpp ] && [ -d /usr/share/cmake/SPIRV-Headers ]; then
+  mkdir -p speech-deps/vulkan/include speech-deps/vulkan/share/cmake
+  cp -r /usr/include/vulkan /usr/include/vk_video /usr/include/spirv speech-deps/vulkan/include/
+  cp -r /usr/share/cmake/SPIRV-Headers speech-deps/vulkan/share/cmake/
+fi

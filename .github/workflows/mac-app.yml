@@ -1,0 +1,85 @@
+name: Mac app
+# Builds the disk image, installs the app as a person would and runs a day in it with the
+# real models. The app here is signed only for the Mac that builds it: a Developer ID
+# signature and Apple's notarization need the owner's account.
+on:
+  pull_request:
+    paths: ['desktop/**', 'web/src/**', 'android/app/src/main/cpp/speech/speech-engine.*', 'native/qwen-apple/*.cpp', 'tests/journey.cjs', 'scripts/install-mac-test.sh', '.github/workflows/mac-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # The Macs here have 7 GB of memory, too little for Gemma. ubuntu-app.yml tries the same
+  # engine and page with it on a computer with 16 GB.
+  mac:
+    # The builder skips even the Mac's own free signature on a pull request unless told. No
+    # certificate is involved.
+    runs-on: macos-15
+    timeout-minutes: 120
+    env: {PROFILE: /tmp/notebooks-profile, SHOTS: /tmp/shots, AUDIO: /tmp/meeting.wav, SOM_DESKTOP_EXECUTABLE: /Applications/Notebooks.app/Contents/MacOS/Notebooks, CSC_FOR_PULL_REQUEST: 'true'}
+    defaults: {run: {working-directory: desktop}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; sysctl hw.memsize hw.ncpu; mkdir -p "$SHOTS"
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json}
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js && npm test
+      - uses: actions/cache@v4
+        id: native
+        with:
+          path: desktop/native-bin
+          key: mac-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+      - name: Build the speech and notes engines
+        if: steps.native.outputs.cache-hit != 'true'
+        run: python3 scripts/build-native.py --private-tester --jobs 3
+      - name: Build the disk image
+        run: |
+          npm run pack:mac -- -c.mac.identity=- -c.mac.hardenedRuntime=false
+          ls -l dist/*.dmg
+      - name: Install it
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/disk dist/*.dmg; cp -R /tmp/disk/Notebooks.app /Applications/; hdiutil detach /tmp/disk
+          codesign --verify --deep --strict /Applications/Notebooks.app
+          for f in som-desktop-speech-metal som-desktop-qwen-metal som-cpu-probe LICENSE-llama.cpp.txt; do find /Applications/Notebooks.app/Contents/Resources/native-bin -name "$f" -o -name "${f#LICENSE-}" | grep . || echo "no $f"; done
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' -c 'Print LSMinimumSystemVersion' /Applications/Notebooks.app/Contents/Info.plist
+          otool -l /Applications/Notebooks.app/Contents/Resources/native-bin/som-desktop-speech-metal | grep -A3 LC_BUILD_VERSION
+      - uses: actions/upload-artifact@v4
+        with: {name: mac-app, path: desktop/dist/*.dmg}
+      - name: First start and notes
+        timeout-minutes: 10
+        run: node tests/journey.cjs seed && node tests/journey.cjs kept
+      - name: Google Drive, with a stand-in account
+        timeout-minutes: 10
+        run: DRIVE=/tmp/drive.json PROFILE=/tmp/drive-profile node tests/journey.cjs seed drive sync
+      - name: The transcription model arrives by itself, and Metal is tried
+        timeout-minutes: 20
+        run: node tests/journey.cjs speech && cat "$PROFILE/meeting-models-v1/speech-chip-v1.json"
+      - name: Handwriting to text
+        timeout-minutes: 15
+        if: ${{ !cancelled() }}
+        run: node tests/journey.cjs handwriting
+      - name: A recording becomes a transcript and notes
+        timeout-minutes: 40
+        if: ${{ !cancelled() }}
+        run: |
+          brew install espeak-ng ffmpeg > /dev/null 2>&1; bash ../tests/make-meeting-audio.sh "$AUDIO"
+          node tests/journey.cjs meeting reopen
+      - name: Local AI off and on
+        timeout-minutes: 20
+        if: ${{ !cancelled() }}
+        run: node tests/journey.cjs speech local-ai-off reopen local-ai-on
+      - name: Meetings recorded in the web app, from Drive
+        timeout-minutes: 20
+        if: ${{ !cancelled() }}
+        run: cp ../tests/fixtures/web-meetings.json /tmp/web-drive.json && DRIVE=/tmp/web-drive.json node tests/journey.cjs drive web-meetings
+      - name: The one command that puts a test copy on the owner's Mac
+        timeout-minutes: 15
+        if: ${{ !cancelled() }}
+        run: NOTEBOOKS_ENGINES=built NOTEBOOKS_ONLY_BUILD=yes bash ../scripts/install-mac-test.sh && plutil -p "dist/mac-arm64/Notebooks Test.app/Contents/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleName'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: mac-journey, path: /tmp/shots}

@@ -10,6 +10,10 @@ from pathlib import Path
 
 HEX40=re.compile(r'[0-9a-f]{40}')
 HEX64=re.compile(r'[0-9a-f]{64}')
+# The owner chose one short run on a real phone for the first version only (26 December 2026).
+# Every later version needs the full four hours again.
+SHORT_RUN_VERSION='1.0.0'
+PHONE_STEPS={'install','handwriting','meeting','offline','drive','local-ai'}
 def approved_model_url():
     gradle=Path(__file__).resolve().parent.parent/'android/app/build.gradle'
     matches=re.findall(r"^def approvedTheWhisperNativeUrl = '(https://huggingface\.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/[0-9a-f]{40}/thewhisper-turbo-q5_0\.ggml)'$",gradle.read_text(),re.M)
@@ -26,6 +30,15 @@ def unique_object(pairs):
         result[key]=value
     return result
 
+def short_phone_run(reviewed,seconds):
+    """What the owner did on their own phone with the build that is being released."""
+    run=reviewed.get('phoneRun')
+    return (reviewed.get('versionName')==SHORT_RUN_VERSION and reviewed.get('nativeMeeting') is True and type(run) is dict
+        and set(run)=={'device','androidVersion','memoryGB','testApkSha256','passed'}
+        and all(type(run[k]) is str and run[k].strip() for k in ('device','androidVersion'))
+        and type(run['memoryGB']) is int and run['memoryGB']>=12 and type(run['testApkSha256']) is str and bool(HEX64.fullmatch(run['testApkSha256']))
+        and type(run['passed']) is list and len(run['passed'])==len(PHONE_STEPS) and set(run['passed'])==PHONE_STEPS and seconds>=300)
+
 def verify():
     env=os.environ
     proof=env['ANDROID_QA_ADMISSION_JSON']
@@ -37,7 +50,9 @@ def verify():
     require(HEX40.fullmatch(head) and HEX40.fullmatch(tree) and env['GITHUB_SHA']==head and reviewed.get('commit')==head and reviewed.get('tree')==tree,'Admission does not match exact checkout')
     require(reviewed.get('versionName')==env['VERSION_NAME'] and type(reviewed.get('versionCode')) is int and reviewed['versionCode']==int(env['VERSION_CODE']),'Admission version mismatch')
     require(HEX64.fullmatch(env['RELEASE_CERT'].lower()) and reviewed.get('signerSha256')==env['RELEASE_CERT'].lower(),'Admission signer mismatch')
-    require(type(reviewed.get('activeQaSeconds')) is int and reviewed['activeQaSeconds']>=14400 and HEX64.fullmatch(reviewed.get('evidenceSha256','')),'Full reviewed QA evidence missing')
+    seconds=reviewed.get('activeQaSeconds')
+    require(type(seconds) is int and HEX64.fullmatch(reviewed.get('evidenceSha256','')),'Full reviewed QA evidence missing')
+    require(seconds>=14400 or short_phone_run(reviewed,seconds),'Full reviewed QA evidence missing')
     require(reviewed.get('nativeChecksPassed') is True,'Native checks not reviewed')
     native=env['NATIVE_MEETING']=='true'
     require(env['NATIVE_MEETING'] in ('true','false') and reviewed.get('nativeMeeting') is native,'Native feature review mismatch')

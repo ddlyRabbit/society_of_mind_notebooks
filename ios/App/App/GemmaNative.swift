@@ -3,6 +3,7 @@ import Capacitor
 import CryptoKit
 import LiteRTLM
 import UIKit
+import Network
 import os
 
 /// Gemma 4 E4B on this iPhone or iPad: meeting notes and handwriting. The model is
@@ -202,7 +203,7 @@ private final class GemmaDownload: NSObject, URLSessionDataDelegate {
 @objc(GemmaNative)
 public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "GemmaNative", jsName = "GemmaNative"
-    public let pluginMethods: [CAPPluginMethod] = ["probe", "status", "install", "generate", "close", "keepAwake"].map { .init(name: $0, returnType: CAPPluginReturnPromise) }
+    public let pluginMethods: [CAPPluginMethod] = ["probe", "status", "install", "generate", "close", "keepAwake", "network", "remove"].map { .init(name: $0, returnType: CAPPluginReturnPromise) }
     private let runner = GemmaRunner(), lock = NSLock()
     private var sessions: [String: GemmaSession] = [:], work = 0, tail: Task<Void, Never>?, memoryWatch: NSObjectProtocol?
 
@@ -248,6 +249,30 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     @objc public func keepAwake(_ call: CAPPluginCall) {
         let on = call.getBool("on") == true
         DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on; call.resolve() }
+    }
+    /// Whether this connection may cost the person money. Large downloads wait for one that does not.
+    @objc public func network(_ call: CAPPluginCall) {
+        let monitor = NWPathMonitor(), once = NSLock(); var answered = false
+        monitor.pathUpdateHandler = { path in
+            once.lock(); let first = !answered; answered = true; once.unlock(); guard first else { return }
+            monitor.cancel(); call.resolve(["online": path.status == .satisfied, "metered": path.isExpensive || path.isConstrained])
+        }
+        monitor.start(queue: .global(qos: .utility))
+    }
+    /// Local AI was turned off on this device: stop what is running and delete the model.
+    @objc public func remove(_ call: CAPPluginCall) {
+        lock.lock()
+        let stopping = Array(sessions.values); sessions.removeAll(); work += 1; let before = tail
+        tail = Task.detached(priority: .userInitiated) { [weak self] in
+            await before?.value; await self?.runner.close()
+            let had = Self.stored(); if let folder = try? Gemma.folder() { try? FileManager.default.removeItem(at: folder) }
+            let left = Self.stored(); self?.finished(); call.resolve(["freed": had - left, "left": left])
+        }
+        lock.unlock(); stopping.forEach { $0.cancel() }
+    }
+    private static func stored() -> Int64 {
+        guard let folder = try? Gemma.folder(), let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return 0 }
+        return files.compactMap { $0 as? URL }.reduce(0) { $0 + Gemma.size($1) }
     }
     @objc public func probe(_ call: CAPPluginCall) {
         var r: [String: Any] = ["modelId": Gemma.id, "bytes": Gemma.bytes, "available": Gemma.unsupported == nil]

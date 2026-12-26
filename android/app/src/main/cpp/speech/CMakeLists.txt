@@ -4,7 +4,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(SOM_SPEECH_FAST "Kernels for the newer processors that the app checks for before loading them" OFF)
-option(SOM_SPEECH_VULKAN "Experimental native Vulkan speech; verify on physical device" OFF)
+option(SOM_SPEECH_VULKAN "The engine on the graphics chip" OFF)
+# Android: the processors to also build that engine for, as a library of its own.
+set(SOM_SPEECH_GPU_ABIS "" CACHE STRING "Such as arm64-v8a|x86_64")
 if(NOT DEFINED SOM_WHISPER_SOURCE OR NOT EXISTS "${SOM_WHISPER_SOURCE}/include/whisper.h")
   message(FATAL_ERROR "Run scripts/prepare-android-speech.sh and set SOM_WHISPER_SOURCE to its verified source")
 endif()
@@ -45,23 +47,42 @@ if(SOM_SPEECH_VULKAN)
   target_compile_definitions(som_speech_core PRIVATE SOM_SPEECH_VULKAN=1)
 endif()
 if(ANDROID)
-  add_library(som_native_speech SHARED speech-jni.cpp speech-nnapi.cpp)
+  if(SOM_SPEECH_VULKAN)
+    # Loaded by SpeechGpuService only, in a process of its own.
+    add_library(som_native_speech SHARED speech-jni.cpp)
+    target_compile_definitions(som_native_speech PRIVATE SOM_JNI_CLASS=SpeechGpuService)
+  else()
+    add_library(som_native_speech SHARED speech-jni.cpp speech-nnapi.cpp)
+  endif()
   target_link_libraries(som_native_speech PRIVATE som_speech_core dl)
   # 16 KB alignment for modern Android. NDK r28+ handles dependent ELF objects.
   target_link_options(som_native_speech PRIVATE "-Wl,-z,max-page-size=16384")
-  if(SOM_SPEECH_FAST)
+  if(SOM_SPEECH_VULKAN)
+    set_target_properties(som_native_speech PROPERTIES OUTPUT_NAME som_native_speech_gpu)
+  elseif(SOM_SPEECH_FAST)
     set_target_properties(som_native_speech PROPERTIES OUTPUT_NAME som_native_speech_fast)
   else()
     # The same source once more, next to the ordinary library.
     include(ExternalProject)
-    ExternalProject_Add(speech_fast SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/fast"
-      CMAKE_ARGS -DSOM_SPEECH_FAST=ON "-DSOM_WHISPER_SOURCE=${SOM_WHISPER_SOURCE}" -DSOM_SPEECH_VULKAN=OFF
-        "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DANDROID_ABI=${ANDROID_ABI}" "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
+    set(speech_variants fast)
+    set(speech_fast_args -DSOM_SPEECH_VULKAN=OFF "-DANDROID_PLATFORM=${ANDROID_PLATFORM}")
+    if("|${SOM_SPEECH_GPU_ABIS}|" MATCHES "[|]${CMAKE_ANDROID_ARCH_ABI}[|]")
+      # Vulkan itself is newer than the oldest phone the app opens on. The app asks
+      # for this library only on Android 10 and later.
+      list(APPEND speech_variants gpu)
+      set(speech_gpu_args -DSOM_SPEECH_VULKAN=ON -DANDROID_PLATFORM=android-28
+        "-DVulkan_INCLUDE_DIR=${SOM_VULKAN_DEPS}/include" "-DVulkan_GLSLC_EXECUTABLE=${SOM_GLSLC}" "-DSPIRV-Headers_DIR=${SOM_VULKAN_DEPS}/share/cmake/SPIRV-Headers")
+    endif()
+    foreach(variant ${speech_variants})
+    ExternalProject_Add(speech_${variant} SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/${variant}"
+      CMAKE_ARGS -DSOM_SPEECH_FAST=ON "-DSOM_WHISPER_SOURCE=${SOM_WHISPER_SOURCE}" ${speech_${variant}_args}
+        "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DANDROID_ABI=${ANDROID_ABI}"
         "-DANDROID_NDK=${ANDROID_NDK}" "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}" "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
         "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
       BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target som_native_speech
       BUILD_ALWAYS ON INSTALL_COMMAND "")
-    add_dependencies(som_native_speech speech_fast)
+    add_dependencies(som_native_speech speech_${variant})
+    endforeach()
   endif()
 else()
   add_executable(som_speech_fixture speech-fixture.cpp)

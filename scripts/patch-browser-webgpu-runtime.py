@@ -30,5 +30,5 @@ patch(p,[
 
 patch(engine/'speech-engine.cpp',[
  ('#ifdef SOM_SPEECH_VULKAN\n return true;','#if defined(SOM_SPEECH_VULKAN) || defined(SOM_SPEECH_WEBGPU)\n return true;'),
- ('(gpu_?"vulkan-requested-unverified":"native-cpu")','(gpu_?"webgpu-requested-unverified":"native-cpu")')
+ ('(gpu_?"native-gpu":"native-cpu")','(gpu_?"webgpu-requested-unverified":"native-cpu")')
 ])

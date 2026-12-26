@@ -1,6 +1,7 @@
 // Gemma 4 E4B on Android and iPhone. One verified download writes meeting notes
 // and reads handwriting; nothing is sent anywhere. The Ubuntu app runs the same
 // model through llama.cpp and keeps its own handwriting reader.
+import {noteTextBackend} from './speed-log.js';
 import {stayAwake} from './stay-awake.js';
 import {grammarRegex} from './grammar-regex.js';
 export const PHONE_MODEL=Object.freeze({id:'gemma-4-e4b',name:'Gemma 4 E4B',bytes:3659530240});
@@ -8,7 +9,7 @@ const KEYS=['overview','decisions','actions','questions'],SOURCES=['transcript',
 export const onPhone=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===true&&['android','ios'].includes(cap.getPlatform?.());
 const native=cap=>onPhone(cap)?cap.Plugins?.GemmaNative:null;
 const size=text=>new TextEncoder().encode(text).length;
-const REASONS={memory:'This phone does not have enough memory for Gemma 4, which writes the notes and reads handwriting. It needs a phone with 12 GB of memory.','memory-ios':'This iPhone does not have enough memory for Gemma 4, which writes the notes and reads handwriting.',version:'Gemma 4 needs a newer version of the phone’s system.',processor:'Gemma 4 does not run on this phone’s processor.'};
+const REASONS={memory:'That needs a phone with 12 GB of memory.','memory-ios':'That needs an iPhone or iPad with 8 GB of memory.',version:'That needs a newer version of the phone’s system.',processor:'That does not run on this phone’s processor.'};
 export const phoneReason=(code,cap=globalThis.Capacitor)=>REASONS[code==='memory'&&cap?.getPlatform?.()==='ios'?'memory-ios':code]||'Gemma 4 could not be started on this phone.';
 /** The Ubuntu prompts are written as one chat text; the phone runtime wants its parts. */
 export function chatParts(prompt){
@@ -49,7 +50,7 @@ export class PhoneGemma {
   this.modelId=PHONE_MODEL.id;this.bytes=PHONE_MODEL.bytes;this.session=crypto.randomUUID();this.signal=signal;this.closed=false;this.pending=null;this.abort=()=>this.stop();
   signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.stop();
  }
- request(method,args={},timeout=300000,progress){
+ request(method,args={},timeout=600000,progress){
   if(this.closed||this.signal?.aborted)return Promise.reject(new DOMException('Local processing cancelled','AbortError'));
   if(this.pending)return Promise.reject(Error('Gemma 4 is busy'));
   return new Promise((resolve,reject)=>{
@@ -69,7 +70,7 @@ export class PhoneGemma {
  }
  async status(){return this.ready(await this.request('status'));}
  async install(progress){const r=this.ready(await this.request('install',{confirmed:true},4*3600000,progress));if(!r.installed)throw Error('Gemma 4 did not pass its check on this phone.');return r;}
- answer(r){if(r?.modelId!==PHONE_MODEL.id||r.verified!==true||!BACKENDS.includes(r.backend)||typeof r.text!=='string')throw Error('Local text model unavailable');return r.text;}
+ answer(r){if(r?.modelId!==PHONE_MODEL.id||r.verified!==true||!BACKENDS.includes(r.backend)||typeof r.text!=='string')throw Error('Local text model unavailable');noteTextBackend('phone-'+r.backend);return r.text;}
  async generate({prompt,grammar}){return this.answer(await this.request('generate',{...chatParts(prompt),regex:grammarRegex(grammar)}));}
  async selectSources(entries){const rows=checkEvidence(entries),r=await this.request('generate',selectionRequest(rows)),selection=readSelection(this.answer(r),rows);return {modelId:PHONE_MODEL.id,verified:true,backend:'phone-'+r.backend,selection};}
  async readHandwriting(png,language,options){return readingText(this.answer(await this.request('generate',{...readingRequest(language,options),png},120000)));}
@@ -83,7 +84,7 @@ export async function probePhoneGemma({cap=globalThis.Capacitor}={}){
  const api=native(cap);if(!api?.probe||!api.status||!api.install||!api.generate||!api.close)return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason('',cap)};
  let timer;
  try{
-  const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timed out')),1400))]);
+  const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timed out')),10000))]);
   if(p?.modelId!==PHONE_MODEL.id||p.bytes!==PHONE_MODEL.bytes||p.available!==true)return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason(p?.reason,cap)};
   return {available:true,runtimeCandidate:true,runtimeBuildVerified:true,runtimeVerified:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,backend:'phone-gpu-first',create:options=>new PhoneGemma({...options,cap})};
  }catch{return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason('',cap)};}finally{clearTimeout(timer);}

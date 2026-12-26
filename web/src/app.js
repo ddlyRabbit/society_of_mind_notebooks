@@ -1,3 +1,4 @@
+import {localAI,mountLocalAIPanel,sizeText} from './local-ai.js';
 import {readReusablePreset} from './preset-authority.js';
 import {NotebookLock} from './notebook-lock.js';
 import {createReliabilityUI} from './reliability-ui.js';
@@ -9,6 +10,7 @@ import {cloudConfig} from './config.js';
 import {stayAwake} from './stay-awake.js';
 import {releasePolicyPublicKey,notebooksWebBuild} from './release-policy-config.js';
 import {mountReleasePolicyBanner} from './release-policy-ui.js';
+import {logWork,lastTextBackend} from './speed-log.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
 import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
@@ -29,8 +31,7 @@ import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf} from './objects.js';
-import {recognitionStatus,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
-import {PhoneGemma} from './phone-gemma.js';
+import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
 import {installPencilAdapter} from './native-pencil-adapter.js';
 import * as standaloneCloud from './cloud.js';
@@ -188,6 +189,8 @@ async function searchNavigate(docId,pageId,boxes,scope){
 const sectionPanels=new Map();
 function stopSectionPanel(id=null){
  for(const [key,old] of [...sectionPanels]){if(id!==null&&key!==id)continue;sectionPanels.delete(key);old.controller.abort();try{old.cleanup?.();}catch(e){report(e);}old.inkListeners.clear();old.changeListeners.clear();continuous.setInset('section:'+key,null,null);}
+ // The observer never reports a meeting that is gone, and the floating recording bar would stay hidden.
+ if(!document.querySelector('.meeting-bar .meeting-live'))document.body.classList.remove('meeting-in-view');
 }
 let meetingAuthorityEpoch=0,processingScanGeneration=0,processingScanning=false,processingScanPending=false;const processingJournals=new Map();
 function invalidateMeeting(reason,docId=null){processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
@@ -393,6 +396,9 @@ async function autoCleanup(){
  if(doc.type==='pdf'){if(!pdf){toast('Wait for the PDF page to load.');return;}const pdfPage=await pdf.getPage(pageIndex+1);if(!check())return;geometry=pdfPage.getViewport({scale:1});}
  if(!strokes.length){toast('There is no handwriting on this page.');return;}
  if(!planTextRegions(strokes,{objects:(doc.objects||[]).filter(o=>o.pageId===pg&&!o.paperBackground)}).length){toast('No words were found on this page.');return;}
+ const ways=()=>{const list=el('ol');list.append(el('li','On a computer: open this page in Notebooks with the same Google Drive, then press Ink to text.'),el('li','With ChatGPT or Claude: press Export to save the page as a PDF, add it there and ask for the text.'));return list;};
+ if(ai&&ai.state.possible&&!ai.state.on){modal('Handwriting to text',el('p','Local AI is off on this device, so handwriting stays as it is. You can turn it on beside your notebooks, or do it elsewhere.'),ways(),actions(button('Close',close)));return;}
+ if(ai?.state.progress){toast('Downloading '+ai.state.name+' · '+Math.floor(ai.state.progress.loaded/ai.state.progress.total*100)+'%. Try again when it is done.');return;}
  const state=await recognitionStatus(language).catch(()=>({available:false}));if(!check())return;
  let local;
  const localModel=async()=>{if(!/^en(?:-|$)/i.test(language))return null;if(local===undefined){try{const m=await import('../trocr.mjs');local=m.canLocalOCR()?m:null;}catch{local=null;}}return local;};
@@ -407,12 +413,13 @@ async function autoCleanup(){
  const live=()=>check()&&!controller.signal.aborted;
  try{toast('Reading the handwriting on this page…');
   const raw=await ink.getPage(inkDocumentId(doc),pg),latest=await library.get(d);if(!live()||latest?.deleted||!latest.pages.some(p=>p.id===pg))return;
-  const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;
-  const options={objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>toast('Reading '+n+' of '+total+'…')};
+  const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;let started=0;
+  const options={objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>{started||=performance.now();toast('Reading '+n+' of '+total+'…');}};
   const localRun=async(m,download)=>{session=await m.startLocalOCR({allowDownload:download,signal:controller.signal,progress:(done,total)=>toast('Getting the handwriting reader ready · '+Math.round(done/total*100)+'%')});return buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>session.recognize(prepareRecognition(lines,geometry))});};
   let result;
   if(mode==='browser'){const m=await localModel();if(!m)throw Error('Local recognition is unavailable here.');result=await localRun(m,allowDownload);}
-  else {session=new PhoneGemma({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
+  else {session=await openReader({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
+  if(started)logWork('handwriting',{ms:performance.now()-started,backend:mode==='browser'?'cpu':lastTextBackend(),amount:result.attempted});
   if(result.cancelled||!live()){toast('Page changed. No handwriting was changed.');return;}
   if(!result.object){toast(result.failed===result.attempted&&result.failed?'The handwriting could not be read. Nothing was changed.':'No words could be read on this page. Nothing was changed.');}
   else {
@@ -425,13 +432,15 @@ async function autoCleanup(){
  }catch(error){toast(controller.signal.aborted?'Page changed. No handwriting was changed.':String(error?.message||error)+' Nothing was changed.');}
  finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
  };
- // Computers use their own reader; phones use Gemma 4, which also writes the notes.
+ // Smaller computers use a reader of their own; the others and phones use Gemma 4, which also writes the notes.
  if(state.engine!=='gemma'){await promptLocal();return;}
- if(!state.available){toast(state.reason+' Your handwriting is unchanged.');return;}
+ if(!state.available){
+  modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways(),actions(button('Close',close)));return;
+ }
  if(!state.ready){
-  modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this phone and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
-   close();let shown=-1;const installed=await installRecognitionModel(language,{progress:p=>{const n=Math.floor(p.loaded/p.total*100);if(n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}}});
-   if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
+  modal('Read handwriting',el('p','This needs one download of '+sizeText(state.bytes)+': '+(state.part?'the part of Gemma 4 that sees pictures':'Gemma 4, which also writes your meeting notes')+'. Use Wi-Fi if you can. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
+   close();let shown=-1;const watch=ai.onChange(s=>{const p=s.progress,n=p?Math.floor(p.loaded/p.total*100):-1;if(p&&n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}});try{await ai.download();}finally{watch();}
+   const installed=await recognitionStatus(language);if(!ai.state.on)return;if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
   }),'primary')));return;
  }
  await run();
@@ -484,7 +493,9 @@ function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
  const row=(id,name,count)=>{const b=button('',()=>{openFolder=id;renderLibrary();},'folder-row');b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
  const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn');column.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));if(canDelete())column.append(button('+ New folder',createFolder,'folder-new'));
- const head=$('folderHead'),folder=list.find(f=>f.id===openFolder);if(head.contains(document.activeElement)&&head.dataset.id===openFolder)return;head.hidden=!folder||folderLocks.locked(folder.id);head.dataset.id=openFolder;head.replaceChildren();showFolderDoor(folder);if(head.hidden)return;
+ const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
+ // A name or password being typed survives a sync; a button just pressed does not keep the old row.
+ if(head.dataset.id===openFolder&&folder&&!folderLocks.locked(folder.id)&&(typing===head.querySelector('input')||!$('folderDoor').hidden&&$('folderDoor').contains(typing)))return;head.hidden=!folder||folderLocks.locked(folder.id);head.dataset.id=openFolder;head.replaceChildren();showFolderDoor(folder);if(head.hidden)return;
  const name=input(folder.name);name.maxLength=80;name.setAttribute('aria-label','Folder name');name.onkeydown=e=>{if(e.key==='Enter')name.blur();};name.onchange=safe(async()=>{if(!name.value.trim()){name.value=folder.name;return;}await folderUI.materialize(folder);await library.changeFolder(folder.binding,'rename',{id:folder.id,name:name.value.trim()});await refreshLibrary();scheduleSync();});
  const remove=button('×',async()=>{await folderUI.materialize(folder);await library.changeFolder(folder.binding,'delete',{id:folder.id});openFolder='';await refreshLibrary();scheduleSync();toast('Folder removed. Its notebooks are in All notes.');},'icon');remove.title='Remove folder, keep its notebooks';remove.setAttribute('aria-label',remove.title);
  const tool=(glyph,title,fn)=>{const b=button('',fn,'icon');b.append(icon(glyph));b.title=title;b.setAttribute('aria-label',title);return b;};
@@ -529,7 +540,7 @@ function showSort(){for(const b of document.querySelectorAll('[data-sort]')){con
 for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{const by=b.dataset.sort;sorting={by,desc:sorting.by===by?!sorting.desc:by!=='name'};try{localStorage.setItem(SORT_KEY,JSON.stringify(sorting));}catch{}renderLibrary();};
 function renderLibrary(){
  renderFolders();showSort();
- const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
+ const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';row.append(x);}list.append(row);};
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
   card(doc,doc.title,()=>openDoc(doc.id));
@@ -566,6 +577,8 @@ $('closeLibrary').onclick=closeDrawer;
 {const edge=$('drawerEdge'),set=w=>{drawer.width=Math.round(Math.max(300,Math.min(900,w)));showDrawer();};
  edge.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();edge.setPointerCapture(e.pointerId);const move=m=>set(m.clientX-$('library').getBoundingClientRect().left),end=()=>{edge.removeEventListener('pointermove',move);edge.removeEventListener('pointerup',end);edge.removeEventListener('pointercancel',end);saveDrawer();};edge.addEventListener('pointermove',move);edge.addEventListener('pointerup',end);edge.addEventListener('pointercancel',end);});
  edge.addEventListener('keydown',e=>{const d={ArrowLeft:-20,ArrowRight:20}[e.key];if(d){e.preventDefault();set(drawer.width+d);saveDrawer();}});edge.addEventListener('dblclick',()=>{set(400);saveDrawer();});}
+// While the last notebook is still opening the list shows by itself. Once the person uses it, it stays.
+$('library').addEventListener('pointerdown',()=>{if(!wideEnough.matches&&document.body.classList.contains('library-empty'))drawer.over=true;},true);
 wideEnough.addEventListener('change',showDrawer);window.addEventListener('resize',showDrawer);showDrawer();
 $('libraryToggle').onclick=()=>{if(!wideEnough.matches){drawer.over=!drawer.over;showDrawer();return;}slideDrawer(()=>{drawer.open=!drawer.open;saveDrawer();});};
 $('main').addEventListener('pointerdown',e=>{if(!e.target.closest('#libraryToggle'))closeDrawer();},true);$('back').onclick=()=>{drawer.over=true;drawer.open=true;showDrawer();};
@@ -1266,7 +1279,7 @@ async function renderStorage(){
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
-  host.append(el('p','Saved in '+active.name));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
+  host.append(el('p','Saved in '+active.name),el('p','Meeting recordings are copied there too.',{class:'muted small'}));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
   const again=()=>add('Sign in again',()=>storageActionUI.run('Connecting '+active.name,()=>cloud.connect(active.provider,'selected',{})).finally(()=>{scheduleSync(true);return renderStorage();}));
   if(active.provider==='google'&&globalThis.somDesktop?.native&&native?.googleStatus&&!(await native.googleStatus()).signedIn){if(mine!==storageRender)return;again();}
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
@@ -1275,8 +1288,8 @@ async function renderStorage(){
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
  const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
- const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));
- host.append(el('p',google||microsoft?'Sync your notebooks':'Saved on this device'));
+ const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone)&&(phone!=='ios'||(await native?.googleReady?.().catch(()=>null))?.ready===true):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));if(mine!==storageRender)return;
+ host.append(el('p',google||microsoft?'Sync your notebooks and meeting recordings':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
 }
@@ -1292,16 +1305,20 @@ $('cloudOpen').onclick=safe(cloudDialog);
 function languageDialog(){
  const grid=el('div',undefined,{class:'paper-options'}),chosen=primaryLanguage();
  for(const l of LANGUAGES){const b=button(l.label,()=>{setPrimaryLanguage(l.code);showLanguage();close();});b.lang=l.code;b.setAttribute('aria-pressed',String(l.code===chosen));if(l.code===chosen)b.className='primary';grid.append(b);}
- modal('Your language',el('p','Meeting transcripts and summaries are written in this language, whatever is spoken.',{class:'muted'}),grid);
+ // The first time, also say what the app is about to download.
+ const note=el('p','',{class:'muted small'});if(!hasPrimaryLanguage())void aiReady.then(async a=>{if(!a)return;if(!a.checked)await a.refresh();const s=a.state.speech;if(s.possible&&!s.ready)note.textContent='Transcription runs on this device. Its model, '+sizeText(s.bytes)+', downloads once by itself. On mobile data it waits for Wi-Fi.';}).catch(()=>{});
+ modal('Your language',el('p','Meeting transcripts and summaries are written in this language, whatever is spoken.',{class:'muted'}),grid,note);
 }
 function showLanguage(){$('languageOpen').textContent=languageName(primaryLanguage());$('languageOpen').title='Language of transcripts and summaries';}
 $('languageOpen').onclick=languageDialog;showLanguage();
+// Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
+let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,modal,actions,close,toast});ai.whenOff(()=>cleanupTask?.controller.abort());return ai;});
 const tour=createTour({showTab,showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
 $('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
 const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
-$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays local unless you choose private cloud sync. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
+$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays on your device until you connect Google Drive or another storage account. From then on, new and imported meeting recordings are copied to your own storage automatically, along with your notebooks. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
 async function reconcileDriveView(){
  const doc=current;if(!doc)return true;
  try{const updated=await library.get(doc.id);if(!updated||updated.deleted||updated.trashed){if(current?.id===doc.id){await clearCourseView();toast('This notebook was deleted on another device.');hostSend({type:'som-notebooks:error',message:'This notebook was deleted on another device.'});}return false;}
@@ -1414,7 +1431,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}
