@@ -1,0 +1,13 @@
+{
+  "software": "3.29.1.0",
+  "sdk": "6.0.112",
+  "host": "x86_64",
+  "official": "https://developer.remarkable.com/links",
+  "targets": {
+    "rm1": {"name":"reMarkable 1","architecture":"armhf","sha256":"92be8659e60948acd6384ef086df53074a07e9e79ede28d814145f022066399a","touch":"rotate=180"},
+    "rm2": {"name":"reMarkable 2","architecture":"armhf","sha256":"c1b210622ebc3458e332666a0e89ae75686474963b8a3b63f6dba94a462a5724","touch":"rotate=180:invertx"},
+    "ferrari": {"name":"Paper Pro","architecture":"aarch64","sha256":"e517362f102f77e0b140c0ed53a74bea8a3e6fe4048199ea44df7d9af2683ebb","touch":""},
+    "chiappa": {"name":"Paper Pro Move","architecture":"aarch64","sha256":"0e0c1ac4e432de1aada25109e17c2b70a3be3080bd08fda9cc09f080a3434186","touch":""},
+    "tatsu": {"name":"Paper Pure","architecture":"aarch64","sha256":"00d890c04cb08daabd48d7e5f63b02b3e8d1d707efecbe0923cf869c6aaabe21","touch":""}
+  }
+}
