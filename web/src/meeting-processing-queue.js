@@ -10,6 +10,7 @@ import {primaryLanguage} from './primary-language.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,composeBlocks,translateText,summarizeText} from './meeting-compose.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {activeCapture} from './meeting-capture.js';
+import {stayAwake} from './stay-awake.js';
 import {phraseClips,meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
 
 const stopError=()=>new DOMException('Local meeting processing cancelled','AbortError');
@@ -164,7 +165,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   if(active||pausedForCapture||hasCapture()||!pending.size)return;
   const job=[...pending.values()][0];pending.delete(job.key);if(job.revoked){dispose(job);schedule();return;}
   active=job;emit(job,{stage:'Checking Meeting AI'});
-  const work=async()=>{if(!job.revoked&&!pausedForCapture)await process(job);};
+  const work=async()=>{if(!job.revoked&&!pausedForCapture)await stayAwake(()=>process(job));};
   activePromise=globalThis.navigator?.locks?navigator.locks.request('som-processing-'+job.key,{mode:'exclusive'},work):work();
   try{await activePromise;}finally{active=null;activePromise=null;if(job.pause&&!job.revoked&&!job.journal.signal?.aborted){job.pause=false;pending.set(job.key,job);}else dispose(job);emit(job);schedule();}
  }

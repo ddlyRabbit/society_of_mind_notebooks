@@ -116,6 +116,15 @@ public final class GemmaNative extends Plugin {
         JSObject r=new JSObject();r.put("modelId",MODEL);r.put("bytes",SIZE);r.put("runtime",RUNTIME);
         r.put("installed",ready);r.put("verified",ready);r.put("backend",backend);return r;
     }
+    /** The screen stays on while the page asks for it, and only while this app is in front. */
+    @PluginMethod public void keepAwake(PluginCall call){
+        final boolean on=Boolean.TRUE.equals(call.getBoolean("on"));
+        getActivity().runOnUiThread(()->{
+            android.view.Window w=getActivity().getWindow();int flag=android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            if(on)w.addFlags(flag);else w.clearFlags(flag);
+        });
+        call.resolve();
+    }
     @PluginMethod public void probe(PluginCall call){
         String reason=unsupported();JSObject r=new JSObject();r.put("modelId",MODEL);r.put("bytes",SIZE);
         r.put("available",reason==null);r.put("reason",reason);call.resolve(r);

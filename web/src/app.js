@@ -6,6 +6,7 @@ import './native-device.js';
 import {createUpdatesUI} from './updates.js';
 import {createReleasePolicyGate,prepareWebRelease} from './release-policy.js';
 import {cloudConfig} from './config.js';
+import {stayAwake} from './stay-awake.js';
 import {releasePolicyPublicKey,notebooksWebBuild} from './release-policy-config.js';
 import {mountReleasePolicyBanner} from './release-policy-ui.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
@@ -400,7 +401,8 @@ async function autoCleanup(){
   if(await m.modelReady().catch(()=>false)){await run('browser',false);return;}
   modal('Handwriting reader',el('p','This needs one download of '+Math.round(m.DOWNLOAD_SIZE/1e6)+' MB. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',()=>{close();return run('browser',true);},'primary')));
  };
- const run=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
+ const run=(mode,allowDownload)=>stayAwake(()=>read(mode,allowDownload));
+ const read=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
  const controller=new AbortController(),task={docId:d,pageId:pg,controller};cleanupTask=task;let session=null;
  const live=()=>check()&&!controller.signal.aborted;
  try{toast('Reading the handwriting on this page…');

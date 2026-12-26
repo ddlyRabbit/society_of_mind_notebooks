@@ -24,7 +24,11 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     const r=await page.evaluate(async()=>{const m=await import('./src/phone-gemma.js');const p=await m.probePhoneGemma();if(!p.available)throw Error(p.reason);return m.installPhoneGemma({progress:p=>globalThis.journeyProgress(Math.floor(p.loaded/p.total*100))});},null,{timeout:0});
     J.log('PASS Gemma 4 downloaded, checked and tried on both jobs',JSON.stringify(r),Math.round((Date.now()-t)/1000)+' s');memory();
    }
-   else if(step==='handwriting'){await J.handwriting(page);memory();}
+   else if(step==='handwriting'){
+    // Nobody touches the screen while a page is read. With a 30 second limit the phone
+    // would turn it off, and that stops the reading.
+    const limit=ms=>adb('shell','settings','put','system','screen_off_timeout',String(ms));
+    await J.handwriting(page,{reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting'){await J.meeting(page,async page=>{
      await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
