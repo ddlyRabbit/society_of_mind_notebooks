@@ -16,15 +16,21 @@ function pic(name,alt,sizesAttr='100vw',{eager=false}={}){
 }
 const win=(name,alt,s='(max-width:1000px) 92vw, 800px')=>`<div class="win">${pic(name,alt,s)}</div>`;
 const film=(name,alt,cls='win')=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}return `<div class="${cls} film"><video muted loop playsinline preload="none" width="${m.w}" height="${m.h}" poster="/img/${name}.webp" aria-label="${esc(alt)}"><source src="/film/${name}.mp4" type="video/mp4"><source src="/film/${name}.webm" type="video/webm"></video><button class="play" type="button">Play</button></div>`;};
-const stateText={testing:'In final testing',out:'Ready to download'};
 function release(key){const r=releases[key];
- if(r.state!=='out')return key==='ios'?'<p class="state">Coming soon</p>':`<p class="state">${stateText.testing}</p><p class="small">The download appears here on release day.</p>`;
+ if(r.state!=='out')return '<p class="state">Coming soon</p>';
  if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
  return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
+/** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
+const show=(name,alt,steps,note='')=>{const f=film(name,alt);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>${note?`<p class="small gap">${note}</p>`:''}`;};
+const films=JSON.parse(read('films.json'));
 const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
-const facts=releases.facts;delete releases.facts;facts.sync=facts.drive.ubuntu||facts.drive.android;facts.driveLater=facts.drive.ubuntu&&facts.drive.android?'':facts.drive.android?'Google Drive sync works on Android today. Ubuntu gets it in a later update.':facts.drive.ubuntu?'Google Drive sync works on Ubuntu today. Android gets it in a later update.':'Google Drive sync comes in a later update.';
+const facts=releases.facts;delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
+// What syncs today, in one sentence, from what the released apps really do.
+facts.syncApp=facts.drive.ubuntu||android&&facts.drive.android;facts.sync=facts.syncApp||web;
+facts.driveLater=facts.drive.ubuntu?'':web?'Google Drive sync works in the web app today. The Ubuntu app gets it in its next update.':'Google Drive sync comes in the next update.';
+if(!android)facts.androidMeetings=false;
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 function layout(p,body){
  const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;
@@ -59,8 +65,8 @@ ${body.trim()}
 </html>
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
-const PRICE={month:'$0.99',once:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-const T={facts,pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
+const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
+const T={show,films,facts,pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','features','how-it-works','privacy','download','pricing','404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));

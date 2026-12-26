@@ -9,7 +9,7 @@ const S=JSON.parse(fs.readFileSync(path.join(here,'settings.json'),'utf8')),from
 fs.rmSync(out,{recursive:true,force:true});fs.cpSync(web,out,{recursive:true});
 // Not used on the web: phone and Microsoft parts, and the handwriting reader's pages.
 for(const f of ['_headers','trocr-assets.mjs','meeting-runtime-notices','vendor/google-signin-ios.png','vendor/google-signin-ios-dark.png','microsoft-auth-redirect.html','native-pencil-host.js','trocr-worker.mjs','vendor/ocr','vendor/msal-browser-5.32.0.mjs','vendor/msal-redirect-bridge-5.32.0.mjs','vendor/msal-browser-LICENSE.md','vendor/msal-common-LICENSE.md','vendor/apple-signin.png','vendor/apple-signin-white.png'])fs.rmSync(path.join(out,f),{recursive:true,force:true});
-const rel=JSON.parse(fs.readFileSync(path.join(root,'site-src/releases.json'),'utf8')),apps={mac:'soon',...Object.fromEntries(['ubuntu','android','ios','mac','windows'].filter(k=>rel[k]).map(k=>[k,rel[k].state==='out'?'out':'soon']))};
+const rel=JSON.parse(fs.readFileSync(path.join(root,'site-src/releases.json'),'utf8')),apps={mac:'soon',...Object.fromEntries(['ubuntu','android','ios','mac','windows'].filter(k=>rel[k]).map(k=>[k,rel[k].state!=='out'?'soon':rel.facts.drive[k]?'out':'next']))};
 const read=f=>fs.readFileSync(path.join(out,f),'utf8'),write=(f,s)=>fs.writeFileSync(path.join(out,f),s);
 const edit=(f,pairs)=>{let s=read(f);for(const [a,b] of pairs){if(a instanceof RegExp){a.lastIndex=0;if(!a.test(s))throw Error(f+' changed, look at this edit again: '+a);a.lastIndex=0;s=s.replace(a,b);continue;}if(s.split(a).length!==2)throw Error(f+' changed, look at this edit again: '+a.slice(0,90));s=s.replace(a,()=>b);}write(f,s);};
 const EDITS={
@@ -51,7 +51,7 @@ const EDITS={
  'src/meeting-online-capture.js':[["return !mobile&&typeof","return !mobile&&navigator.userAgentData&&typeof"]],
  'src/tour.js':[
   ['Ink to text turns the handwriting on the page into typed text, and Undo brings the ink back.','Undo takes back the last stroke.'],["'#cleanInk'","'#pen'"],
-  ['After Stop, the transcript and summary are made on this device: key points, action items, and open questions with blockers.','The sound is saved in your Google Drive as you go. Open the notebook in the Notebooks app and it writes the transcript and summary there.']],
+  ['After Stop, the transcript and summary are made on this device: key points, action items, and open questions with blockers.','The sound is saved in your Google Drive as you go. The Notebooks app writes the transcript and summary, not this page.']],
  'src/web-google-drive.js':[
   ['fields=user(permissionId,displayName)','fields=user(permissionId,displayName,emailAddress)'],
   ['makeId=()=>crypto.randomUUID()}={}){','makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{}}={}){'],

@@ -3,7 +3,7 @@
 // here, before the page is sent. The country is read from the request Cloudflare
 // already labels, used once and kept nowhere. Runs only on the addresses listed
 // in site/_routes.json.
-const RUPEES = {month: '₹49', once: '₹1,500'};
+const RUPEES = {month: '₹49', once: '₹750'};
 export const priced = (html, country) => country === 'IN'
   ? html.replace(/(<span data-price="(month|once)">)[^<]*(<\/span>)/g, (_, a, k, z) => a + RUPEES[k] + z) : html;
 export async function onRequest({request, next}) {

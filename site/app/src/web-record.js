@@ -15,21 +15,24 @@ const handheld=()=>navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|
 
 // ---- Which app to point to, for the device this page is open on.
 function here(){const u=navigator.userAgent;return /Android/i.test(u)?'android':/iPhone|iPad|iPod/i.test(u)||navigator.maxTouchPoints>1&&/Macintosh/.test(u)?'ios':/Macintosh/.test(u)?'mac':/Windows/.test(u)?'windows':/Linux|X11/.test(u)&&!/CrOS/.test(u)?'ubuntu':'';}
+// 'out': that app can open notebooks from Drive. 'next': it is out, but only its
+// next update signs in to Drive. 'soon': not out yet.
+const anyOpens=()=>Object.values(webApps).includes('out'),NEXT=Object.keys(webApps).filter(k=>webApps[k]==='next');
 const NAMES={ubuntu:'Ubuntu',android:'Android',ios:'iPhone and iPad',mac:'Mac',windows:'Windows'};
 export function appLink(downloads){
  const p=el('p'),mine=here(),out=Object.keys(webApps).filter(k=>webApps[k]==='out'),a=(text,where)=>{const x=el('a',text);x.href=downloads+(where?'#'+where:'');x.target='_blank';x.rel='noopener';return x;};
  if(out.includes(mine))p.append(a('Get Notebooks for '+NAMES[mine],mine));
- else{p.append((mine&&webApps[mine]?'Notebooks for '+NAMES[mine]+' is coming soon. ':'')+(out.length?'You can use it now on '+out.map(k=>NAMES[k]).join(' and ')+'. ':''),a('See the apps',''));}
+ else{p.append((mine&&webApps[mine]==='soon'?'Notebooks for '+NAMES[mine]+' is coming soon. ':'')+(out.length?'You can use it now on '+out.map(k=>NAMES[k]).join(' and ')+'. ':''),a('See the apps',''));}
  return p;
 }
 /** In place of a transcript or summary this browser never makes. */
 export function whatNext(downloads,{recorded,transcript}){
  const box=el('div',null,'meeting-help muted');
- if(!recorded){box.append(el('p','Record here, and the recording is saved in your Google Drive. The transcript and summary are written in the Notebooks app.'));return box;}
- box.append(el('p',transcript?'The summary is written in the Notebooks app. Open this notebook there with the same Google account.':'Your recording is saved in your Google Drive. To get the transcript and summary, open this notebook in the Notebooks app with the same Google account.'),appLink(downloads));return box;
+ if(!recorded){box.append(el('p','Record here, and the recording is saved in your Google Drive. '+(anyOpens()?'The transcript and summary are written in the Notebooks app.':'There is no AI in the web app.')));return box;}
+ box.append(el('p',transcript?'The summary is written in the Notebooks app. Open this notebook there with the same Google account.':anyOpens()?'Your recording is saved in your Google Drive. To get the transcript and summary, open this notebook in the Notebooks app with the same Google account.':'Your recording is saved in your Google Drive. The next update of the Notebooks app'+(NEXT.length?' for '+NEXT.map(k=>NAMES[k]).join(' and '):'')+' opens it from there and writes the transcript and summary.'),appLink(downloads));return box;
 }
 export function noInkText(downloads,{modal,el:make,actions,button,close}){
- modal('Handwriting to text',make('p','The web app keeps your handwriting just as you wrote it. To turn it into text, open this page in the Notebooks app with the same Google account.'),appLink(downloads),actions(button('Close',close,'primary')));
+ modal('Handwriting to text',make('p','The web app keeps your handwriting just as you wrote it. '+(anyOpens()?'To turn it into text, open this page in the Notebooks app with the same Google account.':'The next update of the Notebooks app'+(NEXT.length?' for '+NEXT.map(k=>NAMES[k]).join(' and '):'')+' can open this page from your Drive and turn it into text.')),appLink(downloads),actions(button('Close',close,'primary')));
 }
 
 // ---- Before the first recording in a meeting.

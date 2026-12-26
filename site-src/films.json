@@ -1,0 +1,6 @@
+{
+ "_": "When each step of a film starts, in seconds. The numbers are printed as 'mark' in the capture logs.",
+ "link": {"at": [0, 2, 4, 6], "paper": {"id": "", "title": "", "authors": []}},
+ "meeting": {"at": [0, 2, 7, 12]},
+ "sync": {"at": [0, 5, 8, 12]}
+}
