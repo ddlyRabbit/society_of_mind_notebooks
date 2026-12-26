@@ -1,6 +1,6 @@
 'use strict';
 const {spawn}=require('node:child_process');
-const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard}=electron;
+const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard,systemPreferences}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
 const {Workspace}=require('./workspace.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
@@ -26,7 +26,10 @@ async function start(){
  await app.whenReady();if(process.platform!=='darwin')Menu.setApplicationMenu(null);protocol.handle(SCHEME,fileHandler);const ses=session.defaultSession;
  ses.setPermissionCheckHandler((contents,permission,origin,details)=>contents===win?.webContents&&permission==='media'&&origin.replace(/\/$/,'')===ORIGIN);
  ses.setPermissionRequestHandler(async(contents,permission,callback,details)=>{if(contents!==win?.webContents||permission!=='media'||!trusted(contents.getURL())||!Array.isArray(details.mediaTypes)||details.mediaTypes.length!==1||!CONSENT[details.mediaTypes[0]])return callback(false);
- try{const c=CONSENT[details.mediaTypes[0]],granted=path.join(app.getPath('userData'),c.file);if(await fs.access(granted).then(()=>true,()=>false))return callback(true);const r=await dialog.showMessageBox(win,{type:'question',title:c.title,message:c.message,detail:c.detail+' You will not be asked again.',buttons:['Cancel',c.allow],defaultId:0,cancelId:0});if(r.response===1)await fs.writeFile(granted,'1',{mode:0o600});callback(r.response===1);}catch{callback(false);}});
+ try{const c=CONSENT[details.mediaTypes[0]],granted=path.join(app.getPath('userData'),c.file);
+ // macOS asks by itself, once, in its own words.
+ if(process.platform==='darwin'&&!profileArg)return callback(await systemPreferences.askForMediaAccess(details.mediaTypes[0]==='audio'?'microphone':'camera'));
+ if(await fs.access(granted).then(()=>true,()=>false))return callback(true);const r=await dialog.showMessageBox(win,{type:'question',title:c.title,message:c.message,detail:c.detail+' You will not be asked again.',buttons:['Cancel',c.allow],defaultId:0,cancelId:0});if(r.response===1)await fs.writeFile(granted,'1',{mode:0o600});callback(r.response===1);}catch{callback(false);}});
  // No public web content, authentication in a remote webview, screen capture,
  // arbitrary IPC, or automatic file downloads in this local renderer.
  ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,callback)=>callback({cancel:true}));
@@ -48,7 +51,7 @@ async function start(){
  workspace.googleAuthorize=a=>drive.googleAuthorize(a);workspace.googleDisconnect=()=>drive.googleDisconnect();workspace.googleStatus=()=>drive.googleStatus();
  workspace.addGoogleClient=async()=>{const r=await dialog.showOpenDialog(win,{title:'Choose the client file from Google Cloud',properties:['openFile'],filters:[{name:'Google client file',extensions:['json']}]});if(r.canceled||!r.filePaths[0])return {ok:false};await drive.importClient(r.filePaths[0]);driveReady=true;return {ok:true};};
  workspace.openExternalLink=({url})=>openExternal(url);
- workspace.releasePolicyInfo=async()=>({app:'notebooks',platform:process.platform==='win32'?'windows':'linux',channel:'development',build:1});
+ workspace.releasePolicyInfo=async()=>({app:'notebooks',platform:({win32:'windows',darwin:'macos'})[process.platform]||'linux',channel:'development',build:1});
  ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','addGoogleClient','readClipboard'],()=>workspace);
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','handwritingStatus','readHandwritingFile','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
