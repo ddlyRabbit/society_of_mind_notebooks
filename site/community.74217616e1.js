@@ -63,9 +63,9 @@ const area = (value, max, label, rows = 6) => el('textarea', {rows, maxlength: m
 const bar = el('div', {class: 'who small'});
 function account() {
   bar.replaceChildren(); if (!me.signedIn) return;
-  bar.append(el('span', {}, me.name ? me.name + (me.owner ? ' (owner)' : '') : 'Signed in'), me.ready && button('Rename', async () => { const name = prompt('Public name', me.name); if (name === null) return; me = await ask('PUT', 'me', {name}); account(); await route(); }),
+  bar.append(...[el('span', {}, me.name ? me.name + (me.owner ? ' (owner)' : '') : 'Signed in'), me.ready && button('Rename', async () => { const name = prompt('Public name', me.name); if (name === null) return; me = await ask('PUT', 'me', {name}); account(); await route(); }),
     button('Sign out', async () => { await ask('DELETE', 'session'); me = {signedIn: false}; account(); await route(); }),
-    me.name && button('Delete my account', async () => { if (!confirm('Delete your name, posts and comments for good?')) return; await ask('DELETE', 'me'); me = {signedIn: false}; account(); go('/community'); }));
+    me.name && button('Delete my account', async () => { if (!confirm('Delete your name, posts and comments for good?')) return; await ask('DELETE', 'me'); me = {signedIn: false}; account(); go('/community'); })].filter(Boolean));
 }
 
 // ---- The list
