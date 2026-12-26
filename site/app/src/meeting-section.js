@@ -26,7 +26,7 @@ function detail(title,open=true,...tools){const d=el('details',null,'meeting-det
 function askPerson(title,parts,choices){return new Promise(done=>{
  const d=el('dialog',null,'ask-dialog'),row=el('div',null,'ask-actions');let answer=null;for(const [label,value,primary] of choices)row.append(button(label,()=>{answer=value();d.close();},{primary}));
  d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
-const plainMic=e=>({NotAllowedError:'Allow the microphone for Notebooks, then try again.',NotFoundError:'No microphone found.',NotReadableError:'Another app is using the microphone.'})[e?.name]||String(e?.message||e);
+const plainMic=e=>globalThis.somWeb.plain(e);
 const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
 export async function mount(root,ctx){

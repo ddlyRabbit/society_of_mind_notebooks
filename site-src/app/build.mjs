@@ -30,6 +30,7 @@ const EDITS={
   [" if(!canEditWorkspace()){blockedEdit();return;}\n if(!currentPage())return;const d=current.id"," return toast(globalThis.somWeb.noInkText);const d=current.id"]],
  // Recording stays; everything a model would do is pointed at the installed apps.
  'src/meeting-section.js':[
+  [/const plainMic=e=>.*?;\n/,"const plainMic=e=>globalThis.somWeb.plain(e);\n"],
   ["status.textContent=String(e?.message||e).slice(0,220);};","status.textContent=globalThis.somWeb.plain(e).slice(0,220);};"],
   ["processing:{state:'queued',pack:auto.pack,language:'auto',includeNotes:true,origin:installation}};\n   await save(RECORDINGS,id,meta);captureJournal","};\n   await save(RECORDINGS,id,meta);captureJournal"],
   [/\.\.\.\(localSpeechAllowed&&auto\.enabled\?/g,'...(localSpeechAllowed&&auto.enabled&&!aiStatus.recordsOnly?'],
