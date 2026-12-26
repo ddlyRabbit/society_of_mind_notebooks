@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parent.parent
 NATIVE=ROOT/'native'; BUILD=ROOT/'native-build'; OUT=ROOT/'native-bin'
 SOURCES={
  'speech':('whisper.cpp','96ec4d9823e9d0211944172da35f9f29134af990','4d46e659151f31535b3947e322a58b0c604d3cbe93dfb284294e989a19d25ad7'),
- 'qwen':('llama.cpp','7fe450e19305b828c199d602c23a8337aaa1f03b','a6861d549427f814dc591c439e08206f67ffaba0248344d421589abf18199e67'),
+ 'text':('llama.cpp','7fe450e19305b828c199d602c23a8337aaa1f03b','a6861d549427f814dc591c439e08206f67ffaba0248344d421589abf18199e67'),
 }
 def sha(p):
  h=hashlib.sha256()
