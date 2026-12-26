@@ -69,7 +69,14 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 { // Films play only on screen, never with reduced motion, and can always be stopped.
  for(const box of $$('.film')){const f=$('video',box),b=$('.play',box);let asked=null;const label=()=>{b.textContent=f.paused?'Play':'Pause';};f.addEventListener('play',label);f.addEventListener('pause',label);
   b.onclick=()=>{asked=f.paused;if(f.paused)void f.play();else f.pause();};label();
-  const o=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){if(asked!==false&&(!calm()||asked))f.play().catch(()=>{});}else if(!f.paused){f.pause();}}},{threshold:.45});o.observe(box);}
+  const o=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){if(asked!==false&&(!calm()||asked))f.play().catch(()=>{});}else if(!f.paused){f.pause();}}},{threshold:.45});o.observe(box);
+  if(f.dataset.tall&&matchMedia('(max-width:600px)').matches)f.poster=f.dataset.tall;
+  // The steps beside a film light up as it plays. A press on one jumps there.
+  const cue=$('.cue',box.parentElement);if(cue&&box.parentElement.classList.contains('show')){const items=$$('li',cue),at=items.map(i=>Number(i.dataset.at));
+   const mark=()=>{let n=0;at.forEach((t,i)=>{if(f.currentTime>=t-.05)n=i;});items.forEach((x,i)=>x.classList.toggle('on',i===n));};
+   items.forEach((x,i)=>{const h=$('h3',x),go=document.createElement('button');go.type='button';go.textContent=h.textContent;h.replaceChildren(go);go.onclick=()=>{const jump=()=>{f.currentTime=at[i]+.02;mark();};if(f.readyState)jump();else{f.addEventListener('loadedmetadata',jump,{once:true});f.load();}if(!calm()){asked=true;void f.play().catch(()=>{});}};});
+   f.addEventListener('timeupdate',mark);f.addEventListener('seeked',mark);mark();}
+ }
 }
 { // One long notebook.
  const long=$('.long'),reel=$('.reel');
