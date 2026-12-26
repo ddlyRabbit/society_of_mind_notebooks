@@ -29,6 +29,8 @@ const marks=new Map(),stamp=h=>h.replace(/\/(?:img|film)\/[\w.-]+\.(?:webp|png|j
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>`;};
+/** A film with one large point at a time beside it. The words move on with the film. */
+const reel=(name,alt,at,points)=>{const f=film(name,alt);if(!f)return '';if(at.length!==points.length)throw Error('Every point of '+name+' needs a time');const n=i=>String(i+1).padStart(2,'0');return `<div class="reelshow"><div class="points"><ol>${points.map(([k,h,t],i)=>`<li data-at="${at[i]}"${i?'':' class="on"'}><p class="key">${n(i)} / ${k}</p><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol><div class="marks">${points.map(([k],i)=>`<button type="button" aria-label="${n(i)} ${k}"><i></i></button>`).join('')}</div></div>${f}</div>`;};
 const films=JSON.parse(read('films.json'));
 // "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
 const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
@@ -76,7 +78,7 @@ ${body.trim()}
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-const T={legal,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));

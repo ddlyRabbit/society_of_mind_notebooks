@@ -4,7 +4,7 @@ const row=(job,model,size,needs)=>`<tr><th scope="row">${job}</th><td data-l="Mo
 export const body=({pic,win,film,show,films,facts:f})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="scope" aria-hidden="true"></canvas><div class="wrap"><h1>It all happens where you are</h1><p class="lede">Your own device does the work, with or without internet.</p></div></section>
 
-<section class="band night"><div class="wrap"><div class="head"><h2>Meetings recorded right in your notebook</h2></div>
+<section class="band tint"><div class="wrap"><div class="head"><h2>Meetings recorded right in your notebook</h2></div>
 ${show('film-meeting','The app recording a meeting, then writing its transcript and summary',[[films.meeting.at[1],'You talk','Nothing else joins.'],[films.meeting.at[2],'You press Stop','Silence is skipped, speech becomes text, other languages are translated.'],[films.meeting.at[3],'The notes are on the page','Picked from real lines of the transcript. Edit anything.']],true)}</div></section>
 
 <section class="band" id="sync"><div class="wrap"><div class="head"><h2>One notebook, two devices</h2><p class="lede">Each device adds small files to your Drive and never overwrites the other’s.</p></div>
@@ -18,7 +18,7 @@ ${row('Meeting transcript','Whisper large v3 turbo','0.6 GB','5 GB of memory'+(f
 ${row('Meeting summary','Gemma 4 E4B','4.6 GB'+(f.android?`, ${f.androidModelGB} GB on Android`:''),'12 GB of memory. A graphics card makes it faster.')}
 ${row('Handwriting to text','Gemma 4 E4B, the same one','0.6 GB more','12 GB of memory')}</tbody></table></div></section>
 
-${(x=>x&&`<section class="band night" id="chat"><div class="wrap"><div class="head"><h2>Rather use ChatGPT or Claude?</h2></div>
+${(x=>x&&`<section class="band" id="chat"><div class="wrap"><div class="head"><h2>Rather use ChatGPT or Claude?</h2></div>
 ${x}</div></section>`)(show('film-copy','A transcript copied in the app, pasted into a chat window, and the answer pasted back as the summary',[[films.copy.at[0],'Copy transcript','One press in the meeting.'],[films.copy.at[1],'Paste it there','Into ChatGPT or Claude.'],[films.copy.at[3],'Paste summary','It sorts itself into the lists.']]))}
 
-<section class="band"><div class="wrap close"><h2>Who can see any of it?</h2><a class="btn" href="/privacy">Your data</a></div></section>`;
+<section class="band tint"><div class="wrap close"><h2>Who can see any of it?</h2><a class="btn" href="/privacy">Your data</a></div></section>`;

@@ -13,7 +13,7 @@ function fillNib(ctx,pts,radius,X,Y){
 }
 const css=getComputedStyle(document.documentElement),probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
 const resolve=v=>{probe.style.color=v;const c=getComputedStyle(probe).color;return c;};
-const TOKENS={ink:'var(--ink)',soft:'var(--soft)',plum:'var(--link)',amber:'var(--amber)',mark:'#FFC21F',moon:'var(--moon)'};
+const TOKENS={ink:'var(--ink)',soft:'var(--soft)',plum:'var(--link)',amber:'var(--amber)',mark:'#FFC21F',moon:'var(--ink)'};
 const still=matchMedia('(prefers-reduced-motion: reduce)'),$=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelectorAll(q)];
 const colour=c=>TOKENS[c]?resolve(TOKENS[c]):c;
 /** Draws one stroke, or the part of it from point a to point b. box: where the unit square of the drawing sits. */
@@ -77,6 +77,11 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
    const mark=()=>{let n=0;at.forEach((t,i)=>{if(f.currentTime>=t-.05)n=i;});items.forEach((x,i)=>x.classList.toggle('on',i===n));};
    items.forEach((x,i)=>{const h=$('h3',x),go=document.createElement('button');go.type='button';go.textContent=h.textContent;h.replaceChildren(go);go.onclick=()=>{const jump=()=>{f.currentTime=at[i]+.02;mark();};if(f.readyState)jump();else{f.addEventListener('loadedmetadata',jump,{once:true});f.load();}if(!calm()){asked=true;void f.play().catch(()=>{});}};});
    f.addEventListener('timeupdate',mark);f.addEventListener('seeked',mark);mark();}
+  // One large point at a time: the old one leaves upwards as the next comes in, together with the film.
+  const points=$$('.points li',box.parentElement);if(points.length&&box.parentElement.classList.contains('reelshow')){const at=points.map(p=>Number(p.dataset.at)),marks=$$('.marks button',box.parentElement);let raf=0;
+   const now=()=>{const t=f.currentTime,end=f.duration||at.at(-1)+4;let n=0;at.forEach((a,i)=>{if(t>=a)n=i;});points.forEach((p,i)=>{p.className=i===n?'on':i<n?'past':'';});marks.forEach((m,i)=>{m.toggleAttribute('aria-current',i===n);m.firstElementChild.style.setProperty('--n',i<n?1:i>n?0:f.paused&&!t?1:Math.min(1,(t-at[i])/((at[i+1]??end)-at[i])));});};
+   const run=()=>{now();raf=f.paused?0:requestAnimationFrame(run);};f.addEventListener('play',()=>{cancelAnimationFrame(raf);run();});f.addEventListener('seeked',now);
+   marks.forEach((m,i)=>{m.onclick=()=>{const jump=()=>{f.currentTime=i?at[i]+.3:0;};if(f.readyState)jump();else{f.addEventListener('loadedmetadata',jump,{once:true});f.load();}if(!calm()){asked=true;void f.play().catch(()=>{});}};});now();}
  }
 }
 { // One long notebook.

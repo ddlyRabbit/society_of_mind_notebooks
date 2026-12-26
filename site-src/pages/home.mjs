@@ -1,6 +1,6 @@
 export const meta={title:'Notebooks: one long notebook that stays yours',description:'Write by hand, type, mark up PDFs and turn meetings into notes. Notebooks works offline and keeps everything on your own device.',
  ld:{'@context':'https://schema.org','@type':'SoftwareApplication',name:'Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:'Ubuntu, Web',url:'https://notebooks.societyofmind.co/',publisher:{'@type':'Organization',name:'Society of Mind',url:'https://societyofmind.co'}}};
-export const body=({facts,releases,pic,win,film,show,films,money,anyOut})=>`
+export const body=({facts,releases,pic,win,film,show,reel,films,money,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Offline, on your own device.</p>
@@ -25,26 +25,32 @@ export const body=({facts,releases,pic,win,film,show,films,money,anyOut})=>`
 <div class="stack"><h2>Rough hand in, neat text out</h2><p class="lede">Your handwriting becomes text you can edit and search. Undo brings the ink back.</p></div>
 <div class="win"><div class="ba">${pic('desk-ink-before','Three lines in hurried handwriting about things to pack','(max-width:1000px) 92vw, 780px')}<div class="after">${pic('desk-ink-after','The same three lines as neat text','(max-width:1000px) 92vw, 780px')}</div><input type="range" min="0" max="100" value="50" aria-label="Compare the handwriting with the text"><span class="bar"></span></div></div></div></section>
 
-<section class="band night"><div class="wrap"><div class="head"><h2>Press Record. Leave with notes.</h2><p class="lede">Transcript and summary, written on your own ${facts.androidMeetings?'device':'computer'}. No bot joins.</p></div>
+<section class="band tint"><div class="wrap"><div class="head"><h2>Press Record. Leave with notes.</h2><p class="lede">Transcript and summary, written on your own ${facts.androidMeetings?'device':'computer'}. No bot joins.</p></div>
 ${show('film-meeting','The app recording a meeting, then writing its transcript and summary',[[films.meeting.at[1],'Press Record','It starts at once.'],[films.meeting.at[2],'Press Stop','Transcript and summary write themselves.'],[films.meeting.at[3],'Read it on the page','Your own notes above and below.']])}</div></section>
 
-<section class="band tint" id="paste"><div class="wrap"><div class="head"><h2>Paste a link. Keep the paper.</h2><p class="lede">Any public PDF or web page, saved as a PDF you can write on.</p></div>
+<section class="band" id="paste"><div class="wrap"><div class="head"><h2>Paste a link. Keep the paper.</h2><p class="lede">Any public PDF or web page, saved as a PDF you can write on.</p></div>
 ${show('film-link','A link to an arXiv paper pasted into the library, saved as a PDF, opened and marked up with a pen',[[films.link.at[0],'Paste the link','A PDF or a web page.'],[films.link.at[1],'Press Import','It lands in your folder.'],[films.link.at[3],'Write on it','The original never changes.']])}</div></section>
 
-<section class="band"><div class="wrap"><div class="head"><h2>All your notes and PDFs in one library</h2></div><div class="gallery">
+<section class="band tint"><div class="wrap"><div class="head"><h2>All your notes and PDFs in one library</h2></div><div class="gallery">
 <figure class="big">${win('desk-library','The library open beside a notebook, with folders on the left and notebooks and PDFs on the right','(max-width:1320px) 90vw, 1200px')}<figcaption><h3>A library you can hold in your head</h3><p>Drag to sort. Bring in your Obsidian notes, folders and all.</p></figcaption></figure>
 <figure>${win('desk-pdf','A PDF handout about the Moon with a yellow highlight and a handwritten note','(max-width:760px) 90vw, 580px')}<figcaption><h3>Write straight on PDFs</h3><p>The original stays as it was.</p></figcaption></figure>
 <figure>${win('desk-search','The word mirror typed in search, with one notebook found and the matching text shown','(max-width:760px) 90vw, 580px')}<figcaption><h3>Find the word, not the file</h3><p>Searches typed notes, tables and PDFs.</p></figcaption></figure>
 </div></div></section>
 
-<section class="band tint" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?'Ubuntu, Android, reMarkable and any browser. iPhone, iPad and Mac are coming.':'Ubuntu, reMarkable and any browser. Android, iPhone, iPad and Mac are coming.'}</p></div>
+<section class="band" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?'Ubuntu, Android, reMarkable and any browser. iPhone, iPad and Mac are coming.':'Ubuntu, reMarkable and any browser. Android, iPhone, iPad and Mac are coming.'}</p></div>
 ${facts.sync?show('film-sync','A line written by hand on a phone appears on a laptop, and a line typed on the laptop appears on the phone',[[films.sync.at[0],'Write on one','Saved there first, even offline.'],[films.sync.at[1],'It goes to your Drive','Not a server of ours.'],[films.sync.at[2],'It’s on the other','Ink, text, PDFs, recordings.']]):''}
 <div class="trio gap2">${win('desk-notebook','The notebook on an Ubuntu computer','(max-width:760px) 90vw, 700px')}<div class="hand tab">${pic('tablet-notebook-top','The same notebook on a tablet','(max-width:760px) 60vw, 330px')}</div>${film('film-phone','The same notebook being scrolled on a phone','hand')}</div>
-<div class="slate" id="remarkable"><div class="head"><h2>Now on reMarkable. Just you and the page.</h2><p class="lede">For reMarkable 1 and 2, in sync with everything else.</p></div>
-${show('film-remarkable','Notebooks on a reMarkable tablet: the library, a PDF being marked up and a Moon drawn with the Marker',[[films.remarkable.at[0],'One library','Through your own Google Drive.'],[films.remarkable.at[1],'Mark up PDFs','Export a marked copy.'],[films.remarkable.at[2],'Made for the Marker','Draw, highlight, erase, undo.']])}</div></div></section>
+<div class="slate" id="remarkable"><div class="head"><h2>Now on reMarkable</h2><p class="lede">For reMarkable 1 and 2, in sync with everything else.</p></div>
+${reel('film-remarkable','Notebooks on a reMarkable tablet, shown through six points: sync, PDFs, meetings, folders, writing and focus',films.remarkable.at,[
+['Cross-platform sync','One library.<br>Across devices.','Connect Google Drive on your phone. Keep notebooks and annotated PDFs in sync.'],
+['PDF annotation','Read. Mark.<br>Remember.','Annotate PDFs directly and export a marked‑up copy.'],
+['Meetings','Keep the<br>conversation.','Review meeting summaries and transcripts from your companion app.'],
+['Organise','Your notebooks.<br>One home.','Organise notes and PDFs in folders, then find any notebook by name.'],
+['Write','Made for the<br>Marker.','Draw, highlight, erase and undo. Capture an idea exactly as it comes.'],
+['Focus','Just you<br>and the page.','Hide the toolbar for a clean canvas. Swipe sideways to turn pages.']])}</div></div></section>
 
-<section class="band night"><div class="wrap"><div class="head"><h2>We don’t have your notes</h2><p class="lede">They live on your device${facts.sync?', and in your own Google Drive if you sync':''}. No server of ours.</p></div>
+<section class="band tint"><div class="wrap"><div class="head"><h2>We don’t have your notes</h2><p class="lede">They live on your device${facts.sync?', and in your own Google Drive if you sync':''}. No server of ours.</p></div>
 <div class="map"><div class="box"><h3>Your device</h3><ul><li>Handwriting</li><li>Typed notes</li><li>PDFs</li><li>Recordings</li><li>Transcripts</li><li>Search index</li><li>AI models</li></ul></div><div class="lane" aria-hidden="true"></div><div class="box"><h3>Your Google Drive</h3><p>${facts.sync?'Optional.':'Coming later, and optional.'} The app sees only the files it made or you opened with it.</p></div></div>
 <div class="row gap"><a class="btn" href="/privacy">What leaves your device, and when</a></div></div></section>
 
-<section class="band tint"><div class="wrap close"><h2>Free forever without sync</h2><p class="lede">Sync: three months free, then ${money('month')} a month, or ${money('once')} once for a perpetual licence.</p><div class="row"><a class="btn" href="/pricing">See pricing</a><a class="btn line" href="/download">Downloads</a></div></div></section>`;
+<section class="band"><div class="wrap close"><h2>Free forever without sync</h2><p class="lede">Sync: three months free, then ${money('month')} a month, or ${money('once')} once for a perpetual licence.</p><div class="row"><a class="btn" href="/pricing">See pricing</a><a class="btn line" href="/download">Downloads</a></div></div></section>`;
