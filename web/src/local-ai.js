@@ -2,7 +2,7 @@
 // Everything else (the model that writes summaries, and handwriting to text) is this
 // person's choice, for this device alone: the choice is kept here and never synced.
 import {stayAwake} from './stay-awake.js';
-import {TEXT_MODELS,isTextModel} from './text-models.js';
+import {TEXT_MODELS,isTextModel,GEMMA_PICTURES} from './text-models.js';
 import {speedLines} from './speed-log.js';
 const KEY='som.localAI.v1',MB=1e6;
 /** The one place that says whether this app has AI models at all. A browser has none. */
@@ -18,8 +18,8 @@ async function readNetwork(){
  const api=native()?.GemmaNative;if(!api?.network)return {online:true,metered:false};
  try{const n=await api.network();return {online:n?.online===true,metered:n?.metered!==false};}catch{return {online:true,metered:true};}
 }
-// Where Gemma reads handwriting itself, there is no second model to fetch.
-const loadReader=async()=>{if(globalThis.somDesktop?.handwriting==='gemma')return null;const m=await import('../trocr.mjs');return desktop()&&m.canLocalOCR()?m:null;};
+// Where Gemma reads handwriting itself, its reader is one more file of Gemma.
+const loadReader=async()=>{if(globalThis.somDesktop?.handwriting==='gemma'){const {modelReady,downloadReader}=await import('../trocr-assets.mjs');return {DOWNLOAD_SIZE:GEMMA_PICTURES,modelReady,downloadReader};}const m=await import('../trocr.mjs');return desktop()&&m.canLocalOCR()?m:null;};
 async function erase(){const api=desktop()?native()?.MeetingInferenceNative:native()?.GemmaNative,call=api?.removeModels||api?.remove;return call?call.call(api,{}):{freed:0,left:0};}
 export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader,removeAll=erase,network=readNetwork,store=globalThis.localStorage,wake=stayAwake,wait=(ms,fn)=>setTimeout(fn,ms)}){
  const listeners=new Set(),stops=new Set();

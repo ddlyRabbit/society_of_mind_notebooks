@@ -121,6 +121,20 @@ extern "C" SOM_QWEN_API int32_t som_qwen_select(const char *model,const char *pr
  }catch(...){return -11;}
 }
 
+#ifndef __APPLE__
+extern "C" SOM_QWEN_API uint64_t som_qwen_card(char *name,size_t capacity){
+ std::lock_guard<std::mutex> lock(engine);uint64_t most=0;if(name&&capacity)name[0]='\0';
+ try{llama_log_set(discard,nullptr);
+  for(size_t i=0;i<ggml_backend_dev_count();i++){
+   ggml_backend_dev_t d=ggml_backend_dev_get(i);if(ggml_backend_dev_type(d)!=GGML_BACKEND_DEVICE_TYPE_GPU)continue;
+   size_t unused=0,total=0;ggml_backend_dev_memory(d,&unused,&total);if(total<=most)continue;most=total;
+   const char *text=ggml_backend_dev_description(d);if(name&&capacity&&text){std::strncpy(name,text,capacity-1);name[capacity-1]='\0';}
+  }
+ }catch(...){return 0;}
+ return most;
+}
+#endif
+
 #ifdef SOM_QWEN_PICTURES
 /** Reads one PNG or JPEG. The prompt holds one <__media__> where the picture belongs. */
 extern "C" SOM_QWEN_API int32_t som_qwen_read(const char *model,const char *projector,const char *prompt,const char *grammar,const unsigned char *picture,size_t bytes,int32_t metal,som_qwen_cancel cancel,void *context,char *output,size_t capacity,int32_t *backend){

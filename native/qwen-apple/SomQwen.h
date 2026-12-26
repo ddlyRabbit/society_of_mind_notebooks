@@ -14,6 +14,10 @@ typedef int32_t (*som_qwen_cancel)(void *context);
 // Uses the exact verified local model and a bounded fixed-purpose prompt.
 // Returns no raw logs. Backend: 1 = native CPU, 2 = Metal layer offload proved.
 SOM_QWEN_API int32_t som_qwen_select(const char *model, const char *prompt, const char *grammar, int32_t metal, som_qwen_cancel cancel, void *context, char *output, size_t capacity, int32_t *backend);
+#ifndef __APPLE__
+// The memory of the largest separate graphics card in bytes, and its name. 0 when there is none.
+SOM_QWEN_API uint64_t som_qwen_card(char *name, size_t capacity);
+#endif
 #ifdef SOM_QWEN_PICTURES
 // The same model and its picture part answer about one PNG or JPEG of at most 4 MB.
 SOM_QWEN_API int32_t som_qwen_read(const char *model, const char *projector, const char *prompt, const char *grammar, const unsigned char *picture, size_t bytes, int32_t metal, som_qwen_cancel cancel, void *context, char *output, size_t capacity, int32_t *backend);

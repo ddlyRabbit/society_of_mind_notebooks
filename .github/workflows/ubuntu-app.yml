@@ -163,6 +163,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: ubuntu-journey, path: /home/runner/shots}
+  # Gemma reads handwriting on computers with a graphics card. There is none here, so the
+  # test asks for it by name and the processor does the work.
+  gemma-reader:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, PROFILE: /home/runner/reader, SHOTS: /home/runner/shots, SOM_TEST_READER: gemma}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/download-artifact@v4
+        with: {name: ubuntu-deb, path: new}
+      - run: |
+          cd desktop && npm ci --no-audit --no-fund --ignore-scripts; mkdir -p "$SHOTS"
+          sudo apt-get update && sudo apt-get install -y xvfb ../new/*.deb
+          /opt/Notebooks/resources/native-bin/som-desktop-qwen-vulkan --card
+      - run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs first handwriting local-ai-off
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ubuntu-gemma-reader, path: /home/runner/shots}
   # A released package, as people download it, on a computer with little memory.
   small-computer:
     if: ${{ inputs.released }}

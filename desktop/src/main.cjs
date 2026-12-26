@@ -40,11 +40,12 @@ async function start(){
  // readiness. Production remains unset pending signed admission.
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
  models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,/* a test profile can try a Mac's way of reading handwriting on another computer */...(profileArg&&process.env.SOM_TEST_READER==='gemma'?{text:'gemma',pictures:true}:{}),emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
+ const reader=models.chooseReader().catch(()=>false);/* the page asks for it as it opens */
  updates=new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
  // The client file can ship inside the app, or be added once by the user.
  const secrets=new SecretStore({dir:path.join(dir,'secrets'),safeStorage});drive=new GoogleDrive({secrets,openExternal,clientFiles:[path.join(dir,'google-client.json'),...(app.isPackaged?[path.join(process.resourcesPath,'google-client.json')]:[path.resolve(__dirname,'../google-client.json')])]});driveReady=await drive.configured();
- ipcMain.on('som:handwriting-reader',event=>{try{check(event);event.returnValue=models.pictures?'gemma':'trocr';}catch{event.returnValue='trocr';}});
+ ipcMain.on('som:handwriting-reader',event=>{try{check(event);event.returnValue=models.pictures===true?'gemma':'trocr';}catch{event.returnValue='trocr';}});
  ipcMain.on('som:cloud-ready',event=>{try{check(event);event.returnValue=driveReady;}catch{event.returnValue=false;}});
  workspace.getSecret=async({key})=>({value:await secrets.get(key)});workspace.setSecret=async({key,value})=>{await secrets.set(key,value);return {ok:true};};workspace.deleteSecret=async({key})=>{await secrets.delete(key);return {ok:true};};
  // Text only, and only when the person clicks Paste summary in this window.
@@ -65,7 +66,7 @@ async function start(){
  win.on('close',e=>{if(!app.__closing){e.preventDefault();const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close();win.close();};
   // Only interrupt when closing would actually lose work.
   void win.webContents.executeJavaScript('window.notebooksBusy?.()!==false').catch(()=>false).then(async busy=>busy?dialog.showMessageBox(win,{type:'question',title:'Close Notebooks?',message:'A recording or meeting notes are still in progress. Close anyway?',buttons:['Keep open','Close'],defaultId:0,cancelId:0}):{response:1}).then(r=>r.response===1?finish():undefined);}});
- await win.loadURL(URL);win.show();
+ await reader;await win.loadURL(URL);win.show();
 }
 if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});start().catch(()=>{app.quit();});}
 app.on('window-all-closed',()=>app.quit());

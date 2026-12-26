@@ -1,7 +1,7 @@
 // Optional Apple native local inference. Core editor/recording/portable model
 // paths remain independent when this platform bridge is absent or unsupported.
 import {noteSpeechChip,noteTextBackend} from './speed-log.js';
-import {TEXT_MODELS,isTextModel,isTextSize} from './text-models.js';
+import {TEXT_MODELS,isTextModel} from './text-models.js';
 import {readingRequest,readingText} from './phone-gemma.js';
 import {suggestSpeakers} from './meeting-model.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
@@ -98,7 +98,7 @@ function checkedEvidence(rows){
  const json=JSON.stringify(result);if(new TextEncoder().encode(json).length>10000)throw Error('Local summary evidence exceeds source limit.');return {ids,json};
 }
 export class AppleQwenSummary extends NativeSpeech{
- constructor({modelId='qwen3.5-2b',bytes=TEXT_MODELS[modelId].bytes,...options}={}){super(options);this.modelId=modelId;this.bytes=bytes;}
+ constructor({modelId='qwen3.5-2b',...options}={}){super(options);this.modelId=modelId;this.bytes=TEXT_MODELS[modelId].bytes;}
  async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!==this.modelId||r.bytes!==this.bytes)throw Error('Unexpected local text model');return {modelId:r.modelId,bytes:r.bytes,installed:r.installed===true&&r.verified===true&&r.runtimeVerified===true,verified:r.verified===true&&r.runtimeVerified===true,runtimeVerified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
  async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!==this.modelId||r.bytes!==this.bytes||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('The meeting notes model did not pass its check.');return {modelId:r.modelId,bytes:r.bytes,installed:true,verified:true,runtimeVerified:true,backend:r.backend};}
  async selectSources(entries){const {ids,json}=checkedEvidence(entries),r=await this.call('selectSummary',{evidenceJSON:json});const selection=r?.selection;
@@ -106,7 +106,7 @@ export class AppleQwenSummary extends NativeSpeech{
   return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
  }
  async generate({prompt,grammar}){const r=await this.call('generate',{prompt,grammar});if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return r.text;}
- /** One picture of handwriting, on a Mac. The same questions as on a phone. */
+ /** One picture of handwriting, on a computer. The same questions as on a phone. */
  async readHandwriting(png,language,options){
   const {system,user,regex}=readingRequest(language,options),r=await this.call('readPicture',{system,user,png,grammar:'root ::= '+regex.replace('{1,2000}','+')},180000);
   if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return readingText(r.text);
@@ -115,8 +115,8 @@ export class AppleQwenSummary extends NativeSpeech{
 }
 export async function probeAppleQwenSummary(){
  const api=bridge();if(!api?.summaryCapability||!api.summaryStatus||!api.installSummary||!api.selectSummary||!api.releaseSummary||!api.cancel)return {available:false};
- try{const r=await timed(api.summaryCapability(),10000);if(r?.compiled!==true||!isTextModel(r.modelId)||!isTextSize(r.modelId,r.bytes))return {available:false};
+ try{const r=await timed(api.summaryCapability(),10000);if(r?.compiled!==true||!isTextModel(r.modelId)||r.bytes!==TEXT_MODELS[r.modelId].bytes)return {available:false};
   const candidate=r.runtimeCandidate===true,buildVerified=candidate&&r.runtimeBuildVerified===true&&r.available===true;
-  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:r.modelId,bytes:r.bytes,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new AppleQwenSummary({...options,modelId:r.modelId,bytes:r.bytes})}:{})};
+  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:r.modelId,bytes:r.bytes,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new AppleQwenSummary({...options,modelId:r.modelId})}:{})};
  }catch{return {available:false};}
 }

@@ -1,4 +1,5 @@
 import {ensureFonts} from './fonts.js';
+import {GEMMA_PICTURES} from './text-models.js';
 import {onPhone,PhoneGemma,phoneReadingStatus,installPhoneGemma} from './phone-gemma.js';
 // Optional on-device transcription; no note content leaves the device for OCR.
 // Original strokes are never changed here. The caller reviews the text and inserts an editable copy.
@@ -12,26 +13,30 @@ const norm=(value)=>finite(value)&&value>=0&&value<=1;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 // Android and iPhone read handwriting with Gemma 4, the model that also writes the
 // meeting notes. Everywhere else the reader in trocr.mjs is used by the callers.
-/** True where Gemma reads handwriting: phones, and Macs that run it. */
+/** True where Gemma reads handwriting: phones, and computers that run it well. */
 export const readsWithGemma=()=>onPhone()||globalThis.somDesktop?.handwriting==='gemma';
-const onMac=async()=>(await import('./meeting-native-inference.js')).probeAppleQwenSummary();
+const onComputer=async()=>(await import('./meeting-native-inference.js')).probeAppleQwenSummary();
 /** One open model for many lines, so that it starts only once. The caller stops it. */
 export async function openReader({signal}={}){
   if(onPhone())return new PhoneGemma({signal});
-  const p=await onMac();if(!p.available)throw Error('Gemma 4 is not available on this device');return p.create({signal});
+  const p=await onComputer();if(!p.available)throw Error('Gemma 4 is not available on this device');return p.create({signal});
 }
 export async function recognitionStatus(language='en-US'){
   lang(language);
   if(!onPhone()&&readsWithGemma()){
-    const p=await onMac();if(!p.available)return {available:false,ready:false,requiresDownload:false,engine:'gemma',reason:'Gemma 4 could not be started on this computer.'};
-    const model=p.create({});try{const s=await model.status();return {available:true,ready:s.installed,requiresDownload:!s.installed,engine:'gemma',bytes:p.bytes};}finally{model.stop();}
+    const p=await onComputer();if(!p.available)return {available:false,ready:false,requiresDownload:false,engine:'gemma',reason:'Gemma 4 could not be started on this computer.'};
+    const model=p.create({});try{const s=await model.status(),eyes=await (await import('../trocr-assets.mjs')).modelReady(),ready=s.installed&&eyes;return {available:true,ready,requiresDownload:!ready,engine:'gemma',bytes:(s.installed?0:p.bytes)+(eyes?0:GEMMA_PICTURES),...(s.installed?{part:true}:{})};}finally{model.stop();}
   }
   return onPhone()?phoneReadingStatus():{available:false,ready:false,requiresDownload:false,engine:'manual'};
 }
 export async function installRecognitionModel(language='en-US',{signal,progress}={}){
   lang(language);if(!readsWithGemma())throw Error('Automatic handwriting recognition is unavailable on this device.');
   // Must be called only after user explicitly accepts the model download.
-  if(!onPhone()){const model=await openReader({signal});try{await model.install(progress);}finally{model.stop();}return recognitionStatus(language);}
+  if(!onPhone()){
+    const m=await import('../trocr-assets.mjs'),model=await openReader({signal});
+    try{if(!(await model.status()).installed)await model.install(progress);}finally{model.stop();}
+    if(!await m.modelReady())await m.downloadReader({signal,progress:(loaded,total)=>progress?.({loaded,total})});return recognitionStatus(language);
+  }
   await installPhoneGemma({signal,progress});
   return phoneReadingStatus();
 }

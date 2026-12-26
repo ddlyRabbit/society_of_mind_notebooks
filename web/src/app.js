@@ -430,13 +430,13 @@ async function autoCleanup(){
  }catch(error){toast(controller.signal.aborted?'Page changed. No handwriting was changed.':String(error?.message||error)+' Nothing was changed.');}
  finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
  };
- // Ubuntu uses its own reader; phones and Macs use Gemma 4, which also writes the notes.
+ // Smaller computers use a reader of their own; the others and phones use Gemma 4, which also writes the notes.
  if(state.engine!=='gemma'){await promptLocal();return;}
  if(!state.available){
   modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways(),actions(button('Close',close)));return;
  }
  if(!state.ready){
-  modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
+  modal('Read handwriting',el('p','This needs one download of '+sizeText(state.bytes)+': '+(state.part?'the part of Gemma 4 that sees pictures':'Gemma 4, which also writes your meeting notes')+'. Use Wi-Fi if you can. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
    close();let shown=-1;const watch=ai.onChange(s=>{const p=s.progress,n=p?Math.floor(p.loaded/p.total*100):-1;if(p&&n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}});try{await ai.download();}finally{watch();}
    const installed=await recognitionStatus(language);if(!ai.state.on)return;if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
   }),'primary')));return;

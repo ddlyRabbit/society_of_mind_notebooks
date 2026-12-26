@@ -12,33 +12,8 @@ concurrency:
   group: mac-app-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # The Macs here have 7 GB of memory, too little for Gemma. The same engine and the same
-  # page read the handwriting on a computer with 16 GB instead, on its processor.
-  gemma-reader:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env: {PROFILE: /home/runner/reader, SHOTS: /home/runner/shots, SOM_TEST_READER: gemma}
-    defaults: {run: {working-directory: desktop}}
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: actions/setup-node@v4
-        with: {node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json}
-      - run: |
-          npm ci --no-audit --no-fund && node node_modules/electron/install.js; mkdir -p "$SHOTS"
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb glslc spirv-headers libvulkan-dev
-          sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-      - uses: actions/cache@v4
-        id: native
-        with:
-          path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
-      - if: steps.native.outputs.cache-hit != 'true'
-        run: python3 scripts/build-native.py --private-tester --jobs 4
-      - run: free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs first handwriting
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: gemma-reader, path: /home/runner/shots}
+  # The Macs here have 7 GB of memory, too little for Gemma. ubuntu-app.yml tries the same
+  # engine and page with it on a computer with 16 GB.
   mac:
     runs-on: macos-15
     timeout-minutes: 120
@@ -95,6 +70,10 @@ jobs:
         timeout-minutes: 20
         if: ${{ !cancelled() }}
         run: node tests/journey.cjs speech local-ai-off reopen local-ai-on
+      - name: Meetings recorded in the web app, from Drive
+        timeout-minutes: 20
+        if: ${{ !cancelled() }}
+        run: cp ../tests/fixtures/web-meetings.json /tmp/web-drive.json && DRIVE=/tmp/web-drive.json node tests/journey.cjs drive web-meetings
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: mac-journey, path: /tmp/shots}
