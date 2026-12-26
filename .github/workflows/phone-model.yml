@@ -1,0 +1,37 @@
+name: Phone notes and handwriting model
+on:
+  pull_request:
+    branches: [main, 'dot/**']
+    paths: ['web/src/phone-gemma.js', 'web/src/grammar-regex.js', 'web/src/meeting-compose.js', 'web/src/handwriting.js', 'tests/phone-model-*', '.github/workflows/phone-model.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: phone-model-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gemma:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The smaller file is only compared here; the apps do not use it.
+        include:
+          - {name: gemma-4-E4B-it, rev: 28299f30ee4d43294517a4ac93abd6163412f07f}
+          - {name: gemma-4-E2B-it, rev: main}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install litert-lm==0.21.0 pillow==12.0.0 && node tests/phone-model-cases.mjs > /tmp/cases.json
+      - uses: actions/cache@v4
+        with: {path: /tmp/model, key: '${{ matrix.name }}-${{ matrix.rev }}'}
+      - run: |
+          mkdir -p /tmp/model; cd /tmp/model
+          test -f ${{ matrix.name }}.litertlm || curl -fsSL --retry 5 -C - -o ${{ matrix.name }}.litertlm https://huggingface.co/litert-community/${{ matrix.name }}-litert-lm/resolve/${{ matrix.rev }}/${{ matrix.name }}.litertlm
+          ls -l; curl -sI https://huggingface.co/litert-community/${{ matrix.name }}-litert-lm/resolve/${{ matrix.rev }}/${{ matrix.name }}.litertlm | grep -i x-repo-commit
+      - run: python tests/phone-model-check.py /tmp/model/${{ matrix.name }}.litertlm /tmp/cases.json 2> >(tail -40 >&2)

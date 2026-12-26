@@ -16,11 +16,9 @@ function cancelled(signal){if(signal?.aborted)throw new DOMException('Meeting AI
 function reportProgress(onProgress,progress){if(typeof onProgress==='function')onProgress(progress);}
 async function defaultQwen({signal}={}){
  cancelled(signal);const platform=globalThis.Capacitor?.getPlatform?.();
- // The isolated Android candidate still reports gpuVerified:false; do not
- // expose its digest-only status as model readiness. A future verified
- // adapter can implement this exact capability/engine contract.
- if(platform==='android'){try{const adapter=await import('./meeting-native-android-summary.js');const p=await adapter.probeAndroidQwenSummary?.({cap:globalThis.Capacitor});cancelled(signal);if(p?.available===true&&providerBuildQualified(p)&&p.modelId===REQUIRED_QWEN_MODEL)return p;return {...unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.'),bytes:p?.bytes||null};}catch(e){cancelled(signal);return unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.');}}
- if(['ios','macos','windows','linux'].includes(platform)){try{const adapter=await import('./meeting-native-inference.js');const p=await adapter.probeAppleQwenSummary?.();cancelled(signal);if(p?.available===true&&providerBuildQualified(p)&&isTextModel(p.modelId))return p;return {...unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.'),bytes:p?.bytes||null};}catch(e){cancelled(signal);return unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.');}}
+ // Phones use Gemma 4 for notes and handwriting alike.
+ if(platform==='android'||platform==='ios'){const p=await (await import('./phone-gemma.js')).probePhoneGemma();cancelled(signal);return p;}
+ if(['macos','windows','linux'].includes(platform)){try{const adapter=await import('./meeting-native-inference.js');const p=await adapter.probeAppleQwenSummary?.();cancelled(signal);if(p?.available===true&&providerBuildQualified(p)&&isTextModel(p.modelId))return p;return {...unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.'),bytes:p?.bytes||null};}catch(e){cancelled(signal);return unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.');}}
  const provider=await import('./meeting-web-qwen.js');cancelled(signal);return provider.probeWebQwen({signal});
 }
 async function defaultStorageEstimate(){return navigator.storage?.estimate?.().catch(()=>null)||null;}

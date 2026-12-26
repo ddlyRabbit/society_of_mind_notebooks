@@ -30,12 +30,20 @@ function safeURL(raw){const u=new URL(raw);if(u.protocol!=='https:'||u.username|
 async function digest(file){const hash=crypto.createHash('sha256');await pipeline(fss.createReadStream(file),hash);return hash.digest('hex');}
 const checked=new Map();
 async function exact(file,m){try{const s=await fs.lstat(file);if(!s.isFile()||s.isSymbolicLink()||s.size!==m.bytes)return false;const same=[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs,m.sha].join();if(checked.get(file)===same)return true;const good=await digest(file)===m.sha;if(good)checked.set(file,same);return good;}catch{return false;}}
-async function response(raw,signal,depth=0){if(depth>5)throw Error('Too many redirects');const u=safeURL(raw);const res=await new Promise((resolve,reject)=>{const req=https.get(u,{signal,headers:{'Accept-Encoding':'identity'}},resolve);req.on('error',reject);req.setTimeout(60000,()=>req.destroy(Error('Model connection timed out')));});if([301,302,303,307,308].includes(res.statusCode)){const loc=res.headers.location;res.destroy();if(!loc)throw Error('Missing model redirect');return response(new URL(loc,u),signal,depth+1);}if(res.statusCode!==200){res.destroy();throw Error('Public model source unavailable');}return res;}
-async function download(dir,m,signal,progress){await fs.mkdir(dir,{recursive:true,mode:0o700});const dest=path.join(dir,m.name);if(await exact(dest,m)){progress(m.bytes);return;}const space=await fs.statfs(dir).catch(()=>null);if(space&&space.bavail*space.bsize<m.bytes+5e8)throw Error('Not enough free disk space for this download');const temp=path.join(dir,'.partial-'+crypto.randomUUID());try{
- const res=await response(m.url,signal);const expected=res.headers['content-length'];if(expected!==undefined&&Number(expected)!==m.bytes){res.destroy();throw Error('Unexpected model length');}
- let n=0,last=0;const h=crypto.createHash('sha256'),meter=new Transform({transform(chunk,_enc,cb){n+=chunk.length;if(n>m.bytes)return cb(Error('Model exceeds exact length'));h.update(chunk);if(n-last>=4*1024*1024){last=n;progress(n);}cb(null,chunk);}});
- await pipeline(res,meter,fss.createWriteStream(temp,{flags:'wx',mode:0o600}),{signal});if(n!==m.bytes||h.digest('hex')!==m.sha)throw Error('Model integrity mismatch');const f=await fs.open(temp,'r');try{await f.sync();}finally{await f.close();}await fs.rename(temp,dest);progress(n);
- }finally{await fs.rm(temp,{force:true}).catch(()=>{});}}
+async function response(raw,signal,from=0,depth=0){if(depth>5)throw Error('Too many redirects');const u=safeURL(raw);const res=await new Promise((resolve,reject)=>{const req=https.get(u,{signal,headers:{'Accept-Encoding':'identity',...(from?{Range:`bytes=${from}-`}:{})}},resolve);req.on('error',reject);req.setTimeout(60000,()=>req.destroy(Error('Model connection timed out')));});if([301,302,303,307,308].includes(res.statusCode)){const loc=res.headers.location;res.destroy();if(!loc)throw Error('Missing model redirect');return response(new URL(loc,u),signal,from,depth+1);}if(res.statusCode!==200&&!(from&&res.statusCode===206)){res.destroy();throw Error('Public model source unavailable');}return res;}
+const OFFLINE=new Set(['ENOTFOUND','EAI_AGAIN','ECONNRESET','ECONNREFUSED','ECONNABORTED','ETIMEDOUT','ENETUNREACH','EHOSTUNREACH','EPIPE','ERR_STREAM_PREMATURE_CLOSE']);
+// Several GB rarely come in one go, so what has arrived is kept and continued.
+async function download(dir,m,signal,progress,get=response){await fs.mkdir(dir,{recursive:true,mode:0o700});const dest=path.join(dir,m.name);if(await exact(dest,m)){progress(m.bytes);return;}
+ const temp=path.join(dir,'.partial-'+m.sha.slice(0,16)),part=await fs.lstat(temp).catch(()=>null);let n=part?.isFile()?part.size:0;if(part&&(!part.isFile()||n>m.bytes)){await fs.rm(temp,{force:true});n=0;}
+ const space=await fs.statfs(dir).catch(()=>null);if(space&&space.bavail*space.bsize<m.bytes-n+5e8)throw Error('Not enough free disk space for this download');
+ if(n<m.bytes){let last=n;try{
+  const res=await get(m.url,signal,n);if(res.statusCode!==206)n=last=0;const expected=res.headers['content-length'];if(expected!==undefined&&Number(expected)!==m.bytes-n){res.destroy();throw Error('Unexpected model length');}
+  const meter=new Transform({transform(chunk,_enc,cb){n+=chunk.length;if(n>m.bytes)return cb(Error('Model exceeds exact length'));if(n-last>=4*1024*1024){last=n;progress(n);}cb(null,chunk);}});
+  await pipeline(res,meter,fss.createWriteStream(temp,{flags:n?'a':'w',mode:0o600}),{signal});
+ }catch(e){if(!signal?.aborted&&(OFFLINE.has(e?.code)||e?.message==='Model connection timed out'))throw Error('The download stopped. Check the connection and try again: it continues where it stopped.');throw e;}}
+ if(n!==m.bytes)throw Error('The download stopped. Try again: it continues where it stopped.');
+ if(await digest(temp)!==m.sha){await fs.rm(temp,{force:true});throw Error('The downloaded file was damaged. Try again.');}
+ const f=await fs.open(temp,'r+');try{await f.sync();}finally{await f.close();}await fs.rename(temp,dest);progress(n);}
 function frame(...values){const b=Buffer.alloc(values.length*4);values.forEach((v,i)=>b.writeUInt32LE(v,i*4));return b;}
 class Worker {
  constructor(exe,args){this.p=spawn(exe,args,{shell:false,windowsHide:true,stdio:['pipe','pipe','ignore'],env:{...process.env,SOM_TEXT_THREADS:String(textThreads())}});this.pending=null;this.gone=new Promise(done=>{this.p.once('exit',done);this.p.once('error',done);});this.buf=Buffer.alloc(0);this.p.stdout.on('data',x=>this.data(x));this.p.on('error',()=>this.fail(Error('Local inference worker unavailable')));this.p.on('exit',code=>this.fail(Object.assign(Error('Local inference worker stopped'),{code})));this.p.stdin.on('error',()=>this.fail(Error('Local inference transport unavailable')));}
@@ -117,4 +125,4 @@ class LocalModels {
  releaseEngine(){this.closeEngine('speech');return {ok:true};}releaseSummary(){this.closeEngine('qwen');return {ok:true};}
  shutdown(){for(const c of this.jobs.values())c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
 }
-module.exports={LocalModels,MODELS,TEXT,textModel,HANDWRITING,PACK,QWEN,safeURL,validateSelection,qwenInput,textInput,pcm,exact};
+module.exports={LocalModels,download,MODELS,TEXT,textModel,HANDWRITING,PACK,QWEN,safeURL,validateSelection,qwenInput,textInput,pcm,exact};

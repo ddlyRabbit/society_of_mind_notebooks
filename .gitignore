@@ -45,3 +45,5 @@ ios/App/NativeWhisper-SPM/.whisper-staging/
 /ios/App/NativeDiarization-SPM/.source-receipt
 /ios/App/App/diar-quiet-selftest.f32
 /ios/App/App/diar-speech-selftest.f32
+
+__pycache__/

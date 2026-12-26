@@ -11,6 +11,8 @@
     </array>
     <key>NSSupportsLiveActivities</key><true/>
     <key>UIBackgroundModes</key><array><string>audio</string></array>
+  <key>SOMTheWhisperNativeBuildVerified</key><true/>
+  <key>SOMTheWhisperNativeModelURL</key><string>https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml</string>
   <key>NSMicrophoneUsageDescription</key>
     <string>Record a voice note or meeting only after you choose Record. While recording, microphone capture can continue in the background. Audio stays in your selected private notebook storage.</string>
     <key>NotebooksAppStoreID</key>

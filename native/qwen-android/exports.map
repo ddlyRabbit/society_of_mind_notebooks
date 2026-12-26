@@ -1,9 +1,0 @@
-{
-  global:
-    Java_co_societyofmind_notebooks_QwenNativeEngine_nativeCreate;
-    Java_co_societyofmind_notebooks_QwenNativeEngine_nativeCancel;
-    Java_co_societyofmind_notebooks_QwenNativeEngine_nativeClose;
-    Java_co_societyofmind_notebooks_QwenNativeEngine_nativeSelect;
-    Java_co_societyofmind_notebooks_QwenNativeEngine_nativeRelease;
-  local: *;
-};

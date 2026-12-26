@@ -28,6 +28,7 @@ import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} fr
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf} from './objects.js';
 import {recognitionStatus,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
+import {PhoneGemma} from './phone-gemma.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
 import {installPencilAdapter} from './native-pencil-adapter.js';
 import * as standaloneCloud from './cloud.js';
@@ -359,11 +360,11 @@ const manualCleanup=safe(async()=>{
  if(!selected.length){toast('Write something or lasso handwriting first.');return;}
  const language=select([['en-US','English (US)'],['en-GB','English (UK)'],['hi','Hindi'],['en-IN','English (India)'],['fr-FR','French'],['de-DE','German'],['es-ES','Spanish']]);const status=el('p','Choose a language and recognize the selected ink. The original stays on the page.',{class:'muted'});
  const proceed=async(text='')=>{if(current?.id!==d||currentPage()?.id!==pg)throw Error('Return to the original page first.');close();await ensureHandwritingFont();selectTool('objects');await objectEditor.addText(text,{fontFamily:'handwriting'});};
- const recognize=button('Recognize',async()=>{recognize.disabled=true;try{status.textContent='Checking on-device recognition…';let state=await recognitionStatus(language.value);if(!state.available){status.textContent='Automatic recognition is unavailable here. You can enter the transcription manually.';return;}
- if(state.requiresDownload&&!state.ready){status.textContent='This language needs an optional on-device model download. Tap Download model to continue.';download.hidden=false;return;}
- status.textContent='Recognizing handwriting…';const result=await recognizeHandwriting(selected,{pageWidth:fitSize.w,pageHeight:fitSize.h,language:language.value});await proceed(result.text);
+ const recognize=button('Recognize',async()=>{recognize.disabled=true;try{status.textContent='Checking on-device recognition…';let state=await recognitionStatus(language.value);if(!state.available){status.textContent=(state.reason||'Automatic recognition is unavailable here.')+' You can enter the transcription manually.';return;}
+ if(state.requiresDownload&&!state.ready){status.textContent='Reading handwriting needs one download of '+(state.bytes/1e9).toFixed(1)+' GB. Tap Download model to continue.';download.hidden=false;return;}
+ status.textContent='Recognizing handwriting…';const result=await recognizeHandwriting(selected,{pageWidth:fitSize.w,pageHeight:fitSize.h,language:language.value,lines:true});await proceed(result.text);
  }catch(e){status.textContent=e.message;}finally{recognize.disabled=false;}},'primary');
- const download=button('Download model',async()=>{download.disabled=true;try{status.textContent='Downloading the language model…';const state=await installRecognitionModel(language.value);status.textContent=state.ready?'Model ready. Tap Recognize.':'The model is not ready. Try again.';download.hidden=state.ready;}catch(e){status.textContent=e.message;}finally{download.disabled=false;}});download.hidden=true;
+ const download=button('Download model',async()=>{download.disabled=true;try{status.textContent='Downloading Gemma 4…';const state=await installRecognitionModel(language.value,{progress:p=>{status.textContent='Downloading Gemma 4 · '+Math.floor(p.loaded/p.total*100)+'%';}});status.textContent=state.ready?'Model ready. Tap Recognize.':'The model is not ready. Try again.';download.hidden=state.ready;}catch(e){status.textContent=e.message;}finally{download.disabled=false;}});download.hidden=true;
  language.onchange=()=>{download.hidden=true;status.textContent='Choose Recognize to check this language.';};
  modal('Clean up handwriting',status,field('Language',language),el('p',selected.length+' strokes. No ink is sent to a server.',{class:'small muted'}),actions(button('Type manually',()=>proceed()),download,recognize));
 });
@@ -399,19 +400,16 @@ async function autoCleanup(){
   modal('Handwriting reader',el('p','This needs one download of '+Math.round(m.DOWNLOAD_SIZE/1e6)+' MB. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',()=>{close();return run('browser',true);},'primary')));
  };
  const run=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
- const controller=new AbortController(),task={docId:d,pageId:pg,controller};cleanupTask=task;let session=null,offerFallback=false;
+ const controller=new AbortController(),task={docId:d,pageId:pg,controller};cleanupTask=task;let session=null;
  const live=()=>check()&&!controller.signal.aborted;
  try{toast('Reading the handwriting on this page…');
   const raw=await ink.getPage(inkDocumentId(doc),pg),latest=await library.get(d);if(!live()||latest?.deleted||!latest.pages.some(p=>p.id===pg))return;
   const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;
   const options={objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>toast('Reading '+n+' of '+total+'…')};
   const localRun=async(m,download)=>{session=await m.startLocalOCR({allowDownload:download,signal:controller.signal,progress:(done,total)=>toast('Getting the handwriting reader ready · '+Math.round(done/total*100)+'%')});return buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>session.recognize(prepareRecognition(lines,geometry))});};
-  let result,missingScores=false;
+  let result;
   if(mode==='browser'){const m=await localModel();if(!m)throw Error('Local recognition is unavailable here.');result=await localRun(m,allowDownload);}
-  else {
-   result=await buildPageCleanup(visible,{...options,recognize:async(...args)=>{const value=await recognizeHandwriting(...args);if(!Number.isFinite(value.confidence)&&!(Number.isFinite(value.scores?.[0])&&Number.isFinite(value.scores?.[1])))missingScores=true;return value;}});
-   if(!result.object&&missingScores&&live()){const m=await localModel();if(m){if(await m.modelReady().catch(()=>false))result=await localRun(m,false);else offerFallback=true;}}
-  }
+  else {session=new PhoneGemma({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
   if(result.cancelled||!live()){toast('Page changed. No handwriting was changed.');return;}
   if(!result.object){toast(result.failed===result.attempted&&result.failed?'The handwriting could not be read. Nothing was changed.':'No words could be read on this page. Nothing was changed.');}
   else {
@@ -423,14 +421,16 @@ async function autoCleanup(){
   }
  }catch(error){toast(controller.signal.aborted?'Page changed. No handwriting was changed.':String(error?.message||error)+' Nothing was changed.');}
  finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
- if(offerFallback&&check())await promptLocal();
  };
- // The tested ML Kit en-US ordinary model returns unscored candidates.
- // English automatic cleanup therefore uses the qualified local model on Android,
- // even when native manual transcription is installed; never download both automatically.
- if(state.engine==='android-digital-ink'&&/^en(?:-|$)/i.test(language)){if(await localModel())await promptLocal();else toast('Automatic English handwriting cleanup is unavailable on this device. Original ink unchanged.');return;}
- if(!state.available){await promptLocal();return;}
- if(state.requiresDownload&&!state.ready){modal('Install handwriting model',el('p','A one-time local language model download is needed (approximately 20 MB). Recognition runs on this device; your notes never leave it.'),actions(button('Cancel',close),button('Download and clean',async()=>{close();toast('Downloading local language model…');const installed=await installRecognitionModel(language);if(!installed.ready)throw Error('The language model is not ready. No ink changed.');await run();},'primary')));return;}
+ // Computers use their own reader; phones use Gemma 4, which also writes the notes.
+ if(state.engine!=='gemma'){await promptLocal();return;}
+ if(!state.available){toast(state.reason+' Your handwriting is unchanged.');return;}
+ if(!state.ready){
+  modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this phone and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
+   close();let shown=-1;const installed=await installRecognitionModel(language,{progress:p=>{const n=Math.floor(p.loaded/p.total*100);if(n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}}});
+   if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
+  }),'primary')));return;
+ }
  await run();
 }
 $('cleanInk').onclick=safe(autoCleanup);
@@ -1257,7 +1257,9 @@ async function connectStorage(provider){
 }
 let storageRender=0;
 async function renderStorage(){
- const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}const active=await activeStorage();if(mine!==storageRender)return;
+ const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}
+ // The drawer must still open when the device's secure storage cannot be read.
+ const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){

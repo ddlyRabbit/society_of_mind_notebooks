@@ -1,6 +1,8 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
-const bridge=(prefix,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>ipcRenderer.invoke('som:'+prefix+':'+method,args||{})])));
+// People read these messages, so Electron's own words around them are taken off.
+const plain=e=>Error(String(e?.message||e).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/,''));
+const bridge=(prefix,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>ipcRenderer.invoke('som:'+prefix+':'+method,args||{}).catch(e=>{throw plain(e);})])));
 const workspace=bridge('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','addGoogleClient','readClipboard']);
 const inference={...bridge('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','handwritingStatus','readHandwritingFile','cancel','releaseEngine','releaseSummary']),addListener:async(event,callback)=>{
  if(event!=='modelProgress'||typeof callback!=='function')throw Error('Unsupported model event');const fn=(_event,data)=>callback(data);ipcRenderer.on('som:modelProgress',fn);return {remove:()=>{ipcRenderer.removeListener('som:modelProgress',fn);return Promise.resolve();}};

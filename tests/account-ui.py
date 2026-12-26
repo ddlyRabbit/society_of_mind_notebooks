@@ -2,19 +2,20 @@
 import functools,http.server,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from ui_flow import returning
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(Path(__file__).resolve().parent.parent/'web')))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 with sync_playwright() as p:
  binary=os.getenv('CHROMIUM') or ('/tmp/chromium' if os.path.isfile('/tmp/chromium') else None)
  browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox'])
- errors=[];page=browser.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+ errors=[];page=returning(browser.new_context()).new_page();page.on('pageerror',lambda e:errors.append(str(e)))
  page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
  page.get_by_role('button',name='Account',exact=True).click()
  page.get_by_text('Sign-in is available in the installed mobile apps.',exact=False).wait_for()
  assert not page.get_by_role('button',name='Sign in with Google').count()
  page.close()
  for platform in ['android','ios']:
-  page=browser.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
+  page=returning(browser.new_context()).new_page();page.on('pageerror',lambda e:errors.append(str(e)))
   page.add_init_script("""
   window.calls=[];window.changes=0;addEventListener('som-account-change',()=>changes++);
   let session=null;const id='ed6ca881-0d79-4aa8-bdb1-9358179aad21';

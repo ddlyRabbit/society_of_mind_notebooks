@@ -24,8 +24,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -93,13 +91,13 @@ public final class AndroidSpeechNative extends Plugin {
         return NativeModelPolicy.allowedHost(u.host());
     }
     private boolean verified(File file,long size,String sha,Session s)throws Exception{
-        if(!file.isFile()||file.length()!=size||Files.isSymbolicLink(file.toPath()))return false;
+        if(!file.isFile()||file.length()!=size||NativeFiles.isSymbolicLink(file))return false;
         MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] block=new byte[128*1024];long total=0;
         try(InputStream in=new FileInputStream(file)){for(int n;(n=in.read(block))!=-1;){check(s);total+=n;if(total>size)return false;digest.update(block,0,n);}}
         return total==size&&sha.equals(hex(digest.digest()));
     }
     private String fingerprint()throws Exception{
-        File model=model(),vad=vad();if(!model.isFile()||!vad.isFile()||model.length()!=MODEL_BYTES||vad.length()!=VAD_BYTES||Files.isSymbolicLink(model.toPath())||Files.isSymbolicLink(vad.toPath()))
+        File model=model(),vad=vad();if(!model.isFile()||!vad.isFile()||model.length()!=MODEL_BYTES||vad.length()!=VAD_BYTES||NativeFiles.isSymbolicLink(model)||NativeFiles.isSymbolicLink(vad))
             throw new IllegalStateException("Selected local model missing");
         // A different installed native build must re-run the real fixture,
         // but reuses the same verified model files without another download.
@@ -201,7 +199,7 @@ public final class AndroidSpeechNative extends Plugin {
             s.stage=step+"-integrity";if(loaded!=expected||!sha.equals(hex(digest.digest())))throw NativeModelPolicy.failure("digest");
             s.stage=step+"-commit";
             synchronized(lock){check(s);release(s);receipt().delete();s.verifiedFingerprint=null;
-                Files.move(tmp.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+                NativeFiles.replace(tmp,dest);}
             progress(s,offset+expected);
         }finally{tmp.delete();}
     }

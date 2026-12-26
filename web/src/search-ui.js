@@ -227,7 +227,7 @@ export class SearchUI{
    }catch(e){if(this.active(session))session.status.textContent='Handwriting model unavailable: '+e.message;}finally{enable.disabled=false;}
   });
   session.enable=enable;
-  this.modal(docId?'Find in PDF':'Search notebook and PDF content',this.el('p','Search stays on this device. Typed notes, PDF text and confidently recognized handwriting are indexed without changing your original ink. Optional on-device recognition can download a language model (up to 47 MB). Scanned PDFs may have no searchable text.',{class:'muted'}),session.scope,session.query,this.button('Search',()=>this.renderResults(session),'primary'),enable,session.status,session.resultStatus,session.results);
+  this.modal(docId?'Find in PDF':'Search notebook and PDF content',this.el('p','Search stays on this device. Typed notes, PDF text and confidently recognized handwriting are indexed without changing your original ink. Optional on-device recognition needs one model download. Scanned PDFs may have no searchable text.',{class:'muted'}),session.scope,session.query,this.button('Search',()=>this.renderResults(session),'primary'),enable,session.status,session.resultStatus,session.results);
   session.query.addEventListener('input',()=>this.scheduleResults(session));session.scope.addEventListener('change',()=>{session.needsRefresh=true;if(!session.scanning){session.needsRefresh=false;void this.scan(session);}this.scheduleResults(session,0);});session.query.focus();
   if(this.active(session)){this.scheduleResults(session,0);const indexing=this.scan(session);void this.discoverOptionalRecognizer(session,enable);await indexing;}
  }

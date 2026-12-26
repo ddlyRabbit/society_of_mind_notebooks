@@ -11,10 +11,12 @@ export const TOUR=[
  {title:'Keep it safe',text:'Sign in with Google Drive to have everything on all your devices. Export all saves every notebook and PDF in one zip. You can open this tour again from here.',drawer:true,targets:['#storagePanel button','#exportAll']}];
 export function createTour({showTab=()=>{},showDrawer=()=>{},steps=TOUR}={}){
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;},button=(text,cls,fn)=>{const b=make('button',cls,text);b.type='button';b.onclick=fn;return b;};
- let card=null,ring=null,at=0,frame=0,back=null;
+ let card=null,ring=null,at=0,frame=0,back=null,scrolled=-1;
  const seen=()=>{try{return localStorage.getItem(KEY)==='done';}catch{return true;}},visible=n=>{const r=n.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;};
  function place(){
   frame=0;if(!card)return;const target=(steps[at].targets||[]).map(q=>[...document.querySelectorAll(q)].find(visible)).find(Boolean),w=card.offsetWidth,h=card.offsetHeight,gap=14,edge=12;
+  // On a short screen the thing may be further down: bring it into view once.
+  if(!target&&scrolled!==at){const below=(steps[at].targets||[]).flatMap(q=>[...document.querySelectorAll(q)]).find(n=>n.getClientRects().length);if(below){scrolled=at;below.scrollIntoView({block:'center'});later();}}
   if(!target){ring.hidden=true;Object.assign(card.style,{left:Math.max(edge,(innerWidth-w)/2)+'px',top:Math.max(edge,(innerHeight-h)/2)+'px'});return;}
   const r=target.getBoundingClientRect(),top=Math.max(4,r.top),bottom=Math.min(innerHeight-4,r.bottom);ring.hidden=false;Object.assign(ring.style,{left:r.left-5+'px',top:top-5+'px',width:r.width+10+'px',height:bottom-top+10+'px'});
   // Beside the thing it explains: below, above, right, left, and never over it.
@@ -23,7 +25,7 @@ export function createTour({showTab=()=>{},showDrawer=()=>{},steps=TOUR}={}){
  }
  const later=()=>{if(!frame)frame=requestAnimationFrame(place);};
  function show(focus=true){
-  const s=steps[at];if(s.tab)showTab(s.tab);showDrawer(!!s.drawer);card.replaceChildren();const head=make('div','tour-head');head.append(make('span','',(at+1)+' of '+steps.length),button('Skip','tour-skip',finish));const title=make('h2','',s.title);title.id='tourTitle';title.tabIndex=-1;card.append(head,title,make('p','',s.text));
+  const s=steps[at];scrolled=-1;if(s.tab)showTab(s.tab);showDrawer(!!s.drawer);card.replaceChildren();const head=make('div','tour-head');head.append(make('span','',(at+1)+' of '+steps.length),button('Skip','tour-skip',finish));const title=make('h2','',s.title);title.id='tourTitle';title.tabIndex=-1;card.append(head,title,make('p','',s.text));
   if(s.steps){const list=make('ol');for(const t of s.steps)list.append(make('li','',t));card.append(list);}if(s.after)card.append(make('p','tour-after',s.after));
   const row=make('div','tour-row');if(at)row.append(button('Back','',()=>{at--;show();}));row.append(button(at===steps.length-1?'Done':'Next','primary',()=>{if(at===steps.length-1)finish();else{at++;show();}}));card.append(row);if(focus)title.focus({preventScroll:true});later();setTimeout(later,280);
  }

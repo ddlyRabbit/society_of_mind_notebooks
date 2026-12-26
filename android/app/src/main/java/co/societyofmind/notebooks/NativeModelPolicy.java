@@ -25,10 +25,10 @@ final class NativeModelPolicy {
     static Failure failure(String reason){return new Failure(reason);}
     private static boolean approvedReason(String r){
         return r!=null&&(r.matches("http-[1-5][0-9]{2}")||r.equals("redirect-denied")||r.equals("missing-body")||r.equals("response-length")||
-            r.equals("oversize")||r.equals("digest")||r.equals("storage")||r.equals("fixture")||r.equals("memory"));
+            r.equals("oversize")||r.equals("digest")||r.equals("storage")||r.equals("fixture")||r.equals("memory")||r.equals("missing"));
     }
     static String diagnostic(String stage, Throwable error){
-        String safeStage=stage!=null&&stage.matches("(?:operation|install-(?:status|storage|integrity)|fixture-(?:integrity|silence|voice|language-probe|grounded-selection|receipt)|(?:speech|vad|qwen)-download-(?:storage|redirect|connect|response|body|integrity|commit))")?stage:"operation";
+        String safeStage=stage!=null&&stage.matches("(?:operation|install-(?:status|storage|integrity)|fixture-(?:integrity|silence|voice|language-probe|grounded-selection|receipt)|(?:speech|vad|gemma)-download-(?:storage|redirect|connect|response|body|integrity|commit))")?stage:"operation";
         Throwable e=error;String reason=null;
         for(int i=0;e!=null&&i<6;i++,e=e.getCause()){
             if(e instanceof Failure && approvedReason(((Failure)e).reason)){reason=((Failure)e).reason;break;}

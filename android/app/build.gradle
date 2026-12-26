@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 def releaseVersionCode = (findProperty('notebooksVersionCode') ?: '1').toString()
 def releaseVersionName = (findProperty('notebooksVersionName') ?: '1.0.0').toString()
@@ -33,15 +34,6 @@ if (nativeSpeech == 'vulkan') {
                         "-DVulkan_GLSLC_EXECUTABLE=${file(vkGlslc).absolutePath}",
                         "-DSPIRV-Headers_DIR=${file(vkSpirv).absolutePath}"]
 }
-// Standalone separately linked GGUF library; exact Apple wrapper and model.
-def nativeQwen = (findProperty('somNativeQwen') ?: 'off').toString()
-if (!(nativeQwen in ['off','cpu'])) throw new GradleException('Invalid native Qwen backend')
-def qwenBuildVerified = (findProperty('somQwenBuildVerified') ?: 'false').toString()
-if (!(qwenBuildVerified in ['true','false']) || (qwenBuildVerified == 'true' && nativeQwen != 'cpu'))
-    throw new GradleException('Qwen runtime admission requires reviewed native CPU build')
-def qwenLibs = rootProject.file('speech-deps/qwen-android-jni')
-if (nativeQwen == 'cpu' && ['arm64-v8a','x86_64'].any { !new File(qwenLibs,"$it/libsom_native_qwen.so").isFile() })
-    throw new GradleException('Run scripts/prepare-android-qwen.sh first')
 android {
     if (nativeSpeech != 'off') {
         ndkVersion "28.2.13676358"
@@ -71,7 +63,6 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode releaseVersionCode.toInteger()
         versionName releaseVersionName
-        buildConfigField "boolean", "SOM_QWEN_BUILD_VERIFIED", qwenBuildVerified
         buildConfigField "String", "SOM_THEWHISPER_NATIVE_URL", "\""+theWhisperNativeUrl+"\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -109,11 +100,6 @@ android {
         }
     }
     sourceSets {
-        main.java.srcDir(nativeQwen == 'cpu' ? 'src/summaryQwen/java' : 'src/summaryOff/java')
-        if (nativeQwen == 'cpu') {
-            main.jniLibs.srcDir qwenLibs
-            main.assets.srcDir 'src/main/qwenNotices'
-        }
         if (nativeSpeech != 'off') main.assets.srcDir 'src/main/speechNotices'
         debug.java.srcDir 'src/storeUpdate/java'
         release.java.srcDir 'src/storeUpdate/java'
@@ -125,6 +111,8 @@ repositories {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21 } }
 
 dependencies {
 
@@ -139,7 +127,8 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.documentfile:documentfile:1.1.0"
     implementation "com.google.android.gms:play-services-auth:21.4.0"
-    implementation "com.google.mlkit:digital-ink-recognition:19.0.0"
+    // Gemma 4 for meeting notes and handwriting. Pinned with the model file it was tested with.
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
     debugImplementation "com.google.android.play:app-update:2.1.0"
     releaseImplementation "com.google.android.play:app-update:2.1.0"

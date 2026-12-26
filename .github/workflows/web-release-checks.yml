@@ -1,7 +1,7 @@
 name: Standalone web release checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'dot/**']
     paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
   push:
     branches: [main]

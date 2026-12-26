@@ -33,7 +33,7 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(MeetingNative())
         bridge?.registerPluginInstance(MeetingInferenceNative())
         bridge?.registerPluginInstance(AccountNative())
-        bridge?.registerPluginInstance(HandwritingNative())
+        bridge?.registerPluginInstance(GemmaNative())
         if let webView {
             let safeRoot = UIView(frame: .zero)
             safeRoot.backgroundColor = safeSurfaceColor
