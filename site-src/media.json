@@ -289,9 +289,17 @@
 2200
 ]
 },
+"film-link": {
+"h": 800,
+"w": 1280
+},
 "film-meeting": {
 "h": 800,
 "w": 1280
+},
+"film-meeting-tall": {
+"h": 1040,
+"w": 720
 },
 "film-phone": {
 "h": 1342,

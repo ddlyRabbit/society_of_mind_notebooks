@@ -1,6 +1,41 @@
 {
- "_": "When each step of a film starts, in seconds. The numbers are printed as 'mark' in the capture logs.",
- "link": {"at": [0, 2, 4, 6], "paper": {"id": "", "title": "", "authors": []}},
- "meeting": {"at": [0, 2, 7, 12]},
- "sync": {"at": [0, 5, 8, 12]}
+ "_": "When each step of a film starts, in seconds. The numbers are printed as 'mark' in the capture logs; meeting-cut.sh prints them for the meeting.",
+ "link": {
+  "at": [
+   0,
+   3.5,
+   8.35,
+   10.65
+  ],
+  "paper": {
+   "id": "2612.30434",
+   "title": "Recovering global lunar curvature from terrestrial stereo images with photogrammetry using the Earth as a stereoscope",
+   "authors": [
+    "Yufeng Zhao",
+    "Zineb Igrouane",
+    "Uwe Alberti",
+    "Eduard Mai",
+    "Mario Koch",
+    "Christian Franke",
+    "Andreas Walter Stark"
+   ],
+   "licence": "<a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>"
+  }
+ },
+ "meeting": {
+  "at": [
+   0,
+   5.17,
+   11.17,
+   14.67
+  ]
+ },
+ "sync": {
+  "at": [
+   0,
+   6.3,
+   7.2,
+   10.4
+  ]
+ }
 }
