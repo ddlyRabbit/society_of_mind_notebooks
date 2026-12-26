@@ -75,7 +75,7 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings'}={}){
  const get=bar.getByRole('button',{name:/Download meeting models/});let started=Date.now(),last='';
  if(await get.isVisible()){
   log(await get.textContent());await get.click();
-  for(;;){if(await bar.getByRole('button',{name:'Import audio'}).isVisible())break;const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||'')).replace(/\s+/g,' ').trim();if(/could not|did not|not enough|stopped|try again/i.test(text))throw Error('Models: '+text);const n=text.slice(0,120);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
+  for(;;){if(await bar.getByRole('button',{name:'Import audio'}).isVisible())break;const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||'')).replace(/\s+/g,' ').trim();if(/could not|did not|not enough|stopped|failed|try again/i.test(text))throw Error('Models: '+text);const n=text.slice(0,120);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
   log('PASS models downloaded and checked in',Math.round((Date.now()-started)/1000),'s');
  }
  await shot(page,'meeting-ready');await pick(page);started=Date.now();

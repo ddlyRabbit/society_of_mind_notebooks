@@ -65,6 +65,12 @@ public final class AndroidSpeechNative extends Plugin {
         }
         return cores>0;
     }
+    /** Plain words for a lost connection; anything else keeps its code for a report. */
+    static String problem(String stage,String code){
+        if(stage!=null&&stage.contains("-download-")&&!stage.endsWith("-storage")&&code.matches(".*:(dns|connect|timeout|route|interrupted|io|tls)"))
+            return "The download stopped. Check the connection and try again.";
+        return "Local speech model or runtime verification failed ("+code+"). Your recording is retained.";
+    }
     private static native boolean gpuCompiled();
     private static native String nnapiProbe(boolean smoke);
     private static native long openEngine(String path,String vad,int threads,boolean gpu);
@@ -145,7 +151,7 @@ public final class AndroidSpeechNative extends Plugin {
         }
         try{worker.execute(()->{
             JSObject result=null;String failure=null;
-            try{s.stage="operation";check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failure=s.cancelled?"Native speech cancelled":"Local speech model or runtime verification failed ("+NativeModelPolicy.diagnostic(s.stage,e)+"). Your recording is retained.";}
+            try{s.stage="operation";check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failure=s.cancelled?"Native speech cancelled":problem(s.stage,NativeModelPolicy.diagnostic(s.stage,e));}
             synchronized(lock){busy=false;if(s.cancelled||destroyed||failure!=null){release(s);if(current==s)current=null;if(s.cancelled||destroyed)failure="Native speech cancelled";}
                 if(failure!=null)c.reject(failure);else c.resolve(result);}
         });}catch(java.util.concurrent.RejectedExecutionException e){synchronized(lock){busy=false;if(current==s){cancel(s);release(s);current=null;}}c.reject("Native speech session closed");}
