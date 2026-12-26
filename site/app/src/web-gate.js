@@ -1,0 +1,72 @@
+// The way in to the web app. Nothing of the app is loaded, and no notebook store
+// is opened, until Google has signed someone in with access to this app's own
+// Drive files. The pass Google gives lasts at most an hour and is kept in this
+// page's memory only, so a reload asks again.
+//
+// This is a door in the browser. The notes themselves are guarded by Google
+// Drive and by the browser's own storage.
+import * as provider from './cloud.js';
+import {createStandaloneGoogleDrive} from './web-google-drive.js';
+import {webCloudConfig} from './web-cloud-config.js';
+
+const HINT='som-web-account';
+const $=id=>document.getElementById(id);
+const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
+const remembered=()=>{try{const v=JSON.parse(localStorage.getItem(HINT)||'null');return typeof v?.email==='string'&&typeof v?.name==='string'?v:null;}catch{return null;}};
+const forget=()=>{try{localStorage.removeItem(HINT);}catch{}};
+const nativeOpen=IDBFactory.prototype.open,nativeDelete=IDBFactory.prototype.deleteDatabase;
+
+// Every account gets its own set of databases in this browser, so one person's
+// saved copies can never appear for the next person who signs in here.
+async function separateStores(accountId){
+ const d=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('google:'+accountId))),key=[...d.slice(0,12)].map(x=>x.toString(16).padStart(2,'0')).join(''),named=n=>String(n)+'~'+key;
+ IDBFactory.prototype.open=function(name,...rest){return nativeOpen.call(this,named(name),...rest);};
+ IDBFactory.prototype.deleteDatabase=function(name){return nativeDelete.call(this,named(name));};
+ return key;
+}
+
+let identity=null;
+const drive=createStandaloneGoogleDrive({provider,config:webCloudConfig.google,
+ hint:()=>remembered()?.email||null,onIdentity:u=>{identity=u;}});
+const door=$('door'),message=$('doorMessage'),go=$('doorGo'),other=$('doorOther');
+const say=(text,bad=false)=>{message.textContent=text;message.classList.toggle('bad',bad);};
+
+async function signIn(){
+ try{return await drive.connect({});}
+ catch(e){if(!String(e?.message).startsWith('No private workspace is visible.'))throw e;return drive.connect({allowCreate:true});}
+}
+async function enter(){
+ go.disabled=other.disabled=true;say('Waiting for Google…');
+ try{
+  const c=await signIn();say('Opening your notebooks…');
+  if(identity?.email)try{localStorage.setItem(HINT,JSON.stringify({email:identity.email,name:c.displayName}));}catch{}
+  const key=await separateStores(c.accountId);
+  // Signing out inside the app ends here: back to this screen, with nothing open.
+  const leave=async p=>{await drive.adapter.disconnect(p);forget();location.reload();return new Promise(()=>{});};
+  globalThis.somWeb=Object.freeze({account:key,downloads:new URL('../download',document.baseURI).href,
+   drive:Object.freeze({...drive,adapter:Object.freeze({...drive.adapter,disconnect:leave})})});
+  $('appBody').hidden=false;
+  await import('./app.js');
+  door.remove();document.body.classList.remove('at-door');watchSignIn();
+ }catch(e){console.error(e);say(String(e?.message||'That did not work. Try again.'),true);go.disabled=other.disabled=false;$('appBody').hidden=true;go.focus();}
+}
+
+// After an hour Google's pass runs out. Writing goes on and is saved in this
+// browser; a bar asks for one tap to carry on syncing.
+function watchSignIn(){
+ const bar=el('div',undefined,{class:'again',role:'status',hidden:''}),b=el('button','Sign in again',{type:'button',class:'primary'});
+ bar.append(el('span','Google signed you out after an hour. Your work is saved in this browser and will sync once you sign in.'),b);document.body.append(bar);
+ const look=()=>{bar.hidden=!drive.needsAuthorization();};setInterval(look,5000);document.addEventListener('visibilitychange',look);
+ b.onclick=async()=>{b.disabled=true;try{await signIn();window.dispatchEvent(new Event('online'));}catch(e){bar.firstChild.textContent=String(e?.message||'That did not work. Try again.');}b.disabled=false;look();};
+}
+
+const known=remembered();
+if(!drive.available){say('The web app is coming soon. You can use Notebooks now on your own devices.');go.hidden=other.hidden=true;$('doorApps').className='primary button';}
+else if(!globalThis.isSecureContext||!globalThis.indexedDB||!crypto?.subtle){say('This browser can’t keep notes safely. Try a current version of Chrome, Edge, Safari or Firefox.',true);go.hidden=other.hidden=true;}
+else{
+ $('doorGoText').textContent=known?'Continue as '+known.name:'Continue with Google';other.hidden=!known;
+ go.disabled=other.disabled=true;say(navigator.onLine?'':'You are offline. Signing in needs the internet.');
+ const ready=()=>drive.prepare().then(()=>{go.disabled=other.disabled=false;say('');},e=>say(navigator.onLine?e.message:'You are offline. Signing in needs the internet.',true));
+ void ready();window.addEventListener('online',()=>{if(!globalThis.somWeb)void ready();});
+ go.onclick=enter;other.onclick=()=>{forget();return enter();};
+}

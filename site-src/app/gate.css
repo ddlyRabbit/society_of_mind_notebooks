@@ -1,0 +1,22 @@
+/* The sign-in screen of the web app, in the app's own colours. */
+#appBody[hidden]{display:none!important}
+.door{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:auto;padding:24px;background:var(--bg);color:var(--ink)}
+.door>div{width:min(420px,100%);display:grid;gap:18px;justify-items:start}
+.door img.logo{width:64px;height:64px;border-radius:15px}
+.door h1{font-size:30px;line-height:1.15;margin:0;letter-spacing:-.01em}
+.door p{margin:0;line-height:1.5}
+.door .plain{color:var(--muted)}
+.door ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.door li{padding-left:18px;position:relative;line-height:1.45}
+.door li::before{content:"";position:absolute;left:2px;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.door .go{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:17px;font-weight:600;border-radius:12px}
+.door .go svg{width:20px;height:20px;flex:none;background:#fff;border-radius:50%;padding:4px;box-sizing:content-box}
+.door .link{background:none;border:0;padding:12px 0;min-height:44px;color:var(--accent);text-decoration:underline;font:inherit;cursor:pointer}
+.door a{color:var(--accent)}
+.door a.button{display:inline-block;padding:14px 20px;border-radius:12px;background:var(--btn);color:var(--on-color);text-decoration:none;font-weight:600}
+.door .foot{display:flex;gap:20px;flex-wrap:wrap}.door .foot a{padding:12px 0}
+#doorMessage{min-height:1.5em}#doorMessage.bad{color:var(--danger,#9B2C1F);font-weight:600}
+@media(prefers-color-scheme:dark){#doorMessage.bad{color:#FFB4A5}}
+.again{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:900;width:min(560px,calc(100% - 24px));box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:12px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:14px;box-shadow:0 8px 30px #0003;line-height:1.4}
+.again[hidden]{display:none}.again span{flex:1}.again button{flex:none;min-height:44px}
+@media(max-width:480px){.again{flex-direction:column;align-items:stretch}}

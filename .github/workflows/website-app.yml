@@ -1,0 +1,31 @@
+name: Web app check
+on:
+  push:
+    branches: [website-app]
+permissions:
+  contents: write
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 && npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site-src
+      - name: Point the names at this machine
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:huggingface.co" 2>/dev/null
+          echo "127.0.0.1 notebooks.societyofmind.co accounts.google.com www.googleapis.com huggingface.co" | sudo tee -a /etc/hosts
+          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+      - run: node site-src/app/check/web.mjs ${{ matrix.engine }}
+        env: {OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
+      - if: always()
+        run: |
+          git config --global user.name 'github-actions[bot]'; git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cd "$RUNNER_TEMP/out"; git init -q -b x; git add -A; git commit -qm "Web app check: ${{ matrix.engine }}"; git remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"; git push -qf origin "x:website-app-${{ matrix.engine }}"

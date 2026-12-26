@@ -1,0 +1,560 @@
+import {projectPageCleanup} from './page-cleanup.js';
+import {sha256} from './library.js';
+import {parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
+import {openCamera} from './camera.js';
+import {ObjectHistory} from './object-history.js';
+import {MAX_AUDIO_BYTES,MAX_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
+import {FONTS,DEFAULT_FONT,ensureFonts} from './fonts.js';
+import {MAX_IMAGE_BYTES,MAX_IMAGE_INPUT_BYTES,MAX_CAPTION,imageInfo,validateAsset,objectGeometry} from './object-model.js';
+const familyCss=id=>(FONTS[id]||FONTS.sans).css;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const cleanName=s=>String(s||'Screenshot').trim().slice(0,180)||'Image';
+const html=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='class')node.className=v;else node.setAttribute(k,v);}if(text!==undefined)node.textContent=text;return node;};
+const readFile=async f=>new Uint8Array(await f.arrayBuffer());
+function blobFromCanvas(canvas,mime,quality){return new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('Could not prepare image')),mime,quality));}
+async function decodeImage(bytes,mime){
+ const blob=new Blob([bytes],{type:mime});
+ if(typeof createImageBitmap==='function'){try{return await createImageBitmap(blob,{imageOrientation:'from-image'});}catch{}}
+ const url=URL.createObjectURL(blob);
+ try{return await new Promise((ok,fail)=>{const image=new Image();image.onload=()=>ok(image);image.onerror=()=>fail(Error('Invalid image data'));image.src=url;});}finally{URL.revokeObjectURL(url);}
+}
+export async function prepareImage(file){
+ if(!file||file.size>MAX_IMAGE_INPUT_BYTES)throw Error('Image exceeds the 32 MiB import limit');
+ const input=await readFile(file),info=imageInfo(input);
+ let img=await decodeImage(input,info.mime);
+ try{
+  const originalW=img.width,originalH=img.height;
+  if(!originalW||!originalH||originalW*originalH>24_000_000)throw Error('Image dimensions exceed the safe limit');
+  // Decode then encode a bounded raster; strips EXIF (including location) and
+  // prevents imported scripts, embedded HTML or network URLs.
+  let scale=Math.min(1,2400/Math.max(originalW,originalH)),blob,canvas=document.createElement('canvas');
+  for(let i=0;i<7;i++){
+   canvas.width=Math.max(1,Math.round(originalW*scale));canvas.height=Math.max(1,Math.round(originalH*scale));
+   const c=canvas.getContext('2d');if(info.mime==='image/jpeg'){c.fillStyle='white';c.fillRect(0,0,canvas.width,canvas.height);}
+   c.drawImage(img,0,0,canvas.width,canvas.height);blob=await blobFromCanvas(canvas,info.mime,.89);
+   if(blob.size<=MAX_IMAGE_BYTES)break;scale*=.78;
+  }
+  if(!blob||blob.size>MAX_IMAGE_BYTES)throw Error('Image could not be compressed within the safe size limit');
+  const bytes=await readFile(blob),actual=imageInfo(bytes),assetHash=await sha256(bytes);
+  return {bytes,assetHash,assetSize:bytes.length,mime:actual.mime,pixelWidth:actual.width,pixelHeight:actual.height,name:cleanName(file.name)};
+ }finally{img.close?.();}
+}
+export function createTextObject(text='',opts={}){
+ return {kind:'text',x:.09,y:.09,w:.78,h:.25,text:String(text),color:'#252342',fontSize:.0165,fontFamily:DEFAULT_FONT,bold:false,italic:false,align:'left',...opts};
+}
+export function createImageObject(image,pageAspect=595.28/841.89,opts={}){
+ const aspect=image.pixelWidth/image.pixelHeight/pageAspect;
+ let w=.75,h=w/aspect;if(h>.64){h=.64;w=h*aspect;}
+ return {kind:'image',x:(1-w)/2,y:.1,w:Math.max(.01,w),h:Math.max(.01,h),assetHash:image.assetHash,assetSize:image.assetSize,mime:image.mime,pixelWidth:image.pixelWidth,pixelHeight:image.pixelHeight,name:image.name,...opts};
+}
+export function updateObjectGeometry(object,dx,dy,mode='move'){
+ if(mode==='resize'){let w=clamp(object.w+dx,.01,1-object.x),h=clamp(object.h+dy,.01,1-object.y);
+  if(object.kind==='image'){const ratio=object.w/object.h;if(Math.abs(dx)>=Math.abs(dy*ratio))h=w/ratio;else w=h*ratio;const scale=Math.min(1,(1-object.x)/w,(1-object.y)/h);w*=scale;h*=scale;if(w<.01||h<.01)return objectGeometry(object);}
+  return objectGeometry({x:object.x,y:object.y,w,h});
+ }
+ return objectGeometry({x:clamp(object.x+dx,0,1-object.w),y:clamp(object.y+dy,0,1-object.h),w:object.w,h:object.h});
+}
+const durationText=ms=>{const seconds=Math.max(0,Math.floor(ms/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
+export function createAudioObject(audio){return {kind:'audio',x:.09,y:.82,w:.62,h:.09,name:'Voice note',assetHash:audio.assetHash,assetSize:audio.bytes.length,mime:audio.mime,durationMs:audio.durationMs};}
+/** First fit, top to bottom. Candidate rows are formed by existing object bottoms,
+ * then horizontal intervals are swept in O(n²), with notebook margins and gap. */
+export function findPlacement(objects,w,h,{margin=.055,gap=.027,near=null}={}){
+ if(!Number.isFinite(w)||!Number.isFinite(h)||w<.01||h<.01||w>1-margin*2||h>1-margin*2)return null;
+ const rows=[...(near==null?[]:[near,...objects.map(o=>o.y-gap-h)]),margin,...objects.map(o=>o.y+o.h+gap)].filter(y=>y>=margin&&y+h<=1-margin+1e-9).sort((a,b)=>near==null?a-b:Math.abs(a-near)-Math.abs(b-near));
+ for(const y of rows){
+  const blockers=objects.filter(o=>y<o.y+o.h+gap-1e-8&&y+h>o.y-gap+1e-8).map(o=>[o.x-gap,o.x+o.w+gap]).sort((a,b)=>a[0]-b[0]);let x=margin;
+  for(const [left,right] of blockers){if(x+w<=left+1e-9)break;if(x<right)x=right;}
+  if(x+w<=1-margin+1e-9)return {x:Math.max(0,x),y,w,h};
+ }
+ return null;
+}
+function placeObject(doc,page,object,near=null,taken=(doc.objects||[]).filter(o=>o.pageId===page.id&&!o.paperBackground)){
+ let geom=findPlacement(taken,object.w,object.h,{near}),shrank=false;
+ if(!geom&&object.kind==='image'){let w=object.w,h=object.h;for(let i=0;i<4&&!geom;i++){w*=.84;h*=.84;if(w<.2||h<.065)break;geom=findPlacement(taken,w,h,{near});if(geom)shrank=true;}}
+ // A full page still takes it, on top, where the person is looking.
+ geom??={x:clamp(object.x,0,1-object.w),y:clamp(near??.1,0,1-object.h),w:object.w,h:object.h};return {value:{...object,...geom},shrank};
+}
+export function objectAt(objects,x,y){return [...objects].reverse().find(o=>x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h)||null;}
+function font(ctx,o,size){ctx.font=(o.italic?'italic ':'')+(o.bold?'700 ':'400 ')+size+'px '+familyCss(o.fontFamily);}
+const fontsOf=objects=>objects.flatMap(o=>[...(o.kind==='text'?[o.fontFamily]:[]),...(o.caption?[DEFAULT_FONT]:[])]);
+export function wrapText(ctx,text,width){
+ const lines=[];
+ for(const para of String(text).split('\n')){
+  if(!para){lines.push('');continue;}let line='';
+  for(const token of para.match(/\s+|\S+/gu)||[]){
+   if(ctx.measureText(line+token).width<=width){line+=token;continue;}
+   if(line.trim()){lines.push(line.trimEnd());line='';}else line='';
+   if(/^\s+$/.test(token))continue;
+   if(ctx.measureText(token).width<=width){line=token;continue;}
+   for(const char of token){if(line&&ctx.measureText(line+char).width>width){lines.push(line);line='';}line+=char;}
+  }
+  lines.push(line.trimEnd());
+ }
+ return lines;
+}
+const HEAD=[null,1.7,1.35,1.12],TABLE_FILL='#fffdf8';
+export {parseLine};
+export function headingsOf(doc){
+ const order=new Map((doc?.pages||[]).map((p,i)=>[p.id,i])),out=[];
+ for(const o of doc?.objects||[]){if(o.kind!=='text'||o.cleanup||o.table||!order.has(o.pageId))continue;const lines=o.text.split('\n');lines.forEach((line,i)=>{const {level,text}=parseLine(line);if(level&&text.trim())out.push({level,text:stripInline(text.trim()),pageId:o.pageId,x:o.x,y:o.y+o.h*i/lines.length});});}
+ return out.sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
+}
+/** Wrap one stored line, or a table cell, keeping its bold and underlined words. */
+function wrapStyled(ctx,styled,size,source,width){
+ if(!hasInline(source))return wrapText(ctx,source,width).map(text=>({text}));
+ const out=[],wide=(text,bold)=>{font(ctx,{...styled,bold:styled.bold||bold},size);return ctx.measureText(text).width;};
+ for(const para of source.split('\n')){
+  // Words may change style part-way, so a word is a list of pieces.
+  const words=[];let kind=null;for(const r of parseInline(para))for(const text of r.text.match(/\s+|\S+/gu)||[]){const k=/^\s/u.test(text);if(k!==kind)words.push([]);kind=k;words.at(-1).push({...r,text,width:wide(text,r.bold)});}
+  let line=[],used=0;const end=()=>{while(line.length&&!line.at(-1).text.trim())line.pop();if(line.length)line.at(-1).text=line.at(-1).text.trimEnd();const runs=[];for(const p of line){const last=runs.at(-1);if(last&&last.bold===p.bold&&last.underline===p.underline)last.text+=p.text;else runs.push({text:p.text,bold:p.bold,underline:p.underline});}out.push({text:runs.map(r=>r.text).join(''),runs});line=[];used=0;};
+  for(const word of words){
+   const w=word.reduce((n,p)=>n+p.width,0),space=!word[0].text.trim();if(used+w<=width){line.push(...word.map(p=>({...p})));used+=w;continue;}
+   if(line.some(p=>p.text.trim()))end();else{line=[];used=0;}if(space)continue;if(w<=width){line=word.map(p=>({...p}));used=w;continue;}
+   for(const p of word)for(const c of p.text){const cw=wide(c,p.bold);if(used&&used+cw>width)end();line.push({...p,text:c});used+=cw;}
+  }
+  end();
+ }return out;
+}
+/** Wrapped rows back to one stored line; a space between two bold words is bold. */
+function rowsSource(rows){const runs=[];for(const r of rows){const own=r.runs||[{text:r.text,bold:false,underline:false}],last=runs.at(-1);if(last)runs.push({text:' ',bold:last.bold&&own[0].bold,underline:last.underline&&own[0].underline});runs.push(...own);}return writeInline(runs);}
+/** Width of the first n characters of a laid-out row. */
+export function rowWidth(ctx,r,n=Infinity){let at=0,x=0;for(const p of r.runs||[{text:r.text,bold:false}]){const text=p.text.slice(0,Math.max(0,n-at));at+=p.text.length;if(!text)continue;font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);x+=ctx.measureText(text).width;}return x;}
+/** Every row of text with its place inside the box, in pixels from the box corner. */
+export function textLayout(ctx,object,width,height){
+ const size=Math.max(1,object.fontSize*Math.min(width,height)),rows=[];if(object.table)return tableLayout(ctx,object,width,height,size);
+ const pad=Math.max(2,size*.22),inner=Math.max(size*.25,object.w*width-pad*2);let top=pad;
+ numberLines(object.text.split('\n').map(parseLine)).forEach((line,para)=>{
+  const {level,text,list}=line,scale=HEAD[level]||1,styled=level?{...object,bold:true}:object,indent=list?Math.min(inner*.6,size*LIST_INDENT*(line.depth+1)):0;font(ctx,styled,size*scale);
+  for(const [i,part] of wrapStyled(ctx,styled,size*scale,text,inner-indent).entries()){rows.push({...part,level,para,size:size*scale,styled,top,x:pad+indent,list,done:line.done,mark:list&&!i?line:null});top+=size*scale*1.35;}
+ });
+ return {size,pad,rows,lines:rows.map(r=>r.text),lineHeight:size*1.35,requiredHeight:(top+pad)/height};
+}
+function tableLayout(ctx,object,width,height,size){
+ const w=object.w*width,px=size*.35,py=size*.22,lefts=[0],tops=[0],rows=[];for(const c of object.table.widths)lefts.push(lefts.at(-1)+c*w);font(ctx,object,size);
+ for(const [para,cells] of readCells(object.text,object.table.widths.length).entries()){
+  let most=1;for(const [c,text] of cells.entries()){const lines=wrapStyled(ctx,object,size,text,Math.max(size*.25,lefts[c+1]-lefts[c]-px*2));font(ctx,object,size);most=Math.max(most,lines.length);lines.forEach((part,i)=>rows.push({...part,level:0,para,size,styled:object,top:tops.at(-1)+py+i*size*1.35,x:lefts[c]+px}));}
+  tops.push(tops.at(-1)+most*size*1.35+py*2);
+ }
+ return {size,pad:0,rows,lines:rows.map(r=>r.text),lineHeight:size*1.35,grid:{lefts,tops},requiredHeight:tops.at(-1)/height};
+}
+/** Split text at the last row that fits, so a long note continues on the next page. */
+export function splitOverflow(ctx,object,width,height){
+ const {rows,pad,grid}=textLayout(ctx,object,width,height),limit=(1-object.y)*height-pad,paras=object.text.split('\n');
+ if(grid){const cut=grid.tops.findIndex(t=>t>limit+1)-1;return cut<0?null:{first:paras.slice(0,cut).join('\n'),rest:paras.slice(cut).join('\n')};}
+ const cut=rows.findIndex(r=>r.top+r.size*1.35>limit);if(cut<0)return null;if(cut===0)return {first:'',rest:object.text};
+ const {para,level,list}=rows[cut],same=rows.slice(0,cut).filter(r=>r.para===para);
+ // A list item moves whole; only one too long for a page is divided.
+ if(list&&para>0)return {first:paras.slice(0,para).join('\n'),rest:paras.slice(para).join('\n')};
+ const line=parseLine(paras[para]),part=text=>formatLine({...line,text});
+ const first=[...paras.slice(0,para),...(same.length?[part(rowsSource(same))]:[])].join('\n');
+ const rest=[part(rowsSource(rows.slice(cut).filter(r=>r.para===para))),...paras.slice(para+1)].join('\n');
+ return {first,rest};
+}
+/** The caption under a table or picture, centred and wrapped to its width. */
+export function captionLayout(ctx,o,width,height){
+ const size=Math.max(1,.0145*Math.min(width,height)),font='400 '+size+'px '+familyCss(DEFAULT_FONT);ctx.font=font;let top=size*.45;const rows=wrapText(ctx,o.caption||'',Math.max(size*4,o.w*width)).map(text=>{const r={text,top,width:ctx.measureText(text).width};top+=size*1.35;return r;});return {size,font,rows,height:o.caption?(top+size*.2)/height:0};
+}
+const todoBox=r=>({x:r.x-r.size*1.28,y:r.top+r.size*.2,s:r.size*.92});
+function drawMark(ctx,r,x,y,color){
+ const m=r.mark,s=r.size;ctx.save();ctx.fillStyle=ctx.strokeStyle=color;
+ if(m.list==='number'){font(ctx,r.styled,s);ctx.textAlign='right';ctx.fillText(m.n+'.',x+r.x-s*.4,y+r.top+s*.17);}
+ else if(m.list==='bullet'){ctx.beginPath();ctx.arc(x+r.x-s*.8,y+r.top+s*.68,s*.14,0,7);ctx.lineWidth=s*.07;if(m.depth%2)ctx.stroke();else ctx.fill();}
+ else{const b=todoBox(r);ctx.lineWidth=Math.max(1,s*.08);ctx.lineJoin=ctx.lineCap='round';ctx.beginPath();ctx.roundRect(x+b.x,y+b.y,b.s,b.s,s*.16);if(m.done){ctx.fillStyle=ctx.strokeStyle='#4d418d';ctx.fill();ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=s*.12;ctx.beginPath();ctx.moveTo(x+b.x+b.s*.22,y+b.y+b.s*.52);ctx.lineTo(x+b.x+b.s*.43,y+b.y+b.s*.73);ctx.lineTo(x+b.x+b.s*.79,y+b.y+b.s*.29);}ctx.stroke();}
+ ctx.restore();
+}
+function renderObject(ctx,o,w,h,image,placeholder=true,projection=null){
+ const x=o.x*w,y=o.y*h,bw=o.w*w,bh=o.h*h;ctx.save();ctx.beginPath();ctx.rect(x,y,bw,bh);ctx.clip();
+ if(o.cleanup&&projection&&!projection.fallback.has(o.id)){
+  for(const line of projection.lines.get(o.id)||[]){let size=Math.max(1,line.h*h*.78);ctx.fillStyle=o.color;ctx.textBaseline='middle';ctx.textAlign='left';ctx.font='400 '+size+'px Caveat, cursive';const measured=ctx.measureText(line.text).width;if(measured>line.w*w&&measured>0){size*=line.w*w/measured;ctx.font='400 '+Math.max(1,size)+'px Caveat, cursive';}ctx.fillText(line.text,line.x*w,line.y*h+line.h*h*.5);}
+ }
+ else if(o.kind==='image'){if(image)ctx.drawImage(image,x,y,bw,bh);else if(placeholder){ctx.fillStyle='#efedf4';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#555467';ctx.font=Math.max(10,w*.025)+'px system-ui';ctx.fillText('Image unavailable offline',x+6,y+20,bw-12);}}
+ else if(o.kind==='audio'){
+  ctx.fillStyle='#eeebf8';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#54478b';ctx.font='600 '+Math.max(9,Math.min(w*.026,bh*.32))+'px system-ui';ctx.textBaseline='middle';
+  ctx.fillText('▶ Voice note · '+durationText(o.durationMs),x+bw*.06,y+bh*.5,bw*.88);
+ }
+ else{
+  const {pad,rows,grid}=textLayout(ctx,o,w,h);ctx.fillStyle=o.color;ctx.textBaseline='top';
+  if(grid){ctx.save();ctx.fillStyle=TABLE_FILL;ctx.fillRect(x,y,bw,Math.min(bh,grid.tops.at(-1)));ctx.strokeStyle='#8a8794';ctx.lineWidth=Math.max(1,w/900);const l=ctx.lineWidth/2,end=grid.tops.at(-1);ctx.beginPath();for(const t of grid.tops){const v=clamp(t,l,Math.max(l,bh-l));ctx.moveTo(x,y+v);ctx.lineTo(x+bw,y+v);}for(const t of grid.lefts){const v=clamp(t,l,bw-l);ctx.moveTo(x+v,y);ctx.lineTo(x+v,y+Math.min(bh,end));}ctx.stroke();ctx.restore();}
+  for(const r of rows){
+   if(r.top+r.size>bh+1)break;const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
+   if(r.mark)drawMark(ctx,r,x,y,o.color);if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
+   if(!r.runs){font(ctx,r.styled,r.size);ctx.fillText(r.text,tx,y+r.top+r.size*.17);}
+   else{let at=left?tx:tx-wide*(o.align==='center'?.5:1);ctx.textAlign='left';for(const p of r.runs){font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);const w=ctx.measureText(p.text).width;ctx.fillText(p.text,at,y+r.top+r.size*.17);if(p.underline)ctx.fillRect(at,y+r.top+r.size*1.1,w,Math.max(1,r.size*.055));at+=w;}}
+   if(r.done){ctx.fillRect(left?tx:tx-wide*(o.align==='center'?.5:1),y+r.top+r.size*.72,wide,Math.max(1,r.size*.06));ctx.globalAlpha=1;}
+  }
+ }
+ ctx.restore();
+ if(o.caption){ctx.save();const c=captionLayout(ctx,o,w,h);ctx.font=c.font;ctx.fillStyle='#4f4d5a';ctx.textAlign='center';ctx.textBaseline='top';for(const r of c.rows)ctx.fillText(r.text,x+bw/2,y+bh+r.top+c.size*.17);ctx.restore();}
+}
+async function imageFor(doc,o,readAsset){
+ if(!readAsset)throw Error('Image source unavailable');
+ const bytes=validateAsset(await readAsset(doc,o),o);
+ if(await sha256(bytes)!==o.assetHash)throw Error('Image hash mismatch');
+ return decodeImage(bytes,o.mime);
+}
+function pageObjects(doc,pageId){const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),background=doc.pages?.find(p=>p.id===pageId)?.paper?.backgroundId;return objects.filter(o=>!o.paperBackground||o.id===background).sort((a,b)=>Number(b.paperBackground===true)-Number(a.paperBackground===true));}
+export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null}={}){
+ await ensureFonts(fontsOf((doc.objects||[]).filter(o=>o.pageId===pageId)));
+ for(const o of pageObjects(doc,pageId)){
+  let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
+  catch(error){if(strict)throw error;}
+  try{renderObject(ctx,o,w,h,image,!strict,projection);}finally{image?.close?.();}
+ }
+}
+function addLabel(parent,title,control){const label=html('label',{class:'field'});label.append(html('span',{},title),control);parent.append(label);return control;}
+function options(values,value){const select=html('select');for(const [v,label] of values){const option=html('option',{value:v},label);select.append(option);}select.value=String(value);return select;}
+function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
+export class ObjectEditor {
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},nextPage=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,nextPage,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
+  this.frame=canvas.parentElement;
+  this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
+  this.bar=html('div',{class:'object-controls',hidden:''});
+  this.editButton=formButton('Edit',()=>this.editSelected().catch(report));this.playButton=formButton('Play',()=>this.playSelectedAudio().catch(report));this.deleteButton=formButton('Delete',()=>this.deleteSelected().catch(report),'danger');this.bar.append(this.editButton,this.playButton,this.deleteButton);this.frame.append(this.bar);
+  this.captionField=html('input',{class:'caption-field',hidden:'',placeholder:'Add a caption','aria-label':'Caption',maxlength:String(MAX_CAPTION)});this.captionField.addEventListener('pointerdown',e=>e.stopPropagation());this.captionField.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();this.captionField.blur();}});this.captionField.addEventListener('blur',()=>void this.saveCaption().catch(report));this.frame.append(this.captionField);
+  this.file=html('input',{type:'file',accept:'image/png,image/jpeg,.png,.jpg,.jpeg',hidden:''});document.body.append(this.file);
+  this.file.onchange=()=>{const f=this.file.files[0];this.file.value='';if(f)this.insertImage(f).catch(report);};
+  this.dialog=html('dialog',{class:'object-dialog'});document.body.append(this.dialog);
+  this.recording=null;this.audioUrl=null;this.player=html('div',{class:'voice-player',hidden:''});this.audio=html('audio',{controls:'',preload:'metadata'});this.player.append(html('span',{},'Voice note'),this.audio,formButton('Close',()=>this.closePlayer()));(this.frame.closest('#editor')||document.body).append(this.player);
+  this.dialog.addEventListener('close',()=>this.cancelRecording());
+  this.dialog.addEventListener('cancel',()=>this.cancelRecording());
+  window.addEventListener('pagehide',()=>{this.cancelRecording();this.closePlayer();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){this.cancelRecording();void this.commitText();}});
+  document.addEventListener('paste',e=>{
+   if(!this.canEdit()||!this.getDoc()||this.dialog.open||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
+   const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg)$/.test(x.type));
+   if(item){e.preventDefault();const file=item.getAsFile();if(file)this.insertImage(file).catch(report);}
+  });
+ }
+ getSelection(){return this.objects.find(o=>o.id===this.selected&&!o.paperBackground);}
+ async show(doc,page,rawStrokes=[]){
+  if(this.editing&&(this.editing.doc!==doc.id||this.editing.page!==page.id))await this.commitText();
+  this.rawInk=rawStrokes;const version=++this.version,changed=this.docId!==doc.id||this.pageId!==page.id;if(changed)this.clearSelection();if(this.docId!==doc.id)this.closePlayer();
+  this.docId=doc.id;this.pageId=page.id;this.objects=pageObjects(doc,page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.drag=null;if(!this.getSelection())this.clearSelection();
+  const wanted=new Set(this.objects.filter(o=>o.kind==='image').map(o=>o.assetHash));for(const [key,image] of this.images)if(changed||!wanted.has(key)){image.close?.();this.images.delete(key);}
+  await ensureFonts([DEFAULT_FONT,...fontsOf(this.objects)]);if(version!==this.version)return;this.paint();
+  await Promise.all(this.objects.filter(o=>o.kind==='image'&&!this.images.has(o.assetHash)).map(async o=>{
+   try{const image=await imageFor(doc,o,this.readAsset);if(version!==this.version){image.close?.();return;}const prior=this.images.get(o.assetHash);if(prior)image.close?.();else this.images.set(o.assetHash,image);}
+   catch{/* Placeholder is drawn; the next sync or page open retries. */}
+  }));if(version===this.version)this.paint();
+ }
+ paint(preview=null){
+  const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
+  for(const o of this.objects){if(o.id===this.editing?.object.id)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection);}
+  this.positionSelection(preview||this.getSelection());
+ }
+ refreshCleanup(rawStrokes){
+  this.rawInk=rawStrokes;  this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);const selected=this.getSelection();if(selected?.cleanup&&!this.cleanupProjection.fallback.has(selected.id)&&!(this.cleanupProjection.lines.get(selected.id)||[]).length)this.clearSelection();this.paint();return this.cleanupProjection.visible;
+ }
+ /** Handwriting that was read becomes ordinary text boxes where it was written. */
+ async addReadLines(doc,page,lines){
+  const W=this.canvas.width,H=this.canvas.height,unit=Math.min(W,H);let updated=null;
+  for(const l of lines){
+   const o=this.measure(c=>{let size=l.h*H*.8;const probe={fontFamily:'handwriting',bold:false,italic:false};font(c,probe,size);const wide=c.measureText(l.text).width;if(wide>l.w*W)size*=l.w*W/wide;const fontSize=clamp(size/unit,.012,.2);font(c,probe,fontSize*unit);const need=c.measureText(l.text).width+fontSize*unit*.8,w=Math.min(1,Math.max(.02,need/W)),x=clamp(l.x-fontSize*unit*.22/W,0,1-w),o=createTextObject(l.text,{color:l.color,fontFamily:'handwriting',fontSize,x,w,y:0}),h=Math.min(1,textLayout(c,o,W,H).requiredHeight+.003);return {...o,h,y:clamp(l.y+(l.h-h)/2,0,1-h)};});
+   updated=await this.library.addObject(doc.id,page.id,o);this.history.record(doc.id,page.id,null,updated.objects.at(-1));
+  }return updated;
+ }
+ async addCleanup(doc,page,object){
+  if(!this.canEdit())throw Error('Workspace is read-only.');
+  const result=await this.library.addCleanupObject(doc.id,page.id,object);if(result.created)this.history.record(doc.id,page.id,null,result.object);this.selected=result.object.id;await this.onChange(result.document);return result;
+ }
+ positionSelection(object){
+  if(!object||this.editing||object.kind==='text'&&!object.cleanup&&!this.drag){this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;return;}
+  this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
+  const field=this.captionField,captioned=object.kind==='image'&&!this.drag&&this.canEdit(),room=captioned?34/Math.max(1,this.frame.clientHeight)*100:0;field.hidden=!captioned;if(captioned){if(field.dataset.id!==object.id||document.activeElement!==field)field.value=object.caption||'';field.dataset.id=object.id;Object.assign(field.style,{left:object.x*100+'%',width:object.w*100+'%',top:'calc('+Math.min(96,(object.y+object.h)*100)+'% + 3px)'});}
+  this.bar.hidden=!!this.drag||!this.canEdit()&&object.kind!=='audio';
+  this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=clamp((object.y+object.h)*100+1+room,1,91)+'%';
+  this.deleteButton.hidden=!this.canEdit();this.editButton.hidden=!this.canEdit()||object.kind!=='text'||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=!this.canEdit()||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
+ }
+ clearSelection(){if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;if(document.activeElement===this.captionField)this.captionField.blur();this.selected=null;this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;}
+ point(e){const r=this.canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
+ pointerDown(e){
+  if(this.drag||this.history.active||e.button!==0)return;e.preventDefault();
+  const p=this.point(e);if(this.toggleTodoAt(p))return;if(this.editing){void this.commitText().then(()=>this.clickAt(p)).catch(this.report);return;}
+  const selected=this.getSelection(),r=this.canvas.getBoundingClientRect();
+  const handle=selected&&Math.abs(p.x-selected.x-selected.w)*r.width<25&&Math.abs(p.y-selected.y-selected.h)*r.height<25;
+  const selectable=this.objects.filter(o=>!o.paperBackground&&(!o.cleanup||this.cleanupProjection?.fallback.has(o.id)||(this.cleanupProjection?.lines.get(o.id)||[]).length));
+  const found=handle?selected:objectAt(selectable,p.x,p.y);
+  if(!found){this.clearSelection();this.clickAt(p);return;}this.selected=found.id;if(!this.canEdit()){this.positionSelection(found);return;}if(found.cleanup&&!this.cleanupProjection?.fallback.has(found.id)){this.positionSelection(found);return;}const target=e.currentTarget;target.setPointerCapture?.(e.pointerId);
+  this.drag={pointerId:e.pointerId,target,object:found,start:p,mode:handle?'resize':'move',doc:this.docId,page:this.pageId,preview:found};this.positionSelection(found);
+ }
+ pointerMove(e){
+  if(this.drag?.pointerId!==e.pointerId)return;e.preventDefault();const p=this.point(e),d=this.drag;let proposed={...d.object,...updateObjectGeometry(d.object,p.x-d.start.x,p.y-d.start.y,d.mode)};
+  if(d.mode==='resize'&&proposed.kind==='text'){const c=this.canvas.getContext('2d');c.save();const required=textLayout(c,proposed,this.canvas.width,this.canvas.height).requiredHeight+.005;c.restore();if(required>1-proposed.y)proposed=d.object;else proposed.h=Math.max(proposed.h,required);}
+  if(proposed.kind==='audio'&&d.mode==='resize'){proposed.w=Math.min(1-proposed.x,Math.max(.32,proposed.w));proposed.h=Math.min(1-proposed.y,Math.max(.065,proposed.h));}
+  d.preview=proposed;this.paint(d.preview);
+ }
+ async pointerUp(e,cancelled=false){
+  if(this.drag?.pointerId!==e.pointerId)return;const d=this.drag;this.drag=null;this.paint();if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId)return;
+  const geom=objectGeometry(d.preview),previous=objectGeometry(d.object);if(JSON.stringify(geom)===JSON.stringify(previous)){if(d.object.kind==='text'&&!d.object.cleanup)this.openText(d.object,d.start);return;}
+  try{const updated=await this.library.updateObject(d.doc,d.object.id,geom);this.history.record(d.doc,d.page,d.object,updated.objects.find(o=>o.id===d.object.id));await this.onChange(updated);}catch(error){this.report(error);}
+ }
+ /** Room for a caption: near the foot of a page the item moves up a little. */
+ withCaption(o,caption){const text=caption.replace(/\s+/g,' ').trim().slice(0,MAX_CAPTION),need=text?this.measure(c=>captionLayout(c,{...o,caption:text},this.canvas.width,this.canvas.height).height):0;return {caption:text,...(o.y+o.h+need>1?{x:o.x,y:Math.max(0,1-o.h-need),w:o.w,h:o.h}:{})};}
+ async saveCaption(){
+  const field=this.captionField,o=this.objects.find(x=>x.id===field.dataset.id),doc=this.getDoc();if(!o||!doc||!this.canEdit())return;const patch=this.withCaption(o,field.value);if(patch.caption===(o.caption||''))return;
+  const page=o.pageId,updated=await this.library.updateObject(doc.id,o.id,patch);this.history.record(doc.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);
+ }
+ pickImage(){if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.removeAttribute('capture');this.file.click();}
+ takePhoto(){
+  if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
+  if(globalThis.Capacitor?.isNativePlatform?.()&&['android','ios'].includes(globalThis.Capacitor.getPlatform?.())){this.file.setAttribute('capture','environment');this.file.click();return;}
+  openCamera({onPhoto:file=>this.insertImage(file),report:this.report});
+ }
+ /** Where to put something h tall so it lands in the middle of the screen. */
+ viewSpot(h){const a=this.frame.closest('#pageArea')?.getBoundingClientRect(),r=this.canvas.getBoundingClientRect();return a&&r.height?clamp((a.top+a.height/2-r.top)/r.height-h/2,0,Math.max(0,1-h)):.05;}
+ /** Everything on the page a new item should not cover, handwriting included. */
+ taken(objects=this.objects){
+  const bands=[];for(const s of [...(this.rawInk||[])].map(s=>{let x=1,y=1,X=0,Y=0;for(const p of s.points){x=Math.min(x,p.x);y=Math.min(y,p.y);X=Math.max(X,p.x);Y=Math.max(Y,p.y);}return {x,y,X,Y};}).sort((a,b)=>a.y-b.y)){const last=bands.at(-1);if(last&&s.y<last.Y+.012){last.x=Math.min(last.x,s.x);last.X=Math.max(last.X,s.X);last.Y=Math.max(last.Y,s.Y);}else bands.push({...s});}
+  return [...objects.filter(o=>!o.paperBackground),...bands.map(b=>({x:b.x,y:b.y,w:b.X-b.x,h:b.Y-b.y}))];
+ }
+ async insertTable(rows=3,columns=3){
+  if(!this.canEdit()||!this.getDoc()||!this.getPage())return;await this.commitText();
+  const object=createTextObject(writeCells(Array.from({length:rows},()=>Array(columns).fill(''))),{...this.newStyle(),w:.8,table:{widths:Array(columns).fill(1/columns)}}),h=this.measure(c=>textLayout(c,object,this.canvas.width,this.canvas.height).requiredHeight)+.004,taken=this.taken(),near=this.viewSpot(h);
+  this.openText({...object,...(findPlacement(taken,.8,h,{near})||{x:.06,y:clamp(near,.02,Math.max(.02,.97-h))}),w:.8,h});
+ }
+ /** Tick or untick a to-do box at this point of the page. */
+ toggleTodoAt(p){
+  if(!this.canEdit())return false;const W=this.canvas.width,H=this.canvas.height;
+  for(const o of this.objects){
+   if(o.kind!=='text'||o.cleanup||o.table||o.id===this.editing?.object.id||!o.text.includes('- ['))continue;
+   const row=this.measure(c=>textLayout(c,o,W,H).rows.find(r=>{if(r.mark?.list!=='todo')return false;const b=todoBox(r),x=p.x*W-o.x*W-b.x,y=p.y*H-o.y*H-b.y,m=b.s*.2;return x>=-m&&x<=b.s+m&&y>=-m&&y<=b.s+m;}));
+   if(!row)continue;
+   void (async()=>{const page=this.pageId,updated=await this.library.updateObject(this.docId,o.id,{text:toggleTodo(o.text,row.para)});this.history.record(updated.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);})().catch(this.report);return true;
+  }return false;
+ }
+ async insertImage(file){
+  if(!this.canEdit())throw Error('Workspace is read-only.');
+  const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
+  this.toast('Preparing image…');const image=await prepareImage(file),object=createImageObject(image,this.canvas.width/this.canvas.height);
+  // Keep edits tied to the page selected when the import began.
+  const latest=await this.library.get(doc.id),{value,shrank}=placeObject(latest,page,object,this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
+  const updated=await this.library.addObject(doc.id,page.id,value,{bytes:image.bytes});
+  const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;await this.onChange(updated);this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
+ }
+ async undo(){return this.changeHistory(false);}
+ async redo(){return this.changeHistory(true);}
+ async changeHistory(redo){if(!this.canEdit())return false;const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return false;const updated=await (redo?this.history.redo(doc.id,page.id):this.history.undo(doc.id,page.id));if(!updated){this.toast(redo?'No object edit to redo.':'No object edit to undo.');return false;}this.clearSelection();await this.onChange(updated);return true;}
+ closePlayer(){this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.audioUrl)URL.revokeObjectURL(this.audioUrl);this.audioUrl=null;this.player.hidden=true;}
+ async playSelectedAudio(){const object=this.getSelection(),doc=this.getDoc();if(object?.kind!=='audio'||!doc)return;this.closePlayer();const bytes=validateAsset(await this.readAsset(doc,object),object);if(await sha256(bytes)!==object.assetHash)throw Error('Voice recording hash mismatch');if(this.getDoc()?.id!==doc.id)return;this.audioUrl=URL.createObjectURL(new Blob([bytes],{type:object.mime}));this.audio.src=this.audioUrl;this.player.hidden=false;try{await this.audio.play();}catch{/* Native/browser audio controls remain visible for explicit playback. */}}
+ cancelRecording(){const state=this.recording;if(!state)return;state.cancelled=true;this.recording=null;clearInterval(state.timer);try{if(state.recorder?.state!=='inactive')state.recorder?.stop();}catch{}state.stream?.getTracks().forEach(track=>track.stop());if(state.startButton)state.startButton.disabled=false;if(state.stopButton)state.stopButton.disabled=true;if(state.status)state.status.textContent='Recording cancelled. No audio was saved.';}
+ recordAudio(){
+  if(!this.canEdit())return;
+  const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
+  if(!findPlacement((doc.objects||[]).filter(o=>o.pageId===page.id),.62,.09)){this.toast('No room for a voice note on this page. Move an item or choose a different page.');return;}
+  if(!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){this.toast('Microphone recording is unavailable here.');return;}
+  this.cancelRecording();const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Voice note'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Record up to 10 minutes. Microphone access starts only when you tap Record. The clip stays in your private notebook storage. Closing this dialog discards an unfinished recording.'));
+  const status=html('p',{class:'voice-status','role':'status'},'Ready to record');wrap.append(status);
+  const controls=html('div',{class:'form-actions'}),start=formButton('Record',()=>begin(),'primary'),stop=formButton('Stop and save',()=>finish());stop.disabled=true;controls.append(formButton('Cancel',()=>this.dialog.close()),start,stop);wrap.append(controls);
+  const finish=()=>{const state=this.recording;if(!state||state.cancelled||state.recorder?.state!=='recording')return;clearInterval(state.timer);state.durationMs=Math.max(1,Math.min(MAX_AUDIO_MS,Math.round(performance.now()-state.started)));stop.disabled=true;status.textContent='Saving voice note…';try{state.recorder.stop();}catch(e){this.cancelRecording();this.report(e);}state.stream?.getTracks().forEach(track=>track.stop());};
+  const begin=async()=>{
+   if(this.recording)return;const state={cancelled:false,stream:null,recorder:null,chunks:[],size:0,startButton:start,stopButton:stop,status,started:0};this.recording=state;start.disabled=true;status.textContent='Requesting microphone access…';
+   try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});state.stream=stream;
+    if(state.cancelled||this.recording!==state||!this.dialog.open||document.visibilityState==='hidden'){stream.getTracks().forEach(t=>t.stop());return;}
+    const rec=new MediaRecorder(stream,recorderOptions());state.recorder=rec;
+    rec.addEventListener('dataavailable',e=>{if(state.cancelled||!e.data?.size)return;state.size+=e.data.size;if(state.size>MAX_AUDIO_BYTES){this.cancelRecording();status.textContent='Recording exceeded its size limit.';return;}state.chunks.push(e.data);});
+    rec.addEventListener('error',()=>{this.cancelRecording();status.textContent='Microphone recording failed.';});
+    rec.addEventListener('stop',async()=>{
+     stream.getTracks().forEach(t=>t.stop());if(state.cancelled||this.recording!==state)return;
+     try{const recording=await finalizeRecording(state.chunks,rec.mimeType||state.chunks[0]?.type,state.durationMs||Math.max(1,Math.round(performance.now()-state.started)));
+      if(state.cancelled||this.recording!==state)return;recording.assetHash=await sha256(recording.bytes);if(state.cancelled||this.recording!==state)return;
+      const latest=await this.library.get(doc.id),{value}=placeObject(latest,page,createAudioObject(recording));
+      const updated=await this.library.addObject(doc.id,page.id,value,{bytes:recording.bytes});
+      if(this.recording===state)this.recording=null;
+      const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;this.dialog.close();await this.onChange(updated);this.toast('Voice note saved.');
+     }catch(e){this.cancelRecording();status.textContent='Could not save this voice note.';this.report(e);}
+    });
+    state.started=performance.now();rec.start(500);stop.disabled=false;status.textContent='Recording · 0:00';
+    state.timer=setInterval(()=>{const elapsed=performance.now()-state.started;if(elapsed>=MAX_AUDIO_MS){finish();return;}status.textContent='Recording · '+durationText(elapsed);},250);
+   }catch(e){if(state.cancelled)return;this.cancelRecording();status.textContent=e?.name==='NotAllowedError'?'Microphone permission denied. You can allow access in device settings.':'Microphone unavailable. Please try again.';}
+  };
+  this.dialog.replaceChildren(wrap);this.dialog.showModal();
+ }
+ addImage(file){return this.insertImage(file);}
+ /** Click in text mode: edit the box under the pointer, or start a new one there. */
+ clickAt(p){
+  if(!this.canEdit())return;const found=objectAt(this.objects.filter(o=>o.kind==='text'&&!o.cleanup),p.x,p.y);if(found){if(!this.toggleTodoAt(p))this.openText(found,p);return;}
+  if(objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y))return;
+  const x=clamp(p.x-.01,0,.9);this.openText({...createTextObject('',this.newStyle()),x,y:clamp(p.y-.012,.013,.96),w:Math.min(.55,1-x),h:.035});
+ }
+ addText(text='',opts={}){
+  if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
+  const place=findPlacement(this.objects.filter(o=>!o.paperBackground),.55,.06)||{x:.06,y:.06};return this.openText({...createTextObject(text,{...this.newStyle(),...opts}),...place,w:.55,h:.06});
+ }
+ async editSelected(){const o=this.getSelection();if(this.canEdit()&&o?.kind==='text'&&!o.cleanup)this.openText(o);}
+ openText(object,at=null){
+  const doc=this.getDoc(),page=this.getPage();if(!doc||!page||this.editing)return;this.clearSelection();
+  const box=html('div',{class:'text-box'}),grip=html('div',{class:'grip',title:'Drag to move'}),side=html('div',{class:'side',title:'Drag to set the width'}),lines=html('div',{class:'text-lines',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Text box'});
+  const edit=this.editing={object:{...object},original:object.id?object:null,doc:doc.id,page:page.id,box,lines,timer:0,saving:null};
+  if(!object.table){for(const line of numberLines(object.text.split('\n').map(parseLine)))lines.append(this.lineNode(line.text,line));if(this.pending&&!object.text)this.styleLine(lines.firstChild,this.pending);this.renumber();}this.pending=null;
+  const remove=formButton('×',()=>{edit.removed=true;void this.commitText();},'remove');remove.setAttribute('aria-label',object.table?'Delete table':'Delete text box');remove.addEventListener('pointerdown',e=>e.stopPropagation());
+  box.append(grip,remove,lines,side);this.frame.append(box);this.frame.classList.add('typing');if(object.table)this.openTable(edit,at);this.placeText();this.paint();this.showStyle();
+  const drag=(node,move)=>node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const r=this.frame.getBoundingClientRect(),from={...edit.object},sx=e.clientX,sy=e.clientY;node.setPointerCapture(e.pointerId);const on=m=>{move(edit.object,from,(m.clientX-sx)/r.width,(m.clientY-sy)/r.height);this.placeText();},off=()=>{node.removeEventListener('pointermove',on);node.removeEventListener('pointerup',off);node.removeEventListener('pointercancel',off);this.saveSoon();};node.addEventListener('pointermove',on);node.addEventListener('pointerup',off);node.addEventListener('pointercancel',off);});
+  drag(grip,(o,f,dx,dy)=>{o.x=clamp(f.x+dx,0,1-o.w);o.y=clamp(f.y+dy,0,.97);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
+  if(!object.table)lines.addEventListener('input',e=>{for(const n of [...lines.childNodes])if(n.nodeName!=='DIV'){if(n.nodeType===3&&!n.data){n.remove();continue;}const d=html('div');n.replaceWith(d);d.append(n);this.caret(d);}if(!lines.firstChild)lines.append(this.lineNode(''));if(e.data===' ')this.autoList();this.renumber();this.saveSoon();});
+  if(!object.table)lines.addEventListener('keydown',e=>{e.stopPropagation();if(this.markKey(e))return;if(e.key==='Escape'){e.preventDefault();void this.commitText();}else if(!e.isComposing)this.lineKey(e);});
+  lines.addEventListener('pointerdown',e=>{const line=e.target.closest?.('[data-list=todo]');if(!line||e.clientX>line.getBoundingClientRect().left+parseFloat(getComputedStyle(line).paddingLeft)*.95)return;e.preventDefault();line.toggleAttribute('data-done');this.saveSoon();});
+  lines.addEventListener('paste',e=>{const text=e.clipboardData?.getData('text/plain');if(text){e.preventDefault();document.execCommand('insertText',false,text);}});
+  if(!object.table){this.caret(lines.lastChild);if(!object.id)for(const mark of ['bold','underline'])if(this.marks[mark])this.toggleMark(mark);this.marks={bold:false,underline:false};this.showStyle();}
+ }
+ /** Stored text shown with real bold and underline; line breaks become <br>. */
+ fillStyled(node,text){
+  node.replaceChildren();text.split('\n').forEach((line,i)=>{if(i)node.append(html('br'));for(const r of parseInline(line)){if(!r.text)continue;let n=document.createTextNode(r.text);if(r.bold){const b=html('b');b.append(n);n=b;}if(r.underline){const u=html('u');u.append(n);n=u;}node.append(n);}});return node;
+ }
+ /** The reverse: what is typed in a line or cell, as stored text. */
+ readStyled(node,{plain=false}={}){
+  const lines=[[]],walk=(n,bold,underline)=>{for(const c of n.childNodes){
+   if(c.nodeType===3){c.data.replace(/\u00a0/g,' ').split('\n').forEach((text,i)=>{if(i)lines.push([]);if(text){const row=lines.at(-1),last=row.at(-1);if(last&&last.bold===bold&&last.underline===underline)last.text+=text;else row.push({text,bold,underline});}});continue;}
+   if(c.nodeType!==1)continue;if(c.tagName==='BR'){lines.push([]);continue;}const w=c.style.fontWeight,d=c.style.textDecorationLine||c.style.textDecoration;if(/^(DIV|P)$/.test(c.tagName)&&(lines.length>1||lines[0].length))lines.push([]);
+   walk(c,w?/^(bold|[6-9]00)/.test(w):bold||/^(B|STRONG)$/.test(c.tagName),d?/underline/.test(d):underline||c.tagName==='U');}};
+  walk(node,false,false);if(lines.length>1&&!lines.at(-1).length)lines.pop();return lines.map(r=>plain?r.map(x=>x.text).join(''):writeInline(r)).join('\n');
+ }
+ /** Bold or underline the selected words, or what is typed next. */
+ toggleMark(mark){
+  if(!this.editing){this.marks[mark]=!this.marks[mark];this.showStyle();return false;}
+  if(this.editing.formatPicked?.(mark))return true;const line=!this.editing.object.table&&this.currentLine();if(mark==='bold'&&line&&this.lineStyle(line).level)return true;
+  document.execCommand('styleWithCSS',false,false);document.execCommand(mark);this.showStyle();return true;
+ }
+ markState(){if(!this.editing)return {...this.marks};const inside=this.editing.lines.contains(getSelection().anchorNode);return {bold:inside&&document.queryCommandState('bold'),underline:inside&&document.queryCommandState('underline')};}
+ markKey(e){if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return false;const mark={b:'bold',u:'underline'}[e.key.toLowerCase()];if(!mark&&e.key.toLowerCase()!=='i')return false;e.preventDefault();if(mark)this.toggleMark(mark);return true;}
+ lineNode(text,line={}){const d=html('div');if(text)this.fillStyled(d,text);else d.append(html('br'));this.styleLine(d,line);if(line.list==='number'&&line.n>1)d.dataset.start=line.n;return d;}
+ styleLine(d,{level=0,list=null,depth=0,done=false}={}){
+  d.className=level?'h'+level:'';for(const k of ['list','done','start','mark'])delete d.dataset[k];d.style.removeProperty('--depth');
+  if(list&&!level){d.dataset.list=list;d.style.setProperty('--depth',depth);if(done)d.dataset.done='';}
+ }
+ lineStyle(d){return {level:Number(/^h([123])$/.exec(d.className)?.[1])||0,list:d.dataset.list||null,depth:Number(d.style.getPropertyValue('--depth'))||0,done:'done' in d.dataset};}
+ numbered(){
+  const nodes=[...this.editing.lines.children];
+  return numberLines(nodes.map(d=>({...this.lineStyle(d),n:Number(d.dataset.start)||1})));
+ }
+ renumber(){if(!this.editing||this.editing.object.table)return;const nodes=this.editing.lines.children;this.numbered().forEach((l,i)=>{if(l.list!=='number')return;nodes[i].dataset.mark=l.n+'.';if(!l.first)delete nodes[i].dataset.start;});}
+ atLineStart(line){const s=getSelection();if(!s.isCollapsed||!s.rangeCount)return false;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);return !r.toString();}
+ // Enter continues a list and an empty item ends it; Tab changes its level.
+ lineKey(e){
+  const line=this.currentLine();if(!line)return;const style=this.lineStyle(line),plain=()=>{e.preventDefault();this.styleLine(line);this.renumber();this.saveSoon();},depth=d=>{e.preventDefault();this.styleLine(line,{...style,depth:d});this.renumber();this.saveSoon();};
+  if(e.key==='Enter'){if(style.list&&!line.textContent){if(style.depth)depth(style.depth-1);else plain();return;}setTimeout(()=>{const next=this.currentLine();if(!next||next===line)return;delete next.dataset.start;delete next.dataset.done;if(!next.textContent&&next.className)next.className='';this.renumber();});}
+  else if(e.key==='Backspace'&&style.list&&this.atLineStart(line)){if(style.depth)depth(style.depth-1);else plain();}
+  else if(e.key==='Tab'){if(style.list)depth(clamp(style.depth+(e.shiftKey?-1:1),0,MAX_DEPTH));else{e.preventDefault();if(!e.shiftKey)document.execCommand('insertText',false,'    ');}}
+ }
+ // Typing "- ", "1. " or "[] " at the start of a line begins a list.
+ autoList(){
+  const line=this.currentLine(),s=getSelection();if(!line||line.className||line.dataset.list&&line.dataset.list!=='bullet'||!s.rangeCount)return;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);
+  const m=/^(?:([-*])|(\d{1,3})[.)]|\[([xX\s]?)\])\s$/.exec(r.toString());if(!m||line.dataset.list&&m[3]===undefined)return;const {depth}=this.lineStyle(line);r.deleteContents();if(!line.textContent)line.replaceChildren(html('br'));
+  this.styleLine(line,{list:m[1]?'bullet':m[2]?'number':'todo',done:/x/i.test(m[3]||''),depth});if(Number(m[2])>1)line.dataset.start=Number(m[2]);const c=document.createRange();c.setStart(line,0);c.collapse(true);s.removeAllRanges();s.addRange(c);
+ }
+ openTable(edit,at){
+  const o=edit.object,grid=html('table',{class:'table-grid'}),cols=html('colgroup'),body=html('tbody'),tools=html('div',{class:'table-tools'}),foot=html('div',{class:'table-foot'}),columnBar=html('div',{class:'column-bar'}),rowBar=html('div',{class:'row-bar'});edit.lines.replaceWith(grid);edit.lines=grid;grid.append(cols,body);edit.edges=[];edit.box.classList.add('has-table');
+  const caption=edit.caption=html('div',{class:'table-caption',contenteditable:'plaintext-only',role:'textbox','aria-label':'Table caption','data-hint':'Add a caption'});caption.textContent=o.caption||'';caption.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();go(body.querySelector('td'));}else if(e.key==='Escape'){e.preventDefault();void this.commitText();}});caption.addEventListener('input',()=>{if(caption.textContent.length>MAX_CAPTION)caption.textContent=caption.textContent.slice(0,MAX_CAPTION);else if(!caption.textContent)caption.replaceChildren();this.saveSoon();});
+  const cell=text=>this.fillStyled(html('td',{contenteditable:'true','aria-label':'Table cell'}),text),cells=()=>[...body.querySelectorAll('td')],here=()=>{const td=document.activeElement?.closest?.('td');return td&&body.contains(td)?td:edit.cell?.isConnected?edit.cell:body.querySelector('td');},spot=td=>({r:td.parentNode.sectionRowIndex,c:td.cellIndex});
+  for(const row of readCells(o.text,o.table.widths.length)){const tr=html('tr');tr.append(...row.map(cell));body.append(tr);}
+  // A picked block of cells: {r1,c1,r2,c2}, or null while just typing.
+  let picked=null,anchor=null;
+  const mark=()=>{for(const tr of body.rows)for(const td of tr.cells){const {r,c}=spot(td);td.classList.toggle('picked',!!picked&&r>=picked.r1&&r<=picked.r2&&c>=picked.c1&&c<=picked.c2);}copy.hidden=!picked;paste.hidden=!this.cellClip;},
+   pick=(a,b)=>{picked=a?{r1:Math.min(a.r,b.r),r2:Math.max(a.r,b.r),c1:Math.min(a.c,b.c),c2:Math.max(a.c,b.c)}:null;mark();},block=()=>{const p=spot(here());return picked||{r1:p.r,r2:p.r,c1:p.c,c2:p.c};},lastR=()=>body.rows.length-1,lastC=()=>o.table.widths.length-1;
+  const go=(td,keep=false)=>{if(!td)return;if(!keep)pick(null);edit.cell=td;this.caret(td);};
+  const addRow=after=>{const tr=html('tr');tr.append(...o.table.widths.map(()=>cell('')));after.after(tr);this.saveSoon();return tr;},addColumn=i=>{if(o.table.widths.length>=MAX_COLUMNS)return false;for(const tr of body.rows)tr.children[i].after(cell(''));o.table={widths:changeColumns(o.table.widths,i,true)};return true;};
+  const read=p=>Array.from({length:p.r2-p.r1+1},(_,r)=>Array.from({length:p.c2-p.c1+1},(_,c)=>this.readStyled(body.rows[p.r1+r].cells[p.c1+c]))),clear=p=>{for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)body.rows[r].cells[c].textContent='';this.saveSoon();};
+  const insert=rows=>{const p=block(),wide=Math.max(...rows.map(r=>r.length));while(lastR()<p.r1+rows.length-1&&lastR()<199)addRow(body.rows[lastR()]);while(lastC()<p.c1+wide-1&&addColumn(lastC()));rows.forEach((row,r)=>row.forEach((v,c)=>{const td=body.rows[p.r1+r]?.cells[p.c1+c];if(td)this.fillStyled(td,v);}));shape();const end={r:Math.min(lastR(),p.r1+rows.length-1),c:Math.min(lastC(),p.c1+wide-1)};go(body.rows[p.r1].cells[p.c1],true);pick({r:p.r1,c:p.c1},end);this.saveSoon();};
+  const take=()=>{this.cellClip=read(block());mark();return copyCells(this.cellClip.map(r=>r.map(stripInline)));};
+  edit.formatPicked=kind=>{if(!picked)return false;const p=picked,all=[];for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)all.push(body.rows[r].cells[c]);const parsed=all.map(td=>this.readStyled(td).split('\n').map(parseInline)),on=!parsed.flat(2).filter(r=>r.text.trim()).every(r=>r[kind]);all.forEach((td,i)=>this.fillStyled(td,parsed[i].map(l=>writeInline(l.map(r=>({...r,[kind]:on})))).join('\n')));this.saveSoon();return true;};
+  const selectLines=(axis,i,extend)=>{const row=axis==='row',from=extend&&anchor?.axis===axis?anchor.i:i;anchor={axis,i:from};go(row?body.rows[i].cells[0]:body.rows[0].cells[i],true);pick(row?{r:from,c:0}:{r:0,c:from},row?{r:i,c:lastC()}:{r:lastR(),c:i});};
+  const bars=()=>{
+   const part=(axis,i,total)=>{const n=html('button',{type:'button','aria-label':'Select '+axis+' '+(i+1),title:'Select this '+axis+'. Shift-click for more.'});n.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();selectLines(axis,i,e.shiftKey);n.setPointerCapture(e.pointerId);const on=m=>{const r=grid.getBoundingClientRect();let k=0;if(axis==='column'){let x=(m.clientX-r.left)/r.width;for(k=0;k<lastC()&&x>o.table.widths[k];k++)x-=o.table.widths[k];}else{k=[...body.rows].findIndex(tr=>m.clientY<tr.getBoundingClientRect().bottom);if(k<0)k=lastR();}selectLines(axis,k,true);},off=()=>{n.removeEventListener('pointermove',on);n.removeEventListener('pointerup',off);n.removeEventListener('pointercancel',off);};n.addEventListener('pointermove',on);n.addEventListener('pointerup',off);n.addEventListener('pointercancel',off);});n.addEventListener('keydown',e=>e.stopPropagation());return n;};
+   columnBar.replaceChildren(...o.table.widths.map((_,i)=>part('column',i)));rowBar.replaceChildren(...[...body.rows].map((_,i)=>part('row',i)));edit.measureBars();
+  };
+  edit.measureBars=()=>{[...columnBar.children].forEach((n,i)=>n.style.width=o.table.widths[i]*100+'%');[...rowBar.children].forEach((n,i)=>{if(body.rows[i])n.style.height=body.rows[i].offsetHeight+'px';});};
+  const shape=()=>{
+   cols.replaceChildren(...o.table.widths.map(()=>html('col')));for(const e of edit.edges)e.remove();
+   edit.edges=o.table.widths.slice(0,-1).map((_,i)=>{const e=html('div',{class:'col-edge',title:'Drag to set the column width'});e.addEventListener('pointerdown',ev=>{if(ev.button!==0)return;ev.preventDefault();ev.stopPropagation();e.setPointerCapture(ev.pointerId);const from=[...o.table.widths],sx=ev.clientX,w=grid.getBoundingClientRect().width,on=m=>{const d=clamp((m.clientX-sx)/w,.04-from[i],from[i+1]-.04),next=[...from];next[i]+=d;next[i+1]-=d;o.table={widths:next};this.placeText();},off=()=>{e.removeEventListener('pointermove',on);e.removeEventListener('pointerup',off);e.removeEventListener('pointercancel',off);this.saveSoon();};e.addEventListener('pointermove',on);e.addEventListener('pointerup',off);e.addEventListener('pointercancel',off);});edit.box.append(e);return e;});this.placeText();bars();mark();
+  };
+  const tool=(text,title,fn)=>{const b=formButton(text,()=>{fn();});b.title=title;b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();});tools.append(b);return b;},change=fn=>()=>{fn();shape();this.saveSoon();};
+  const copy=tool('Copy','Copy the selected cells',()=>{const {text,html:rich}=take(),done=e=>{e.preventDefault();e.stopPropagation();e.clipboardData.setData('text/plain',text);e.clipboardData.setData('text/html',rich);};document.addEventListener('copy',done,{capture:true,once:true});document.execCommand('copy');document.removeEventListener('copy',done,true);this.toast('Copied.');}),paste=tool('Paste','Paste the copied cells here',()=>insert(this.cellClip));
+  tool('+ Row','Add a row below',change(()=>{const p=block();go(addRow(body.rows[p.r2]).cells[p.c1]);}));
+  tool('+ Column','Add a column to the right',change(()=>{const p=block();if(addColumn(p.c2))go(body.rows[p.r1].cells[p.c2+1]);}));
+  tool('− Row','Delete the row, or the selected rows',change(()=>{const p=block();if(p.r2-p.r1>=lastR()){clear({...p,c1:0,c2:lastC()});return;}for(let r=p.r2;r>=p.r1;r--)body.rows[r].remove();go(body.rows[Math.min(p.r1,lastR())].cells[Math.min(p.c1,lastC())]);}));
+  tool('− Column','Delete the column, or the selected columns',change(()=>{const p=block();if(p.c2-p.c1>=lastC()){clear({...p,r1:0,r2:lastR()});return;}for(let c=p.c2;c>=p.c1;c--){for(const tr of body.rows)tr.cells[c].remove();o.table={widths:changeColumns(o.table.widths,c,false)};}go(body.rows[p.r1].cells[Math.min(p.c1,lastC())]);}));
+  foot.append(caption,tools);edit.box.append(columnBar,rowBar,foot);new ResizeObserver((_,ro)=>{if(!grid.isConnected)ro.disconnect();else edit.measureBars();}).observe(grid);
+  grid.addEventListener('focusin',e=>{edit.cell=e.target.closest('td')||edit.cell;});grid.addEventListener('input',()=>{if(picked)pick(null);this.saveSoon();});
+  // Dragging from one cell into another picks the block between them.
+  grid.addEventListener('pointerdown',e=>{const start=e.target.closest('td');if(!start||e.button!==0)return;if(e.shiftKey){e.preventDefault();pick(spot(here()),spot(start));return;}pick(null);const a=spot(start),on=m=>{const td=document.elementFromPoint(m.clientX,m.clientY)?.closest?.('td');if(!td||!body.contains(td)||td===start&&!picked)return;getSelection().removeAllRanges();pick(a,spot(td));},off=()=>{window.removeEventListener('pointermove',on);window.removeEventListener('pointerup',off);window.removeEventListener('pointercancel',off);if(picked)this.caret(start);};window.addEventListener('pointermove',on);window.addEventListener('pointerup',off);window.addEventListener('pointercancel',off);});
+  for(const kind of ['copy','cut'])grid.addEventListener(kind,e=>{if(!picked)return;e.preventDefault();e.stopPropagation();const {text,html:rich}=take();e.clipboardData.setData('text/plain',text);e.clipboardData.setData('text/html',rich);if(kind==='cut')clear(picked);});
+  grid.addEventListener('paste',e=>{
+   const rich=e.clipboardData?.getData('text/html')||'',plain=e.clipboardData?.getData('text/plain')||'';let rows=null;
+   if(/<table/i.test(rich)){const t=new DOMParser().parseFromString(rich,'text/html').querySelector('table');for(const br of t?.querySelectorAll('br')||[])br.replaceWith('\n');rows=t?[...t.rows].map(tr=>[...tr.cells].map(td=>td.textContent.replace(/[ \t]+/g,' ').trim())).filter(r=>r.length):null;}
+   if(!rows?.length&&plain.includes('\t'))rows=pasteCells(plain);e.preventDefault();e.stopPropagation();if(!rows?.length&&!picked){document.execCommand('insertText',false,plain);return;}
+   // Cells copied here keep their bold and underline; the clipboard carries plain words.
+   const own=this.cellClip&&rows&&JSON.stringify(this.cellClip.map(r=>r.map(c=>stripInline(c).replace(/[ \t]+/g,' ').trim())))===JSON.stringify(rows.map(r=>r.map(c=>c.trim())));insert(own?this.cellClip:(rows?.length?rows:[[plain]]).map(r=>r.map(c=>c.split('\n').map(plainInlineText).join('\n'))));
+  });
+  grid.addEventListener('keydown',e=>{
+   e.stopPropagation();if(e.isComposing||this.markKey(e))return;const td=here(),all=cells(),i=all.indexOf(td),n=o.table.widths.length;
+   if(e.key==='Enter'){e.preventDefault();document.execCommand('insertLineBreak');}
+   else if(e.key==='Escape'){e.preventDefault();if(picked)pick(null);else void this.commitText();}
+   else if(picked&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();clear(picked);}
+   else if(e.key==='Tab'){e.preventDefault();if(e.shiftKey)go(all[i-1]);else if(all[i+1])go(all[i+1]);else{const tr=addRow(td.parentNode);bars();go(tr.firstChild);}}
+   else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.shiftKey){const s=getSelection(),r=s.rangeCount?s.getRangeAt(0).getBoundingClientRect():null,b=td.getBoundingClientRect(),line=parseFloat(getComputedStyle(td).lineHeight),up=e.key==='ArrowUp',edge=!r?.height||(up?r.top-b.top<line:b.bottom-r.bottom<line),to=all[i+(up?-n:n)];if(edge&&to){e.preventDefault();go(to);}}
+  });
+  shape();let first=body.querySelector('td');if(at){const x=(at.x-o.x)/o.w;let c=0,sum=0;while(c<o.table.widths.length-1&&x>(sum+=o.table.widths[c]))c++;const {grid:g}=this.measure(m=>textLayout(m,o,this.canvas.width,this.canvas.height)),y=(at.y-o.y)*this.canvas.height;const r=clamp(g.tops.findIndex(t=>t>y)-1,0,body.rows.length-1);first=body.rows[r].children[c];}go(first);
+ }
+ caret(node){const range=document.createRange(),sel=getSelection();range.selectNodeContents(node);range.collapse(false);(node.closest?.('[contenteditable]')||this.editing?.lines)?.focus({preventScroll:true});sel.removeAllRanges();sel.addRange(range);}
+ currentLine(){const lines=this.editing?.lines;let n=getSelection().anchorNode;if(!lines||!lines.contains(n))return lines?.lastElementChild||null;while(n&&n.parentNode!==lines)n=n.parentNode;return n?.nodeType===1?n:lines.firstElementChild;}
+ selectedLines(){const lines=this.editing.lines,s=getSelection();if(!s.rangeCount||!lines.contains(s.anchorNode))return [this.currentLine()].filter(Boolean);const r=s.getRangeAt(0),all=[...lines.children].filter(n=>r.intersectsNode(n));return all.length?all:[this.currentLine()].filter(Boolean);}
+ /** Make the selected lines a heading or list, or plain again if they all are
+  * one already. Returns false when no text box is open. */
+ setBlock({level=0,list=null}){
+  if(!this.editing||this.editing.object.table)return false;const nodes=this.selectedLines();if(!nodes.length)return false;
+  const off=nodes.every(n=>{const s=this.lineStyle(n);return level?s.level===level:s.list===list;});
+  for(const n of nodes)this.styleLine(n,off?{}:{level,list,depth:this.lineStyle(n).depth});this.renumber();this.saveSoon();return true;
+ }
+ newStyle(){return {color:this.textColor||'#000000',...this.textStyle};}
+ /** Font or size: changes the open text box, and is used for the next one. */
+ setTextStyle(patch){Object.assign(this.textStyle,patch);if(patch.fontFamily)void ensureFonts([patch.fontFamily]).then(()=>{if(this.editing)this.placeText();});if(this.editing){Object.assign(this.editing.object,patch);this.placeText();this.saveSoon();}this.showStyle();}
+ focusText(){const e=this.editing;(e?.object.table?e.cell:e?.lines)?.focus({preventScroll:true});}
+ showStyle(){const o=this.editing?.object;this.onStyle({color:o?.color||this.textColor||'#000000',fontFamily:o?.fontFamily||this.textStyle.fontFamily,fontSize:o?.fontSize||this.textStyle.fontSize,editing:!!o,...this.markState()});}
+ setTextColor(color){this.textColor=color;if(!this.editing)return false;this.editing.object.color=color;this.placeText();this.saveSoon();return true;}
+ placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,size=o.fontSize*Math.min(w,h);Object.assign(e.box.style,{left:o.x*100+'%',top:o.y*100+'%',width:o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
+ readText(){
+  const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td)))).slice(0,16000);
+  const out=[],nodes=[...lines.children];for(const [i,line] of this.numbered().entries()){const parts=this.readStyled(nodes[i],{plain:false}).split('\n');for(const part of parts){const text=line.level?plainInlineText(stripInline(part)):part;out.push(text.trim()?formatLine({...line,text}):'');}}
+  return out.join('\n').slice(0,16000);
+ }
+ saveSoon(){const e=this.editing;if(!e)return;clearTimeout(e.timer);e.timer=setTimeout(()=>void this.saveText().catch(this.report),1200);}
+ measure(fn){const c=this.canvas.getContext('2d');c.save();try{return fn(c);}finally{c.restore();}}
+ // Saves are serialized; typing continues while one is in flight.
+ saveText(){const e=this.editing;if(!e)return Promise.resolve(null);const run=async()=>{
+   if(!this.canEdit())return null;const text=this.readText(),o=e.object,W=this.canvas.width,H=this.canvas.height;
+   if(e.removed||!o.table&&!text.trim())return null;
+   const need=this.measure(c=>textLayout(c,{...o,text},W,H).requiredHeight)+.004,patch={text,color:o.color,fontSize:o.fontSize,fontFamily:o.fontFamily,align:o.align,bold:o.bold,italic:o.italic,x:o.x,y:o.y,w:o.w,h:Math.min(1-o.y,Math.max(.02,need)),...(o.table?{table:o.table,...this.withCaption({...o,h:Math.min(1-o.y,need)},e.caption?.textContent||'')}:{})};
+   if(e.last===JSON.stringify(patch))return null;let updated;
+   if(o.id)updated=await this.library.updateObject(e.doc,o.id,patch);else{updated=await this.library.addObject(e.doc,e.page,{...o,...patch});o.id=updated.objects.at(-1).id;}
+   e.last=JSON.stringify(patch);e.updated=updated;this.onSaved(updated);return updated;
+  };e.saving=(e.saving||Promise.resolve()).catch(()=>{}).then(run);return e.saving;}
+ async commitText(){
+  const e=this.editing;if(!e||e.closing)return e?.closing;clearTimeout(e.timer);
+  e.closing=(async()=>{
+   let updated=null;const text=this.readText(),o=e.object,empty=e.removed||!o.table&&!text.trim();
+   try{
+    await this.saveText();updated=e.updated||null;
+    if(empty){if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
+    else{
+     const split=this.measure(c=>splitOverflow(c,{...o,text},this.canvas.width,this.canvas.height));
+     if(split&&o.y>.02||split?.first){
+      const next=await this.nextPage(e.page);
+      if(next){
+       const doc=await this.library.get(e.doc),existing=(doc.objects||[]).find(x=>x.pageId===next&&x.kind==='text'&&Math.abs(x.x-o.x)<.002&&Math.abs(x.w-o.w)<.002&&x.y<.02&&x.table?.widths.length===o.table?.widths.length);
+       const body=split.rest+(existing?'\n'+existing.text:''),value={...o,text:body,y:.004},h=Math.min(.99,this.measure(c=>textLayout(c,value,this.canvas.width,this.canvas.height).requiredHeight)+.004);
+       if(existing)updated=await this.library.updateObject(e.doc,existing.id,{text:body,x:existing.x,y:existing.y,w:existing.w,h:Math.min(1-existing.y,h)});
+       else{const {id,pageId,...fresh}=value;updated=await this.library.addObject(e.doc,next,{...fresh,h});}
+       if(split.first)updated=await this.library.updateObject(e.doc,o.id,{text:split.first});else updated=await this.library.removeObject(e.doc,o.id);
+      }
+     }
+     const saved=updated?.objects.find(x=>x.id===o.id);if(updated)this.history.record(e.doc,e.page,e.original,saved||null);
+    }
+    if(updated&&empty&&e.original)this.history.record(e.doc,e.page,e.original,null);
+   }catch(error){this.report(error);}
+   finally{e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
+   if(updated)await this.onChange(updated);
+  })();return e.closing;
+ }
+ async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
+}
