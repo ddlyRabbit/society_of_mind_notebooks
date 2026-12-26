@@ -25,6 +25,8 @@ import org.json.JSONObject;
 final class MeetingAudioImport {
     static final long MAX_BYTES=1024L*1024*1024, MAX_MS=MeetingImportPcm.MAX_DURATION_MS;
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+    /** Android 9 can tell a sample's size before it is read; older versions only while reading. */
+    private static long sampleSize(MediaExtractor extractor){return android.os.Build.VERSION.SDK_INT>=28?extractor.getSampleSize():0;}
     private static Job active;
     private static final class ImportFailure extends Exception {ImportFailure(String message){super(message);}}
     static boolean available(){return android.os.Build.VERSION.SDK_INT>=28;}
@@ -118,7 +120,7 @@ final class MeetingAudioImport {
             throw new ImportFailure("Unsupported decoded PCM layout");
         MeetingImportPcm pcm=new MeetingImportPcm((bytes,start,ms)->commit(job,bytes,start,ms));ByteBuffer data=ByteBuffer.allocate(1024*1024);
         long first=-1,segment=0,frames=0;int frameBytes=channels*(encoding==AudioFormat.ENCODING_PCM_FLOAT?4:2);
-        for(;;){job.check();long size=extractor.getSampleSize();if(size<0)break;if(size>data.capacity())throw new ImportFailure("Oversized PCM audio sample");
+        for(;;){job.check();long size=sampleSize(extractor);if(size>data.capacity())throw new ImportFailure("Oversized PCM audio sample");
             data.clear();int got=extractor.readSampleData(data,0);if(got<0)break;long pts=extractor.getSampleTime();
             if(pts<0||(extractor.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_ENCRYPTED)!=0||got%frameBytes!=0)throw new ImportFailure("Protected or invalid PCM recording");
             if(first<0){first=pts;segment=pts;pcm.beginSegment(rate,0);}
@@ -143,7 +145,7 @@ final class MeetingAudioImport {
                 int index=codec.dequeueInputBuffer(10000);
                 if(index>=0){
                     ByteBuffer in=codec.getInputBuffer(index);if(in==null)throw new IllegalStateException("Audio decoder input unavailable");
-                    in.clear();long sampleBytes=extractor.getSampleSize();
+                    in.clear();long sampleBytes=sampleSize(extractor);
                     if(sampleBytes>in.remaining()||sampleBytes>MAX_BYTES)throw new ImportFailure("Oversized compressed audio sample");
                     int size=extractor.readSampleData(in,0);
                     if(size<0){codec.queueInputBuffer(index,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);fed=true;}

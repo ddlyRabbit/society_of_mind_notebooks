@@ -141,7 +141,6 @@ jobs:
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;28.2.13676358' 'cmake;3.22.1'
           bash scripts/prepare-android-speech.sh
-          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" bash scripts/prepare-android-qwen.sh
       - name: Build and test the direct-only APK
         if: steps.signing-config.outputs.ready == 'true'
         working-directory: android
@@ -151,9 +150,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          native_args=(-PsomNativeSpeech=off -PsomNativeQwen=off)
+          native_args=(-PsomNativeSpeech=off)
           if [[ "${{ inputs.native_meeting }}" == true ]]; then
-            native_args=(-PsomNativeSpeech=cpu -PsomNativeQwen=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)")
+            native_args=(-PsomNativeSpeech=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)")
           fi
           ./gradlew testDebugUnitTest lintSideload assembleSideload "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" "${native_args[@]}"
       - name: Sign APK and generate independent manifest

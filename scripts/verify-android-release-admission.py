@@ -43,7 +43,7 @@ def verify():
     require(env['NATIVE_MEETING'] in ('true','false') and reviewed.get('nativeMeeting') is native,'Native feature review mismatch')
     if native:
         runtime=reviewed.get('runtime',{})
-        require(runtime.get('speech')=='cpu' and runtime.get('qwen')=='cpu' and runtime.get('whisperUrl')==approved_model_url(),'Native build flags were not reviewed')
+        require(runtime.get('speech')=='cpu' and runtime.get('text')=='gemma-4-e4b' and runtime.get('whisperUrl')==approved_model_url(),'Native build flags were not reviewed')
         receipts=runtime.get('receiptSha256',{})
         require(set(receipts)=={'android-arm64-physical','android-x86_64'} and all(HEX64.fullmatch(v) for v in receipts.values()),'Native model receipt evidence missing')
     else:

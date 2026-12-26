@@ -26,6 +26,7 @@ function askPerson(title,parts,choices){return new Promise(done=>{
  d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
 const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
+import {onPhone} from './phone-gemma.js';
 const handwritingModel=()=>import('../trocr-assets.mjs');
 export async function mount(root,ctx){
  root.replaceChildren(el('p','Checking meeting models…','meeting-loading'));
@@ -33,7 +34,8 @@ export async function mount(root,ctx){
  const selector=await meetingSpeechSelector({enabled:ctx.allowLocalSpeech!==false&&ctx.embedded!==true});if(signal?.aborted)return ()=>{};
  let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:await getMeetingAIStatus({signal});if(signal?.aborted)return ()=>{};
  // null: this device cannot run it. Otherwise whether it is installed.
- let reader=ctx.embedded===true?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
+ // On a phone the notes model reads handwriting too, so there is nothing more to download.
+ let reader=ctx.embedded===true||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
  async function installReader(){
   const m=await handwritingModel();progress={label:'Downloading handwriting reader',download:0};render();
   try{await m.loadAssets({allowDownload:true,signal,progress:(n,total)=>{if(!disposed){progress={label:'Downloading handwriting reader',download:n/total};drawProgress();}}});reader={...reader,ready:true};}finally{progress=null;}

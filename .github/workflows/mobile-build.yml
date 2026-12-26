@@ -61,8 +61,15 @@ jobs:
       - run: npm ci
       - run: npx cap sync android
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug bundleRelease assembleRelease assembleSideload lintSideload
+      # The app people get: meetings, notes and handwriting included. Speech is
+      # built here; Gemma's engine is a published library. Models are never built in.
+      - name: Prepare the on-device speech engine
+        run: bash scripts/prepare-android-speech.sh
+      - name: Build and test every Android variant
         working-directory: android
+        run: >-
+          ./gradlew assembleDebug testDebugUnitTest lintDebug assembleSideload lintSideload bundleRelease assembleRelease
+          -PsomNativeSpeech=cpu -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
       - name: Every lint error, not only the first
         if: failure()
         run: |
@@ -88,22 +95,15 @@ jobs:
             exit 1
           fi
           grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$direct_permissions"
-      # The store build above leaves the meeting engines out until they pass on a
-      # real phone. This one is the full app: same screens, with meetings working.
-      - name: Prepare the on-device speech and summary engines (no model files)
-        run: bash scripts/prepare-android-speech.sh && bash scripts/prepare-android-qwen.sh
-      - name: Build the full test app with meetings
-        working-directory: android
-        run: >-
-          ./gradlew :app:assembleDebug :app:testDebugUnitTest
-          -PsomNativeSpeech=cpu -PsomNativeQwen=cpu -PsomQwenBuildVerified=true
-          -PsomTheWhisperNativeUrl=https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml
-      - name: Both engines are in the full test app, and no model files
+      - name: Both engines are in every variant, no model files, no old handwriting model
         run: |
           set -euo pipefail
-          names="$(unzip -Z1 android/app/build/outputs/apk/debug/app-debug.apk)"
-          for abi in arm64-v8a x86_64; do for lib in som_native_speech som_native_qwen; do grep -qx "lib/$abi/lib$lib.so" <<< "$names"; done; done
-          ! grep -E '\.(gguf|ggml)$|ggml-silero' <<< "$names"
+          for apk in android/app/build/outputs/apk/*/*.apk; do
+            names="$(unzip -Z1 "$apk")"; echo "$apk $(stat -c %s "$apk")"
+            for abi in arm64-v8a x86_64; do grep -qx "lib/$abi/libsom_native_speech.so" <<< "$names"; grep -q "lib/$abi/liblitertlm_jni.so" <<< "$names"; done
+            ! grep -iE '\.(gguf|ggml|litertlm)$|ggml-silero|digitalink|digital_ink|\.onnx$' <<< "$names"
+          done
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 android/app/build/outputs/apk/sideload/*.apk | tail -1
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-qa
@@ -125,16 +125,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The app links both engines, so they are built before Xcode opens it.
+      # Speech is built here; Gemma's engine comes as a published package.
       - run: bash scripts/prepare-native-whisper-ios.sh
-      - run: bash scripts/prepare-native-qwen-apple.sh
       - run: npx cap sync ios
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
       - name: Both engines are in the app
         run: |
           app=/tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app
-          test -f "$app/Frameworks/whisper.framework/whisper" && test -f "$app/Frameworks/SomQwen.framework/SomQwen"
+          test -f "$app/Frameworks/whisper.framework/whisper"; ls "$app/Frameworks"
+          test ! -e "$app/Frameworks/SomQwen.framework"
+          test "$(du -sm "$app" | cut -f1)" -lt 300
           test -f "$app/PrivacyInfo.xcprivacy"
       - uses: actions/upload-artifact@v4
         with:

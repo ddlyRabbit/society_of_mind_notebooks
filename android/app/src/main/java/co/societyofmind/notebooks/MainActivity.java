@@ -8,10 +8,9 @@ public class MainActivity extends BridgeActivity {
     @Override public void onCreate(Bundle savedInstanceState) {
         registerPlugin(WorkspaceNative.class);
         registerPlugin(MeetingNative.class);
-        registerPlugin(AndroidSummaryNative.class);
+        registerPlugin(GemmaNative.class);
         registerPlugin(AndroidSpeechNative.class);
         registerPlugin(AccountNative.class);
-        registerPlugin(HandwritingNative.class);
         registerPlugin(UpdateNative.class);
         registerPlugin(MembershipNative.class);
         super.onCreate(savedInstanceState);
