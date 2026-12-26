@@ -1,0 +1,15 @@
+{
+ "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1), or similar",
+ "pdf text chip": "34 and 20",
+ "pdf drawing chip": "651 and 740",
+ "pdf photos chip": "61 and 64",
+ "pdf text processor": "18 and 22",
+ "pdf drawing processor": "781 and 700",
+ "pdf photos processor": "79 and 69",
+ "ink page default": 91,
+ "ink stroke default": 2,
+ "ink page processor": 93,
+ "ink stroke processor": 1,
+ "ink page desynchronized": 87,
+ "ink stroke desynchronized": 2
+}
