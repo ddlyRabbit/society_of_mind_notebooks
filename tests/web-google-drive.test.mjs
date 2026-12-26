@@ -28,6 +28,7 @@ async function fixture({root=true,wholeDriveEnabled=false,wholeDriveVerified=fal
   build(){return{setVisible(v){if(v&&!holdPicker)queueMicrotask(()=>pickerCallback(pickerResult?{action:'picked',docs:[{id:pickerResult}]}:{action:'cancel'}));}};}
  }
  windowObj.google.picker={PickerBuilder:Builder,DocsView:View,ViewId:{DOCS:'docs'},DocsViewMode:{LIST:'list'},Action:{PICKED:'picked',CANCEL:'cancel'},Response:{DOCUMENTS:'docs'},Document:{ID:'id'}};
+ const made=new Map();
  const fetcher=async(url,init)=>{
   const u=new URL(url),auth=init.headers.Authorization;requests.push({url:String(url),method:init.method||'GET',auth});
   assert.equal(u.hostname,'www.googleapis.com');assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
@@ -36,19 +37,20 @@ async function fixture({root=true,wholeDriveEnabled=false,wholeDriveVerified=fal
   if(u.pathname==='/drive/v3/about')return json({user:{permissionId:'user_'+owner,displayName:'Fixture '+owner}});
   if(u.pathname==='/drive/v3/files'&&method==='GET'){
    const q=u.searchParams.get('q');
-   if(q.includes('appProperties'))return json({files:roots.has(owner)?[{id:folder,name:'Private',ownedByMe:true,shared:false}]:[]});
-   if(!q.includes(folder))broadRequests++;
-   return json({files:[...rows.values()].filter(x=>x.owner===owner).map(({body,owner,...x})=>x)});
+   if(q.includes("key='somFolder'"))return json({files:made.get(owner)||[]});if(q.includes('soMWorkspacePrivateV1'))return json({files:roots.has(owner)?[{id:folder,name:'Private',ownedByMe:true,shared:false}]:[]});
+   // Narrow means: inside our own folder, or only files that carry our own name or tag. Never anything else.
+   const place=/^trashed = false and '([^']+)' in parents and name contains 'wk1-[\w-]*'$/.exec(q)?.[1];if(place?place!==folder&&place!=='marks-'+owner:!/^trashed = false and (?:name contains 'wk1-[\w-]*'|\(name contains 'wk1-[\w-]*' or appProperties has \{ key='somFile' and value='1' \}\))$/.test(q))broadRequests++;
+   return json({files:[...rows.values()].filter(x=>x.owner===owner&&(!place||x.parents.includes(place))).map(({body,owner,...x})=>x)});
   }
   if(u.pathname==='/drive/v3/files'&&method==='POST'){
-   const body=JSON.parse(init.body);assert.deepEqual(body.appProperties,{soMWorkspacePrivateV1:'1'});assert.deepEqual(body.parents,['root']);
+   const body=JSON.parse(init.body);if(body.appProperties.somFolder){assert.deepEqual(body.appProperties,{somFolder:'1',somKey:'annotations'});assert.deepEqual(body.parents,[folder]);const f={...body,id:'marks-'+owner,ownedByMe:true,shared:false};made.set(owner,[f]);return json(f);}assert.deepEqual(body.appProperties,{soMWorkspacePrivateV1:'1'});assert.deepEqual(body.parents,['root']);
    roots.add(owner);created++;return json({id:folder,name:body.name,ownedByMe:true,shared:false});
   }
   if(u.pathname==='/upload/drive/v3/files'){
    const boundary=init.headers['Content-Type'].split('boundary=')[1],data=new Uint8Array(await init.body.arrayBuffer()),s=Buffer.from(data).toString('latin1');
-   const info=JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(s)[1]);assert.deepEqual(info.parents,[folder]);
+   const info=JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(s)[1]);assert.deepEqual(info.parents,['marks-'+owner]);
    const marker='Content-Type: application/octet-stream\r\n\r\n',head=s.indexOf(marker)+marker.length,end=s.lastIndexOf('\r\n--'+boundary+'--'),body=data.subarray(head,end);
-   const id='file_'+ ++seq,row={id,name:info.name,size:String(body.length),ownedByMe:true,shared:false,body,owner};rows.set(id,row);return json({id,name:row.name,size:row.size,ownedByMe:true,shared:false});
+   const id='file_'+ ++seq,row={id,name:info.name,size:String(body.length),ownedByMe:true,shared:false,parents:info.parents,body,owner};rows.set(id,row);return json({id,name:row.name,size:row.size,ownedByMe:true,shared:false});
   }
   if(u.pathname.endsWith('/picked_pdf')){
    if(u.searchParams.get('alt')==='media'){
@@ -62,7 +64,7 @@ async function fixture({root=true,wholeDriveEnabled=false,wholeDriveVerified=fal
   if(row&&row.owner===owner){
    if(method==='DELETE'){rows.delete(id);return new Response(null,{status:204});}
    if(u.searchParams.get('alt')==='media')return new Response(row.body);
-   return json({id,name:row.name,size:row.size,mimeType:'application/octet-stream',trashed:false,parents:[folder],ownedByMe:true,shared:false});
+   return json({id,name:row.name,size:row.size,mimeType:'application/octet-stream',trashed:false,parents:row.parents,ownedByMe:true,shared:false});
   }
   throw Error('Unexpected '+u.pathname+' '+u.search);
  };
