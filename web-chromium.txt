@@ -1,0 +1,78 @@
+info chromium 161.0.8219.4
+pass desktop only the sign-in screen shows
+pass desktop no notebook store and no app before sign-in
+pass desktop Drive not touched before sign-in
+pass desktop sign-in screen accessibility 
+pass desktop sign-in screen fits
+pass desktop closing Google’s window keeps the app shut
+pass desktop the first sign-in shows two empty boxes
+pass desktop one box is not enough
+pass desktop signed in
+pass desktop asks only for its own files
+pass desktop library says where notes are saved
+pass desktop opens with nothing in the way
+pass desktop notes reach Drive: 5 files
+pass desktop stores belong to this account workspace-ink-v1~16cce48d03a38a7c24b698e4 workspace-library-v1~16cce48d03a38a7c24b698e4
+pass desktop the Google pass is never saved
+pass desktop the logo shows in the library
+pass desktop a pasted link is in the library: moon / Asha moon notes
+pass desktop always over https
+pass desktop reload asks again, by name
+pass desktop second time skips the account list
+pass desktop notebook is back
+pass desktop sign out returns to the sign-in screen
+pass desktop nothing of theirs is left on screen
+pass desktop the next person sees none of it
+pass desktop nothing copied across
+pass desktop one press moves a notebook to Trash
+pass desktop deleting for good asks once: Delete for good?
+pass desktop notes arrive in another browser
+pass desktop the withdraw page says what it does
+pass desktop both records are gone from Drive, the notes are not: 12 to 10
+pass desktop and the next sign-in asks for both again
+pass desktop and saves both again
+pass desktop writing goes on when the pass runs out
+pass desktop one tap carries on
+pass desktop talks only to this site and Google 
+pass desktop no odd requests 
+pass desktop console An SSL certificate error occurred when fetching the script.
+pass desktop console Failed to load resource: the server responded with a status of 415 (Unsupported Media Type)
+pass phone only the sign-in screen shows
+pass phone no notebook store and no app before sign-in
+pass phone Drive not touched before sign-in
+pass phone sign-in screen accessibility 
+pass phone sign-in screen fits
+pass phone closing Google’s window keeps the app shut
+pass phone the first sign-in shows two empty boxes
+pass phone one box is not enough
+pass phone signed in
+pass phone asks only for its own files
+pass phone library says where notes are saved
+pass phone opens with nothing in the way
+pass phone notes reach Drive: 5 files
+pass phone stores belong to this account workspace-ink-v1~16cce48d03a38a7c24b698e4 workspace-library-v1~16cce48d03a38a7c24b698e4
+pass phone the Google pass is never saved
+pass phone the logo shows in the library
+pass phone a pasted link is in the library: moon / Asha moon notes
+pass phone always over https
+pass phone reload asks again, by name
+pass phone second time skips the account list
+pass phone notebook is back
+pass phone sign out returns to the sign-in screen
+pass phone nothing of theirs is left on screen
+pass phone the next person sees none of it
+pass phone nothing copied across
+pass phone one press moves a notebook to Trash
+pass phone deleting for good asks once: Delete for good?
+pass phone notes arrive in another browser
+pass phone the withdraw page says what it does
+pass phone both records are gone from Drive, the notes are not: 12 to 10
+pass phone and the next sign-in asks for both again
+pass phone and saves both again
+pass phone writing goes on when the pass runs out
+pass phone one tap carries on
+pass phone talks only to this site and Google 
+pass phone no odd requests 
+pass phone console An SSL certificate error occurred when fetching the script.
+pass phone console Failed to load resource: the server responded with a status of 415 (Unsupported Media Type)
+0 failures
