@@ -52,5 +52,5 @@ export async function syncFolderCatalog(library,binding,backend,{check=async()=>
  await check();if(incoming.length)await library.mergeFolderEvents(binding,incoming);
  let uploaded=0;
  for(const e of await library.folderEvents(binding)){const path=folderPath(e);if(inventory.has(path))continue;await check();await backend.upload(path,enc.encode(JSON.stringify(e)));uploaded++;}
- return {uploaded,downloaded:incoming.length};
+ await backend.flush?.();return {uploaded,downloaded:incoming.length};
 }

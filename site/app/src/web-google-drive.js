@@ -191,6 +191,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
   listPrivate:(p,prefix='',opts={})=>guardCall(p,b=>provider.listPrivate('google',prefix,{...opts,accountId:b.accountId}),opts),
   readPrivate:(p,path,opts={})=>guardCall(p,b=>provider.readPrivate('google',path,{...opts,accountId:b.accountId}),opts),
   uploadPrivate:(p,path,bytes,opts={})=>guardCall(p,b=>provider.uploadPrivate('google',path,bytes,{...opts,accountId:b.accountId}),opts),
+  removePrivate:(p,change,opts={})=>guardCall(p,b=>provider.removePrivate('google',change,{...opts,accountId:b.accountId}),opts),
   deletePrivateAudioSession:(p,session,opts={})=>guardCall(p,b=>provider.deletePrivateAudioSession('google',session,{...opts,accountId:b.accountId}),opts)
  });
  function chooseOne(token,signal){

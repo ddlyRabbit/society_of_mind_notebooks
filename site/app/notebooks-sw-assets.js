@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="0cb50e70e44787d834b2";
+const SHELL_VERSION="bca7310b3302931f97f4";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -89,6 +89,7 @@ const SHELL_FILES=[
  "src/native-device.js",
  "src/native-meeting-audio.js",
  "src/native-pencil-adapter.js",
+ "src/notebook-files.js",
  "src/notebook-lock.js",
  "src/notebooks-home.js",
  "src/object-history.js",

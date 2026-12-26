@@ -32,6 +32,8 @@ export function materialize(ops){
 export async function sha256(input){const bytes=input instanceof Blob?await input.arrayBuffer():input;return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const request=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const transactionDone=t=>new Promise((res,rej)=>{t.oncomplete=()=>res();t.onabort=()=>rej(t.error||Error('Ink transaction aborted'));t.onerror=()=>rej(t.error)});
+// No finer than a pen writes (0.003 mm on a page), so a page of handwriting stays small.
+const fine=(v,n)=>typeof v==='number'?Math.round(v*n)/n:v;
 export class InkStore{
  static async open(){const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{const db=req.result;const ops=db.createObjectStore('ops',{keyPath:['doc','page','id']});ops.createIndex('byPage',['doc','page']);ops.createIndex('pending','pending');const history=db.createObjectStore('history',{keyPath:['doc','page','key']});history.createIndex('byPage',['doc','page']);};return new InkStore(await request(req))}
  constructor(db){this.db=db;}
@@ -63,7 +65,7 @@ export class InkStore{
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}
  _addOp(doc,page,stroke){
- const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:p.x,y:p.y,pressure:p.pressure??.5}))};validateStroke(op.stroke);return op;
+ const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:fine(p.x,65536),y:fine(p.y,65536),pressure:fine(p.pressure??.5,1024)}))};validateStroke(op.stroke);return op;
  }
  _change(doc,page,live,fragments,before){
  const ops=[];if(live.length)ops.push(this._op(doc,page,'erase',{targets:live.map(s=>s.id)}));
@@ -120,6 +122,8 @@ async function transform(bytes,kind,max=MAX_BYTES){
  const {default:pako}=await import('./ink-pako.js');const codec=kind==='compress'?new pako.Deflate({gzip:true}):new pako.Inflate();const chunks=[];let size=0;codec.onData=chunk=>{size+=chunk.length;if(size>max)throw Error('Ink archive exceeds safe size');chunks.push(chunk)};codec.push(bytes,true);if(codec.err||!codec.ended)throw Error(codec.msg||'Invalid compressed ink archive');const result=new Uint8Array(size);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}return result;
  }
  const trans=kind==='compress'?new CompressionStream('gzip'):new DecompressionStream('gzip');const reader=new Blob([bytes]).stream().pipeThrough(trans).getReader();const chunks=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error('Ink archive exceeds safe size');chunks.push(value);}}catch(e){await reader.cancel().catch(()=>{});throw e}const result=new Uint8Array(size);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length}return result}
+export const gzip=(bytes,max)=>transform(bytes,'compress',max);
+export async function gunzip(bytes,max){const raw=await transform(bytes,'decompress',max);verifyGzip(bytes,raw);return raw;}
 export async function encodeOps(ops,{compress=true}={}){
  if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');let size=4;const encoded=ops.map(op=>{validateOp(op);const meta=op.kind==='add'?{id:op.id,doc:op.doc,page:op.page,time:op.time,kind:'add',tool:op.stroke.tool,color:op.stroke.color,width:op.stroke.width,...(op.stroke.nonHandwriting===true?{nonHandwriting:true}:{})}:op;
  const metaBytes=utf8.encode(JSON.stringify(meta)),points=op.kind==='add'?op.stroke.points:[];size+=8+metaBytes.length+points.length*24;if(size>MAX_BYTES)throw Error('Ink archive exceeds safe size');return {metaBytes,points}});

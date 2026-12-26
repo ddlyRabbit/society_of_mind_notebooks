@@ -537,6 +537,10 @@ export class Library {
    return {states,docs:new Map(docs.map(d=>[d.id,d]))};
   });
  }
+ /** How many changes each notebook has, without reading them. */
+ async eventCounts(){return this._run(['events','docs'],'readonly',async t=>{const ids=await req(t.objectStore('docs').getAllKeys()),index=t.objectStore('events').index('doc'),counts=await Promise.all(ids.map(id=>req(index.count(id))));return new Map(ids.map((id,i)=>[id,counts[i]]));});}
+ async statesUnder(prefix){return this._run(['state'],'readonly',async t=>{const s=t.objectStore('state'),r=IDBKeyRange.bound(prefix,prefix+'\uffff'),[k,v]=await Promise.all([req(s.getAllKeys(r)),req(s.getAll(r))]);return new Map(k.map((x,i)=>[x,v[i]]));});}
+ async dropStatesUnder(prefix){return this._run(['state'],'readwrite',t=>req(t.objectStore('state').delete(IDBKeyRange.bound(prefix,prefix+'\uffff'))));}
  async importStages(){return this._run(['state'],'readonly',async t=>{const store=t.objectStore('state'),keys=await req(store.getAllKeys()),out=[];for(const key of keys.filter(k=>typeof k==='string'&&k.startsWith('archive-stage:'))){out.push([key,await req(store.get(key))]);}return out;});}
  async removeCacheState(key){return this._run(['state'],'readwrite',t=>req(t.objectStore('state').delete(key)));}
  async setCacheStates(entries){
