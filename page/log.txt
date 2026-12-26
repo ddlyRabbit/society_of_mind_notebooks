@@ -1,15 +1,25 @@
-/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-src/capture/desktop.cjs:108
- }};
-   ^
-
-SyntaxError: Unexpected token ';'
-    at wrapSafe (node:internal/modules/cjs/loader:1713:18)
-    at Module._compile (node:internal/modules/cjs/loader:1755:20)
-    at Object..js (node:internal/modules/cjs/loader:1913:10)
-    at Module.load (node:internal/modules/cjs/loader:1505:32)
-    at Function._load (node:internal/modules/cjs/loader:1309:12)
-    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
-    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
-    at node:internal/main/run_main_module:36:49
-
-Node.js v22.23.5
+16:52:15 seeded {
+  bike: '09626ade-7558-4e4f-8e71-844c0b0e0912',
+  books: 'fa4b93bf-86e2-4f88-abf7-a958d803e051',
+  star: '61721e6a-10a3-41d3-9b2f-dca04a55577e',
+  bread: '3ecb226d-5b0b-4b2e-b98e-95e9627c6335',
+  read: '893eb200-314f-4349-977e-95f3aca942ad',
+  telescope: '2bf1ab41-48fe-4640-94d0-8cf93cada6dc',
+  lake: '5cf5e360-9e60-4073-a285-44d481524d67',
+  pdf: '7d21488a-002a-4190-bbb3-26c3adea43f4'
+}
+16:52:21 mark grid 1.35
+16:52:25 shot page-grid
+16:52:25 mark dot 2.5
+16:52:29 shot page-dot
+16:52:29 mark blank 3.65
+16:52:32 shot page-blank
+16:52:32 mark ruled 4.8
+16:52:36 shot page-ruled
+16:52:36 mark spacing 5.95
+16:52:46 shot page-spacing
+16:52:46 mark find 8.25
+16:52:51 shot page-find
+16:52:54 mark zoom 11.05
+16:53:07 shot page-zoom
+16:53:13 film film-page 286 408169
