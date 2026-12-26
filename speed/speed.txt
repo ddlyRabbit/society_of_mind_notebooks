@@ -1,0 +1,7 @@
+home Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.8 s CLS 0 TBT 20 ms size Total size was 204 KiB
+features Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.6 s CLS 0 TBT 0 ms size Total size was 183 KiB
+how-it-works Performance 86, Accessibility 100, Best Practices 100, SEO 100 | LCP 4.2 s CLS 0 TBT 0 ms size Total size was 629 KiB
+    largest-contentful-paint 4.2 s ""
+privacy Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.4 s CLS 0 TBT 0 ms size Total size was 68 KiB
+download Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.4 s CLS 0 TBT 0 ms size Total size was 67 KiB
+pricing Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.4 s CLS 0 TBT 0 ms size Total size was 68 KiB
