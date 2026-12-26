@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="82ee36e505880601b87c";
+const SHELL_VERSION="d47d3e782cd706dd22e3";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -137,6 +137,7 @@ const SHELL_FILES=[
  "src/web-gate.js",
  "src/web-google-drive.js",
  "src/web-microsoft-drive.js",
+ "src/web-player.js",
  "src/web-record.js",
  "style.css",
  "trocr.mjs",

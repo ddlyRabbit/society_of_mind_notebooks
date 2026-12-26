@@ -1,3 +1,4 @@
+import {createPlayer} from './web-player.js';
 import {RECORDINGS,CHUNKS,TRANSCRIPT,SUMMARY,INK,DELETED,MAX_RECORD_MS,scopeHash,chunkId,sortedRecords,normalizeText,validId} from './meeting-model.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock} from './meeting-compose.js';
 import {MEETING_INFO,HEADER,mountMeetingHeader} from './meeting-header.js';
@@ -196,7 +197,7 @@ export async function mount(root,ctx){
   const audio=await audioContext(id,action==='resume'),audioScope=audio.scope;if(active?.scope===audioScope&&active.id===id&&!active.capture.closed){if(action==='resume'&&ctx.isUpdateRequired?.())throw Error('Update required before resuming. Stop to save the recording.');await active.capture[action]();return;}
   await nativeCommand(audioScope,id,action);for(let i=0;i<10;i++){const n=await recoverNativeChunks(audioScope,id,storage,{signal,onChunk});if(n)await onState(id,n);if(!n||!activeState(n.state)||action!=='stop')break;await new Promise(r=>setTimeout(r,200));}
  }
- function resetPlayback(){playEpoch++;const node=body.querySelector('audio');if(node){node.pause();node.remove();}if(playURL){URL.revokeObjectURL(playURL);playURL=null;}}
+ let player=null;function resetPlayback(){playEpoch++;player?.close();player=null;body.querySelector('.meeting-recording')?.classList.remove('playing');}
  async function getBytes(id,record){
   const {audio,cloud}=await audioCloud(id);const audioScope=audio.scope;
   if(get(DELETED,id)||await storage.deleted(audioScope,id))throw Error('Recording audio was removed');
@@ -207,9 +208,8 @@ export async function mount(root,ctx){
  // Plays the whole meeting, part after part, from one button.
  async function play(host,from=null){
   const list=finished().filter(hasAudio).flatMap(s=>{const chunks=sortedRecords(records,CHUNKS,s.id),remote=chunks.some(c=>c.source==='remote');return chunks.filter(c=>!remote||c.source==='remote').map(c=>({id:s.id,c}));});
-  resetPlayback();const epoch=playEpoch,node=el('audio');node.controls=true;node.setAttribute('aria-label','Meeting playback');host.append(node);
-  const at=async i=>{if(!list[i])return;const {id,c}=list[i],bytes=await getBytes(id,c);if(disposed||playEpoch!==epoch)return;if(playURL)URL.revokeObjectURL(playURL);playURL=URL.createObjectURL(new Blob([bytes],{type:c.mime}));node.src=playURL;node.onended=()=>void at(i+1).catch(report);await node.play().catch(()=>{});};
-  await at(from?Math.max(0,list.findIndex(x=>x.id===from.id&&x.c.startMs+x.c.durationMs>from.ms)):0);
+  resetPlayback();if(!list.length)return;const epoch=playEpoch,mine=player=createPlayer({list,report,read:async(id,c)=>{const bytes=await getBytes(id,c);if(disposed||playEpoch!==epoch)throw Error('Stopped.');return bytes;}});host.append(mine.box);host.classList.add('playing');
+  const i=from?Math.max(0,list.findIndex(x=>x.id===from.id&&x.c.startMs+x.c.durationMs>from.ms)):0;await mine.start(i,from?Math.max(0,from.ms-list[i].c.startMs):0);
  }
  async function eraseAudio(id){
   if(ctx.embedded===true||(authority.binding&&get(RECORDINGS,id)?.syncAudio&&!canDeleteRemote(get(RECORDINGS,id))))throw Error('Delete synced recording audio from Notebooks.');const {audio,cloud}=await audioCloud(id,true),audioScope=audio.scope;

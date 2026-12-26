@@ -46,6 +46,13 @@ async function agree(key){
  await new Promise(ok=>{tick.onchange=()=>{if(tick.checked)ok();};});box.hidden=true;keep();
  await drive.adapter.uploadPrivate('google',path,new TextEncoder().encode(JSON.stringify({terms:TERMS,privacy:TERMS,accepted:new Date().toISOString()}))).catch(()=>{});
 }
+// A PDF from a pasted link. Our server fetches it, and first asks Google whether
+// this sign-in is real. Nothing is kept there.
+async function fetchLink(url,signal){
+ const pass=drive.pass();if(!pass)throw Error('Sign in again, then press Import.');
+ let r;try{r=await fetch('/api/link',{method:'POST',credentials:'omit',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({url,pass}),signal});}catch(e){if(signal?.aborted)throw e;throw Error(navigator.onLine?'That didn’t work. Try again.':'You’re offline.');}
+ if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'That didn’t work. Try again.');return r;
+}
 async function enter(){
  go.disabled=other.disabled=true;say('Waiting for Google…');
  try{
@@ -55,7 +62,7 @@ async function enter(){
   // Signing out inside the app ends here: back to this screen, with nothing open.
   const leave=async p=>{await drive.adapter.disconnect(p);forget();location.reload();return new Promise(()=>{});};
   const downloads=new URL('../download',document.baseURI).href,W=await import('./web-record.js');W.watch();
-  globalThis.somWeb=Object.freeze({account:key,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,
+  globalThis.somWeb=Object.freeze({account:key,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,link:fetchLink,
    drive:Object.freeze({...drive,adapter:Object.freeze({...drive.adapter,disconnect:leave})})});
   $('appBody').hidden=false;
   await import('./app.js');globalThis.somWebReady();

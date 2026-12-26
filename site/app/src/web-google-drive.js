@@ -259,5 +259,5 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
  }
  function assertSelection(result){const p=proofs.get(result);if(!p)throw Error('Invalid Google Picker selection.');assertBinding(p);return true;}
  return Object.freeze({available:true,pickerAvailable:!!cfg.picker,fullAccessEnabled:cfg.fullAccessEnabled,prepare,connect,adapter,choosePdf,assertSelection,
-  needsAuthorization:()=>!active(),disconnect:()=>adapter.disconnect('google')});
+  pass:()=>active()?grant.accessToken:null,needsAuthorization:()=>!active(),disconnect:()=>adapter.disconnect('google')});
 }

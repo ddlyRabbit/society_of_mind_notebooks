@@ -2,6 +2,7 @@
 // Google sign-in and Drive. No real account, no real files. The host names point
 // here through the test machine's own hosts file.
 import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createRequire} from 'node:module';
+import {onRequest} from '../../../functions/api/link.js';import {CLIENT_ID} from '../../community/settings.js';
 const serve=createRequire(import.meta.url)('../../check/serve.cjs');
 export const G={person:'A',people:{A:{permissionId:'1001',displayName:'Asha Test',emailAddress:'asha@example.test'},B:{permissionId:'2002',displayName:'Bilal Test',emailAddress:'bilal@example.test'}},deny:false,life:3600,asked:[],calls:[],odd:[],files:new Map(),n:0,offline:false,models:null};
 const GSI=`window.google={accounts:{oauth2:{initTokenClient(c){return{requestAccessToken(o){
@@ -16,6 +17,10 @@ export async function start({cert,key}){
  const js=(r,v,c=200)=>r.writeHead(c,{...cors,'content-type':'application/json'}).end(JSON.stringify(v));
  function route(u,q,r,body){
   if(G.offline){r.destroy();return;}
+  // Our own link server, on a stand-in internet with one paper in it.
+  if(u.hostname==='notebooks.societyofmind.co'&&u.pathname==='/api/link'){const pdf=fs.readFileSync(new URL('../../capture/moon.pdf',import.meta.url));G.links??=[];
+   const TEST_FETCH=async(x,o={})=>{const w=new URL(x);if(w.hostname==='oauth2.googleapis.com')return Response.json({aud:CLIENT_ID,expires_in:'3000'});if(w.hostname==='www.googleapis.com'){const id=/^Bearer t-(.+)-\d+$/.exec(o.headers.authorization)?.[1];return id?Response.json({user:{permissionId:id+G.n}}):new Response('',{status:401});}if(w.hostname==='cloudflare-dns.com')return Response.json({Answer:[{type:1,data:'93.184.216.34'}]});G.links.push(x);return w.pathname==='/moon.pdf'?new Response(pdf,{headers:{'content-type':'application/pdf','content-length':String(pdf.length)}}):new Response('<!doctype html><p>A page');};
+   void onRequest({request:new Request(u.href,{method:q.method,headers:Object.fromEntries(Object.entries(q.headers).filter(([k])=>!k.startsWith(':')&&!/^(host|connection|content-length)$/.test(k))),body}),env:{TEST_FETCH}}).then(async x=>r.writeHead(x.status,Object.fromEntries(x.headers)).end(Buffer.from(await x.arrayBuffer())));return;}
   if(u.hostname==='notebooks.societyofmind.co'){const p=http.request({host:inner.hostname,port:inner.port,path:q.url,method:q.method,headers:q.headers},x=>{r.writeHead(x.statusCode,x.headers);x.pipe(r);});p.on('error',()=>r.destroy());p.end(body);return;}
   if(u.hostname==='accounts.google.com'){
    if(u.pathname==='/gsi/client'){r.writeHead(200,{'content-type':'text/javascript'}).end(GSI);return;}
