@@ -86,7 +86,7 @@ public final class AndroidSpeechNative extends Plugin {
     private Session current;
     private boolean busy,destroyed,nnapiBusy;
     private static final class Session {
-        final String id;volatile boolean cancelled;long engine;Call request;String verifiedFingerprint;String stage="operation";
+        final String id;volatile boolean cancelled;long engine;volatile SpeechGpu gpu;Call request;String verifiedFingerprint;String stage="operation";
         Session(String id){this.id=id;}
     }
     private static boolean configured(){
@@ -96,7 +96,9 @@ public final class AndroidSpeechNative extends Plugin {
         if(!configured()||!AVAILABLE||Build.VERSION.SDK_INT<26)return false;
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
         if(am==null||am.isLowRamDevice())return false;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);
-        return info.totalMem>=6L*1024*1024*1024;
+        // A 6 GB phone reports a little over 5.5. The model takes about 1 GB; memoryCheck
+        // still asks for free memory each time it is opened.
+        return info.totalMem>=5_500_000_000L;
     }
     private void memoryCheck(){
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
@@ -127,7 +129,7 @@ public final class AndroidSpeechNative extends Plugin {
         // but reuses the same verified model files without another download.
         String abi=Build.SUPPORTED_ABIS.length==0?"unknown":Build.SUPPORTED_ABIS[0];
         long installedAt=new File(getContext().getApplicationInfo().sourceDir).lastModified();
-        return RUNTIME+":"+BuildConfig.VERSION_CODE+":"+BuildConfig.BUILD_TYPE+":"+abi+":"+installedAt+":"+MODEL_SHA+":"+VAD_SHA+":"+model.lastModified()+":"+vad.lastModified();
+        return RUNTIME+":"+BuildConfig.VERSION_CODE+":"+BuildConfig.BUILD_TYPE+":"+abi+":"+Build.FINGERPRINT+":"+installedAt+":"+MODEL_SHA+":"+VAD_SHA+":"+model.lastModified()+":"+vad.lastModified();
     }
     private boolean ready(Session s)throws Exception{
         String stamp;JSONObject row;
@@ -138,8 +140,8 @@ public final class AndroidSpeechNative extends Plugin {
         if(stamp.equals(s.verifiedFingerprint))return true;
         if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))return false;s.verifiedFingerprint=stamp;return true;
     }
-    private void release(Session s){synchronized(lock){if(s.engine!=0){closeEngine(s.engine);s.engine=0;}}}
-    private void cancel(Session s){s.cancelled=true;if(s.request!=null)s.request.cancel();if(s.engine!=0)cancelEngine(s.engine);}
+    private void release(Session s){SpeechGpu gpu;synchronized(lock){if(s.engine!=0){closeEngine(s.engine);s.engine=0;}gpu=s.gpu;s.gpu=null;}if(gpu!=null)gpu.close();}
+    private void cancel(Session s){s.cancelled=true;if(s.request!=null)s.request.cancel();if(s.engine!=0)cancelEngine(s.engine);SpeechGpu gpu=s.gpu;if(gpu!=null)gpu.cancel();}
     private interface Work { JSObject run(Session s)throws Exception; }
     private void submit(PluginCall c,Work work){
         final Session s;String id=c.getString("session");
@@ -159,8 +161,10 @@ public final class AndroidSpeechNative extends Plugin {
     private JSObject state(boolean ready){
         JSObject r=new JSObject();r.put("available",available());r.put("runtimeCandidate",available());r.put("pack",PACK);r.put("bytes",TOTAL_BYTES);
         r.put("modelBytes",MODEL_BYTES);r.put("sha256",MODEL_SHA);r.put("vadBytes",VAD_BYTES);r.put("vadVersion",VAD_VERSION);r.put("vadModelSHA256",VAD_SHA);
-        r.put("backend","native-cpu");r.put("installed",ready);r.put("verified",ready);r.put("runtimeVerified",ready);r.put("vadVerified",ready);r.put("sustainedSwitchVerified",ready);
-        r.put("gpuVerified",false);r.put("npu",false);r.put("vulkanCompiled",available()&&gpuCompiled());return r;
+        JSONObject chip=ready?chip():null;boolean gpu=chip!=null&&chip.optBoolean("use");
+        r.put("backend",gpu?"native-gpu":"native-cpu");if(chip!=null){r.put("chip",gpu?"gpu":"cpu");r.put("chipName",gpu?chip.optString("name"):"");r.put("cpuMs",chip.optLong("cpuMs"));r.put("gpuMs",chip.optLong("gpuMs"));r.put("chipWhy",chip.optString("why"));}
+        r.put("installed",ready);r.put("verified",ready);r.put("runtimeVerified",ready);r.put("vadVerified",ready);r.put("sustainedSwitchVerified",ready);
+        r.put("gpuVerified",gpu);r.put("npu",false);r.put("vulkanCompiled",available()&&gpuCompiled());return r;
     }
     @PluginMethod public void probe(PluginCall call){
         JSObject r=state(false);JSArray packs=new JSArray();if(available()){JSObject p=new JSObject();p.put("id",PACK);p.put("bytes",TOTAL_BYTES);p.put("modelBytes",MODEL_BYTES);p.put("sha256",MODEL_SHA);packs.put(p);}
@@ -198,51 +202,102 @@ public final class AndroidSpeechNative extends Plugin {
     }
     private void download(Session s,File dest,String origin,long expected,String sha,long offset)throws Exception{
         String step=offset==0?"speech-download":"vad-download";s.stage=step+"-storage";
+        // Older builds started again each time and could leave a piece behind.
         File[] stale=dir().listFiles((parent,name)->name.startsWith("selected-whisper-")&&name.endsWith(".partial"));
         if(stale!=null)for(File f:stale)if(f.isFile())f.delete();
-        File tmp=File.createTempFile("selected-whisper-",".partial",dir());
-        try{
-            MessageDigest digest=MessageDigest.getInstance("SHA-256");long loaded=0,last=0;HttpUrl target=HttpUrl.get(origin);
-            for(int redirect=0;;redirect++){
-                s.stage=step+"-redirect";check(s);if(redirect>5||!approvedHost(target))throw NativeModelPolicy.failure("redirect-denied");
-                s.stage=step+"-connect";
-                Call request=downloader.newCall(new Request.Builder().url(target).header("Accept-Encoding","identity").get().build());
-                synchronized(lock){check(s);s.request=request;}
-                try(Response response=request.execute()){
-                    if(response.isRedirect()){String loc=response.header("Location");target=loc==null?null:target.resolve(loc);continue;}
-                    s.stage=step+"-response";ResponseBody body=response.body();if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
-                    if(body==null)throw NativeModelPolicy.failure("missing-body");if(body.contentLength()>=0&&body.contentLength()!=expected)throw NativeModelPolicy.failure("response-length");
-                    s.stage=step+"-body";
-                    byte[] block=new byte[128*1024];try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(tmp)){
-                        for(int n;(n=in.read(block))!=-1;){check(s);loaded+=n;if(loaded>expected)throw NativeModelPolicy.failure("oversize");out.write(block,0,n);digest.update(block,0,n);
-                            if(loaded-last>=1024*1024){last=loaded;progress(s,offset+loaded);}}
-                        out.getFD().sync();
-                    }break;
-                }finally{synchronized(lock){if(s.request==request)s.request=null;}}
-            }
-            s.stage=step+"-integrity";if(loaded!=expected||!sha.equals(hex(digest.digest())))throw NativeModelPolicy.failure("digest");
-            s.stage=step+"-commit";
-            synchronized(lock){check(s);release(s);receipt().delete();s.verifiedFingerprint=null;
-                NativeFiles.replace(tmp,dest);}
-            progress(s,offset+expected);
-        }finally{tmp.delete();}
+        // What has arrived is kept, so that a lost connection continues where it stopped.
+        File tmp=new File(dir(),"speech-"+sha.substring(0,16)+".partial");if(tmp.length()>expected)tmp.delete();
+        long loaded=tmp.length();HttpUrl target=HttpUrl.get(origin);
+        for(int redirect=0;loaded<expected;redirect++){
+            s.stage=step+"-redirect";check(s);if(redirect>5||!approvedHost(target))throw NativeModelPolicy.failure("redirect-denied");
+            s.stage=step+"-connect";
+            Request.Builder ask=new Request.Builder().url(target).header("Accept-Encoding","identity").get();
+            if(loaded>0)ask.header("Range","bytes="+loaded+"-");
+            Call request=downloader.newCall(ask.build());
+            synchronized(lock){check(s);s.request=request;}
+            try(Response response=request.execute()){
+                if(response.isRedirect()){String loc=response.header("Location");target=loc==null?null:target.resolve(loc);continue;}
+                s.stage=step+"-response";ResponseBody body=response.body();if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
+                boolean more=response.code()==206;if(!more)loaded=0;
+                if(body==null)throw NativeModelPolicy.failure("missing-body");if(body.contentLength()>=0&&body.contentLength()!=expected-loaded)throw NativeModelPolicy.failure("response-length");
+                s.stage=step+"-body";
+                byte[] block=new byte[128*1024];long last=loaded;try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(tmp,more)){
+                    for(int n;(n=in.read(block))!=-1;){check(s);if(loaded+n>expected)throw NativeModelPolicy.failure("oversize");out.write(block,0,n);loaded+=n;
+                        if(loaded-last>=1024*1024){last=loaded;progress(s,offset+loaded);}}
+                    out.getFD().sync();
+                }break;
+            }finally{synchronized(lock){if(s.request==request)s.request=null;}}
+        }
+        s.stage=step+"-integrity";if(loaded!=expected)throw NativeModelPolicy.failure("response-length");
+        if(!verified(tmp,expected,sha,s)){tmp.delete();throw NativeModelPolicy.failure("digest");}
+        s.stage=step+"-commit";
+        synchronized(lock){check(s);release(s);receipt().delete();s.verifiedFingerprint=null;
+            NativeFiles.replace(tmp,dest);}
+        progress(s,offset+expected);
     }
     private void progress(Session s,long loaded){synchronized(lock){
         if(s.cancelled||destroyed)return;JSObject p=new JSObject();p.put("session",s.id);p.put("loaded",loaded);p.put("total",TOTAL_BYTES);notifyListeners("modelProgress",p);
     }}
+    // ---- Which chip. The app tries both on the same sound after the download, and uses the
+    // graphics chip only where it hears the same words clearly faster. It works in another
+    // process, so a driver that fails there costs a moment and not the app.
+    private volatile long gpuRestsUntil;private int gpuDeaths;
+    private AtomicFile chipFile(){return new AtomicFile(new File(dir(),"speech-chip-v1.json"));}
+    private JSONObject chip(){try{byte[] data=chipFile().readFully();if(data.length>4096)return null;JSONObject row=new JSONObject(new String(data,StandardCharsets.UTF_8));return fingerprint().equals(row.optString("fingerprint"))?row:null;}catch(Exception e){return null;}}
+    private void saveChip(JSONObject row)throws Exception{AtomicFile file=chipFile();FileOutputStream out=file.startWrite();try{out.write(row.toString().getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}catch(java.io.IOException e){file.failWrite(out);throw e;}}
+    private int threads(){return Math.max(1,Math.min(6,Runtime.getRuntime().availableProcessors()-2));}
+    private SpeechGpu openGpu(Session s)throws Exception{
+        memoryCheck();SpeechGpu gpu=SpeechGpu.open(getContext(),model().getAbsolutePath(),vad().getAbsolutePath(),threads());
+        synchronized(lock){if(s.cancelled||destroyed){gpu.close();check(s);throw new IllegalStateException("Native speech cancelled");}s.gpu=gpu;}return gpu;
+    }
+    /** Null: this piece is for the processor. */
+    private byte[] onGpu(Session s,byte[] pcm,boolean probe)throws Exception{
+        JSONObject chip=chip();if(chip==null||!chip.optBoolean("use")||android.os.SystemClock.elapsedRealtime()<gpuRestsUntil)return null;
+        try{if(s.gpu==null){release(s);openGpu(s);}byte[] out=probe?s.gpu.probe(pcm):s.gpu.transcribe(pcm);if(out!=null)return out;throw new IllegalStateException("No text");}
+        catch(Exception e){
+            check(s);release(s);gpuRestsUntil=android.os.SystemClock.elapsedRealtime()+60_000;
+            // A driver that ended the process twice is not asked again until an update.
+            if(e instanceof SpeechGpu.Died&&++gpuDeaths>1)try{saveChip(chip.put("use",false).put("why","ended"));}catch(Exception ignored){}
+            return null;
+        }
+    }
+    private static String words(JSONObject r)throws Exception{StringBuilder b=new StringBuilder();JSONArray all=r.getJSONArray("segments");for(int i=0;i<all.length();i++)b.append(all.getJSONObject(i).getString("text")).append(' ');return plain(b.toString());}
+    static String plain(String text){return text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
+    /** Which chip is worth using, from what both heard and how long they took. */
+    static boolean useGpu(String cpuWords,String gpuWords,long cpuMs,long gpuMs){return !cpuWords.isEmpty()&&cpuWords.equals(gpuWords)&&gpuMs>0&&gpuMs<cpuMs*.8;}
+    private void chooseChip(Session s,byte[] spoken,byte[] eight)throws Exception{
+        chipFile().delete();if(!SpeechGpu.possible()||!fast())return;
+        s.stage="fixture-chip";long at=android.os.SystemClock.elapsedRealtime();String heard=words(decode(s,spoken))+"|"+words(decode(s,eight));long cpuMs=android.os.SystemClock.elapsedRealtime()-at,gpuMs=0;
+        release(s);String name="",why="",also="";
+        // A chip that needs far longer than the processor is of no use, so it is not waited for.
+        java.util.Timer limit=new java.util.Timer(true);final boolean[] late={false};
+        try{
+            SpeechGpu gpu=openGpu(s);name=gpu.name;limit.schedule(new java.util.TimerTask(){@Override public void run(){late[0]=true;gpu.close();}},Math.max(60_000,cpuMs*4));
+            check(s,gpu.transcribe(spoken),spoken,"native-gpu");at=android.os.SystemClock.elapsedRealtime();
+            also=words(check(s,gpu.transcribe(spoken),spoken,"native-gpu"))+"|"+words(check(s,gpu.transcribe(eight),eight,"native-gpu"));gpuMs=android.os.SystemClock.elapsedRealtime()-at;
+        }catch(Exception e){why=late[0]?"slower":e instanceof SpeechGpu.Died?"ended":"failed";}
+        finally{limit.cancel();release(s);}
+        check(s);boolean use=useGpu(heard,also,cpuMs,gpuMs);if(why.isEmpty()&&!use)why=heard.equals(also)?"slower":"other words";
+        saveChip(new JSONObject().put("fingerprint",fingerprint()).put("use",use).put("name",name).put("cpuMs",cpuMs).put("gpuMs",gpuMs).put("why",why));
+        android.util.Log.i("NotebooksSpeech","chip "+(use?"gpu":"cpu")+" "+name+" cpu "+cpuMs+" ms, gpu "+gpuMs+" ms "+why);
+    }
+    private static boolean fast(){try(java.util.Scanner cpu=new java.util.Scanner(new File("/proc/cpuinfo"),"US-ASCII").useDelimiter("\\A")){return cpu.hasNext()&&fastProcessor(cpu.next());}catch(java.io.IOException e){return false;}}
     private void open(Session s)throws Exception{
-        if(s.engine==0){check(s);memoryCheck();
-            // CPU only in product; no unverified Vulkan/NPU inference path.
-            long pointer=openEngine(model().getAbsolutePath(),vad().getAbsolutePath(),Math.max(1,Math.min(6,Runtime.getRuntime().availableProcessors()-2)),false);
+        if(s.engine==0){check(s);SpeechGpu gpu=s.gpu;if(gpu!=null)release(s);memoryCheck();
+            long pointer=openEngine(model().getAbsolutePath(),vad().getAbsolutePath(),threads(),false);
             synchronized(lock){s.engine=pointer;if(s.cancelled)cancelEngine(pointer);}
         }
     }
     private JSONObject decode(Session s,byte[] pcm)throws Exception{
-        check(s);open(s);check(s);
-        byte[] output=runEngine(s.engine,pcm,"auto");check(s);
+        check(s);byte[] output=onGpu(s,pcm,false);if(output!=null)try{return check(s,output,pcm,"native-gpu");}catch(Exception e){check(s);release(s);gpuRestsUntil=android.os.SystemClock.elapsedRealtime()+60_000;}
+        open(s);check(s);return check(s,runEngine(s.engine,pcm,"auto"),pcm,"native-cpu");
+    }
+    /** The engine's answer, or an exception when it cannot be right. */
+    private static JSONObject check(Session s,byte[] output,byte[] pcm,String backend)throws Exception{
+        check(s);
         if(output==null||output.length>2*1024*1024)throw new IllegalStateException("Invalid speech output");
         JSONObject r=new JSONObject(new String(output,StandardCharsets.UTF_8));double max=r.getDouble("vadMax");int primary=r.getInt("vadSegments");
-        if(!ENGINE.equals(r.optString("engine"))||!"native-cpu".equals(r.optString("backend"))||!Double.isFinite(max)||max<0||max>1||primary<0||primary>1000||r.getBoolean("silence")!=(primary==0&&max<.2)||r.getJSONArray("segments").length()>250)
+        if(!ENGINE.equals(r.optString("engine"))||!backend.equals(r.optString("backend"))||!Double.isFinite(max)||max<0||max>1||primary<0||primary>1000||r.getBoolean("silence")!=(primary==0&&max<.2)||r.getJSONArray("segments").length()>250)
             throw new IllegalStateException("Native VAD/transcription result failed validation");
         JSONArray probabilities=r.getJSONArray("vadProbabilities");
         if(probabilities.length()!=(pcm.length/2+511)/512)throw new IllegalStateException("Invalid actual VAD frame coverage");
@@ -258,7 +313,7 @@ public final class AndroidSpeechNative extends Plugin {
     }
     private JSONObject languageProbe(Session s,byte[] pcm)throws Exception{
         if(pcm.length!=8*16000*2)throw new IllegalArgumentException("Actual eight-second audio probe required");
-        check(s);open(s);check(s);byte[] output=probeEngine(s.engine,pcm);check(s);
+        check(s);byte[] output=onGpu(s,pcm,true);if(output==null){open(s);check(s);output=probeEngine(s.engine,pcm);}check(s);
         if(output==null||output.length>4096)throw new IllegalStateException("Invalid probe output");
         JSONObject result=new JSONObject(new String(output,StandardCharsets.UTF_8));double posterior=result.getDouble("languageConfidence");
         if(!result.getString("languageCode").matches("[a-z]{2,3}")||result.getInt("probeSamples")!=128000||!Double.isFinite(posterior)||posterior<0||posterior>1)throw new IllegalStateException("Invalid actual language posterior");
@@ -279,7 +334,7 @@ public final class AndroidSpeechNative extends Plugin {
         }
     }
     private void fixture(Session s)throws Exception{
-        fixtureStage(s,"fixture-integrity");if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw NativeModelPolicy.failure("digest");
+        fixtureStage(s,"fixture-integrity");chipFile().delete();if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw NativeModelPolicy.failure("digest");
         byte[] spoken=readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA);
         fixtureStage(s,"fixture-silence");JSONObject quiet=decode(s,new byte[32000]);
         if(!quiet.getBoolean("silence")||quiet.getJSONArray("segments").length()!=0)throw new IllegalStateException("Local VAD silence self-test failed");
@@ -290,9 +345,10 @@ public final class AndroidSpeechNative extends Plugin {
             throw new IllegalStateException("Selected model voiced self-test failed");
         // Confirm the actual language-only probe endpoint on real eight-second
         // licensed public English speech, not a padded short clip or constant score.
-        fixtureStage(s,"fixture-language-probe");JSONObject probe=languageProbe(s,readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA));
+        byte[] eight=readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA);fixtureStage(s,"fixture-language-probe");JSONObject probe=languageProbe(s,eight);
         if(!"en".equals(probe.getString("languageCode"))||probe.getDouble("languageConfidence")<.80||!voice.optBoolean("qualityAvailable",false))
             throw new IllegalStateException("Actual selected-model language/quality self-test failed");
+        chooseChip(s,spoken,eight);
         fixtureStage(s,"fixture-receipt");String stamp=fingerprint();byte[] data=new JSONObject().put("fingerprint",stamp).put("pack",PACK).put("fixture","spoken-silence-probe-v2").toString().getBytes(StandardCharsets.UTF_8);
         synchronized(lock){check(s);AtomicFile file=receipt();FileOutputStream out=file.startWrite();try{out.write(data);file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}s.verifiedFingerprint=stamp;}
     }

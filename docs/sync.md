@@ -6,7 +6,7 @@ The app works offline without creating an app account. The user's mobile app san
 
 A notebook gets a stable random document ID and stable random page IDs; reordering pages never changes their annotation identity. A PDF gets its own document ID and SHA-256 content hash. Its annotation key is the document ID plus the original PDF hash; reimporting a changed PDF is a different document. We do not edit originals. The native reader exports a separate annotated PDF on demand.
 
-Cloud storage is an app-created private folder for Google Drive or OneDrive; the user may explicitly select a dedicated unshared folder through the OS picker instead. The OS picker cannot prove that a user's own folder or its ancestors aren't shared; the UI must describe that limitation and require user confirmation. Never save marks into the folder of an arbitrary imported PDF by default. Folder access and app-folder OAuth have different semantics; see the cloud adapter documentation.
+Cloud storage is an app-created private folder in Google Drive; the user may explicitly select a dedicated unshared folder through the OS picker instead. The OS picker cannot prove that a user's own folder or its ancestors aren't shared; the UI must describe that limitation and require user confirmation. Never save marks into the folder of an arbitrary imported PDF by default. Folder access and app-folder OAuth have different semantics; see the cloud adapter documentation.
 
 Logical immutable cloud paths:
 

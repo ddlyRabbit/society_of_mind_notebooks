@@ -1,34 +1,32 @@
 """Draw the Notebooks icon and write every size of it. Requires Pillow.
 
-It belongs with Learn's app icon: the same deep violet, all white, and the open
-book from that icon (its page curves are measured from it), with a pen writing.
+The same mark as on notebooks.societyofmind.co: a cream notebook with a lavender page
+behind it, on violet. docs/app-icon.svg is the same drawing for anything larger.
 """
-import math
 from pathlib import Path
 from PIL import Image, ImageDraw
 ROOT=Path(__file__).resolve().parent.parent
-VIOLET='#320286';WHITE='#FFFFFF';N=1024;S=4
+VIOLET='#57449C';CREAM='#F8F2EA';LAVENDER='#D9D1F0';SPINE='#8070BB';LINE='#A19AB0';PAGE='#F1E7DE';N=1024;S=4
+FRONT,BACK=(250,220,695,751,60),(288,264,729,797,64)          # left, top, right, bottom, corner
+BINDING=(296,247,316,726,8);LINES=[(360,y,597,y+13,6) for y in (340,415,490)]
+INK=[(365,606),(421,551),(470,608),(556,545),(612,581)];INK_WIDTH=24
+MIDDLE=((250+729)/2,(220+797)/2)
 
-def curve(p,q,r,s,n=64):
-    return [tuple((1-t)**3*a+3*(1-t)**2*t*b+3*(1-t)*t*t*c+t**3*d for a,b,c,d in zip(p,q,r,s)) for t in (i/n for i in range(n+1))]
-def page(cx,top,k,side,gap,deep=43):
-    at=lambda x,y:(cx+side*(gap+(62-x)*k),top+y*k)
-    return curve(at(0,1.5),at(33,-4),at(60,9),at(62,33))+curve(at(62,16.5+deep),at(50,5.5+deep),at(28,deep-.5),at(0,deep+.5))
-def turned(points,angle,tip):
-    s,c=math.sin(angle),math.cos(angle);return [(tip[0]+x*c-y*s,tip[1]+x*s+y*c) for x,y in points]
-def pen(tip,angle,length,w,grow=0):
-    """Outline of the pen standing on its tip. grow widens it to cut a clear edge."""
-    g=grow;nib=length*.25;r=w/2+g;cap=[(r*math.cos(a),-length+w/2+r*math.sin(a)) for a in (math.pi+math.pi*i/32 for i in range(33))]
-    return turned([(0,g*2.3),(-r,-nib+g*.3)]+cap+[(r,-nib+g*.3)],angle,tip)
-def artwork(scale=1.0,background=None):
-    im=Image.new('RGBA',(N*S,N*S),background or (0,0,0,0));d=ImageDraw.Draw(im)
-    fit=lambda pts:[((512+(x-508)*scale)*S,(512+(y-494)*scale)*S) for x,y in pts]
-    k,top=4.7,474
-    clear=(0,0,0,0) if background is None else background
-    for side in (-1,1):d.polygon(fit(page(505,top,k,side,7)),fill=WHITE)
-    tip,angle,length,w=(600,top+35*k),math.radians(25),408,90
-    d.polygon(fit(pen(tip,angle,length,w,20)),fill=clear);d.polygon(fit(pen(tip,angle,length,w)),fill=WHITE)
-    y=-length*.25-9;d.polygon(fit(turned([(-w/2-2,y-7),(w/2+2,y-7),(w/2+2,y+7),(-w/2-2,y+7)],angle,tip)),fill=clear)
+def svg():
+    r=lambda b,c:f'<rect x="{b[0]}" y="{b[1]}" width="{b[2]-b[0]}" height="{b[3]-b[1]}" rx="{b[4]}" fill="{c}"/>'
+    return '\n'.join([f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {N} {N}" role="img" aria-label="Notebooks">',f'<rect width="{N}" height="{N}" fill="{VIOLET}"/>',r(BACK,LAVENDER),r(FRONT,CREAM),r(BINDING,SPINE),*(r(b,LINE) for b in LINES),
+        f'<polyline points="{" ".join(f"{x},{y}" for x,y in INK)}" fill="none" stroke="{VIOLET}" stroke-width="{INK_WIDTH}" stroke-linejoin="round"/>','</svg>',''])
+def artwork(scale=1.0,background=None,centred=False,plain=False):
+    """scale enlarges the notebook around its own middle; plain is the one-colour shape for themed icons."""
+    im=Image.new('RGBA',(N*S,N*S),background or (0,0,0,0));d=ImageDraw.Draw(im);to=(N/2,N/2) if centred else MIDDLE
+    at=lambda x,y:((to[0]+(x-MIDDLE[0])*scale)*S,(to[1]+(y-MIDDLE[1])*scale)*S)
+    def box(b,colour,grow=0):d.rounded_rectangle((*at(b[0]-grow,b[1]-grow),*(v-1 for v in at(b[2]+grow,b[3]+grow))),radius=(b[4]+grow)*scale*S,fill=colour)
+    white,clear='#FFFFFF',(0,0,0,0)
+    box(BACK,white if plain else LAVENDER)
+    if plain:box(FRONT,clear,18)
+    box(FRONT,white if plain else CREAM);box(BINDING,clear if plain else SPINE)
+    for b in LINES:box(b,clear if plain else LINE,4 if plain else 0)
+    d.line([at(*p) for p in INK],fill=clear if plain else VIOLET,width=round(INK_WIDTH*scale*S),joint='curve')
     return im.resize((N,N),Image.Resampling.LANCZOS)
 def masked(im,shape,radius=225):
     m=Image.new('L',(N*2,N*2));d=ImageDraw.Draw(m)
@@ -39,13 +37,21 @@ def save(im,path,size=N,rgb=True):
     (im.convert('RGB') if rgb else im).save(path,optimize=True)
 
 def main():
-    square=artwork(1.12,VIOLET)  # launchers crop to a circle, so it stays inside one
+    square=artwork(1,VIOLET);(ROOT/'docs/app-icon.svg').write_text(svg())
     save(square,'web/notebooks-512.png',512);save(square,'web/notebooks-192.png',192);save(square,'docs/app-icon.png')
     save(square,'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png')
     # Ubuntu shows the file as it is, so its corners are rounded here.
-    save(masked(artwork(1.3,VIOLET),'square'),'desktop/src/icon.png',512,rgb=False)
-    res='android/app/src/main/res/mipmap-'
+    rounded=masked(artwork(1.2,VIOLET,True),'square');save(rounded,'desktop/src/icon.png',512,rgb=False)
+    # A Mac wants the same shape with room around it.
+    mac=Image.new('RGBA',(N,N),(0,0,0,0));small=rounded.resize((824,824),Image.Resampling.LANCZOS);mac.paste(small,(100,100),small);save(mac,'desktop/resources/icon-mac.png',N,rgb=False)
+    res='android/app/src/main/res/'
     for density,f in (('mdpi',1),('hdpi',1.5),('xhdpi',2),('xxhdpi',3),('xxxhdpi',4)):
-        save(square,f'{res}{density}/ic_launcher.png',int(48*f));save(masked(square,'round'),f'{res}{density}/ic_launcher_round.png',int(48*f),rgb=False)
-        save(artwork(.8),f'{res}{density}/ic_launcher_foreground.png',int(108*f),rgb=False)
+        to=f'{res}mipmap-{density}/ic_launcher'
+        save(square,to+'.png',int(48*f));save(masked(artwork(1,VIOLET,True),'round'),to+'_round.png',int(48*f),rgb=False)
+        # A launcher may crop this to the middle two thirds, and to a circle.
+        save(artwork(.76,None,True),to+'_foreground.png',int(108*f),rgb=False);save(artwork(.76,None,True,True),to+'_monochrome.png',int(108*f),rgb=False)
+    # The start screens: the icon on the app's own background.
+    save(rounded,res+'drawable-xxxhdpi/splash_logo.png',384,rgb=False)
+    screen=Image.new('RGB',(2732,2732),PAGE);logo=rounded.resize((400,400),Image.Resampling.LANCZOS);screen.paste(logo,(1166,1166),logo)
+    for name in ('splash-2732x2732','splash-2732x2732-1','splash-2732x2732-2'):screen.save(ROOT/f'ios/App/App/Assets.xcassets/Splash.imageset/{name}.png',optimize=True)
 if __name__=='__main__':main()

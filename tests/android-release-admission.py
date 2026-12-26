@@ -17,6 +17,15 @@ verify(review,True)
 for key,value in [('commit','0'*40),('tree','0'*40),('versionCode',4),('versionName','1.0.3'),('signerSha256','0'*64),('activeQaSeconds',14399),('nativeChecksPassed',False),('evidenceSha256','none'),('nativeMeeting',False),('channel','macos'),('repo','other')]:verify({**review,key:value},False)
 for runtime in [{**review['runtime'],'whisperUrl':url.replace('/resolve/','/blob/')},{**review['runtime'],'text':'qwen3.5-2b'},{**review['runtime'],'receiptSha256':{'android-x86_64':'d'*64}}]:verify({**review,'runtime':runtime},False)
 verify(review,False,GITHUB_SHA='0'*40)
+# One short run on a real 12 GB phone is enough for 1.0.0, and for nothing after it.
+phone={'device':'A phone','androidVersion':'16','memoryGB':12,'testApkSha256':'e'*64,'passed':['install','handwriting','meeting','offline','drive','local-ai']}
+first={**review,'versionName':'1.0.0','activeQaSeconds':900,'phoneRun':phone};v1={'VERSION_NAME':'1.0.0'}
+verify(first,True,**v1)
+verify({**first,'versionName':'1.0.2'},False)
+verify({k:v for k,v in first.items() if k!='phoneRun'},False,**v1)
+verify({**first,'activeQaSeconds':60},False,**v1)
+for key,value in [('memoryGB',8),('memoryGB','12'),('device',''),('testApkSha256','none'),('passed',phone['passed'][1:]),('passed',phone['passed']+['install']),('passed',None)]:verify({**first,'phoneRun':{**phone,key:value}},False,**v1)
+verify({**first,'runtime':{**review['runtime'],'receiptSha256':{'android-x86_64':'d'*64}}},False,**v1)
 verify(review,False,ANDROID_QA_ADMISSION_JSON='')
 verify(review,False,ANDROID_QA_ADMISSION_JSON='{"schema":0,"schema":1}')
 off={**review,'nativeMeeting':False};off.pop('runtime')
@@ -37,6 +46,8 @@ with tempfile.TemporaryDirectory() as d:
     with zipfile.ZipFile(apk,'w') as z:
         for abi in ['arm64-v8a','x86_64']:
             for name in ['libsom_native_speech.so','libsom_native_speech_fast.so','liblitertlm_jni.so']:z.writestr(f'lib/{abi}/{name}','synthetic bytes; not a native library')
+    assert check('true').returncode!=0 # the engine for graphics chips is missing
+    with zipfile.ZipFile(apk,'a') as z:z.writestr('lib/arm64-v8a/libsom_native_speech_gpu.so','synthetic bytes; not a native library')
     assert check('true').returncode==0 and check('false').returncode!=0
     with zipfile.ZipFile(apk,'w') as z:z.writestr('lib/x86_64/libsom_native_speech.so','incomplete')
     assert check('true').returncode!=0

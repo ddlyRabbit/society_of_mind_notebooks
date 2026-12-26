@@ -54,6 +54,8 @@
 
         <service android:name=".MeetingRecorderService" android:exported="false"
             android:foregroundServiceType="microphone" android:stopWithTask="false" />
+        <!-- Transcription on the graphics chip, apart from the app so that a driver fault cannot close it. -->
+        <service android:name=".SpeechGpuService" android:exported="false" android:process=":speechgpu" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -69,6 +71,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Optional, explicitly granted via Android settings; recording notification works without it. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

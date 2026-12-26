@@ -114,10 +114,12 @@ export function honestDates(item,text){
  return [...(out.match(new RegExp('\\b(?:'+MONTHS+')\\b','g'))||[]),...(out.match(DAYS)||[])].every(heard)?out:null;
 }
 const capital=t=>t.replace(/^\p{Ll}/u,c=>c.toUpperCase());
+// "Write to the principal", "Talk to customers": the first word is what to do, not who does it.
+const DOING=/^(add|adjust|agree|answer|appeal|apply|attend|bring|change|come|commit|compare|connect|convert|deliver|drive|escalate|explain|get|give|go|hand|introduce|invite|link|listen|look|mail|migrate|move|offer|plan|post|present|prepare|promise|remember|reply|report|respond|return|say|sell|send|ship|show|speak|stick|submit|suggest|switch|talk|travel|try|turn|update|upgrade|walk|write)$/i;
 /** "Ana: call the bank" → "Call the bank (Ana)." The name stays only if she was
  * really given the task; small models like to hand everything to one person. */
 export function settleOwner(item,sentences){
- const m=/^((?:\p{Lu}[\p{L}.'’-]*|team|project|the)(?: (?:\p{Lu}[\p{L}.'’-]*|team|and))*)(?::\s*| (?:to|will|should|must|needs to) (?=\p{Ll}))(.+)$/u.exec(item);if(!m||/^(blocker|problem|issue|undecided)$/i.test(m[1]))return item;
+ const m=/^((?:\p{Lu}[\p{L}.'’-]*|team|project|the)(?: (?:\p{Lu}[\p{L}.'’-]*|team|and))*)(?::\s*| (?:to|will|should|must|needs to) (?=\p{Ll}))(.+)$/u.exec(item);if(!m||/^(blocker|problem|issue|undecided)$/i.test(m[1])||/^[^:]*? to /.test(item.slice(m[1].length,m[1].length+4))&&(DOING.test(m[1])||/^(the|a|an|his|her|their|our|my|your|its|this|that|these|those|them|him|us|me|it|all|each|every|everyone|both|some)\b/.test(m[2])))return item;
  const task=capital(m[2].trim()),names=[...words(m[1])].filter(w=>w.length>1&&!/^(the|team|project|we|everyone|all|dr|mr|mrs|ms|group|speaker|user|and)$/.test(w)),own=content(task);
  // Her name has to stand right by the task: "Ana, can you call the bank".
  const given=sentences.some(t=>{const said=plainWords(t);return said.some((w,i)=>names.includes(w)&&said.slice(i+1,i+11).filter(x=>own.some(o=>near(o,stem(x)))).length>=Math.min(2,own.length));});
