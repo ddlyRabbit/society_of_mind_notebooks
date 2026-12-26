@@ -7,6 +7,11 @@ on:
     branches: [main]
     paths: ["remarkable/**", ".github/workflows/remarkable-build.yml"]
   workflow_dispatch:
+    inputs:
+      without_mac:
+        description: Publish without the Mac start-up check, when no Mac is free. The same installer code must have passed it before.
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -105,10 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {system: macos-15, kit: Mac-Apple-Silicon, binary: Notebooks-USB}
-          - {system: ubuntu-24.04, kit: Ubuntu-x64, binary: Notebooks-USB}
-          - {system: windows-latest, kit: Windows-x64, binary: Notebooks-USB.exe}
+        include: ${{ fromJSON(inputs.without_mac && '[{"system":"ubuntu-24.04","kit":"Ubuntu-x64","binary":"Notebooks-USB"},{"system":"windows-latest","kit":"Windows-x64","binary":"Notebooks-USB.exe"}]' || '[{"system":"macos-15","kit":"Mac-Apple-Silicon","binary":"Notebooks-USB"},{"system":"ubuntu-24.04","kit":"Ubuntu-x64","binary":"Notebooks-USB"},{"system":"windows-latest","kit":"Windows-x64","binary":"Notebooks-USB.exe"}]') }}
     runs-on: ${{ matrix.system }}
     steps:
       - uses: actions/download-artifact@v4
