@@ -1,0 +1,48 @@
+{
+ "label": "q-linux-firefox_firefox_threads_iso_4",
+ "engine": "threads",
+ "threads": 4,
+ "ua": "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+ "conn": {
+  "type": null,
+  "effective": null,
+  "save": null
+ },
+ "dip": "/iso",
+ "caps": {
+  "isolated": true,
+  "cores": 4,
+  "jspi": "function",
+  "gpu": false
+ },
+ "store": {
+  "how": "createWritable",
+  "ms": 3252
+ },
+ "init": 120,
+ "clips": [
+  {
+   "name": "first 30 s",
+   "audio": 30,
+   "ms": 248908,
+   "rtf": 8.297,
+   "heapMB": 1311,
+   "text": " Okay, the star party. It is on Saturday,  the 16th of January, at the school field,  and we start at 7.30. I can bring two  telescopes and the red torches. We decided  on three telescopes in total, so we still  need one more. I will ask the astronomy  club for the third one by Wednesday.  Good. We expect about 60 children, so we  agreed on groups of 10 and 10 minutes for  each group at a telescope. What do we do if",
+   "lang": "en"
+  },
+  {
+   "name": "5 s, warm",
+   "audio": 5,
+   "ms": 159853,
+   "rtf": 31.971,
+   "heapMB": 1311,
+   "text": " Star Party. It is on Saturday the 16th of January at the School Field.",
+   "lang": "en"
+  }
+ ],
+ "done": true,
+ "end": true,
+ "pageStallMs": 56,
+ "version": "162.0.1",
+ "peakProcessMB": 1799
+}
