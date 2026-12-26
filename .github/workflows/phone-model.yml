@@ -33,5 +33,5 @@ jobs:
       - run: |
           mkdir -p /tmp/model; cd /tmp/model
           test -f ${{ matrix.name }}.litertlm || curl -fsSL --retry 5 -C - -o ${{ matrix.name }}.litertlm https://huggingface.co/litert-community/${{ matrix.name }}-litert-lm/resolve/${{ matrix.rev }}/${{ matrix.name }}.litertlm
-          ls -l
+          ls -l; curl -sI https://huggingface.co/litert-community/${{ matrix.name }}-litert-lm/resolve/${{ matrix.rev }}/${{ matrix.name }}.litertlm | grep -i x-repo-commit
       - run: python tests/phone-model-check.py /tmp/model/${{ matrix.name }}.litertlm /tmp/cases.json 2> >(tail -40 >&2)
