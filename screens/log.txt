@@ -1,5 +1,28 @@
-page.evaluate: TypeError: Cannot read properties of undefined (reading 'id')
-    at eval (eval at evaluate (:291:30), <anonymous>:12:30)
-    at async <anonymous>:317:30
-    at Object.seed (/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/lib.cjs:6:23)
-    at /home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/desktop.cjs:10:73
+03:34:17 seeded {
+  bike: '283dfafc-14ce-47a6-9115-dd6b0c610e6c',
+  books: 'c25fcb03-2678-4831-9277-2fe5f6480826',
+  star: '1a52244b-0397-4d17-a182-b8ee6821de46',
+  bread: '728dcd9d-aa70-4db4-8236-ad5601919c5c',
+  read: 'dd9ac037-4b04-40d3-bc7d-a407d1d8fe4d',
+  telescope: '545c4ade-e54b-41aa-b799-75e57defc2fa',
+  pdf: '832fb7df-20db-4ea1-aa6f-1a8ef53342c7'
+}
+03:34:20 shot desk-notebook-light
+03:34:20 shot desk-diagram-light
+03:34:21 shot desk-parts-light
+03:34:21 shot desk-notebook-dark
+03:34:22 shot desk-diagram-dark
+03:34:22 shot desk-parts-dark
+03:34:22 scrollHeight 5678
+03:34:23 shot desk-moon-36-light
+03:34:23 shot desk-moon-42-light
+03:34:24 shot desk-moon-36-dark
+03:34:24 shot desk-moon-42-dark
+03:34:25 shot desk-insert
+03:34:25 shot desk-page
+03:34:27 shot desk-library-light
+03:34:27 shot desk-library-dark
+03:34:34 shot desk-search
+03:34:39 shot desk-pdf-light
+03:34:39 shot desk-pdf-dark
+03:34:42 shot desk-bread
