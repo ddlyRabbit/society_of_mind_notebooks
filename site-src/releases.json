@@ -35,6 +35,7 @@
       "ubuntu": true,
       "android": true
     },
-    "importsSync": false
+    "importsSync": true,
+    "androidRecordGB": 6
   }
 }
