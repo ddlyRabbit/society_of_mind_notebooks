@@ -83,7 +83,7 @@ function checkNotes(s){
 }
 /** What the app says about its models, beside sign-in. */
 /** Which chip was tried is told under "How fast it runs here", and is no failure. */
-const broke=text=>/could not|did not|not enough|failed/i.test(text.split('How fast it runs here')[0]);
+const broke=text=>/could not|did not|not enough|failed|cancelled/i.test(text.split('How fast it runs here')[0]);
 const aiText=page=>page.evaluate(()=>(document.querySelector('#localAIPanel')?.textContent||'').replace(/\s+/g,' ').trim());
 /** Waits until the panel says done, and prints what it says on the way. */
 async function aiUntil(page,done,minutes){

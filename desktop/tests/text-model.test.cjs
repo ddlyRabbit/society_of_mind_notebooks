@@ -85,3 +85,9 @@ test('Gemma reads handwriting only beside a graphics card with room; the answer 
   assert.equal((await m.handwritingStatus()).ready,false);if(want)await assert.rejects(m.readPicture({}),/not installed/);else await assert.rejects(m.readPicture({}),/not installed/);
  });
 });
+test('a status check elsewhere in the app does not stop the model that is working',linux,()=>withEngines(null,answer('done').replace('b=Buffer.alloc(0);const t','b=Buffer.alloc(0);setTimeout(()=>{const t').replace('process.stdout.write(Buffer.concat([n,t]));}','process.stdout.write(Buffer.concat([n,t]));},300);}'),async m=>{
+ m.ready=async()=>true;const id=()=>require('node:crypto').randomUUID(),work=m.generate({requestId:id(),prompt:chat('A','B'),grammar:'g'});while(!m.workers.size)await new Promise(r=>setTimeout(r,10));
+ m.releaseSummary();m.releaseEngine();assert.equal((await work).text,'done');assert.ok(m.workers.size);m.releaseSummary();assert.equal(m.workers.size,0);
+ // The person's own Stop still stops it at once.
+ const a=id(),stopped=m.generate({requestId:a,prompt:chat('A','B'),grammar:'g'});while(!m.workers.size)await new Promise(r=>setTimeout(r,10));m.cancel({requestId:a});await assert.rejects(stopped);assert.equal(m.workers.size,0);
+}));

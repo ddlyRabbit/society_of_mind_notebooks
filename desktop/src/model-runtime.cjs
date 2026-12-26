@@ -190,10 +190,13 @@ class LocalModels {
  });}
  async installModel(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.install('speech',a);}
  async installSummary(a){return this.install('qwen',a);}
- async transcribePCM(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.job(a.requestId,async signal=>{if(!await this.ready('speech')||signal.aborted)throw Error('Install verified selected speech or retry cancelled request');return this.speechRun(pcm(a.pcmBase64));});}
- async probeLanguagePCM(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.job(a.requestId,async signal=>{if(!await this.ready('speech')||signal.aborted)throw Error('Install verified selected speech or retry cancelled request');return this.speechRun(pcm(a.pcmBase64,true),true);});}
+ async transcribePCM(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.job(a.requestId,async signal=>{if(!await this.ready('speech')||signal.aborted)throw Error('Install verified selected speech or retry cancelled request');return this.speechRun(pcm(a.pcmBase64));},'speech');}
+ async probeLanguagePCM(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.job(a.requestId,async signal=>{if(!await this.ready('speech')||signal.aborted)throw Error('Install verified selected speech or retry cancelled request');return this.speechRun(pcm(a.pcmBase64,true),true);},'speech');}
  async selectSummary(a){return this.job(a.requestId,async signal=>{if(!await this.ready('qwen')||signal.aborted)throw Error('Install the meeting notes model or retry a cancelled request');const selection=await this.qwenRun(a.evidenceJSON,signal);return {modelId:this.text.id,verified:true,backend:this.textBackend,selection};},'qwen');}
- releaseEngine(){this.closeEngine('speech');return {ok:true};}releaseSummary(){this.closeEngine('qwen');return {ok:true};}
+ /** Every look at a model ends with a release, also one made while another part of the app
+  * is using the engine. That work keeps it, and its own release comes when it is done. */
+ release(engine){if(![...this.jobs.values()].some(c=>c.engine===engine))this.closeEngine(engine);return {ok:true};}
+ releaseEngine(){return this.release('speech');}releaseSummary(){return this.release('qwen');}
  shutdown(){for(const f of this.fetches.values())f.controller.abort();for(const c of this.jobs.values())c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
 }
 module.exports={LocalModels,download,MODELS,TEXT,textModel,HANDWRITING,PACK,QWEN,safeURL,validateSelection,qwenInput,textInput,pictureInput,pcm,exact};
