@@ -1,54 +1,15 @@
-13:10:36 seeded {
-  bike: '28836ace-b226-4912-9124-b055641cc69c',
-  books: 'ad6cfa44-2eae-4bf6-91a8-1400ab3d555d',
-  star: '9218c3aa-9845-4d94-9ea3-a6e561ec899c',
-  bread: '7b4a320d-735c-4a3d-8e14-c2dd160302e8',
-  read: 'b2841da0-d59d-4f8f-ac3e-340171909254',
-  telescope: '679a90d6-3888-496b-829f-e9980fb3d995',
-  pdf: '8e781407-8a62-445b-8f05-24e9610cdcef'
-}
-13:10:43 shot desk-meeting-setup
-13:10:43 models Download meeting models · 5.1 GB, once
-13:10:59 shot desk-meeting-download
-13:14:08 models ready
-13:14:10 shot desk-meeting-ready
-13:14:10 clip { x: 0, y: 0, width: 1280, height: 800 }
-13:14:11 mark record 1.1666666666666667
-13:14:24 shot desk-meeting-recording
-13:15:11 stopped
-13:15:11 mark stop 6.416666666666667
-13:23:50 mark summary 248.91666666666666
-13:23:51 summary s 519.867
-13:23:51 mark transcript 252.41666666666666
-13:23:52 mark end 255.91666666666666
-13:24:32 film film-meeting 3071 788819
-13:24:33 SUMMARY Summary
-Paste summary
-Key points
-The star party is on Saturday, January 16th, at the school field starting at 7:30.
-There will be three telescopes in total.
-Approximately 60 children are expected.
-Groups will be 10 children with 10 minutes at each telescope.
-The parents group is paying for hot chocolate up to 3,000 rupees.
-The school needs to confirm the 23rd as a rain date.
-I can bring two telescopes and the red torches.
-I will ask the astronomy club for the third one by Wednesday.
-Action items
-Write to the principal tomorrow morning.
-Open questions
-What do we do?
-Will the car park lights be off last year?
-Blocker: Will the school confirm the 23rd? (Nobody has answered yet)
-13:24:34 TRANSCRIPT 0:00
+/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-src/capture/desktop.cjs:108
+ }};
+   ^
 
-Okay, the star party. It is on Saturday, the 16th of January, at the school field, and we start at 7.30. I can bring two telescopes and the red torches. We decided on three telescopes in total, so we still need one more. I will ask the astronomy club for the third one by Wednesday. Good. We expect about 60 children, so we agreed on groups of 10 and 10 minutes for each group at a telescope. What do we do? If it is cloudy, we still do not have a rain date. The school has to confirm the 23rd. Nobody has answered yet. I will write to the principal tomorrow morning, and the parents group is paying for hot chocolate up to 3,000 rupees. Will the car park lights be off last year? They ruined
+SyntaxError: Unexpected token ';'
+    at wrapSafe (node:internal/modules/cjs/loader:1713:18)
+    at Module._compile (node:internal/modules/cjs/loader:1755:20)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+    at Module.load (node:internal/modules/cjs/loader:1505:32)
+    at Function._load (node:internal/modules/cjs/loader:1309:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:36:49
 
-0:49
-
-the first hour. I do not know. Let us leave that open for now.
-13:24:35 shot desk-meeting-full-light
-13:24:35 shot desk-transcript-light
-13:24:36 shot desk-meeting-full-dark
-13:24:37 shot desk-transcript-dark
-13:24:38 shot desk-summary-light
-13:24:38 shot desk-summary-dark
+Node.js v22.23.5
