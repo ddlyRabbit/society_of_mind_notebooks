@@ -18,7 +18,7 @@ ${row('Meeting transcript','Whisper large v3 turbo','0.6 GB','5 GB of memory'+(f
 ${row('Meeting summary','Gemma 4 E4B','4.6 GB'+(f.android?`, ${f.androidModelGB} GB on Android`:''),'12 GB of memory. A graphics card makes it faster.')}
 ${row('Handwriting to text'+(f.ubuntuGemmaHandwriting?'':'<span class="soon">From Ubuntu 1.0.2</span>'),'Gemma 4 E4B, the same one','0.6 GB more','12 GB of memory')}</tbody></table></div></section>
 
-<section class="band night" id="chat"><div class="wrap"><div class="head"><h2>Rather use ChatGPT or Claude?</h2></div>
-${show('film-copy','A transcript copied in the app, pasted into a chat window, and the answer pasted back as the summary',[[films.copy.at[0],'Copy transcript','One press in the meeting.'],[films.copy.at[1],'Paste it there','Into ChatGPT or Claude.'],[films.copy.at[2],'Copy the answer','When it has finished.'],[films.copy.at[3],'Paste summary','It sorts itself into the lists.']],'The chat window is a stand-in with a made-up answer.')}</div></section>
+${(x=>x&&`<section class="band night" id="chat"><div class="wrap"><div class="head"><h2>Rather use ChatGPT or Claude?</h2></div>
+${x}</div></section>`)(show('film-copy','A transcript copied in the app, pasted into a chat window, and the answer pasted back as the summary',[[films.copy.at[0],'Copy transcript','One press in the meeting.'],[films.copy.at[1],'Paste it there','Into ChatGPT or Claude.'],[films.copy.at[2],'Copy the answer','When it has finished.'],[films.copy.at[3],'Paste summary','It sorts itself into the lists.']],'The chat window is a stand-in with a made-up answer.'))}
 
 <section class="band"><div class="wrap close"><h2>Who can see any of it?</h2><a class="btn" href="/privacy">Your data</a></div></section>`;

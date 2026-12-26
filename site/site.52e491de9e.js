@@ -32,6 +32,8 @@ function play(strokes,paint,done,speed=1){
  const step=t=>{if(stop)return;t0??=t;const want=Math.min(total,(t-t0)/ms*total);while(spent<want&&i<strokes.length){const s=strokes[i],take=Math.min(s.p.length-j,Math.ceil(want-spent));if(take>0){paint(s,j,j+take);j+=take;spent+=take;}if(j>=s.p.length){spent+=5;i++;j=0;}}if(i<strokes.length)requestAnimationFrame(step);else done?.();};
  requestAnimationFrame(step);return ()=>{stop=true;};
 }
+/* A film never competes with the page itself for a slow connection. */
+const loaded=new Promise(ok=>{if(document.readyState==='complete')ok();else addEventListener('load',ok,{once:true});});
 const seen=(el,fn,opt={threshold:.25})=>{const o=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){o.disconnect();fn();}},opt);o.observe(el);};
 const calm=()=>still.matches||document.documentElement.classList.contains('still');
 
@@ -69,7 +71,7 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 { // Films play only on screen, never with reduced motion, and can always be stopped.
  for(const box of $$('.film')){const f=$('video',box),b=$('.play',box);let asked=null;const label=()=>{b.textContent=f.paused?'Play':'Pause';};f.addEventListener('play',label);f.addEventListener('pause',label);
   b.onclick=()=>{asked=f.paused;if(f.paused)void f.play();else f.pause();};label();
-  const o=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){if(asked!==false&&(!calm()||asked))f.play().catch(()=>{});}else if(!f.paused){f.pause();}}},{threshold:.45});o.observe(box);
+  let near=false;const o=new IntersectionObserver(es=>{for(const e of es){near=e.isIntersecting;if(near)void loaded.then(()=>{if(near&&asked!==false&&(!calm()||asked))f.play().catch(()=>{});});else if(!f.paused)f.pause();}},{threshold:.45});o.observe(box);
   // The steps beside a film light up as it plays. A press on one jumps there.
   const cue=$('.cue',box.parentElement);if(cue&&box.parentElement.classList.contains('show')){const items=$$('li',cue),at=items.map(i=>Number(i.dataset.at));
    const mark=()=>{let n=0;at.forEach((t,i)=>{if(f.currentTime>=t-.05)n=i;});items.forEach((x,i)=>x.classList.toggle('on',i===n));};

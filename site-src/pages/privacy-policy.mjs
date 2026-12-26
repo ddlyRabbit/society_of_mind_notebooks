@@ -3,7 +3,7 @@ export const meta={title:'Notebooks privacy policy',description:'What personal d
 const row=(a,b,c,d)=>`<tr><th scope="row">${a}</th><td data-l="What">${b}</td><td data-l="Why">${c}</td><td data-l="How long">${d}</td></tr>`;
 export const body=({legal:l,facts})=>page({title:'Privacy policy',from:l.from,
 short:[
-'We never receive your notes, PDFs, recordings, transcripts or summaries.',
+'Your notes, recordings, transcripts and summaries never come to us.',
 facts.community?'We keep data about you only if you use the community, write to us, or for a day when you import links in the web app.':'We keep data about you only if you write to us, or for a day when you import links in the web app.',
 'No ads, no sale of data, no profiles of you.',
 'You can take back your consent as easily as you gave it, and ask for a copy, a correction or erasure at any time.'],
@@ -25,7 +25,7 @@ ${row('You write to us','Your address or number and what you tell us','To answer
 </tbody></table>`,
 'We ask for nothing else. We don’t need your real name, your birthday, your location or any identity number. Please don’t send us health, financial or identity details, or put them in a public post.'],
 ['never','What stays with you',
-'Your notes, handwriting, PDFs, photos, recordings, transcripts, translations, summaries and searches are handled on your device. We have no server for them and can’t see them. If you connect Google Drive, your device sends them straight to your own Drive. They are normal private files there, not end-to-end encrypted, and Google handles them under your agreement with Google.',
+'Your notes, handwriting, PDFs, photos, recordings, transcripts, translations, summaries and searches are handled on your device. We have no server for them and can’t see them. If you connect Google Drive, your device sends them straight to your own Drive. They are normal private files there, not end-to-end encrypted, and Google handles them under your agreement with Google. The one exception is a PDF that you import by link in the web app: it passes through our server on its way to you, and isn’t kept.',
 'Recordings and notes can hold personal data of other people. You decide about that data, so it’s for you to have their permission where the law asks for it.',
 facts.aiSwitch?'The installed apps download AI models from Hugging Face and one small file from jsDelivr. Those companies see your internet address, never what you write or say.':'When you choose to download the AI models, Hugging Face and jsDelivr see your internet address, never what you write or say.',
 ...(facts.android?['On Android, the app from our own download asks GitHub whether there is a newer version. When you scan a page, Google’s scanner works on the phone and may send Google technical data about how it ran.']:[])],
