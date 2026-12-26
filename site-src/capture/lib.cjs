@@ -40,4 +40,17 @@ async function write(page,strokes,film,perFrame=9){
  const box=()=>page.locator('#inkCanvas').boundingBox();let k=0;
  for(const s of strokes){const b=await box(),at=([x,y])=>[b.x+x*b.width,b.y+y*b.height];await page.mouse.move(...at(s.points[0]));await page.mouse.down();for(const p of s.points.slice(1)){await page.mouse.move(...at(p));if(film&&++k%perFrame===0)await film.frame(page);}await page.mouse.up();}
 }
-module.exports={scene,OUT,sleep,log,prime,seed,ready,openDoc,drawer,scroll,shot,Film,write};
+/** A drawn pointer, so a film shows where each press happens. */
+class Hand{constructor(page,film){this.page=page;this.film=film;this.x=640;this.y=520;}
+ async show(){await this.page.evaluate(([x,y])=>{document.querySelector('#filmHand')?.remove();const n=document.createElement('div');n.id='filmHand';n.style.cssText='position:fixed;left:0;top:0;width:34px;height:34px;z-index:2147483647;pointer-events:none';n.innerHTML='<svg width="34" height="34" viewBox="0 0 34 34"><circle id="filmTap" cx="6" cy="5" r="0" fill="#7a4fc4" opacity=".35"/><path d="M6 4v22l5.6-5 3.6 8.200 4-1.800-3.600-8h7.600z" fill="#1c1e2a" stroke="#fff" stroke-width="1.800" stroke-linejoin="round"/></svg>';n.style.overflow='visible';n.firstChild.style.overflow='visible';document.body.append(n);n.style.transform=`translate(${x-6}px,${y-4}px)`;},[this.x,this.y]);}
+ async put(x,y){this.x=x;this.y=y;await this.page.evaluate(([x,y])=>{const n=document.querySelector('#filmHand');if(n)n.style.transform=`translate(${x-6}px,${y-4}px)`;},[x,y]);}
+ async to(x,y,frames=9){const a=this.x,b=this.y;for(let i=1;i<=frames;i++){const t=i/frames,e=t<.5?2*t*t:1-(-2*t+2)**2/2;await this.put(a+(x-a)*e,b+(y-b)*e);await this.film.frame(this.page);}}
+ async tap(on){await this.page.evaluate(r=>document.querySelector('#filmTap')?.setAttribute('r',r),on?14:0);}
+ /** Moves to an element, presses it with the real mouse and shows the press. */
+ async press(target,{frames=9,after=3,real=true}={}){const b=await target.boundingBox();if(!b)throw Error('Nothing to press: '+target);const x=b.x+b.width/2,y=b.y+b.height/2;await this.to(x,y,frames);await this.tap(true);await this.film.frame(this.page,2);if(real)await this.page.mouse.click(x,y);else await target.click();await this.film.frame(this.page);await this.tap(false);await this.film.frame(this.page,after);}
+ async pressAt(x,y,frames=8){await this.to(x,y,frames);await this.tap(true);await this.film.frame(this.page,2);await this.page.mouse.click(x,y);await this.tap(false);await this.film.frame(this.page,2);}
+ async type(text,every=2){let i=0;for(const c of text){if(c==='\n')await this.page.keyboard.press('Enter');else await this.page.keyboard.type(c);if(++i%every===0)await this.film.frame(this.page);}await this.film.frame(this.page,3);}
+}
+/** Scrolls the notebook smoothly by some pixels. */
+async function slide(page,film,by,frames=14){const a=await page.evaluate(()=>document.querySelector('#pageArea').scrollTop);for(let i=1;i<=frames;i++){const t=i/frames,e=t<.5?2*t*t:1-(-2*t+2)**2/2;await scroll(page,a+by*e);await film.frame(page);}}
+module.exports={Hand,slide,scene,OUT,sleep,log,prime,seed,ready,openDoc,drawer,scroll,shot,Film,write};

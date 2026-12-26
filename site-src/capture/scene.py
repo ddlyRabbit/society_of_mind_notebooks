@@ -83,11 +83,13 @@ bread=T('Loaf 6: wetter dough, longer rest',.08,8)+T('Crumb much more open. Keep
 bx,by=.42,y(22);bread+=[curve(lambda t:(bx+.22*math.cos(math.pi+math.pi*t),by-.085*math.sin(math.pi*t)**.8),40,color=INK,width=.0032),curve(lambda t:(bx-.22+.44*t,by+.012*math.sin(math.pi*t)),30,color=INK,width=.0032)]
 for i in range(5):bread+=[curve(lambda t,i=i:(bx-.14+.07*i+.03*t,by-.028-.035*t-.01*math.sin(math.pi*i/4)),8,color=INK,width=W)]
 bread+=T('28 °C overnight',.70,16,RED,.044)+arrow((.75,y(17)),(.62,y(19)),RED)
+star=T('Who has a third telescope?',.08,11.4)+T('Hot chocolate for sixty!',.08,20,PUR)+T('After nine: the Moon, then Saturn',.08,22.4)
 scene=dict(notebooks=[
+ dict(key='lake',title='Night at the lake',folder='Astronomy',pages=[dict(strokes=[],objects=[])]),
  dict(key='telescope',title='Backyard telescope',folder='Astronomy',pages=[p1,p2,dict(strokes=[],objects=[obj('# Second night',.075,3,.6,.045)])]),
  dict(key='read',title='Things to pack',folder='Astronomy',pages=[dict(strokes=read,objects=[])]),
  dict(key='bread',title='Sourdough trials',folder='Kitchen',pages=[dict(strokes=bread,objects=[obj('# Loaf 6',.075,3,.6,.045),obj('- Flour 500 g, water 380 g, salt 10 g\n- Starter fed at 7 AM\n- Four folds, half an hour apart',.08,28,.8,.09)])]),
- dict(key='star',title='School star party',folder='Astronomy',pages=[dict(strokes=[],objects=[obj('# Plan for the evening',.075,3,.7,.045),obj('Three telescopes, one field, about sixty children. Clouds are the only thing we cannot book.',.08,7,.8,.05)])]),
+ dict(key='star',title='School star party',folder='Astronomy',pages=[dict(strokes=star,objects=[obj('# Plan for the evening',.075,3,.7,.045),obj('Three telescopes, one field, about sixty children. Clouds are the only thing we cannot book.',.08,7,.8,.05)])]),
  dict(key='books',title='Books to read again',folder='Reading',pages=[dict(strokes=[],objects=[obj('# This winter',.075,3,.6,.045),obj('- [x] The one about lighthouses\n- [ ] The long one about whales\n- [ ] Poems, one a night',.08,7,.8,.09)])]),
  dict(key='bike',title='Bike rebuild',folder='Workshop',pages=[dict(strokes=[],objects=[obj('# Gearing',.075,3,.6,.045),obj('1. Measure the old chain\n2. Order a 38 tooth ring\n3. True the back wheel',.08,7,.8,.09)])])],
  live=live)
