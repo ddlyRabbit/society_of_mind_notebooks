@@ -1,5 +1,16 @@
-page.evaluate: TypeError: Cannot read properties of undefined (reading 'id')
-    at eval (eval at evaluate (:291:30), <anonymous>:12:30)
-    at async <anonymous>:317:30
-    at Object.seed (/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/lib.cjs:6:23)
-    at /home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/desktop.cjs:10:73
+03:34:43 seeded {
+  bike: '5df80e55-c509-4fde-bfd9-08a3d284a7ab',
+  books: 'a83fb992-63fe-45ee-bb6f-12540b79be81',
+  star: 'e6513a5e-e4db-4906-8394-2d6d0ff5013f',
+  bread: '8b184aa8-6a39-4d83-a64a-081e30e9ca42',
+  read: '2693f6f2-9c70-48b9-b167-3e2f6f1d54ba',
+  telescope: '7ddbd810-da51-4910-9ff0-b383b37bc143',
+  pdf: '03c0b1d6-cb1b-4253-84a0-1fc5d6b2cc97'
+}
+03:34:45 shot desk-ink-before
+03:34:46 shot desk-reader-consent
+03:35:08 toast Turned 8 lines into text. Undo brings the ink back.
+03:35:09 shot desk-ink-after
+03:35:11 shot desk-ink-undone
+03:35:38 film film-read 214 88994
+03:35:38 read ms 27052
