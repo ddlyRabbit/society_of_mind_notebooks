@@ -1,0 +1,46 @@
+{
+ "label": "f-mac26_chrome_fit_plain_4",
+ "engine": "fit",
+ "threads": 4,
+ "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+ "conn": {
+  "type": null,
+  "effective": "4g",
+  "save": false
+ },
+ "dip": "/plain",
+ "fit": [
+  {
+   "ok": true,
+   "gflops": 230,
+   "ms": 3.93,
+   "vendor": "apple",
+   "arch": ""
+  },
+  {
+   "ok": true,
+   "gflops": 237,
+   "ms": 3.82,
+   "vendor": "apple",
+   "arch": ""
+  },
+  {
+   "ok": true,
+   "gflops": 234,
+   "ms": 3.87,
+   "vendor": "apple",
+   "arch": ""
+  },
+  {
+   "ok": true,
+   "gflops": 236,
+   "ms": 3.83,
+   "vendor": "apple",
+   "arch": ""
+  }
+ ],
+ "end": true,
+ "isolated": false,
+ "version": "159.0.8154.59",
+ "peakProcessMB": 182
+}
