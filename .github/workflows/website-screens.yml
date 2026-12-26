@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [insert]
+        part: [meeting]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
