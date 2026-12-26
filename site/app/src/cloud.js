@@ -246,12 +246,14 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
  return withConnection(provider,async c=>{
   const current=async()=>{if(epoch(provider)!==expectedEpoch||c.accountId!==options.accountId)throw Error('Cloud account changed; audio deletion stopped');assertExternalContext(c);};
   await current();const root=await verifyPrivateRoot(c);
+  // Recordings lie in Annotations, or straight in the app's folder from an earlier version. Nowhere else is touched.
+  const places=c.provider==='google'?[root,(await driveTree(c,true)).byKey.get(ANNOTATIONS)?.id].filter(Boolean):[root];
   const tomb=(await privateEntries(c,tombstonePath)).find(f=>f.path===tombstonePath);
   if(!tomb||tomb.hash!==digest||(await sha256((await readVerifiedEntry(c,tomb)).bytes))!==digest)throw Error('Audio deletion marker is missing or invalid');
   const inventory=async()=>{
    await current();
    // List every matching physical object, including same-hash duplicates, rather than collapsing them.
-   const rows=c.provider==='google'?await googleList(c,`trashed = false and name contains 'wk1-'`,'id,name,size,shared,ownedByMe,mimeType'):
+   const rows=c.provider==='google'?(await Promise.all(places.map(p=>googleList(c,`trashed = false and '${escGoogle(p)}' in parents and name contains 'wk1-'`,'id,name,size,shared,ownedByMe,mimeType')))).flat():
       await graphList(c,mkurl(`${GRAPH}/me/drive/items/${idPart(root)}/children`,{'$select':'id,name,size,file,folder,shared','$top':200}));
    return rows.filter(f=>pathPattern.test(parsePhysicalName(f.name)?.path||''));
   };
@@ -261,7 +263,7 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
     await current();const f=c.provider==='google'?await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(original.id)}`,{fields:'id,name,size,mimeType,trashed,parents,ownedByMe,shared'})):
       await jsonApi(c,mkurl(`${GRAPH}/me/drive/items/${idPart(original.id)}`,{'$select':'id,name,size,file,folder,parentReference,shared'}));
     if(f.id!==original.id||f.name!==original.name||!pathPattern.test(parsePhysicalName(f.name)?.path||'')||f.shared||
-       (c.provider==='google'?(!f.ownedByMe||f.trashed||f.mimeType!=='application/octet-stream'):
+       (c.provider==='google'?(!f.ownedByMe||f.trashed||!f.parents?.some(p=>places.includes(p))||f.mimeType!=='application/octet-stream'):
        (!f.file||f.folder||f.parentReference?.id!==root)))throw Error('Refused to delete a file outside the exact private recording scope');
     await current();
     // Google DELETE is permanent. MS /permanentDelete is required rather than recycling.
