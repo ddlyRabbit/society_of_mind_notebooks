@@ -83,11 +83,19 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" | grep -i "certificate SHA-256 digest: ${RELEASE_CERT,,}"
           python scripts/check-native-release-apk.py "$apk" true
           sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"; echo "commit $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          # This public fingerprint has to match the Android client in Google Cloud.
+          "$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-1 digest: //p' | sed 's/../&:/g; s/:$//' | tr 'a-f' 'A-F' | sed 's/^/SHA-1 for Google sign-in /' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: notebooks-android-test-build
           path: ${{ runner.temp }}/test-build/*.apk
           retention-days: 14
+      # The Ubuntu release uses this file. A missing or wrong one is better found today.
+      - name: Check that Google Drive sign-in for Ubuntu is set up
+        if: ${{ !cancelled() }}
+        env: {CLIENT: '${{ secrets.GOOGLE_DESKTOP_CLIENT_JSON }}'}
+        run: |
+          node -e "const {cleanClient}=require('./desktop/src/google-drive.cjs');let ok=false;try{const c=cleanClient(process.env.CLIENT);ok=true;if(!c.client_id.startsWith('1029426721779-'))console.log('It belongs to another Google project than Learn, so files made on Learn would not show in the app.');}catch{}console.log(ok?'The Google sign-in file is in place.':process.env.CLIENT?'The stored Google sign-in file is not the one for a Desktop app.':'The Google sign-in file is not stored yet.');process.exitCode=ok?0:1;" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
   signed-release:
     if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-24.04
