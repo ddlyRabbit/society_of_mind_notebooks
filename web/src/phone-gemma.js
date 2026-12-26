@@ -8,7 +8,7 @@ const KEYS=['overview','decisions','actions','questions'],SOURCES=['transcript',
 export const onPhone=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===true&&['android','ios'].includes(cap.getPlatform?.());
 const native=cap=>onPhone(cap)?cap.Plugins?.GemmaNative:null;
 const size=text=>new TextEncoder().encode(text).length;
-const REASONS={memory:'This phone does not have enough memory for Gemma 4, which writes the notes and reads handwriting. It needs a phone with 12 GB of memory.','memory-ios':'This iPhone does not have enough memory for Gemma 4, which writes the notes and reads handwriting.',version:'Gemma 4 needs a newer version of the phone’s system.',processor:'Gemma 4 does not run on this phone’s processor.'};
+const REASONS={memory:'That needs a phone with 12 GB of memory.','memory-ios':'That needs an iPhone or iPad with 8 GB of memory.',version:'That needs a newer version of the phone’s system.',processor:'That does not run on this phone’s processor.'};
 export const phoneReason=(code,cap=globalThis.Capacitor)=>REASONS[code==='memory'&&cap?.getPlatform?.()==='ios'?'memory-ios':code]||'Gemma 4 could not be started on this phone.';
 /** The Ubuntu prompts are written as one chat text; the phone runtime wants its parts. */
 export function chatParts(prompt){
@@ -83,7 +83,7 @@ export async function probePhoneGemma({cap=globalThis.Capacitor}={}){
  const api=native(cap);if(!api?.probe||!api.status||!api.install||!api.generate||!api.close)return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason('',cap)};
  let timer;
  try{
-  const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timed out')),1400))]);
+  const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timed out')),10000))]);
   if(p?.modelId!==PHONE_MODEL.id||p.bytes!==PHONE_MODEL.bytes||p.available!==true)return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason(p?.reason,cap)};
   return {available:true,runtimeCandidate:true,runtimeBuildVerified:true,runtimeVerified:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,backend:'phone-gpu-first',create:options=>new PhoneGemma({...options,cap})};
  }catch{return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason('',cap)};}finally{clearTimeout(timer);}

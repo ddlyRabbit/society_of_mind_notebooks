@@ -1,0 +1,60 @@
+name: Android app bundle for Google Play
+# Makes the signed file that the owner uploads in Play Console. Nothing is uploaded or
+# published from here. It has the same recording, transcription and Gemma parts as the
+# app on GitHub; updates come from Google Play instead of GitHub.
+on:
+  workflow_dispatch:
+    inputs:
+      version_name: {description: 'Version people see, such as 1.0.0', required: true, type: string}
+      version_code: {description: 'A whole number, one higher than the GitHub release has', required: true, type: number}
+permissions:
+  contents: read
+jobs:
+  bundle:
+    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: notebooks-android-direct-release
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          npm ci && npx cap sync android && bash scripts/prepare-android-speech.sh
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and sign the bundle
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          SOM_PLAY_SIGNING_ENABLED: '1'
+          SOM_PLAY_UPLOAD_KEYSTORE: ${{ runner.temp }}/play.keystore
+          SOM_PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          SOM_PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          SOM_PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$VERSION_CODE" =~ ^[1-9][0-9]*$ && -n "$KEYSTORE" ]]
+          trap 'rm -f "$SOM_PLAY_UPLOAD_KEYSTORE"' EXIT; umask 077; printf '%s' "$KEYSTORE" | base64 --decode > "$SOM_PLAY_UPLOAD_KEYSTORE"
+          cd android; ./gradlew :app:bundleRelease "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" -PsomNativeSpeech=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)"
+      - name: Check what is inside
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/play"; mkdir -p "$out"; aab="$out/Notebooks-$VERSION_NAME-play-$VERSION_CODE.aab"; cp "$(find android/app/build/outputs/bundle/release -name '*.aab' -print -quit)" "$aab"
+          keytool -printcert -jarfile "$aab" | tr -d ':' | tr 'A-F' 'a-f' | grep -i "${RELEASE_CERT,,}" >/dev/null && echo 'Signed with the Notebooks key.'
+          python3 scripts/check-store-elf.py "$aab"
+          python3 scripts/check-play-bundle.py "$aab"
+          ls -l "$aab" | awk '{print $5" bytes"}' | tee -a "$GITHUB_STEP_SUMMARY"; sha256sum "$aab" | tee -a "$GITHUB_STEP_SUMMARY"; echo "commit $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notebooks-play-bundle
+          path: ${{ runner.temp }}/play/*.aab
+          retention-days: 30

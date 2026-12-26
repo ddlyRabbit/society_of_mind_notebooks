@@ -35,3 +35,18 @@ test('an unusable answer is not asked for twice, and cancelling starts nothing n
 test('a new engine waits until the last one has gone',linux,()=>withEngines('process.on("SIGTERM",()=>setTimeout(()=>process.exit(0),400));'+answer('card'),answer('processor'),async(m,x)=>{
  await m.textRun(x,true);const first=m.workers.get('qwen');m.closeEngine('qwen');assert.equal(await m.textRun(x,true),'card');assert.equal(first.p.exitCode,0);
 }));
+test('turning local AI off deletes every model but speech, stops a summary, and leaves other files alone',linux,()=>withEngines(null,'process.stdin.resume();setInterval(()=>{},1000)',async m=>{
+ const {MODELS,HANDWRITING}=require('../src/model-runtime.cjs'),put=(n,t='x'.repeat(100))=>fs.writeFile(path.join(m.dir,n),t),gone=['gemma','qwen'].map(k=>MODELS[k].name).concat(Object.values(HANDWRITING).map(x=>x.name),'.partial-'+MODELS.gemma.sha.slice(0,16),'gemma-verified-runtime-v1.json','qwen-verified-runtime-v1.json','handwriting-inference.onnx'),kept=[MODELS.speech.name,MODELS.vad.name,'speech-verified-runtime-v1.json','.partial-'+MODELS.speech.sha.slice(0,16),'my-notes.txt'];
+ for(const n of [...gone,...kept])await put(n);
+ m.ready=async()=>true;const writing=m.generate({requestId:'a'.repeat(20),prompt:chat('A','B'),grammar:'g'}).then(()=>'finished',()=>'stopped');await new Promise(r=>setTimeout(r,300));
+ const r=await m.removeModels();assert.equal(await writing,'stopped');assert.deepEqual(r,{freed:gone.length*100,left:0});
+ const files=await fs.readdir(m.dir);for(const n of gone)assert.ok(!files.includes(n),n);for(const n of kept)assert.ok(files.includes(n),n);
+ assert.deepEqual(await m.removeModels(),{freed:0,left:0});
+}));
+test('a download leaves the engines free, and turning local AI off stops it but not the speech download',linux,()=>withEngines(null,answer('done'),async m=>{
+ const started=[],hang=name=>m.fetch(name,name.padEnd(20,'x'),signal=>new Promise((_,no)=>{started.push(name);signal.addEventListener('abort',()=>no(Error('stopped')),{once:true});}));
+ const text=hang('qwen').catch(e=>e.message);let speech='running';const s=hang('speech').catch(e=>{speech=e.message;});
+ m.ready=async()=>true;assert.equal((await m.generate({requestId:'b'.repeat(20),prompt:chat('A','B'),grammar:'g'})).text,'done');
+ await assert.rejects(hang('qwen'),/busy/);await m.removeModels();assert.equal(await text,'stopped');assert.equal(speech,'running');assert.deepEqual(started,['qwen','speech']);
+ m.cancel({requestId:'speech'.padEnd(20,'x')});await s;assert.equal(speech,'stopped');
+}));
