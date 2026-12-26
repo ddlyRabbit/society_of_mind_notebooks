@@ -23,6 +23,14 @@ function release(key){const r=releases[key];
  if(r.state!=='out')return '<p class="state">Coming soon</p>';
  if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
  return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
+/** One button that becomes the right download for the computer it is seen on. Without an address it says Soon. */
+const ours=u=>{if(u&&!/^https:\/\/(github\.com\/ddlyRabbit\/|apps\.apple\.com\/|play\.google\.com\/)/.test(u))throw Error('Not one of our download addresses: '+u);return u||'';};
+const get=(label,url,cls='btn',data='')=>`<a class="${cls}${url?'':' soon'}"${url?` href="${esc(url)}"`:''}${data}>${label}</a>`;
+const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.stringify(Object.fromEntries(list.map(([os,...x])=>[os,x]))))}"`);
+const link=k=>releases[k].state==='out'?ours(releases[k].url):'';
+const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')],['windows','Download for Windows','']]);
+const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download for Android':'Google Play',link('android'),'btn line');
+const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!r[k])throw Error('No reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 // Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
 const marks=new Map(),stamp=h=>h.replace(/\/(?:img|film)\/[\w.-]+\.(?:webp|png|jpg|mp4|webm)/g,u=>{if(!marks.has(u))marks.set(u,hash(fs.readFileSync(path.join(here,'../site',u))));return u+'?'+marks.get(u);});
@@ -30,7 +38,7 @@ const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd6
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>`;};
 /** A film with one large point at a time beside it. The words move on with the film. */
-const reel=(name,alt,at,points)=>{const f=film(name,alt);if(!f)return '';if(at.length!==points.length)throw Error('Every point of '+name+' needs a time');const n=i=>String(i+1).padStart(2,'0');return `<div class="reelshow"><div class="points"><ol>${points.map(([k,h,t],i)=>`<li data-at="${at[i]}"${i?'':' class="on"'}><p class="key">${n(i)} / ${k}</p><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol><div class="marks">${points.map(([k],i)=>`<button type="button" aria-label="${n(i)} ${k}"><i></i></button>`).join('')}</div></div>${f}</div>`;};
+const reel=(name,alt,at,points,under='')=>{const f=film(name,alt);if(!f)return '';if(at.length!==points.length)throw Error('Every point of '+name+' needs a time');const n=i=>String(i+1).padStart(2,'0');return `<div class="reelshow"><div class="points"><ol>${points.map(([k,h,t],i)=>`<li data-at="${at[i]}"${i?'':' class="on"'}><p class="key">${n(i)} / ${k}</p><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol><div class="marks">${points.map(([k],i)=>`<button type="button" aria-label="${n(i)} ${k}"><i></i></button>`).join('')}</div>${under}</div>${f}</div>`;};
 const films=JSON.parse(read('films.json'));
 // "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
 const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
@@ -78,7 +86,7 @@ ${body.trim()}
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-const T={legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));

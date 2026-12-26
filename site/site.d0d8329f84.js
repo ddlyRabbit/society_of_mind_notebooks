@@ -91,6 +91,13 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
   const link=()=>{if(calm()||!wide.matches)return;const r=long.getBoundingClientRect(),run=r.height-innerHeight;if(run>0)reel.scrollTop=Math.max(0,Math.min(1,-(r.top-66)/run))*(reel.scrollHeight-reel.clientHeight);};
   if(!calm()&&wide.matches)reel.style.overflow='hidden';addEventListener('scroll',link,{passive:true});reel.addEventListener('scroll',show,{passive:true});img.addEventListener('load',()=>{link();show();});link();show();}
 }
+{ // One download button, the right file for this computer.
+ const u=navigator.userAgent,os=/Android|iPhone|iPad|iPod|CrOS/.test(u)||/Mac/.test(u)&&navigator.maxTouchPoints>1?'':/Windows/.test(u)?'windows':/Mac/.test(u)?'mac':'linux';
+ const put=k=>{for(const a of $$('[data-os]')){const all=JSON.parse(a.dataset.os),[label,url]=all[k]||all.mac;a.textContent=label;a.classList.toggle('soon',!url);if(url)a.href=url;else a.removeAttribute('href');}};
+ if(os)put(os);
+ // Only some browsers tell an Intel Mac from a newer one. The others get the newer one, with the Intel file listed below it.
+ if(os==='mac')navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then(v=>{if(v.architecture==='x86')put('macIntel');}).catch(()=>{});
+}
 { // Tabs, with arrow keys.
  for(const list of $$('[role=tablist]')){const tabs=$$('[role=tab]',list),open=t=>{for(const x of tabs){const on=x===t;x.setAttribute('aria-selected',String(on));x.tabIndex=on?0:-1;document.getElementById(x.getAttribute('aria-controls')).hidden=!on;}};
   tabs.forEach((t,i)=>{t.onclick=()=>open(t);t.onkeydown=e=>{const n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[e.key];if(n===undefined)return;e.preventDefault();const to=tabs[(n+tabs.length)%tabs.length];open(to);to.focus();};});open(tabs[0]);}
