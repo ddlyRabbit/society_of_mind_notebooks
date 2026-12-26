@@ -39,6 +39,9 @@ const EDITS={
   ["const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);","await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);"],
   ["'Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.'","globalThis.somWeb.CLOSED"]],
  'src/meeting-capture.js':[
+  // Where the browser can't write AAC, plain MP4 means Opus inside MP4, which
+  // fewer players read than WebM. MP4 without a named sound format comes last.
+  ["'audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'","'audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'"],
   // The next piece starts before the last one ends, so no word is lost between
   // them, and every second is drafted (web-record.js) in case the tab closes.
   [/ begin\(\)\{\n[\s\S]*?\n stopTracks\(\)\{/,()=>fs.readFileSync(path.join(here,'recorder.txt'),'utf8').trimEnd()+'\n stopTracks(){'],
