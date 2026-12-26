@@ -14,8 +14,13 @@ const srv=http.createServer((q,r)=>{const p=path.join(WEB,decodeURIComponent(new
     const sh=await page.evaluate(()=>document.querySelector('#pageArea').scrollHeight);for(const f of [.38,.44]){await L.scroll(page,sh*f);await sleep(300);await shot(page,name+'-moon-'+Math.round(f*100)+'-'+s);}}
    await page.emulateMedia({colorScheme:'light'});await L.openDoc(page,'Observing the Moon');await L.drawer(page,false).catch(()=>{});await sleep(1500);await L.scroll(page,0);await shot(page,name+'-pdf');
    await L.openDoc(page,'Backyard telescope');await L.drawer(page,false).catch(()=>{});
+   if(name==='phone'){ // A thumb flicking through one long notebook.
+    const film=new Film('film-phone');await L.scroll(page,0);await sleep(900);await film.frame(page,24);let y=0;const end=await page.evaluate(()=>{const a=document.querySelector('#pageArea');return a.scrollHeight-a.clientHeight;});
+    for(const go of [330,360,420,460,end]){const from=y,to=Math.min(end,go===end?end:y+go);if(to<=from)break;for(let i=1;i<=26;i++){const t=i/26;y=from+(to-from)*(1-(1-t)**3);await L.scroll(page,y);await sleep(20);await film.frame(page);}y=to;await sleep(250);await film.frame(page,16);}film.end(620);
+   }else{
    const film=new Film('film-'+name),cv=async()=>page.locator('#inkCanvas').boundingBox();await page.evaluate(()=>{const a=document.querySelector('#pageArea');a.scrollTop=a.scrollHeight;});await sleep(900);const k=await cv();log('canvas',k);await page.evaluate(y=>{document.querySelector('#pageArea').scrollTop+=y-64;},k.y);await sleep(900);log('canvas',await cv());
    await page.locator('#pen').click();await film.frame(page,20);await L.write(page,scene.live,film,8);await film.frame(page,45);film.end(name==='phone'?620:900);
+   }
   }catch(e){log('FAILED',name,e.stack);await page.screenshot({path:path.join(L.OUT,'fail-'+name+'.png')}).catch(()=>{});process.exitCode=1;}
   await c.close();
  }

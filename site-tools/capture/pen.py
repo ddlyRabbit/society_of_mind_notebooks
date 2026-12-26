@@ -91,3 +91,20 @@ if __name__=='__main__':
     st=[]
     for i,l in enumerate(['Backyard telescope: first light tonight','Moon rises 8:40, look for Tycho and Clavius','abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ','0123456789 f/8 = 1200 mm, ask Meera? (yes!) & +']):st+=text(l,.05,.08+i*.06,.05)
     preview(st,'t.png');print(len(st))
+def messy(s,x,y,size,color='#1c1e2a',width=.0026,aspect=595.28/841.89,seed=3,gap=.2):
+    """The same letters from a hurried hand: uneven size, slant, spacing and baseline."""
+    r=np.random.default_rng(seed);out=[];cx=x;slant=.10;drift=0
+    for n,ch in enumerate(s):
+        slant=slant*.6+r.normal(-.02,.13)*.7;drift=drift*.75+r.normal(0,.028)
+        if ch==' ':cx+=(gap+r.uniform(-.02,.05))*size;continue
+        adv,st=glyph(ch);kx=1.16+r.normal(0,.13);ky=.94+r.normal(0,.12);rot=r.normal(0,.07);ph=r.uniform(0,6,4);am=r.uniform(.006,.017)
+        for q in st:
+            m=len(q);P=[]
+            if m==2 and q[0]==q[1]:q=[q[0],(q[0][0]+.02,q[0][1]+.03)]
+            for i,(gx,gy) in enumerate(q):
+                X=gx*kx;Y=gy*ky;X-=Y*slant;X+=am*math.sin(9*gy+ph[0])+am*.7*math.sin(17*gx+ph[1]);Y+=am*math.sin(10*gx+ph[2])+am*.7*math.sin(15*gy+ph[3])
+                X,Y=X*math.cos(rot)-Y*math.sin(rot),X*math.sin(rot)+Y*math.cos(rot)
+                P.append([round(cx+X*size,5),round(y+(Y+drift)*size*aspect,5),round(.5+.2*math.sin(math.pi*i/max(1,m-1)),2)])
+            out.append(dict(tool='pen',color=color,width=width,points=P))
+        cx+=adv*size*kx*(.97+r.normal(0,.035))
+    return out

@@ -1,5 +1,5 @@
 import json,math
-from pen import text,line,circle,curve,preview,rng
+from pen import text,messy,line,circle,curve,preview,rng
 A=595.28/841.89;R=12.4017/841.89
 INK='#1c1e2a';BLUE='#7a4fc4';RED='#ff3b30';GREEN='#34c759';YEL='#ffcc00';PUR='#af52de'
 W=.0024;y=lambda k:(k+.5)*R
@@ -77,7 +77,7 @@ for i in range(12):
 live+=[circle((.43,y(23.4)),.016,color=INK,width=W),circle((.46,y(19)),.012,color=INK,width=W),circle((.41,y(20.4)),.009,color=INK,width=W)]
 live+=T('shadows!',.70,17.6,BLUE,.046)+arrow((.695,y(17.4)),(.575,y(19.6)),BLUE)
 read=[]
-for i,l in enumerate(['Remember to bring a red torch','and warm gloves for everyone','The Moon sets just after midnight']):read+=T(l,.08,8+i*3.2,s=.056)
+for i,l in enumerate(['Bring a red torch','warm gloves for everyone','the Moon sets after midnight']):read+=messy(l,.08,y(8+i*4),.062,seed=11+i,gap=.15)
 # other notebooks
 bread=T('Loaf 6: wetter dough, longer rest',.08,8)+T('Crumb much more open. Keep this one!',.08,10.6)
 bx,by=.42,y(22);bread+=[curve(lambda t:(bx+.22*math.cos(math.pi+math.pi*t),by-.085*math.sin(math.pi*t)**.8),40,color=INK,width=.0032),curve(lambda t:(bx-.22+.44*t,by+.012*math.sin(math.pi*t)),30,color=INK,width=.0032)]

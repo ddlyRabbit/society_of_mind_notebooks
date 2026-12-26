@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [screens, films, read, meeting]
+        part: [read] # all parts: screens, films, read, meeting
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
