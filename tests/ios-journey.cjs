@@ -24,5 +24,5 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else throw Error('Unknown step '+step);
    assert.deepEqual(await page.evaluate(()=>globalThis.journeyErrors||[]),[]);
   }
- }catch(e){try{await picture(process.env.SHOTS+'/failed.png');}catch{}throw e;}
+ }catch(e){try{await picture(process.env.SHOTS+'/failed.png');fs.writeFileSync(process.env.SHOTS+'/log.txt',sim('spawn',SIM,'log','show','--last','3m','--style','compact','--predicate','eventMessage CONTAINS "co.societyofmind.notebooks" OR process == "App"').slice(-200000));}catch{}throw e;}
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>process.exit());

@@ -36,11 +36,19 @@ extension NotebooksBridgeViewController {
 open(p,'w').write(s)
 PY
 grep -n 'answer-' "$src"
-xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64 -derivedDataPath /tmp/notebooks-ios build
-# The keychain needs an identity, even in the Simulator.
-cat > /tmp/sim.entitlements <<'PLIST'
+# The Simulator opens the app only when it and everything in it is signed, and the
+# keychain wants an identity; neither is used on a device.
+cat > ios/App/App/CISimulator.entitlements <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>application-identifier</key><string>SIMULATOR.co.societyofmind.notebooks</string><key>keychain-access-groups</key><array><string>SIMULATOR.co.societyofmind.notebooks</string></array></dict></plist>
+<plist version="1.0"><dict><key>application-identifier</key><string>TESTTEAM01.co.societyofmind.notebooks</string><key>keychain-access-groups</key><array><string>TESTTEAM01.co.societyofmind.notebooks</string></array></dict></plist>
 PLIST
-codesign -f -s - --entitlements /tmp/sim.entitlements "$app"
+python3 - <<'PY'
+p='ios/App/App.xcodeproj/project.pbxproj';s=open(p).read()
+head,rest=s.split('504EC3171FED79650016851F /* Debug */ = {',1);end=rest.index('name = Debug;');debug=rest[:end]
+for a,b in [('CODE_SIGN_STYLE = Automatic;','CODE_SIGN_STYLE = Manual;'),('CODE_SIGN_ENTITLEMENTS = App/App.entitlements;','CODE_SIGN_ENTITLEMENTS = App/CISimulator.entitlements;')]:
+    assert debug.count(a)==1,a;debug=debug.replace(a,b)
+open(p,'w').write(head+'504EC3171FED79650016851F /* Debug */ = {'+debug+rest[end:])
+PY
+xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- ENABLE_DEBUG_DYLIB=NO EXCLUDED_ARCHS=x86_64 -derivedDataPath /tmp/notebooks-ios build
+codesign --verify --deep --strict "$app"
