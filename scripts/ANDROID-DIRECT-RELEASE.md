@@ -38,6 +38,28 @@ Required shape (illustrative placeholders, **not** an actual approval):
 }
 ```
 
+### The first version, 1.0.0
+
+The owner chose one short run on a real phone in place of the four hours, for this
+version only. The record of that run is still required, and so is everything else
+above. `activeQaSeconds` is then the real length of the run, and this is added:
+
+```json
+"phoneRun": {
+  "device": "<phone model>",
+  "androidVersion": "<version>",
+  "memoryGB": 12,
+  "testApkSha256": "<digest of the test build that was installed>",
+  "passed": ["install", "handwriting", "meeting", "offline", "drive"]
+}
+```
+
+Fill it in only from what the owner reported after doing it. The steps are in
+`docs/phone-run.md`. Running the release workflow with `publish` off makes the
+test build: the same app, signed with the release key, with version code 1. It is
+kept with the workflow run and is not published. Release 1.0.0 with version code 2,
+so that it updates over the test build and keeps its notes.
+
 If the reviewed release has Meeting AI disabled, use `nativeMeeting:false` and
 omit `runtime`. The workflow input must agree. The native path is off by default;
 preparation and CPU flags execute only after the matching review metadata. This
