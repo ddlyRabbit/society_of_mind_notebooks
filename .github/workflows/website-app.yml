@@ -21,11 +21,11 @@ jobs:
         working-directory: site-src
       - name: Point the names at this machine
         run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:huggingface.co" 2>/dev/null
-          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com huggingface.co" | sudo tee -a /etc/hosts
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" 2>/dev/null
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
       - if: matrix.part == 'record'
-        run: sudo apt-get install -yq ffmpeg >/dev/null; bash site-src/app/check/voice.sh site-src/app/check/talk.txt
+        run: sudo apt-get install -yq ffmpeg >/dev/null; bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
       - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
         env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
       - if: always()
