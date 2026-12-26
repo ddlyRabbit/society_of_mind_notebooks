@@ -1,0 +1,92 @@
+info webkit 27.2 on darwin
+info desktop formats audio/mp4;codecs=mp4a.40.2, audio/mp4, audio/webm;codecs=opus
+pass desktop a new meeting offers no AI
+pass desktop opens nothing in the way
+pass desktop says how to allow the microphone
+pass desktop claims nothing is saved when nothing was recorded
+pass desktop one press records, 918 ms
+pass desktop the level moves 0.978
+pass desktop fits while recording
+pass desktop the first piece is in Drive while still recording
+pass desktop keeps recording and sending from another notebook
+info desktop recorder {"none":false,"closed":false,"status":{"state":"recording","startedAt":1798305873809,"elapsedMs":31678,"reason":"","background":false,"mime":"audio/mp4","bitrate":48000},"body":"drawer-beside","indicator":{"hidden":false,"shown":"flex","text":"● REC 00:00:31\nOpen\nPause\nStop"}}
+pass desktop keeps recording with no internet
+pass desktop catches up once the internet is back
+info desktop paused at 0:51, later 0:53
+pass desktop says it is saved in Drive
+pass desktop points to the app for the transcript
+pass desktop links to the downloads Transcript and summary: in the Ubuntu app, from its next update. Get the app
+info desktop pieces 0:6+14888 audio/mp4 239942, 1:15017+14952 audio/mp4 238327, 2:30027+14952 audio/mp4 248608, 3:45032+6184 audio/mp4 83072, 4:54409+14803 audio/mp4 237501, 5:69413+5117 audio/mp4 65681
+info desktop gaps ms 123, 58, 53, 3193, 201
+FAIL desktop nothing lost between pieces, worst 201 ms
+pass desktop every piece is in Drive: 6 of 6
+pass desktop plays back in the browser
+pass desktop the bar covers the whole meeting and starts at the start: {"v":0.5,"max":70.9,"on":true,"text":"0:00 / 1:10"} of 70.896
+pass desktop runs on from one piece to the next {"v":15.6,"max":70.9,"on":true,"text":"0:15 / 1:10"}
+pass desktop starts anywhere {"v":51,"max":70.9,"on":true,"text":"0:50 / 1:10"}
+pass desktop pauses {"v":51.1,"max":70.9,"on":false,"text":"0:51 / 1:10"}
+pass desktop stops at the end {"v":70.9,"max":70.9,"on":false,"text":"1:10 / 1:10"}
+pass desktop and starts again
+pass desktop handwriting to text points to the app
+pass desktop says when the browser stopped recording: Your browser stopped recording at 0:03 while hidden.
+pass desktop a closed tab still ends up in Drive: 2 pieces
+pass desktop a closed tab loses little: 20.8 of about 20 s
+pass desktop says what happened
+pass desktop a blocked microphone is explained
+pass desktop plays on another device
+pass desktop offers no online recording where the browser cannot do it
+pass desktop talks only to this site and Google 
+pass desktop no odd requests 
+pass desktop console Failed to load resource: the server responded with a status of 404 (Not Found)
+pass desktop console Failed to load resource: The network connection was lost.
+info phone formats audio/mp4;codecs=mp4a.40.2, audio/mp4, audio/webm;codecs=opus
+pass phone a new meeting offers no AI
+pass phone opens nothing in the way
+pass phone says how to allow the microphone
+pass phone claims nothing is saved when nothing was recorded
+pass phone one press records, 522 ms
+pass phone the level moves 0.105
+pass phone says to keep the screen on
+pass phone fits while recording
+pass phone the first piece is in Drive while still recording
+pass phone keeps recording and sending from another notebook
+info phone recorder {"none":false,"closed":false,"status":{"state":"recording","startedAt":1798306037127,"elapsedMs":31745,"reason":"","background":false,"mime":"audio/mp4","bitrate":48000},"body":"","indicator":{"hidden":false,"shown":"flex","text":"● REC 00:00:31\nOpen\nPause\nStop"}}
+pass phone keeps recording with no internet
+pass phone catches up once the internet is back
+info phone paused at 0:52, later 0:53
+pass phone says it is saved in Drive
+pass phone points to the app for the transcript
+pass phone links to the downloads Transcript and summary: in the Ubuntu app, from its next update. Get the app
+info phone pieces 0:0+14952 audio/mp4 240477, 1:15009+14867 audio/mp4 237455, 2:30014+14888 audio/mp4 246829, 3:45020+7315 audio/mp4 104320, 4:55504+14909 audio/mp4 240098, 5:70511+5160 audio/mp4 62872
+info phone gaps ms 57, 138, 118, 3169, 98
+pass phone nothing lost between pieces, worst 138 ms
+pass phone every piece is in Drive: 6 of 6
+pass phone plays back in the browser
+pass phone the bar covers the whole meeting and starts at the start: {"v":0.5,"max":72.1,"on":true,"text":"0:00 / 1:12"} of 72.091
+pass phone runs on from one piece to the next {"v":15.7,"max":72.1,"on":true,"text":"0:15 / 1:12"}
+pass phone starts anywhere {"v":51.8,"max":72.1,"on":true,"text":"0:51 / 1:12"}
+pass phone pauses {"v":52,"max":72.1,"on":false,"text":"0:51 / 1:12"}
+pass phone stops at the end {"v":72.1,"max":72.1,"on":false,"text":"1:12 / 1:12"}
+pass phone and starts again
+pass phone handwriting to text points to the app
+pass phone says when the browser stopped recording: Your browser stopped recording at 0:03 while hidden.
+pass phone a closed tab still ends up in Drive: 2 pieces
+pass phone a closed tab loses little: 20.9 of about 20 s
+pass phone says what happened
+pass phone a blocked microphone is explained
+pass phone plays on another device
+pass phone offers no online recording where the browser cannot do it
+pass phone talks only to this site and Google 
+pass phone no odd requests 
+pass phone console Button failed to load, iconName = invalid-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/dbfd99e1-e1d2-4975-bcc8-3cab5191cc4a
+pass phone console Button failed to load, iconName = pip-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/0510603e-d7d0-4f61-b36e-38ffffc1ab8c
+pass phone console Button failed to load, iconName = airplay-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/485bda41-8dbd-4dd0-a476-4f1180cd0a6f
+pass phone console Failed to load resource: the server responded with a status of 404 (Not Found)
+pass phone console Failed to load resource: The network connection was lost.
+pass phone console Button failed to load, iconName = invalid-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/942c08cd-3e0b-49aa-9a8c-cd0a4ceb824e
+pass phone console Button failed to load, iconName = pip-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/8746b494-5913-46d5-bb75-2b071c395018
+pass phone console Button failed to load, iconName = airplay-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/b03e14e2-f944-4699-b615-c5a02aa32b69
+pass phone console Button failed to load, iconName = invalid-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/a00d8073-6ff4-45d5-891e-ea789a59877b
+pass phone console Button failed to load, iconName = pip-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/e9e62efa-dd96-44bc-9d30-5475fba3ee04
+pass phone console Button failed to load, iconName = airplay-placard, layoutTraits = [MacOSLayoutTraits Inline], src = blob:https://notebooks.societyofmind.co/c31225de-ab43-444d-bb80-4ed8c2701e50
+1 failures
