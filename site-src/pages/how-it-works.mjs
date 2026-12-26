@@ -18,7 +18,8 @@ export const body=({pic,win,film,facts:f})=>`
 <tr><th scope="row">Meeting speech, Ubuntu</th><td data-l="Model">Whisper large v3 turbo, compact</td><td data-l="Download">0.6 GB</td><td data-l="Needs">5 GB of memory</td></tr>
 <tr><th scope="row">Meeting notes, Ubuntu</th><td data-l="Model">Gemma 4 E4B</td><td data-l="Download">4.6 GB</td><td data-l="Needs">12 GB of memory. A graphics card makes it faster but isn’t required.</td></tr>
 <tr><th scope="row">Meeting notes, smaller Ubuntu computers</th><td data-l="Model">Qwen3.5 2B</td><td data-l="Download">1.4 GB</td><td data-l="Needs">5 GB of memory. Expect to wait several minutes for the notes of a short meeting.</td></tr>
-<tr><th scope="row">Handwriting, Ubuntu</th><td data-l="Model">TrOCR small, English</td><td data-l="Download">0.3 GB</td><td data-l="Needs">Nothing special</td></tr>
+<tr><th scope="row">Handwriting, Ubuntu</th><td data-l="Model">TrOCR small, English</td><td data-l="Download">0.3 GB</td><td data-l="Needs">Nothing special</td></tr>${f.ubuntuGemmaHandwriting?`
+<tr><th scope="row">Handwriting, Ubuntu with a graphics card</th><td data-l="Model">Gemma 4 E4B, shared with the notes</td><td data-l="Download">0.6 GB more</td><td data-l="Needs">12 GB of memory and a separate graphics card with about 6 GB</td></tr>`:''}
 ${f.androidMeetings?`<tr><th scope="row">Meeting speech, Android</th><td data-l="Model">Whisper large v3 turbo, compact</td><td data-l="Download">0.6 GB</td><td data-l="Needs">Android 8 and ${f.androidRecordGB} GB of memory</td></tr>
 `:''}<tr><th scope="row">${f.androidMeetings?'Meeting summary and handwriting':'Handwriting'}, Android</th><td data-l="Model">Gemma 4 E4B</td><td data-l="Download">${f.androidModelGB} GB</td><td data-l="Needs">A phone with ${f.androidMemoryGB} GB of memory.${f.androidTested?'':' <strong>Still in testing.</strong>'}</td></tr></tbody></table></div></section>
 

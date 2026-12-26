@@ -25,7 +25,8 @@
     "size": ""
   },
   "facts": {
-    "_": "Set these to match the released apps. meetingAudio: \"auto\" when recordings save to a connected Drive by themselves, \"choice\" when that is off until switched on. drive: true for each platform whose released app can sign in to Google Drive. importsSync: true when imported audio files are saved to Drive too. web: \"open\" once people can really sign in at /app, \"soon\" before that.",
+    "_": "Set these to match the released apps. meetingAudio: \"auto\" when recordings save to a connected Drive by themselves, \"choice\" when that is off until switched on. drive: true for each platform whose released app can sign in to Google Drive. importsSync: true when imported audio files are saved to Drive too. ubuntuGemmaHandwriting: true once Ubuntu 1.0.2 is out. web: \"open\" once people can really sign in at /app, \"soon\" before that.",
+    "ubuntuGemmaHandwriting": false,
     "androidMeetings": false,
     "androidMemoryGB": 12,
     "androidModelGB": "3.7",
