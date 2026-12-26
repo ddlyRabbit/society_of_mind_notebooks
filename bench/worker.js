@@ -7,7 +7,7 @@ async function toOPFS(name,url){ // same path the app would use, with the older 
  return [await h.getFile(),how];}
 onmessage=async({data:{engine,threads,clips}})=>{try{
  post('caps',{isolated:self.crossOriginIsolated,cores:navigator.hardwareConcurrency,mem:navigator.deviceMemory,jspi:typeof WebAssembly.promising,gpu:!!navigator.gpu});
- if(engine==='gpu'||engine==='asyncify'){const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});if(!a)throw Error('no WebGPU adapter');post('adapter',{vendor:a.info?.vendor,arch:a.info?.architecture,desc:a.info?.description,fallback:a.info?.isFallbackAdapter,f16:a.features.has('shader-f16'),maxBuf:a.limits.maxBufferSize,maxBind:a.limits.maxStorageBufferBindingSize});}
+ if(engine==='gpu'||engine==='asyncify'){let a=null;const tries=[];for(const o of [{powerPreference:'high-performance'},undefined,{powerPreference:'low-power'},{featureLevel:'compatibility'}]){try{a=await navigator.gpu?.requestAdapter(o);tries.push(!!a);}catch(e){tries.push(String(e));}if(a)break;}post('tries',tries);if(!a)throw Error('no WebGPU adapter');post('adapter',{vendor:a.info?.vendor,arch:a.info?.architecture,desc:a.info?.description,fallback:a.info?.isFallbackAdapter,f16:a.features.has('shader-f16'),maxBuf:a.limits.maxBufferSize,maxBind:a.limits.maxStorageBufferBindingSize});}
  let s=t(),files=[],how;try{for(const n of ['thewhisper.ggml','silero.bin']){const [f,h]=await toOPFS(n,'/models/'+n);files.push(f);how=h;}}
  catch(e){post('opfsError',String(e));how='memory blob';files=[];for(const n of ['thewhisper.ggml','silero.bin'])files.push(new File([await (await fetch('/models/'+n)).blob()],n));}
  post('store',{how,ms:Math.round(t()-s)});
@@ -22,4 +22,4 @@ onmessage=async({data:{engine,threads,clips}})=>{try{
   const j=engine==='threads'?await wait(m._som_start_transcribe(p,x.length)):m.UTF8ToString(await call('som_transcribe',['number','number'],[p,x.length]));const ms=Math.round(t()-s),r=JSON.parse(j);
   post('clip',{name,audio:x.length/16000,ms,rtf:+(ms/1000/(x.length/16000)).toFixed(3),heapMB:Math.round(m.HEAPU8.byteLength/1048576),text:r.error||r.segments.map(q=>q.text).join(' ').slice(0,700),lang:r.languageCode});m._free(p);}
  post('done',true);
- }catch(e){post('fail',String(e.stack||e).slice(0,900));}};
+ }catch(e){post('fail',String(e)+' '+String(e.stack||'').slice(0,900));}};

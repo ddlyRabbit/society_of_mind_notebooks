@@ -34,11 +34,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, name: q-linux-chrome, runs: '[{"browser":"chrome","engine":"threads","page":"iso"},{"browser":"chrome","engine":"threads","page":"dip"}]'}
-          - {os: ubuntu-24.04, name: q-linux-firefox, runs: '[{"browser":"firefox","engine":"threads","page":"iso"}]'}
-          - {os: ubuntu-24.04, name: q-linux-webkit, runs: '[{"browser":"webkit","engine":"threads","page":"iso"}]'}
-          - {os: macos-15, name: q-mac-chrome, runs: '[{"browser":"chrome","engine":"gpu"},{"browser":"chrome","engine":"asyncify"}]'}
-          - {os: macos-26, name: q-mac-safari, runs: '[{"browser":"safari","engine":"gpu"},{"browser":"safari","engine":"asyncify"}]'}
+          - {os: macos-15, name: r-mac15-safari, runs: '[{"browser":"safari","engine":"asyncify"},{"browser":"safari","engine":"gpu"}]'}
+          - {os: macos-26, name: r-mac26-safari, runs: '[{"browser":"safari","engine":"asyncify"},{"browser":"safari","engine":"gpu"}]'}
+          - {os: macos-15, name: r-mac15-firefox, runs: '[{"browser":"firefox","engine":"asyncify"}]'}
+          - {os: macos-15, name: r-mac15-webkit, runs: '[{"browser":"webkit","engine":"asyncify"}]'}
+          - {os: windows-2025, name: r-win-chrome, runs: '[{"browser":"chrome","engine":"asyncify"}]'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
@@ -57,6 +57,7 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@latest && case "${{ matrix.name }}" in *firefox) npx playwright install --with-deps firefox;; *webkit) npx playwright install --with-deps webkit;; *) true;; esac
         working-directory: bench
       - name: Machine
+        shell: bash
         run: (sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; system_profiler SPDisplaysDataType; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString) 2>/dev/null || (lscpu | head -20; free -g)
       - run: |
           node bench/serve.mjs & sleep 2
