@@ -5,6 +5,7 @@ import {installAccountUI} from './account.js';
 import './native-device.js';
 import {createUpdatesUI} from './updates.js';
 import {createReleasePolicyGate,prepareWebRelease} from './release-policy.js';
+import {cloudConfig} from './config.js';
 import {releasePolicyPublicKey,notebooksWebBuild} from './release-policy-config.js';
 import {mountReleasePolicyBanner} from './release-policy-ui.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
@@ -1269,9 +1270,11 @@ async function renderStorage(){
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
   add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});return;
  }
- const desktop=globalThis.somDesktop?.native===true,ready=!desktop||globalThis.somDesktop.cloudConfigured===true,google=ready&&(!browserOnly||webDrive?.available),microsoft=ready&&!desktop&&(!browserOnly||webOneDrive?.available);
- host.append(el('p',google||microsoft?'Sync your notebooks':desktop?'To sign in with Google Drive, add the client file from Google Cloud once.':'Saved on this device'));
- if(desktop&&!ready&&native?.addGoogleClient)add('Add Google file',async()=>{if((await native.addGoogleClient()).ok)location.reload();});
+ // An account is offered only where this build can really sign in to it. A Google client file
+ // already kept with the app still counts; how to add one is in docs/cloud.md.
+ const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
+ const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));
+ host.append(el('p',google||microsoft?'Sync your notebooks':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
 }
