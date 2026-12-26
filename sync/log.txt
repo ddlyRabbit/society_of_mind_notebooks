@@ -1,0 +1,12 @@
+13:09:43 mark phone 1.2
+13:09:43 phone canvas { x: 0, y: 131, width: 360, height: 509 }
+13:09:43 ink height 0.05642000000000001
+13:10:09 sent 2
+13:10:09 mark send 4.65
+13:10:14 mark laptop 5.55
+13:10:14 laptop canvas { x: 0, y: 164, width: 885, height: 1251.5 }
+13:10:25 sent 1
+13:10:25 mark back 9.95
+13:10:29 mark phone-has-it 10.85
+13:10:29 mark end 13.35
+13:10:31 film 267 94502
