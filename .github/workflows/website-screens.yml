@@ -1,0 +1,57 @@
+name: Website screens
+on:
+  push:
+    branches: [website-capture]
+permissions:
+  contents: write
+  actions: read
+env:
+  DESKTOP_RUN: '51887579531'
+  APP_REF: claude/notebooks-release-fixes
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [screens, films, read, meeting]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm1 libasound2t64
+      - run: npm install --no-save --no-package-lock playwright@1.55.0
+        working-directory: site-tools/capture
+        env: {PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'}
+      - name: Get the packaged app
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh run download "$DESKTOP_RUN" -R "$GITHUB_REPOSITORY" -n Notebooks-PRIVATE-DESKTOP-ubuntu -D "$RUNNER_TEMP/deb"
+          dpkg-deb -x "$(find "$RUNNER_TEMP/deb" -name '*.deb' | head -1)" "$RUNNER_TEMP/app"
+          exe="$(find "$RUNNER_TEMP/app/opt" -type f \( -name som-notebooks -o -name Notebooks \) | head -1)"; test -x "$exe"; echo "APP=$exe" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
+      - if: matrix.part == 'meeting'
+        run: |
+          bash site-tools/capture/voice.sh "$PWD/site-tools/capture/talk.txt"
+          echo "WAV=$RUNNER_TEMP/talk.wav" >> "$GITHUB_ENV"; echo "SECS=$(( $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RUNNER_TEMP/talk.wav" | cut -d. -f1) + 3 ))" >> "$GITHUB_ENV"; free -g; df -h /
+      - run: xvfb-run -a -s '-screen 0 2700x1800x24' node site-tools/capture/desktop.cjs ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/log-${{ matrix.part }}.txt"
+        shell: bash
+      - if: always()
+        run: bash site-tools/capture/save.sh ${{ matrix.part }}
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: '${{ env.APP_REF }}', path: app}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - run: npm install --no-save --no-package-lock playwright@1.55.0 && npx playwright install --with-deps chromium
+        working-directory: site-tools/capture
+      - run: node site-tools/capture/phone.cjs 2>&1 | tee "$RUNNER_TEMP/log-phone.txt"
+        shell: bash
+        env: {WEB: app/web, OUT: '${{ runner.temp }}/out'}
+      - if: always()
+        run: OUT="$RUNNER_TEMP/out" bash site-tools/capture/save.sh phone
