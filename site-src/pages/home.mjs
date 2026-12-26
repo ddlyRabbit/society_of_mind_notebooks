@@ -4,7 +4,7 @@ export const body=({facts,releases,pic,win,film,meeting,money,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs, and record meetings that turn into notes. It works offline, and it all lives on your own device.</p>
-<div class="row"><a class="btn" href="/features">See what it does</a><a class="btn line" href="/download">${releases.android.state==='out'?'Download':anyOut?'Download for Ubuntu':'Ubuntu and Android'}</a></div></div>
+<div class="row"><a class="btn" href="/features">See what it does</a><a class="btn line" href="/download">${releases.android.state==='out'?'Download':anyOut?'Download for Ubuntu':'Ubuntu and Android'}</a>${facts.web==='open'?'<a class="btn line" href="/app/">Open web app</a>':''}</div></div>
 <div class="art"></div></div>
 <div class="pens" role="group" aria-label="Try the pen on this page"><button type="button" data-pen="pen" data-c="ink" class="dot c-ink" aria-label="Dark pen" hidden></button><button type="button" data-pen="pen" data-c="plum" class="dot c-plum" aria-label="Purple pen" hidden></button><button type="button" data-pen="marker" data-c="mark" class="dot c-mark" aria-label="Yellow marker" hidden></button><button type="button" data-pen="undo" hidden>Undo</button><button type="button" data-pen="clear" hidden>Clear</button><button type="button" id="write" aria-pressed="false">Pick up the pen</button></div>
 </section>

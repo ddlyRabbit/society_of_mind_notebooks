@@ -1,7 +1,7 @@
 export const meta={title:'Your data in Notebooks: where it lives and who can see it',description:'Notes stay on your device, with no server of ours. See exactly what leaves the device, when, and where it goes.'};
 const row=(a,b,c)=>`<tr><th scope="row">${a}</th><td data-l="When">${b}</td><td data-l="Where it goes">${c}</td></tr>`;
 export const body=({facts})=>`
-<section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>Your notes stay home</h1><p class="lede">You don’t need an account to write, record, read or export. We run no server for your notes, so there is no copy for us to read, sell or lose.</p></div></section>
+<section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>Your notes stay home</h1><p class="lede">The apps you install need no account to write, record, read or export. We run no server for your notes, so there is no copy for us to read, sell or lose.</p></div></section>
 
 <section class="band night"><div class="wrap"><div class="head"><h2>The short version</h2></div><div class="facts">
 <div><h3>On your device</h3><p>Notes, ink, PDFs, recordings, transcripts and the search index are saved there first, and work with no internet.</p></div>
@@ -33,6 +33,14 @@ ${row('A scanned page','When you use Scan document on a phone.','The scan is pro
 <div><h3>Files are not scrambled</h3><p>They sit in Drive as normal private files, not end-to-end encrypted. If that isn’t right for a notebook, stay signed out.</p></div>
 <div><h3>Signed out means here only</h3><p>You never have to connect it. Without it, notes and recordings stay on the device.</p></div>
 <div><h3>You can stop</h3><p>Disconnect in the app, or remove its access in your Google account. The files stay in your Drive until you delete them.</p></div></div></div></section>
+
+<section class="band" id="web"><div class="wrap"><div class="head"><h2>In the web app</h2><p class="lede">${facts.web==='open'?'':'The web app is coming soon. '}It is the same notebook on a page of this website, so a few things work differently.</p></div><div class="facts">
+<div><h3>You sign in first</h3><p>Nothing opens until you sign in with Google. We never see your password, and no copy of your notes comes to us.</p></div>
+<div><h3>Your Drive is its home</h3><p>Notes and recordings are saved in your own Google Drive. The browser keeps a copy so they open quickly.</p></div>
+<div><h3>Speech stays in the browser</h3><p>On a computer that can do it, the browser turns speech into text itself. It downloads the model once, and your speech isn’t sent anywhere for that.</p></div>
+<div><h3>The sign-in isn’t saved</h3><p>After a reload, or after an hour, one tap signs you in again. The browser remembers only your name and address for that.</p></div>
+<div><h3>Signing out closes everything</h3><p>The next person to sign in there sees only their own notebooks. On a shared computer, clear this site’s data as well.</p></div>
+<div><h3>No other AI</h3><p>Handwriting to text and meeting summaries aren’t in the web app. The <a href="/download">installed apps</a> do both.</p></div></div></div></section>
 
 <section class="band"><div class="wrap"><div class="head"><h2>Three honest limits</h2></div><ol class="steps">
 <li><h3>A folder password is a door, not a safe</h3><p>It keeps a folder shut inside the app. It doesn’t encrypt the files, so use your device’s own disk encryption and screen lock for that.</p></li>

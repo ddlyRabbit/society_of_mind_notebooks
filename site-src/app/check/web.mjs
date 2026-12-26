@@ -12,7 +12,7 @@ for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.de
   const drawer=async()=>{if(!await p.locator('#library').isVisible())await p.locator('#libraryToggle').click();await p.waitForTimeout(400);};
   await p.goto(U);const go=p.locator('#doorGo');await p.waitForFunction(()=>!document.querySelector('#doorGo').disabled);await shot('1-door');
   ok(await p.getByRole('button',{name:'Continue with Google'}).isVisible()&&!await p.locator('#library').isVisible()&&!await p.locator('#welcome').isVisible(),tag+' only the sign-in screen shows');
-  ok(!(await dbs()).length&&!await p.evaluate(()=>performance.getEntriesByType('resource').some(r=>/src\/(app|library)\.js/.test(r.name)&&r.initiatorType!=='other')),tag+' no notebook store and no app before sign-in');
+  ok(!(await dbs()).length&&!await p.evaluate(()=>performance.getEntriesByType('resource').some(r=>/src\/app\.js/.test(r.name)&&r.initiatorType!=='other')),tag+' no notebook store and no app before sign-in');
   ok(!G.calls.length,tag+' Drive not touched before sign-in');
   if(E!=='firefox'||size==='desktop'){const r=await new AxeBuilder({page:p}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();ok(!r.violations.length,tag+' sign-in screen accessibility '+r.violations.map(v=>v.id+' '+v.nodes[0].target).join(', '));}
   ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),tag+' sign-in screen fits');

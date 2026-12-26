@@ -28,6 +28,8 @@ const EDITS={
   ['<script type="module" src="./src/app.js"></script>','</div><script type="module" src="./src/web-gate.js"></script>']]
 };
 for(const [f,p] of Object.entries(EDITS))edit(f,p);
+// One mark everywhere: the web app wears the site's own icon.
+for(const [a,b] of [['icon.png','notebooks-192.png'],['icon-512.png','notebooks-512.png']])fs.copyFileSync(path.join(root,'site',a),path.join(out,b));
 fs.copyFileSync(path.join(here,'gate.css'),path.join(out,'gate.css'));fs.copyFileSync(path.join(here,'gate.js'),path.join(out,'src/web-gate.js'));
 write('src/web-cloud-config.js',`// Public identifiers only. Written by site-src/app/build.mjs.\nexport const webCloudConfig=Object.freeze({google:Object.freeze({enabled:${S.signIn},origin:${JSON.stringify(S.origin)},clientId:${JSON.stringify(S.clientId)}}),membership:Object.freeze({enabled:false}),microsoft:Object.freeze({enabled:false})});\n`);
 // The files kept for opening quickly next time: everything small and public.

@@ -48,7 +48,7 @@ async function enter(){
   $('appBody').hidden=false;
   await import('./app.js');
   door.remove();document.body.classList.remove('at-door');watchSignIn();
- }catch(e){console.error(e);say(String(e?.message||'That did not work. Try again.'),true);go.disabled=other.disabled=false;$('appBody').hidden=true;go.focus();}
+ }catch(e){say(String(e?.message||'That did not work. Try again.'),true);go.disabled=other.disabled=false;$('appBody').hidden=true;go.focus();}
 }
 
 // After an hour Google's pass runs out. Writing goes on and is saved in this

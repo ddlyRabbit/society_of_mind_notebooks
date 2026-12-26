@@ -22,6 +22,7 @@ export async function start({cert,key}){
    if(u.pathname==='/stand-in'){const a=Object.fromEntries(u.searchParams);G.asked.push(a);const who=G.people[G.person],v=G.deny?{error:'popup_closed'}:{access_token:'t-'+who.permissionId+'-'+(++G.n),scope:a.scope,state:a.state,token_type:'Bearer',expires_in:G.life};
     r.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><title>Stand-in</title><p>Stand-in sign-in<script>setTimeout(()=>{opener.postMessage(${JSON.stringify(v)},${JSON.stringify(a.origin)});close();},150)</script>`);return;}
   }
+  if(u.pathname==='/favicon.ico'){r.writeHead(204).end();return;}
   if(u.hostname==='huggingface.co'&&G.models)return G.models(u,q,r);
   if(u.hostname!=='www.googleapis.com'){G.odd.push(q.method+' '+u.href);r.writeHead(404,cors).end();return;}
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
