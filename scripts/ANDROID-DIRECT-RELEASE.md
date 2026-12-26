@@ -50,7 +50,7 @@ above. `activeQaSeconds` is then the real length of the run, and this is added:
   "androidVersion": "<version>",
   "memoryGB": 12,
   "testApkSha256": "<digest of the test build that was installed>",
-  "passed": ["install", "handwriting", "meeting", "offline", "drive"]
+  "passed": ["install", "handwriting", "meeting", "offline", "drive", "local-ai"]
 }
 ```
 

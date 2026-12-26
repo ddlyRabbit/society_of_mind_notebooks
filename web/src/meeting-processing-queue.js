@@ -155,7 +155,12 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    }
    // Release the speech engine/model before loading the separate Qwen model.
    speech.stop();speech=null;await guard(job,true);const final=await read(job);
-   await writeNotes(job,final,session,signal,ai.textAvailable!==false);
+   try{await writeNotes(job,final,session,signal,ai.textAvailable!==false);}
+   catch(e){
+    // Local AI was turned off while this was being written: keep the transcript.
+    signalCheck(signal);if(ai.textAvailable===false)throw e;const now=await getAIStatus({signal});await guard(job,true);if(now.textAvailable!==false||now.textState!=='off')throw e;
+    await writeNotes(job,await read(job),session,signal,false);
+   }
    await setState(job,'complete');emit(job,{stage:'Complete'});
   }catch(e){
    // Revoked/locked jobs never write after cancellation. Existing running

@@ -200,34 +200,38 @@ public final class AndroidSpeechNative extends Plugin {
     }
     private void download(Session s,File dest,String origin,long expected,String sha,long offset)throws Exception{
         String step=offset==0?"speech-download":"vad-download";s.stage=step+"-storage";
+        // Older builds started again each time and could leave a piece behind.
         File[] stale=dir().listFiles((parent,name)->name.startsWith("selected-whisper-")&&name.endsWith(".partial"));
         if(stale!=null)for(File f:stale)if(f.isFile())f.delete();
-        File tmp=File.createTempFile("selected-whisper-",".partial",dir());
-        try{
-            MessageDigest digest=MessageDigest.getInstance("SHA-256");long loaded=0,last=0;HttpUrl target=HttpUrl.get(origin);
-            for(int redirect=0;;redirect++){
-                s.stage=step+"-redirect";check(s);if(redirect>5||!approvedHost(target))throw NativeModelPolicy.failure("redirect-denied");
-                s.stage=step+"-connect";
-                Call request=downloader.newCall(new Request.Builder().url(target).header("Accept-Encoding","identity").get().build());
-                synchronized(lock){check(s);s.request=request;}
-                try(Response response=request.execute()){
-                    if(response.isRedirect()){String loc=response.header("Location");target=loc==null?null:target.resolve(loc);continue;}
-                    s.stage=step+"-response";ResponseBody body=response.body();if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
-                    if(body==null)throw NativeModelPolicy.failure("missing-body");if(body.contentLength()>=0&&body.contentLength()!=expected)throw NativeModelPolicy.failure("response-length");
-                    s.stage=step+"-body";
-                    byte[] block=new byte[128*1024];try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(tmp)){
-                        for(int n;(n=in.read(block))!=-1;){check(s);loaded+=n;if(loaded>expected)throw NativeModelPolicy.failure("oversize");out.write(block,0,n);digest.update(block,0,n);
-                            if(loaded-last>=1024*1024){last=loaded;progress(s,offset+loaded);}}
-                        out.getFD().sync();
-                    }break;
-                }finally{synchronized(lock){if(s.request==request)s.request=null;}}
-            }
-            s.stage=step+"-integrity";if(loaded!=expected||!sha.equals(hex(digest.digest())))throw NativeModelPolicy.failure("digest");
-            s.stage=step+"-commit";
-            synchronized(lock){check(s);release(s);receipt().delete();s.verifiedFingerprint=null;
-                NativeFiles.replace(tmp,dest);}
-            progress(s,offset+expected);
-        }finally{tmp.delete();}
+        // What has arrived is kept, so that a lost connection continues where it stopped.
+        File tmp=new File(dir(),"speech-"+sha.substring(0,16)+".partial");if(tmp.length()>expected)tmp.delete();
+        long loaded=tmp.length();HttpUrl target=HttpUrl.get(origin);
+        for(int redirect=0;loaded<expected;redirect++){
+            s.stage=step+"-redirect";check(s);if(redirect>5||!approvedHost(target))throw NativeModelPolicy.failure("redirect-denied");
+            s.stage=step+"-connect";
+            Request.Builder ask=new Request.Builder().url(target).header("Accept-Encoding","identity").get();
+            if(loaded>0)ask.header("Range","bytes="+loaded+"-");
+            Call request=downloader.newCall(ask.build());
+            synchronized(lock){check(s);s.request=request;}
+            try(Response response=request.execute()){
+                if(response.isRedirect()){String loc=response.header("Location");target=loc==null?null:target.resolve(loc);continue;}
+                s.stage=step+"-response";ResponseBody body=response.body();if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
+                boolean more=response.code()==206;if(!more)loaded=0;
+                if(body==null)throw NativeModelPolicy.failure("missing-body");if(body.contentLength()>=0&&body.contentLength()!=expected-loaded)throw NativeModelPolicy.failure("response-length");
+                s.stage=step+"-body";
+                byte[] block=new byte[128*1024];long last=loaded;try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(tmp,more)){
+                    for(int n;(n=in.read(block))!=-1;){check(s);if(loaded+n>expected)throw NativeModelPolicy.failure("oversize");out.write(block,0,n);loaded+=n;
+                        if(loaded-last>=1024*1024){last=loaded;progress(s,offset+loaded);}}
+                    out.getFD().sync();
+                }break;
+            }finally{synchronized(lock){if(s.request==request)s.request=null;}}
+        }
+        s.stage=step+"-integrity";if(loaded!=expected)throw NativeModelPolicy.failure("response-length");
+        if(!verified(tmp,expected,sha,s)){tmp.delete();throw NativeModelPolicy.failure("digest");}
+        s.stage=step+"-commit";
+        synchronized(lock){check(s);release(s);receipt().delete();s.verifiedFingerprint=null;
+            NativeFiles.replace(tmp,dest);}
+        progress(s,offset+expected);
     }
     private void progress(Session s,long loaded){synchronized(lock){
         if(s.cancelled||destroyed)return;JSObject p=new JSObject();p.put("session",s.id);p.put("loaded",loaded);p.put("total",TOTAL_BYTES);notifyListeners("modelProgress",p);

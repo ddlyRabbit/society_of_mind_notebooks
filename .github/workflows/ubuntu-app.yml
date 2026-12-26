@@ -125,6 +125,9 @@ jobs:
       - name: A recording becomes a transcript and notes, with the real models
         if: ${{ !cancelled() }}
         run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs meeting reopen
+      - name: Local AI off deletes the models and keeps transcription; on brings them back
+        if: ${{ !cancelled() }}
+        run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs speech local-ai-off reopen local-ai-on
       - name: The same without any internet
         if: ${{ !cancelled() }}
         run: |

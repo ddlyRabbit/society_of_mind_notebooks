@@ -63,26 +63,50 @@ private struct NativeModelStore {
 }
 /// Bounded single file download, with HTTPS publisher CDN allowlist and exact
 /// size/hash verification before atomic publication. Never receives audio.
-private final class PinnedModelDownload: NSObject, URLSessionDownloadDelegate {
+/// What has arrived is kept, so a lost connection continues where it stopped.
+private final class PinnedModelDownload: NSObject, URLSessionDataDelegate {
     private let pack:MeetingModelPack, token:InferenceCancellation, progress:(Int64)->Void, complete:(Bool)->Void
-    private var session:URLSession?, finished=false
+    private var session:URLSession?, finished=false, output:FileHandle?, have:Int64=0, told:Int64=0, failed=false
     init(pack:MeetingModelPack,token:InferenceCancellation,progress:@escaping(Int64)->Void,complete:@escaping(Bool)->Void){self.pack=pack;self.token=token;self.progress=progress;self.complete=complete}
-    private static func allowed(_ url:URL)->Bool{
-        guard url.scheme=="https",url.user==nil,url.password==nil,url.port==nil||url.port==443,let host=url.host?.lowercased() else{return false}
+    private static func allowed(_ url:URL?)->Bool{
+        guard let url,url.scheme=="https",url.user==nil,url.password==nil,url.port==nil||url.port==443,let host=url.host?.lowercased() else{return false}
         return host=="huggingface.co"||host.hasSuffix(".huggingface.co")||host.hasSuffix(".hf.co")
     }
-    func start(){let config=URLSessionConfiguration.ephemeral;config.httpShouldSetCookies=false;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.urlCache=nil;config.timeoutIntervalForRequest=60;config.timeoutIntervalForResource=pack.bytes>1_000_000_000 ? 3600:900
+    private func partial()throws->URL{try NativeModelStore.folder().appendingPathComponent(pack.file+".partial")}
+    private func size(_ url:URL)->Int64{((try? FileManager.default.attributesOfItem(atPath:url.path))?[.size] as? NSNumber)?.int64Value ?? 0}
+    private func request(_ url:URL)->URLRequest{var r=URLRequest(url:url);r.httpMethod="GET";r.httpShouldHandleCookies=false;r.setValue("identity",forHTTPHeaderField:"Accept-Encoding");if have>0{r.setValue("bytes=\(have)-",forHTTPHeaderField:"Range")};return r}
+    func start(){
+        guard let url=pack.url,let file=try? partial() else{finish(false);return}
+        have=size(file);if have>pack.bytes{try? FileManager.default.removeItem(at:file);have=0}
+        if !FileManager.default.fileExists(atPath:file.path){FileManager.default.createFile(atPath:file.path,contents:nil)}
+        if have==pack.bytes{publish();return}
+        let config=URLSessionConfiguration.ephemeral;config.httpShouldSetCookies=false;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.urlCache=nil;config.timeoutIntervalForRequest=60;config.timeoutIntervalForResource=4*3600
         let queue=OperationQueue();queue.maxConcurrentOperationCount=1
-        let s=URLSession(configuration:config,delegate:self,delegateQueue:queue);session=s;guard let url=pack.url else{finish(false);return};let task=s.downloadTask(with:url);token.onCancel{task.cancel()};task.resume()
+        let s=URLSession(configuration:config,delegate:self,delegateQueue:queue);session=s
+        let task=s.dataTask(with:request(url));token.onCancel{task.cancel()};task.resume()
     }
-    private func finish(_ ok:Bool){guard !finished else{return};finished=true;session?.finishTasksAndInvalidate();session=nil;complete(ok)}
-    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){guard let u=request.url,Self.allowed(u),!token.cancelled else{completionHandler(nil);task.cancel();return};var safe=URLRequest(url:u);safe.httpMethod="GET";safe.httpShouldHandleCookies=false;completionHandler(safe)}
-    func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didWriteData bytesWritten:Int64,totalBytesWritten:Int64,totalBytesExpectedToWrite:Int64){if token.cancelled||totalBytesWritten>pack.bytes||totalBytesExpectedToWrite>pack.bytes{downloadTask.cancel();return};progress(totalBytesWritten)}
-    func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL){
-        do {try token.check();guard let r=downloadTask.response as? HTTPURLResponse,r.statusCode==200,let u=r.url,Self.allowed(u),try NativeModelStore.verified(location,pack,token) else{throw LocalInferenceError.integrity};let destination=try NativeModelStore.path(pack);try token.check();let temporary=destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString+".partial");defer{try? FileManager.default.removeItem(at:temporary)};try FileManager.default.moveItem(at:location,to:temporary);try token.check();if FileManager.default.fileExists(atPath:destination.path){_ = try FileManager.default.replaceItemAt(destination,withItemAt:temporary)}else{try FileManager.default.moveItem(at:temporary,to:destination)};let ok=try NativeModelStore.verified(destination,pack,token);if ok{progress(pack.bytes)};finish(ok)
+    private func finish(_ ok:Bool){guard !finished else{return};finished=true;try? output?.close();output=nil;session?.finishTasksAndInvalidate();session=nil;complete(ok)}
+    private func publish(){
+        do{try? output?.close();output=nil;let file=try partial()
+            guard try NativeModelStore.verified(file,pack,token) else{try token.check();try? FileManager.default.removeItem(at:file);finish(false);return}
+            let destination=try NativeModelStore.path(pack);try token.check()
+            if FileManager.default.fileExists(atPath:destination.path){_ = try FileManager.default.replaceItemAt(destination,withItemAt:file)}else{try FileManager.default.moveItem(at:file,to:destination)}
+            progress(pack.bytes);finish(true)
         }catch{finish(false)}
     }
-    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){if error != nil || !finished{finish(false)}}
+    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest next:URLRequest,completionHandler:@escaping(URLRequest?)->Void){guard let u=next.url,Self.allowed(u),!token.cancelled else{completionHandler(nil);task.cancel();return};completionHandler(request(u))}
+    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
+        do{guard let r=response as? HTTPURLResponse,Self.allowed(r.url),r.statusCode==200||r.statusCode==206 else{throw LocalInferenceError.integrity}
+            if r.statusCode==200{have=0};guard r.expectedContentLength<0||r.expectedContentLength==pack.bytes-have else{throw LocalInferenceError.integrity}
+            let handle=try FileHandle(forWritingTo:partial());try handle.truncate(atOffset:UInt64(have));try handle.seek(toOffset:UInt64(have));output=handle;completionHandler(.allow)
+        }catch{failed=true;completionHandler(.cancel)}
+    }
+    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){
+        guard !token.cancelled,have+Int64(data.count)<=pack.bytes else{failed=true;dataTask.cancel();return}
+        do{try output?.write(contentsOf:data)}catch{failed=true;dataTask.cancel();return}
+        have+=Int64(data.count);if have-told>=1_048_576||have<told{told=have;progress(have)}
+    }
+    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){if error != nil||failed||have != pack.bytes{finish(false)}else{publish()}}
 }
 private final class MeetingSileroVAD {
     // Same 512-sample probabilities and admission thresholds as browser VAD.
@@ -503,7 +527,7 @@ public final class MeetingInferenceNative: CAPPlugin, CAPBridgedPlugin {
     private func rejectInference(_ call:CAPPluginCall){call.reject("Local inference unavailable or cancelled. Your recording and notes are retained.")}
     @objc public func probe(_ call:CAPPluginCall){call.resolve(["speechAvailable":!MeetingModelPack.values.filter{MeetingModelPack.named($0.id) != nil}.isEmpty,"packs":MeetingModelPack.values.compactMap{MeetingModelPack.named($0.id)?.id},"metalCapable":MeetingWhisperEngine.metalCapable,"runtime":MeetingModelPack.runtime,"runtimeCandidate":MeetingModelPack.selectedAvailable,"runtimeBuildVerified":MeetingModelPack.selectedAvailable,"vadVerified":false,"vadVersion":"6.2.0","vadModelSHA256":MeetingModelPack.vad.hash])}
     @objc public func modelStatus(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{let ready=try MeetingSpeechAssets.ready(pack,token);call.resolve(["installed":ready,"verified":ready,"vadVerified":ready && pack.id==MeetingModelPack.selected.id])}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
-    @objc public func installModel(_ call:CAPPluginCall){guard call.getBool("consent")==true,let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call,seconds:900);queue.async{self.engine.unload();MeetingSpeechAssets.install(pack,token,queue:self.queue,progress:{loaded in self.notifyListeners("modelProgress",data:["requestId":id,"loaded":loaded,"total":pack.totalBytes])},complete:{ok in let accepted=ok && !token.cancelled;self.complete(id,token);if accepted{call.resolve(["installed":true,"verified":true,"vadVerified":pack.id==MeetingModelPack.selected.id])}else{self.rejectInference(call)}})} }catch{rejectInference(call)}}
+    @objc public func installModel(_ call:CAPPluginCall){guard call.getBool("consent")==true,let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call,seconds:4*3600);queue.async{self.engine.unload();MeetingSpeechAssets.install(pack,token,queue:self.queue,progress:{loaded in self.notifyListeners("modelProgress",data:["requestId":id,"loaded":loaded,"total":pack.totalBytes])},complete:{ok in let accepted=ok && !token.cancelled;self.complete(id,token);if accepted{call.resolve(["installed":true,"verified":true,"vadVerified":pack.id==MeetingModelPack.selected.id])}else{self.rejectInference(call)}})} }catch{rejectInference(call)}}
     @objc public func transcribePCM(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack")),let raw=call.getString("pcmBase64"),raw.utf8.count<=2_560_004,let pcm=Data(base64Encoded:raw),let language=call.getString("language") else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{if pack.id==MeetingModelPack.selected.id{guard try MeetingSpeechAssets.admitted(pack) else{throw LocalInferenceError.integrity}};let response=try self.engine.run(pack,pcm:pcm,language:language,token:token);try token.check();call.resolve(response)}catch{self.engine.unload();self.rejectInference(call)}}}catch{rejectInference(call)}}
     @objc public func probeLanguagePCM(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack")),pack.id==MeetingModelPack.selected.id,let raw=call.getString("pcmBase64"),raw.utf8.count<=682668,let pcm=Data(base64Encoded:raw) else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{guard try MeetingSpeechAssets.admitted(pack) else{throw LocalInferenceError.integrity};let result=try self.engine.languageProbe(pack,pcm:pcm,token:token);try token.check();call.resolve(result)}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
     @objc public func cancel(_ call:CAPPluginCall){if let id=call.getString("requestId"){stateLock.lock();let token=active[id];stateLock.unlock();token?.stop()};call.resolve()}

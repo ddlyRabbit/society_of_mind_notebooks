@@ -1,0 +1,111 @@
+"""The Local AI switch and the automatic transcription download, in the real app.
+
+The phone is an imitation: its plugins answer as the Android ones do and keep their
+files in localStorage, so a reload is a restart of the app. The real plugins are
+tried on an emulator by tests/android-journey.cjs.
+"""
+import functools,http.server,os,subprocess,sys,threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+from ui_flow import new_notebook,page_ready,open_library
+PARTS=['switch','mobile','offline','cut','stuck','small','browser']
+if len(sys.argv)<2:
+    # Each part is a phone of its own, so they run side by side.
+    runs=[(n,subprocess.Popen([sys.executable,__file__,n],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)) for n in PARTS]
+    failed=[]
+    for n,r in runs:
+        out=r.communicate()[0];print(out,end='')
+        if r.returncode:failed.append(n)
+    sys.exit('Failed: '+', '.join(failed) if failed else 0)
+PART=sys.argv[1]
+root=Path(__file__).resolve().parent.parent/'web'
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*a):pass
+server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+base=f'http://127.0.0.1:{server.server_address[1]}/'
+PHONE=r"""
+(()=>{
+ const disk=k=>localStorage.getItem('disk.'+k)==='1',put=(k,v)=>v?localStorage.setItem('disk.'+k,'1'):localStorage.removeItem('disk.'+k),log=s=>{const a=JSON.parse(localStorage.getItem('calls')||'[]');a.push(s);localStorage.setItem('calls',JSON.stringify(a));};
+ const flag=(k,d)=>localStorage.getItem('phone.'+k)??d,heard={},listen=(name)=>async(e,f)=>{(heard[name]??=new Set()).add(f);return {remove:async()=>{heard[name].delete(f);}};},tell=(name,d)=>{for(const f of heard[name]||[])f(d);};
+ const S={pack:'native-thewhisper-turbo-q5_0',bytes:574925960,modelBytes:574040862,sha256:'fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3',vadBytes:885098,vadVersion:'6.2.0',vadModelSHA256:'2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987'};
+ const speech=()=>({...S,installed:disk('speech'),verified:disk('speech'),runtimeVerified:disk('speech'),vadVerified:disk('speech'),sustainedSwitchVerified:disk('speech')});
+ const G={modelId:'gemma-4-e4b',bytes:3659530240},gemma=()=>({...G,installed:disk('gemma'),verified:disk('gemma'),backend:disk('gemma')?'gpu':null}),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ let stopped=false;
+ async function run(name,event,session,total,stop){for(let i=1;i<=20;i++){if(stop())throw Error('Cancelled');if(flag('net','wifi')==='none')throw Error('The download stopped. Check the connection and try again; it continues where it stopped.');tell(event,{session,loaded:Math.round(total*i/20),total});await sleep(Number(flag('step','25')));}put(name,true);}
+ globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{
+  WorkspaceNative:{addListener:async()=>({remove:async()=>{}}),secureGet:async()=>({value:null}),getSecret:async()=>({value:null}),setSecret:async()=>({ok:true}),deleteSecret:async()=>({ok:true})},
+  AndroidSpeechNative:{probe:async()=>flag('ram','12')<6?{available:false}:{...speech(),available:true,runtimeCandidate:true,backend:'native-cpu',npu:false,gpuVerified:false,packs:[{id:S.pack,bytes:S.bytes,modelBytes:S.modelBytes,sha256:S.sha256}]},status:async()=>speech(),
+   install:async a=>{log('speech download');await run('speech','speech',a.session,S.bytes,()=>false);return speech();},close:async()=>({}),transcribe:async()=>{throw Error('not in this test');},addListener:listen('speech')},
+  GemmaNative:{probe:async()=>({...G,available:flag('ram','12')>=12,reason:flag('ram','12')>=12?null:'memory'}),status:async()=>gemma(),keepAwake:async()=>({}),network:async()=>({online:flag('net','wifi')!=='none',metered:flag('net','wifi')==='mobile'}),
+   install:async a=>{stopped=false;log('gemma download');await run('gemma','gemma',a.session,G.bytes,()=>stopped);return gemma();},generate:async()=>{throw Error('not in this test');},close:async()=>{stopped=true;return {};},
+   remove:async()=>{log('gemma remove');stopped=true;await sleep(60);const had=disk('gemma');if(flag('stuck','')!=='1')put('gemma',false);return {freed:had&&!disk('gemma')?G.bytes:0,left:disk('gemma')?G.bytes:0};},addListener:listen('gemma')}
+ }};
+})();
+"""
+SHOTS=os.getenv('SHOTS')
+def shot(page,name):
+    if SHOTS:page.screenshot(path=f'{SHOTS}/{name}.png')
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox'])
+    def phone(ram='12',net='wifi',step='25',size=(390,844)):
+        page=browser.new_context(viewport={'width':size[0],'height':size[1]},has_touch=True).new_page();page.set_default_timeout(10000);page.errors=[];page.on('pageerror',lambda e:page.errors.append(str(e)))
+        page.add_init_script(f"for(const [k,v] of Object.entries({{ram:'{ram}',net:'{net}',step:'{step}'}}))if(localStorage.getItem('phone.'+k)===null)localStorage.setItem('phone.'+k,v);"+PHONE)
+        page.goto(base);page.get_by_role('heading',name='Your language').wait_for()
+        if ram!='4':page.locator('#dialogBody',has_text='575 MB, downloads once by itself').wait_for()
+        else:page.wait_for_timeout(600);assert '575' not in page.locator('#dialogBody').inner_text()
+        shot(page,'first-start-'+ram+net)
+        page.locator('#dialogBody').get_by_role('button',name='English',exact=True).click();page.get_by_role('heading',name='Your language').wait_for(state='hidden');return page
+    panel=lambda page:page.locator('#localAIPanel')
+    says=lambda page,text,ms=8000:page.locator('#localAIPanel',has_text=text).wait_for(state='attached',timeout=ms)
+    calls=lambda page:page.evaluate("()=>JSON.parse(localStorage.getItem('calls')||'[]')")
+    disk=lambda page:page.evaluate("()=>['speech','gemma'].filter(k=>localStorage.getItem('disk.'+k)==='1')")
+    if PART=='switch':
+        # 1. Transcription comes by itself; Gemma waits for a tap.
+        page=phone();says(page,'Transcription is ready');assert calls(page)==['speech download'],calls(page)
+        open_library(page);box=panel(page).get_by_role('switch',name='Local AI on this device');assert box.is_checked();shot(page,'on-not-downloaded')
+        panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');says(page,'Gemma 4 writes summaries');shot(page,'on-ready')
+        assert disk(page)==['speech','gemma']
+        # 2. Off says what goes, deletes it, keeps transcription, and stays off after a restart.
+        box.click();dialog=page.locator('#dialog');text=dialog.inner_text();shot(page,'turn-off')
+        for part in ['deletes Gemma 4','3.7 GB','Handwriting to text and summaries stop','notes, transcripts and recordings stay','ChatGPT or Claude','Google Drive']:assert part in text,(part,text)
+        dialog.get_by_role('button',name='Cancel').click();assert box.is_checked() and disk(page)==['speech','gemma']
+        box.click();dialog.get_by_role('button',name='Turn off and delete').click();says(page,'Off. Meetings still record');assert disk(page)==['speech'];assert '3.7 GB freed' in page.locator('#toast').inner_text();shot(page,'off')
+        before=len(calls(page));page.reload();says(page,'Off. Meetings still record');says(page,'Transcription is ready');page.wait_for_timeout(500);assert 'gemma download' not in calls(page)[before:]
+        # 3. With it off a meeting still records, and handwriting says where else to go.
+        new_notebook(page);skip=page.locator('.tour').get_by_role('button',name='Skip');skip.wait_for();skip.click();skip.wait_for(state='detached')
+        tab=page.locator('.bar-tabs [data-show=insert]')
+        if tab.is_visible():tab.click()
+        page.locator('#addMeeting').click();bar=page.locator('.meeting-bar').first;bar.wait_for();help=page.locator('.meeting-help').first;help.wait_for();assert 'Local AI is off' in help.inner_text() and 'ChatGPT or Claude' in help.inner_text();shot(page,'meeting-off')
+        assert bar.get_by_role('button',name='Import audio').is_visible(),bar.inner_text()
+        # 4. On again from the same place: asks with the size, downloads, and the open meeting follows.
+        open_library(page);panel(page).get_by_role('switch').click();assert '3.7 GB' in page.locator('#dialog').inner_text();shot(page,'turn-on');page.locator('#dialog').get_by_role('button',name='Turn on and download').click()
+        says(page,'Gemma 4 writes summaries');assert disk(page)==['speech','gemma'];help.wait_for(state='detached')
+        page.reload();says(page,'Gemma 4 writes summaries');assert not page.errors,page.errors;page.context.close()
+    if PART=='mobile':
+        # 5. Mobile data: transcription waits, and one tap is enough.
+        page=phone(net='mobile');says(page,'downloads on Wi-Fi (575 MB)');assert calls(page)==[];open_library(page);shot(page,'mobile-data')
+        panel(page).get_by_role('button',name='Download now').click();says(page,'Transcription is ready');page.context.close()
+    if PART=='offline':
+        # 6. No connection: it waits, and starts by itself when there is one.
+        page=phone(net='none');says(page,'downloads when you are online');page.evaluate("()=>{localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');page.context.close()
+    if PART=='cut':
+        # 7. Cut off half way: it says so without an error window and carries on later.
+        page=phone(step='60');says(page,'Getting transcription ready');page.wait_for_function("()=>/ready · [1-9]/.test(document.querySelector('#localAIPanel').textContent)");page.evaluate("()=>localStorage.setItem('phone.net','none')");says(page,'downloads when you are online')
+        page.evaluate("()=>{localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');assert not page.errors,page.errors
+        # 8. Off during the Gemma download stops it.
+        open_library(page);panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');panel(page).get_by_role('switch').click();assert 'The download stops' in page.locator('#dialog').inner_text();page.locator('#dialog').get_by_role('button',name='Turn off and delete').click()
+        says(page,'Off. Meetings still record');page.wait_for_timeout(1500);assert disk(page)==['speech'],disk(page)
+    if PART=='stuck':
+        # 9. A file that cannot be deleted is said plainly, and is tried again at the next start.
+        page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('disk.gemma','1');localStorage.setItem('som.localAI.v1','on');localStorage.setItem('phone.stuck','1')}");page.reload();says(page,'Gemma 4 writes summaries');open_library(page);panel(page).get_by_role('switch').click();page.locator('#dialog').get_by_role('button',name='Turn off and delete').click();says(page,'could not be deleted');shot(page,'stuck')
+        page.evaluate("()=>localStorage.removeItem('phone.stuck')");page.reload();says(page,'Off. Meetings still record');page.wait_for_timeout(400);assert disk(page)==['speech'] and 'could not be deleted' not in panel(page).inner_text();page.context.close()
+    if PART=='small':
+        # 10. 8 GB: no switch, the reason, and recording works. 4 GB: transcription says what it needs and nothing downloads.
+        page=phone(ram='8');says(page,'12 GB of memory');says(page,'Transcription is ready');assert panel(page).get_by_role('switch').count()==0;open_library(page);shot(page,'8gb');page.context.close()
+        page=phone(ram='4');says(page,'cannot record meetings');page.wait_for_timeout(500);assert calls(page)==[];page.context.close()
+    if PART=='browser':
+        # 11. A browser has no local AI.
+        page=browser.new_page();page.goto(base);page.wait_for_function("document.querySelector('#storagePanel')?.children.length>0");assert page.locator('#localAIPanel').is_hidden()
+    browser.close()
+print('PASS local AI:',PART)

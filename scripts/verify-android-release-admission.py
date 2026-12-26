@@ -13,7 +13,7 @@ HEX64=re.compile(r'[0-9a-f]{64}')
 # The owner chose one short run on a real phone for the first version only (26 December 2026).
 # Every later version needs the full four hours again.
 SHORT_RUN_VERSION='1.0.0'
-PHONE_STEPS={'install','handwriting','meeting','offline','drive'}
+PHONE_STEPS={'install','handwriting','meeting','offline','drive','local-ai'}
 def approved_model_url():
     gradle=Path(__file__).resolve().parent.parent/'android/app/build.gradle'
     matches=re.findall(r"^def approvedTheWhisperNativeUrl = '(https://huggingface\.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/[0-9a-f]{40}/thewhisper-turbo-q5_0\.ggml)'$",gradle.read_text(),re.M)

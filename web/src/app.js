@@ -1,3 +1,4 @@
+import {localAI,mountLocalAIPanel,sizeText} from './local-ai.js';
 import {readReusablePreset} from './preset-authority.js';
 import {NotebookLock} from './notebook-lock.js';
 import {createReliabilityUI} from './reliability-ui.js';
@@ -393,6 +394,9 @@ async function autoCleanup(){
  if(doc.type==='pdf'){if(!pdf){toast('Wait for the PDF page to load.');return;}const pdfPage=await pdf.getPage(pageIndex+1);if(!check())return;geometry=pdfPage.getViewport({scale:1});}
  if(!strokes.length){toast('There is no handwriting on this page.');return;}
  if(!planTextRegions(strokes,{objects:(doc.objects||[]).filter(o=>o.pageId===pg&&!o.paperBackground)}).length){toast('No words were found on this page.');return;}
+ const ways=()=>{const list=el('ol');list.append(el('li','On a computer: open this page in Notebooks with the same Google Drive, then press Ink to text.'),el('li','With ChatGPT or Claude: press Export to save the page as a PDF, add it there and ask for the text.'));return list;};
+ if(ai&&ai.state.possible&&!ai.state.on){modal('Handwriting to text',el('p','Local AI is off on this device, so handwriting stays as it is. You can turn it on beside your notebooks, or do it elsewhere.'),ways(),actions(button('Close',close)));return;}
+ if(ai?.state.progress){toast('Downloading '+ai.state.name+' · '+Math.floor(ai.state.progress.loaded/ai.state.progress.total*100)+'%. Try again when it is done.');return;}
  const state=await recognitionStatus(language).catch(()=>({available:false}));if(!check())return;
  let local;
  const localModel=async()=>{if(!/^en(?:-|$)/i.test(language))return null;if(local===undefined){try{const m=await import('../trocr.mjs');local=m.canLocalOCR()?m:null;}catch{local=null;}}return local;};
@@ -428,13 +432,12 @@ async function autoCleanup(){
  // Computers use their own reader; phones use Gemma 4, which also writes the notes.
  if(state.engine!=='gemma'){await promptLocal();return;}
  if(!state.available){
-  const ways=el('ol');ways.append(el('li','On a computer: open this page in Notebooks with the same Google Drive, then press Ink to text.'),el('li','With ChatGPT or Claude: press Export to save the page as a PDF, add it there and ask for the text.'));
-  modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways,actions(button('Close',close)));return;
+  modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways(),actions(button('Close',close)));return;
  }
  if(!state.ready){
   modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this phone and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
-   close();let shown=-1;const installed=await installRecognitionModel(language,{progress:p=>{const n=Math.floor(p.loaded/p.total*100);if(n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}}});
-   if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
+   close();let shown=-1;const watch=ai.onChange(s=>{const p=s.progress,n=p?Math.floor(p.loaded/p.total*100):-1;if(p&&n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}});try{await ai.download();}finally{watch();}
+   const installed=await recognitionStatus(language);if(!ai.state.on)return;if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
   }),'primary')));return;
  }
  await run();
@@ -1295,10 +1298,14 @@ $('cloudOpen').onclick=safe(cloudDialog);
 function languageDialog(){
  const grid=el('div',undefined,{class:'paper-options'}),chosen=primaryLanguage();
  for(const l of LANGUAGES){const b=button(l.label,()=>{setPrimaryLanguage(l.code);showLanguage();close();});b.lang=l.code;b.setAttribute('aria-pressed',String(l.code===chosen));if(l.code===chosen)b.className='primary';grid.append(b);}
- modal('Your language',el('p','Meeting transcripts and summaries are written in this language, whatever is spoken.',{class:'muted'}),grid);
+ // The first time, also say what the app is about to download.
+ const note=el('p','',{class:'muted small'});if(!hasPrimaryLanguage())void aiReady.then(async a=>{if(!a)return;if(!a.checked)await a.refresh();const s=a.state.speech;if(s.possible&&!s.ready)note.textContent='Transcription runs on this device. Its model, '+sizeText(s.bytes)+', downloads once by itself. On mobile data it waits for Wi-Fi.';}).catch(()=>{});
+ modal('Your language',el('p','Meeting transcripts and summaries are written in this language, whatever is spoken.',{class:'muted'}),grid,note);
 }
 function showLanguage(){$('languageOpen').textContent=languageName(primaryLanguage());$('languageOpen').title='Language of transcripts and summaries';}
 $('languageOpen').onclick=languageDialog;showLanguage();
+// Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
+let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,modal,actions,close,toast});ai.whenOff(()=>cleanupTask?.controller.abort());return ai;});
 const tour=createTour({showTab,showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
 $('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
@@ -1417,7 +1424,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

@@ -18,7 +18,7 @@ for key,value in [('commit','0'*40),('tree','0'*40),('versionCode',4),('versionN
 for runtime in [{**review['runtime'],'whisperUrl':url.replace('/resolve/','/blob/')},{**review['runtime'],'text':'qwen3.5-2b'},{**review['runtime'],'receiptSha256':{'android-x86_64':'d'*64}}]:verify({**review,'runtime':runtime},False)
 verify(review,False,GITHUB_SHA='0'*40)
 # One short run on a real 12 GB phone is enough for 1.0.0, and for nothing after it.
-phone={'device':'A phone','androidVersion':'16','memoryGB':12,'testApkSha256':'e'*64,'passed':['install','handwriting','meeting','offline','drive']}
+phone={'device':'A phone','androidVersion':'16','memoryGB':12,'testApkSha256':'e'*64,'passed':['install','handwriting','meeting','offline','drive','local-ai']}
 first={**review,'versionName':'1.0.0','activeQaSeconds':900,'phoneRun':phone};v1={'VERSION_NAME':'1.0.0'}
 verify(first,True,**v1)
 verify({**first,'versionName':'1.0.2'},False)

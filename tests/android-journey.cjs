@@ -27,11 +27,12 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
    else if(step==='offline'){adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');await sleep(3000);assert.equal(await page.evaluate(()=>Promise.race([fetch('https://huggingface.co',{mode:'no-cors'}).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),8000))])),false);J.log('no internet');}
-   else if(step==='install'){
-    const t=Date.now();let last=-1;await page.exposeFunction('journeyProgress',n=>{if(n-last>=10){last=n;J.log('  Gemma 4 '+n+'%');}});
-    const r=await page.evaluate(async()=>{const m=await import('./src/phone-gemma.js');const p=await m.probePhoneGemma();if(!p.available)throw Error(p.reason);return m.installPhoneGemma({progress:p=>globalThis.journeyProgress(Math.floor(p.loaded/p.total*100))});},null,{timeout:0});
-    J.log('PASS Gemma 4 downloaded, checked and tried on both jobs',JSON.stringify(r),Math.round((Date.now()-t)/1000)+' s');memory();
-   }
+   else if(step==='speech')await J.speechArrives(page);
+   else if(step==='install'){await J.installAI(page);memory();}
+   // The test app lets adb look at its own files.
+   else if(step==='local-ai-off'){const kept=()=>adb('shell','run-as',APP,'find','no_backup','-type','f','-size','+1000k').split('\n').filter(Boolean);const before=kept();assert.ok(before.some(f=>/gemma/.test(f)),before.join());await J.localAIOff(page,async()=>{const left=kept();J.log('  on the phone:',left.join(' '));assert.ok(!left.some(f=>/gemma/.test(f)));assert.ok(left.some(f=>/whisper/i.test(f)));});}
+   else if(step==='still-off'){await sleep(3000);assert.match(await J.aiText(page),/Off\. Meetings/);J.log('PASS still off after a restart');}
+   else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='handwriting'){
     // Nobody touches the screen while a page is read. With a 30 second limit the phone
     // would turn it off, and that stops the reading.
@@ -39,10 +40,10 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     await J.handwriting(page,{reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,pick);memory();}
-   // A phone without the memory for Gemma: it records and transcribes, says how to get the
+   // A phone without Gemma, because it was turned off: it records and transcribes, says how to get the
    // summary, and its meeting goes to the person's own Drive.
-   else if(step==='drive-without-gemma'){
-    keepDrive=await Drive.onPhone(page,DRIVE,{gemma:false});await J.connectDrive(page);await J.meeting(page,pick,{name:'Recorded on the phone',notes:false});await J.synced(page);
+   else if(step==='drive-without-ai'){
+    keepDrive=await Drive.onPhone(page,DRIVE);await J.connectDrive(page);await J.meeting(page,pick,{name:'Recorded on the phone',notes:false});await J.synced(page);
     let files;for(let i=0;;i++){files=await keepDrive();const s=await J.meetingState(page,'Recorded on the phone'),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){J.log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');break;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await sleep(2000);}
    }
    else if(step==='reopen')await J.reopened(page);

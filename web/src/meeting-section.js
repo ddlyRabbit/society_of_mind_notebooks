@@ -8,6 +8,7 @@ import {decodeMeetingImport,storeMeetingImport,nativeMeetingImportCapability,sel
 import {nativeMeetingImportCapability as androidMeetingImportCapability,chooseNativeMeetingImport,stopNativeMeetingImport} from './meeting-native-audio-import.js';
 import {onlineCaptureCapability,selectOnlineRecording} from './meeting-online-capture.js';
 import {meetingSpeechSelector} from './meeting-speech-selector.js';
+import {localAI,speechText,speechCanStart,sizeText} from './local-ai.js';
 import {getMeetingAIStatus,installMeetingAI,withMeetingText} from './meeting-ai-pack.js';
 import {transcriptToCopy,filePasted,suspicion,modelDoubts,firstLines} from './pasted-summary.js';
 import {copyText,readClipboard} from './clipboard.js';
@@ -35,7 +36,9 @@ export async function mount(root,ctx){
  let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:await getMeetingAIStatus({signal});if(signal?.aborted)return ()=>{};
  // null: this device cannot run it. Otherwise whether it is installed.
  // On a phone the notes model reads handwriting too, so there is nothing more to download.
- let reader=ctx.embedded===true||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
+ // Installed apps get their models beside sign-in (local-ai.js), the reader included.
+ const ai=ctx.embedded===true?null:await localAI().catch(()=>null);
+ let reader=ctx.embedded===true||ai||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
  async function installReader(){
   const m=await handwritingModel();progress={label:'Downloading handwriting reader',download:0};render();
   try{await m.loadAssets({allowDownload:true,signal,progress:(n,total)=>{if(!disposed){progress={label:'Downloading handwriting reader',download:n/total};drawProgress();}}});reader={...reader,ready:true};}finally{progress=null;}
@@ -253,7 +256,9 @@ export async function mount(root,ctx){
    else if(active.engine==='native-file-import')bar.append(button('Cancel',()=>act(async()=>{await stopNativeMeetingImport(scope,active.id);}),{disabled:busy}));
    else bar.append(active.state==='paused'?button('Resume',()=>act(()=>control('resume')),{disabled:busy||!editable}):button('Pause',()=>act(()=>control('pause')),{disabled:busy||!editable}),button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));
   }else if(captureAllowed&&editable){
-   if(!aiStatus.ready){
+   if(!aiStatus.ready&&ai&&aiStatus.available){
+    const s=ai.state.speech;bar.append(el('span',speechText(s),'muted meeting-speech'));if(speechCanStart(s))bar.append(button(s.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},{primary:true}));
+   }else if(!aiStatus.ready){
     if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+((aiStatus.requiredBytes+(reader&&!reader.ready?reader.bytes:0))/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
@@ -292,7 +297,12 @@ export async function mount(root,ctx){
  }
   // What to do on a device that can record and transcribe but not summarise.
  const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{const box=el('div',null,'meeting-help muted'),list=el('ol');
-  box.append(el('p','This device can record and write the transcript, but not the summary. '+(aiStatus.textReason||'')));
+  const state=aiStatus.textState,s=ai?.state;
+  if(state==='download'&&s){
+   if(s.progress){box.append(el('p','Downloading '+s.name+' · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%. You can record meanwhile.'));return box;}
+   box.append(el('p','The transcript is written here by itself. For the summary, download '+(s.name||'the notes model')+' once.'),button('Download · '+sizeText(s.remaining||s.bytes),()=>{void ai.download().catch(report);},{primary:true,disabled:busy}));if(s.problem)box.append(el('p',s.problem));
+   box.append(el('p','Or do it elsewhere:'));
+  }else box.append(el('p',state==='off'?'Local AI is off on this device, so meetings are recorded and transcribed here but not summarised. You can turn it on beside your notebooks, or:':'This device can record and write the transcript, but not the summary. '+(aiStatus.textReason||'')));
   list.append(el('li','On a computer: open this notebook in Notebooks with the same Google Drive, then press Create notes.'),el('li','With ChatGPT or Claude: press Copy transcript and paste it there. What to do is already in the text. Copy the answer, then press Paste summary here.'));box.append(list);return box;};
  async function pasteSummary(){
   let text=await readClipboard();if(text===null){const box=el('textarea');box.rows=8;box.placeholder='Paste the summary here';box.setAttribute('aria-label','Summary to paste');text=await askPerson('Paste the summary',[box],[['Cancel',()=>null],['Use it',()=>box.value,true]]);if(text===null)return;}
@@ -353,9 +363,12 @@ export async function mount(root,ctx){
  window.addEventListener('som-meeting-processing',processingEvent);const stopChanges=ctx.subscribeChanges?.(()=>{records=structuredClone(ctx.records||records);header.sync();render();});
  if(sessionList().some(s=>['queued','running'].includes(s.processing?.state)&&s.processing.origin===installation&&!activeState(s.state)))progress={stage:0,fraction:.02};
  render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();},1800);
+ // Models come and go beside sign-in while this meeting is open.
+ let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void getMeetingAIStatus({signal}).then(next=>{if(disposed)return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);};
+ if(ai){seenAI=markAI();}const stopAI=ai?.onChange(onAI);
  const offlineSync=()=>{if(!disposed&&ctx.embedded!==true){for(const s of sessionList())if(s.syncAudio&&!activeState(s.state)){if(get(DELETED,s.id))void trackStorage(()=>audioCloud(s.id,true).then(({cloud})=>cloud.eraseRemote(s.id))).catch(report);else void syncAudio(s.id);}}};
  window.addEventListener('online',offlineSync);if(navigator.onLine)void offlineSync();
- const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();
+ const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();stopAI?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();
   if(active?.docId===ctx.doc.id&&active.id===selected){const journal=active.journal;if(journal&&markers.length){while(markers.length){const batch=markers.splice(0,20),first=batch[0];void journal.putInk(uid(),{recordingId:first.recordingId,startMs:first.atMs,markers:batch}).catch(()=>{});}}if(!journal&&!capture.native)void stopActive(active.scope,selected).catch(()=>{});}
   records={};markers=[];root.replaceChildren();
  };signal?.addEventListener('abort',cleanup,{once:true});return cleanup;

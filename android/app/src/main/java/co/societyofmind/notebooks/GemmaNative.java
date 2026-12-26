@@ -125,6 +125,28 @@ public final class GemmaNative extends Plugin {
         });
         call.resolve();
     }
+    /** Whether this connection may cost the person money. Large downloads wait for one that does not. */
+    @PluginMethod public void network(PluginCall call){
+        android.net.ConnectivityManager c=(android.net.ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkCapabilities now=c==null?null:c.getNetworkCapabilities(c.getActiveNetwork());JSObject r=new JSObject();
+        r.put("online",now!=null&&now.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET));r.put("metered",c==null||c.isActiveNetworkMetered());call.resolve(r);
+    }
+    /** Local AI was turned off on this phone: stop what is running and delete the model. */
+    @PluginMethod public void remove(PluginCall call){
+        synchronized(lock){
+            if(destroyed){call.reject("Gemma 4 is closed");return;}
+            for(Session s:sessions.values()){s.cancelled=true;Call c=s.download;if(c!=null)c.cancel();}
+            if(active!=null)engine.cancel();sessions.clear();work++;
+        }
+        try{worker.execute(()->{
+            long before=stored(dir()),left=before;
+            try{engine.close();empty(dir());left=stored(dir());}catch(Exception|LinkageError ignored){left=stored(dir());}
+            synchronized(lock){work--;}
+            JSObject r=new JSObject();r.put("freed",before-left);r.put("left",left);call.resolve(r);
+        });}catch(RejectedExecutionException e){synchronized(lock){work--;}call.reject("Gemma 4 is closed");}
+    }
+    static long stored(File d){long n=0;File[] files=d.listFiles();if(files!=null)for(File f:files)n+=NativeFiles.isSymbolicLink(f)?0:f.isDirectory()?stored(f):f.length();return n;}
+    static void empty(File d){File[] files=d.listFiles();if(files!=null)for(File f:files){if(f.isDirectory()&&!NativeFiles.isSymbolicLink(f))empty(f);f.delete();}}
     @PluginMethod public void probe(PluginCall call){
         String reason=unsupported();JSObject r=new JSObject();r.put("modelId",MODEL);r.put("bytes",SIZE);
         r.put("available",reason==null);r.put("reason",reason);call.resolve(r);

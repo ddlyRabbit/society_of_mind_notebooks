@@ -40,15 +40,13 @@ function makeDrive(files){
  return {files,calls,request};
 }
 const read=file=>file&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):[];
-/** On a phone: takes the place of Google's sign-in and of the app's own requests to Drive.
- * With gemma false the phone also says it has too little memory for the notes model. */
-async function onPhone(page,file,{gemma=true}={}){
- await page.evaluate(({make,files,scope,gemma})=>{
+/** On a phone: takes the place of Google's sign-in and of the app's own requests to Drive. */
+async function onPhone(page,file){
+ await page.evaluate(({make,files,scope})=>{
   const drive=globalThis.standInDrive=(0,eval)('('+make+')')(files),cap=globalThis.Capacitor,real=cap.Plugins,over=(plugin,methods)=>new Proxy(plugin,{get:(t,k)=>Object.hasOwn(methods,k)?methods[k]:t[k]});
   const mine={CapacitorHttp:over(real.CapacitorHttp||{},{request:drive.request}),WorkspaceNative:over(real.WorkspaceNative,{googleAuthorize:async()=>({accessToken:'stand-in',grantedScopes:[scope]}),googleDisconnect:async()=>({})})};
-  if(!gemma)mine.GemmaNative=over(real.GemmaNative,{status:async()=>({supported:false,reason:'memory'})});
   cap.Plugins=new Proxy(real,{get:(t,k)=>Object.hasOwn(mine,k)?mine[k]:t[k]});
- },{make:makeDrive.toString(),files:read(file),scope:SCOPE,gemma});
+ },{make:makeDrive.toString(),files:read(file),scope:SCOPE});
  return async()=>{const files=await page.evaluate(()=>globalThis.standInDrive.files);fs.writeFileSync(file,JSON.stringify(files));return files;};
 }
 /** On a computer the requests leave from the app's own process, so the stand-in sits there. */
