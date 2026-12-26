@@ -70,8 +70,8 @@ async function handwriting(page,{name='Shop list',minutes=30}={}){
  const rate=errors/total;log('handwriting',JSON.stringify({got,letterErrors:+rate.toFixed(3),seconds:Math.round((Date.now()-started)/1000)}));assert.ok(rate<.1,'Too many letters were misread');return {got,rate};
 }
 /** A recording becomes a transcript and notes. pick(page) gives the app the sound file. */
-async function meeting(page,pick,{minutes=60}={}){
- await notebook(page,'Harbor cafe meetings');await tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first();await bar.waitFor();await shot(page,'meeting-empty');
+async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings'}={}){
+ await notebook(page,name);await tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first();await bar.waitFor();await shot(page,'meeting-empty');
  const get=bar.getByRole('button',{name:/Download meeting models/});let started=Date.now(),last='';
  if(await get.isVisible()){
   log(await get.textContent());await get.click();
@@ -79,8 +79,8 @@ async function meeting(page,pick,{minutes=60}={}){
   log('PASS models downloaded and checked in',Math.round((Date.now()-started)/1000),'s');
  }
  await shot(page,'meeting-ready');await pick(page);started=Date.now();
- const read=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title==='Harbor cafe meetings'),r=doc.sections.find(s=>s.type==='meeting').records,all=k=>Object.values(r[k]||{});return {summary:all('meetingSummary').at(-1)||null,transcript:Object.entries(r).filter(([k])=>/Transcript|TranscriptBlocks|meetingText/.test(k)).flatMap(([,v])=>Object.values(v)).map(x=>x.text).filter(Boolean).join(' '),sessions:all('meetingSessions').map(s=>[s.state,s.processing?.state,s.processing?.reason])};});
- let s;for(;;){s=await read();const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(2000);}
+ const read=()=>page.evaluate(async name=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title===name),r=doc.sections.find(s=>s.type==='meeting').records,all=k=>Object.values(r[k]||{});return {summary:all('meetingSummary').at(-1)||null,transcript:Object.entries(r).filter(([k])=>/Transcript|TranscriptBlocks|meetingText/.test(k)).flatMap(([,v])=>Object.values(v)).map(x=>x.text).filter(Boolean).join(' '),sessions:all('meetingSessions').map(s=>[s.state,s.processing?.state,s.processing?.reason])};},name);
+ let s;last='';for(;;){s=await read();const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(2000);}
  log('notes in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary),'\n  transcript:',s.transcript.slice(0,900));await page.waitForTimeout(800);await shot(page,'meeting-notes');
  const heard=plain(s.transcript),notes=['keyPoints','actions','questions'].map(k=>plain((s.summary[k]||[]).map(x=>x.text).join(' ')));
  for(const w of ['bank','menu','oven','second shop'])assert.ok(heard.includes(w),'Not heard: '+w);
