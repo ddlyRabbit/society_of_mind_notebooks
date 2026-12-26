@@ -427,7 +427,10 @@ async function autoCleanup(){
  };
  // Computers use their own reader; phones use Gemma 4, which also writes the notes.
  if(state.engine!=='gemma'){await promptLocal();return;}
- if(!state.available){toast(state.reason+' Your handwriting is unchanged.');return;}
+ if(!state.available){
+  const ways=el('ol');ways.append(el('li','On a computer: open this page in Notebooks with the same Google Drive, then press Ink to text.'),el('li','With ChatGPT or Claude: press Export to save the page as a PDF, add it there and ask for the text.'));
+  modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways,actions(button('Close',close)));return;
+ }
  if(!state.ready){
   modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this phone and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
    close();let shown=-1;const installed=await installRecognitionModel(language,{progress:p=>{const n=Math.floor(p.loaded/p.total*100);if(n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}}});
@@ -1266,7 +1269,7 @@ async function renderStorage(){
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
-  host.append(el('p','Saved in '+active.name));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
+  host.append(el('p','Saved in '+active.name),el('p','Meeting recordings are copied there too.',{class:'muted small'}));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
   const again=()=>add('Sign in again',()=>storageActionUI.run('Connecting '+active.name,()=>cloud.connect(active.provider,'selected',{})).finally(()=>{scheduleSync(true);return renderStorage();}));
   if(active.provider==='google'&&globalThis.somDesktop?.native&&native?.googleStatus&&!(await native.googleStatus()).signedIn){if(mine!==storageRender)return;again();}
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
@@ -1276,7 +1279,7 @@ async function renderStorage(){
  // already kept with the app still counts; how to add one is in docs/cloud.md.
  const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
  const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));
- host.append(el('p',google||microsoft?'Sync your notebooks':'Saved on this device'));
+ host.append(el('p',google||microsoft?'Sync your notebooks and meeting recordings':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
 }
@@ -1301,7 +1304,7 @@ $('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
 const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
-$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays local unless you choose private cloud sync. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
+$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays on your device until you connect Google Drive or another storage account. From then on, new and imported meeting recordings are copied to your own storage automatically, along with your notebooks. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
 async function reconcileDriveView(){
  const doc=current;if(!doc)return true;
  try{const updated=await library.get(doc.id);if(!updated||updated.deleted||updated.trashed){if(current?.id===doc.id){await clearCourseView();toast('This notebook was deleted on another device.');hostSend({type:'som-notebooks:error',message:'This notebook was deleted on another device.'});}return false;}
