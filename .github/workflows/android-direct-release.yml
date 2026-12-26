@@ -34,6 +34,60 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # With "publish" off: the same app, signed with the same key, to try on a real phone.
+  # Nothing is published. The release then updates over it.
+  test-build:
+    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && !inputs.publish
+    runs-on: ubuntu-24.04
+    environment: notebooks-android-direct-release
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          npm ci && npx cap sync android && bash scripts/prepare-android-speech.sh
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the app people get
+        working-directory: android
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ./gradlew assembleSideload "-PnotebooksVersionName=$VERSION_NAME" -PnotebooksVersionCode=1 -PsomNativeSpeech=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)"
+      - name: Sign it with the release key
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" || ! "$RELEASE_CERT" =~ ^[A-Fa-f0-9]{64}$ ]]; then echo 'The release key is not set up yet.'; exit 1; fi
+          scratch="$(mktemp -d)"; trap 'rm -rf "$scratch"' EXIT; chmod 700 "$scratch"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$scratch/release.keystore"; chmod 600 "$scratch/release.keystore"
+          tools="$ANDROID_HOME/build-tools/36.0.0"; out="$RUNNER_TEMP/test-build"; mkdir -p "$out"; apk="$out/Notebooks-$VERSION_NAME-test.apk"
+          "$tools/zipalign" -P 16 -f 4 "$(find android/app/build/outputs/apk/sideload -name '*-unsigned.apk' -print -quit)" "$scratch/aligned.apk"
+          "$tools/apksigner" sign --ks "$scratch/release.keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" "$scratch/aligned.apk"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -i "certificate SHA-256 digest: ${RELEASE_CERT,,}"
+          python scripts/check-native-release-apk.py "$apk" true
+          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"; echo "commit $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notebooks-android-test-build
+          path: ${{ runner.temp }}/test-build/*.apk
+          retention-days: 14
   signed-release:
     if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-24.04

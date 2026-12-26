@@ -9,14 +9,14 @@ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,d
 DESKTOP="globalThis.somDesktop={native:true,cloudConfigured:%s,cloudProviders:['google']};globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'electron',Plugins:{WorkspaceNative:{googleStatus:async()=>({signedIn:false}),secureGet:async()=>({value:null})}}};"
 PHONE="globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'%s',Plugins:{WorkspaceNative:{secureGet:async()=>({value:null})}}};"
 CASES=[('Ubuntu without a Google file',DESKTOP%'false','',[]),('Ubuntu with a Google file kept',DESKTOP%'true','',['Google Drive']),
-    ('Android before it is registered with Google',PHONE%'android','',[]),('Android once it is',PHONE%'android',"googlePhones: Object.freeze(['android'])",['Google Drive']),('iPhone',PHONE%'ios',"googlePhones: Object.freeze(['android'])",[])]
+    ('Android before it is registered with Google',PHONE%'android',"googlePhones: Object.freeze([])",[]),('Android once it is',PHONE%'android',"googlePhones: Object.freeze(['android'])",['Google Drive']),('iPhone',PHONE%'ios',"googlePhones: Object.freeze(['android'])",[])]
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM') or None,args=['--no-sandbox'])
     for name,setup,config,want in CASES:
         page=browser.new_context(viewport={'width':1280,'height':900}).new_page();page.add_init_script(setup)
         if config:
-            text=(root/'src/config.js').read_text();assert 'googlePhones: Object.freeze([])' in text
-            body=text.replace('googlePhones: Object.freeze([])',config);page.route('**/src/config.js',lambda route:route.fulfill(content_type='text/javascript',body=body))
+            text=(root/'src/config.js').read_text();assert "googlePhones: Object.freeze(['android'])" in text
+            body=text.replace("googlePhones: Object.freeze(['android'])",config);page.route('**/src/config.js',lambda route:route.fulfill(content_type='text/javascript',body=body))
         page.goto('http://127.0.0.1:%d/'%server.server_address[1]);page.wait_for_function("document.querySelector('#storagePanel')?.children.length>0")
         got=page.locator('#storagePanel button').all_text_contents();text=page.locator('#storagePanel').inner_text()
         assert got==want,(name,got);assert 'client file' not in text and 'Google Cloud' not in text,(name,text);assert bool(want)==('Sync your notebooks' in text),(name,text)

@@ -70,13 +70,17 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
  }
  // One readable transcript in the user's language, then a summary of exactly
  // that text. Each paragraph is saved as soon as it is ready.
- async function writeNotes(job,records,session,signal){
+ async function writeNotes(job,records,session,signal,writes=true){
   const id=job.recordingId,language=getLanguage(),blocks=composeBlocks(sortedRecords(records,TRANSCRIPT,id),language),saved=()=>sortedRecords(records,TRANSCRIPT_BLOCKS,id);
   const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&old?.schema===SUMMARY_SCHEMA)return;
+  // Without the notes model the transcript is kept in the words that were heard.
+  if(!writes){for(const [index,b] of blocks.entries()){const key=chunkId(id,index);if(!records[TRANSCRIPT_BLOCKS]?.[key])await putGenerated(job,TRANSCRIPT_BLOCKS,key,{recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(b.source,6000),language:b.translate?b.spoken:language,...(b.translate?{untranslated:true}:{})});}return;}
   await withText({signal},async generate=>{
    const texts=[];
    for(const [index,b] of blocks.entries()){
-    const key=chunkId(id,index),existing=records[TRANSCRIPT_BLOCKS]?.[key];if(existing){texts.push(existing.text);continue;}
+    const key=chunkId(id,index),existing=records[TRANSCRIPT_BLOCKS]?.[key];// A device without the notes model may have left a part untranslated.
+    if(existing&&existing.untranslated&&!existing.edited&&b.translate)try{emit(job,{stage:'Translating',completed:index,total:blocks.length});const {untranslated:_,...rest}=existing,text=normalizeText(await translateText(b.source,language,generate),6000);await put(job,TRANSCRIPT_BLOCKS,key,{...rest,text,language,translatedFrom:b.spoken},existing);texts.push(text);continue;}catch(e){signalCheck(signal);await guard(job);}
+    if(existing){texts.push(existing.text);continue;}
     let text=b.source,untranslated=false;
     if(b.translate){emit(job,{stage:'Translating',completed:index,total:blocks.length});try{text=await translateText(b.source,language,generate);}catch(e){signalCheck(signal);await guard(job);untranslated=true;}}
     await putGenerated(job,TRANSCRIPT_BLOCKS,key,{recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(text,6000),language:untranslated?b.spoken:language,...(b.translate&&!untranslated?{translatedFrom:b.spoken}:{}),...(untranslated?{untranslated:true}:{})});texts.push(text);
@@ -151,7 +155,12 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    }
    // Release the speech engine/model before loading the separate Qwen model.
    speech.stop();speech=null;await guard(job,true);const final=await read(job);
-   await writeNotes(job,final,session,signal);
+   try{await writeNotes(job,final,session,signal,ai.textAvailable!==false);}
+   catch(e){
+    // Local AI was turned off while this was being written: keep the transcript.
+    signalCheck(signal);if(ai.textAvailable===false)throw e;const now=await getAIStatus({signal});await guard(job,true);if(now.textAvailable!==false||now.textState!=='off')throw e;
+    await writeNotes(job,await read(job),session,signal,false);
+   }
    await setState(job,'complete');emit(job,{stage:'Complete'});
   }catch(e){
    // Revoked/locked jobs never write after cancellation. Existing running

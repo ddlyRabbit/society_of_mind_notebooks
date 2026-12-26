@@ -62,7 +62,7 @@ function fixturePCM(b){const f=Buffer.alloc(b.length*2);for(let i=0;i<b.length;i
 const FIXTURES=[['thewhisper-selftest.pcm',60160,'9e3ba78f28ec20314c34147a7c44b42355e5d4062f6e1289961d7524edcffaa5'],['thewhisper-probe-selftest.pcm',256000,'6d5a840a89e77ee59a4a01e26e0808c8090e8db3d228d4e1bd297d5d5fe67dea']];
 const SPEECH_ARGS={pack:PACK,vadVersion:'6.2.0',vadModelSHA256:MODELS.vad.sha};
 class LocalModels {
- constructor({dir,binDir,fixtures,emit=()=>{},admission=false,text=textModel()}){this.text=TEXT[text];this.model=MODELS[text];this.gpuPath=null;this.gpuRest=0;this.dir=dir;this.binDir=binDir;this.fixtures=fixtures;this.emit=emit;this.admission=admission===true;this.jobs=new Map();this.workers=new Map();this.variant=null;this.checkPromise=null;this.readyCache=new Map();}
+ constructor({dir,binDir,fixtures,emit=()=>{},admission=false,text=textModel()}){this.text=TEXT[text];this.model=MODELS[text];this.gpuPath=null;this.gpuRest=0;this.dir=dir;this.binDir=binDir;this.fixtures=fixtures;this.emit=emit;this.admission=admission===true;this.jobs=new Map();this.fetches=new Map();this.testing=new Set();this.workers=new Map();this.variant=null;this.checkPromise=null;this.readyCache=new Map();}
  suffix(){return process.platform==='win32'?'.exe':'';}
  async capability(){if(!this.checkPromise)this.checkPromise=(async()=>{try{const exe=path.join(this.binDir,'som-cpu-probe'+this.suffix());const r=JSON.parse((await exec(exe,[],{timeout:3000,windowsHide:true,maxBuffer:1024})).stdout);this.variant=r.avx2===true?'avx2':'portable';for(const engine of ['speech','qwen'])await fs.access(this.executable(engine));if(this.variant==='avx2'){const gpu=path.join(this.binDir,'som-desktop-qwen-vulkan'+this.suffix());this.gpuPath=await fs.access(gpu).then(()=>gpu,()=>null);}return os.totalmem()>=5e9;}catch{return false;}})();return this.checkPromise;}
  executable(engine){if(!this.variant||!['speech','qwen'].includes(engine))throw Error('Unsupported local runtime');return path.join(this.binDir,`som-desktop-${engine}-${this.variant}`+this.suffix());}
@@ -75,6 +75,18 @@ class LocalModels {
  recheck(engine){this.rechecks??=new Map();if(!this.rechecks.has(engine))this.rechecks.set(engine,(async()=>{const keys=this.keys(engine);try{for(const k of keys)if(!await exact(path.join(this.dir,MODELS[k].name),MODELS[k]))return;while(this.jobs.size)await new Promise(r=>setTimeout(r,200));await this.install(engine,{consent:true,requestId:crypto.randomUUID(),pack:PACK});}catch{/* The normal download button remains available. */}})());return this.rechecks.get(engine);}
  async verified(engine){if(await this.ready(engine))return true;await this.recheck(engine);return this.ready(engine);}
  async handwritingStatus(){for(const m of Object.values(HANDWRITING)){try{if((await fs.lstat(path.join(this.dir,m.name))).size!==m.bytes)return {ready:false};}catch{return {ready:false};}}return {ready:true};}
+ /** The handwriting reader's files, as one download. */
+ async installHandwriting(a){if(a.consent!==true)throw Error('Explicit local model download consent required');return this.fetch('handwriting',a.requestId,async signal=>{const files=Object.values(HANDWRITING),total=files.reduce((n,m)=>n+m.bytes,0);let base=0;for(const m of files){await download(this.dir,m,signal,n=>this.emit({requestId:a.requestId,loaded:base+n,total}));base+=m.bytes;}return this.handwritingStatus();});}
+ /** Local AI was turned off on this computer: stop what is running and delete every model but speech. */
+ async removeModels(){
+  for(const [name,f] of this.fetches)if(name!=='speech')f.controller.abort();for(const [id,c] of this.jobs)if(c.engine==='qwen')c.abort();
+  const gone=this.workers.get('qwen')?.gone||this.leaving?.get('qwen');this.closeEngine('qwen');await Promise.race([gone,new Promise(r=>setTimeout(r,5000))]);
+  for(let i=0;i<100&&([...this.fetches.keys()].some(k=>k!=='speech')||[...this.jobs.values()].some(c=>c.engine==='qwen'));i++)await new Promise(r=>setTimeout(r,50));
+  const models=[MODELS.gemma,MODELS.qwen,...Object.values(HANDWRITING)],names=new Set([...models.flatMap(m=>[m.name,'.partial-'+m.sha.slice(0,16)]),'handwriting-inference.onnx']);
+  const mine=async()=>(await fs.readdir(this.dir).catch(()=>[])).filter(n=>names.has(n)||/^(?:gemma|qwen)-verified-runtime-v1\.json/.test(n)),size=async()=>{let n=0;for(const f of await mine())n+=(await fs.lstat(path.join(this.dir,f)).catch(()=>null))?.size||0;return n;};
+  const before=await size();for(const n of await mine()){checked.delete(path.join(this.dir,n));await fs.rm(path.join(this.dir,n),{force:true}).catch(()=>{});}
+  this.readyCache.delete('qwen');this.rechecks?.delete('qwen');const left=await size();return {freed:before-left,left};
+ }
  async readHandwritingFile(a){const m=Object.hasOwn(HANDWRITING,a.name)?HANDWRITING[a.name]:null;if(!m)throw Error('Unknown handwriting file');if(a.download===true){await download(this.dir,m,AbortSignal.timeout(3600000),loaded=>this.emit({requestId:a.requestId,loaded,total:m.bytes}));await fs.rm(path.join(this.dir,'handwriting-inference.onnx'),{force:true});/* the reader this one replaces */}const file=path.join(this.dir,m.name);if(!await exact(file,m))throw Error('Handwriting reader is not installed');return new Uint8Array(await fs.readFile(file));}
  // A full checksum of 2 GB takes many seconds. Once verified, unchanged files
  // (same inode, size and timestamps) are trusted across restarts.
@@ -85,12 +97,17 @@ class LocalModels {
  async summaryCapability(){const available=await this.capability();return {compiled:available,available:available&&this.admission,runtimeCandidate:available,runtimeBuildVerified:available&&this.admission,modelId:this.text.id,bytes:this.model.bytes,metalCapable:false,gpuVerified:this.gpuUsed===true};}
  async modelStatus(a){if(a.pack!==PACK)throw Error('Only selected speech model supported');const ok=await this.capability()&&await this.verified('speech');return {...SPEECH_ARGS,modelId:PACK,installed:ok,verified:ok,vadVerified:ok,runtimeVerified:ok,backend:BACKEND};}
  async summaryStatus(){const ok=await this.capability()&&await this.verified('qwen');return {modelId:this.text.id,bytes:this.model.bytes,installed:ok,verified:ok,runtimeVerified:ok,backend:BACKEND};}
- async job(id,fn){if(typeof id!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||this.jobs.size)throw Error('Local model operation busy or invalid');const c=new AbortController();this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);}}
+ /** A download, which leaves the engines free for other work. One of each kind at a time. */
+ async fetch(name,id,fn){if(typeof id!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||this.fetches.has(name))throw Error('Local model operation busy or invalid');const controller=new AbortController();this.fetches.set(name,{id,controller});try{return await fn(controller.signal);}finally{this.fetches.delete(name);}}
+ async job(id,fn,engine=null){
+  // The check after a download is short; other work waits for it instead of failing.
+  while(this.testing.size&&!this.testing.has(id))await new Promise(r=>setTimeout(r,200));
+  if(typeof id!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||this.jobs.size)throw Error('Local model operation busy or invalid');const c=new AbortController();c.engine=engine;this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);}}
  async engine(name,signal){if(this.workers.has(name))return this.workers.get(name);
   // The last engine first gives its memory back, or the card looks full.
   await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(Math.max(1,Math.min(16,Math.ceil(os.availableParallelism()/2))))]:[path.join(this.dir,this.model.name)];const gpu=name==='qwen'&&this.gpuPath&&Date.now()>=this.gpuRest;const w=new Worker(gpu?this.gpuPath:this.executable(name),gpu?[...args,'gpu']:args);w.gpu=!!gpu;this.workers.set(name,w);return w;}
  closeEngine(name){const w=this.workers.get(name);if(w){this.workers.delete(name);(this.leaving??=new Map()).set(name,w.gone);w.gone.then(()=>{if(this.leaving.get(name)===w.gone)this.leaving.delete(name);});w.close();}}
- cancel(a){const c=this.jobs.get(a.requestId);if(!c)return {ok:false};c.abort();for(const k of this.workers.keys())this.closeEngine(k);return {ok:true};}
+ cancel(a){const f=[...this.fetches.values()].find(f=>f.id===a.requestId);f?.controller.abort();const c=this.jobs.get(a.requestId);if(!c)return {ok:!!f};c.abort();for(const k of this.workers.keys())this.closeEngine(k);return {ok:true};}
  async speechRun(data,probe=false){const w=await this.engine('speech');const r=await w.run(frame(probe?1:0,data.length),data,180000);if(!r||r.backend!==BACKEND&&!probe)throw Error('Unverified native speech result');return {...r,modelId:PACK,vadVerified:true};}
  // The graphics card first. When there is none with room for the model, or it
  // fails, the same request is answered by the processor. Exit code 5 means the
@@ -104,10 +121,12 @@ class LocalModels {
  async qwenRun(raw,signal=null){const x=qwenInput(raw,this.text.format);return validateSelection(await this.textRun(x,false,signal),x.ids);}
  // The worker exits after a rejected or unfinished generation, so drop it and
  // let the next request start a fresh one.
- async generate(a){const x=textInput(a,this.text.format);return this.job(a.requestId,async signal=>{if(!await this.ready('qwen')||signal.aborted)throw Error('Install the meeting notes model or retry a cancelled request');try{const text=await this.textRun(x,true,signal);return {modelId:this.text.id,verified:true,backend:this.textBackend,text};}catch(e){this.closeEngine('qwen');throw e;}});}
- async install(name,a){if(a.consent!==true)throw Error('Explicit local model download consent required');if(!await this.capability())throw Error('Local runtime unavailable');return this.job(a.requestId,async signal=>{
-  const keys=this.keys(name);const total=keys.reduce((n,k)=>n+MODELS[k].bytes,0);let base=0;for(const k of keys){await download(this.dir,MODELS[k],signal,n=>this.emit({requestId:a.requestId,loaded:base+n,total}));base+=MODELS[k].bytes;}
-  try{this.readyCache.delete(name);if(signal.aborted)throw Error('Cancelled');if(name==='speech'){
+ async generate(a){const x=textInput(a,this.text.format);return this.job(a.requestId,async signal=>{if(!await this.ready('qwen')||signal.aborted)throw Error('Install the meeting notes model or retry a cancelled request');try{const text=await this.textRun(x,true,signal);return {modelId:this.text.id,verified:true,backend:this.textBackend,text};}catch(e){this.closeEngine('qwen');throw e;}},'qwen');}
+ async install(name,a){if(a.consent!==true)throw Error('Explicit local model download consent required');if(!await this.capability())throw Error('Local runtime unavailable');return this.fetch(name,a.requestId,async stop=>{
+  const keys=this.keys(name);const total=keys.reduce((n,k)=>n+MODELS[k].bytes,0);let base=0;for(const k of keys){await download(this.dir,MODELS[k],stop,n=>this.emit({requestId:a.requestId,loaded:base+n,total}));base+=MODELS[k].bytes;}
+  while(this.jobs.size||this.testing.size){if(stop.aborted)throw Error('Cancelled');await new Promise(r=>setTimeout(r,200));}
+  this.testing.add(a.requestId);
+  try{return await this.job(a.requestId,async inner=>{const signal=AbortSignal.any([inner,stop]);try{this.readyCache.delete(name);if(signal.aborted)throw Error('Cancelled');if(name==='speech'){
    const samples=[];for(const [file,bytes,sha] of FIXTURES){const b=await fs.readFile(path.join(this.fixtures,file));if(b.length!==bytes||crypto.createHash('sha256').update(b).digest('hex')!==sha)throw Error('Fixture integrity');samples.push(fixturePCM(b));}
    const quiet=await this.speechRun(Buffer.alloc(64000));if(signal.aborted)throw Error('Cancelled');if(!quiet.silence||quiet.segments.length)throw Error('Actual quiet selftest failed');const voice=await this.speechRun(samples[0]);if(signal.aborted)throw Error('Cancelled');const words=voice.segments.map(x=>x.text).join(' ').toLowerCase();if(voice.silence||!voice.qualityAvailable||!words.includes('meeting')||!words.includes('tomorrow'))throw Error('Actual spoken selftest failed');const probe=await this.speechRun(samples[1],true);if(signal.aborted)throw Error('Cancelled');if(probe.languageCode!=='en'||probe.languageConfidence<.8)throw Error('Actual language probe selftest failed');
   }else{const rows=[{id:'d1',text:'We approved releasing the blue cover.',source:'transcript'},{id:'a1',text:'Aman will test the camera tomorrow.',source:'typed-note'},{id:'q1',text:'Open question: what is the budget?',source:'transcript'}];const r=await this.qwenRun(JSON.stringify(rows),signal);if(!r.decisions.includes('d1')||!r.actions.includes('a1')||!r.questions.includes('q1'))throw Error('Actual grounded summary selftest failed');}
@@ -115,14 +134,14 @@ class LocalModels {
   // The model this one replaces is no longer needed.
   if(name!=='speech'&&this.text.replaces){const old=MODELS[this.text.replaces];await fs.rm(path.join(this.dir,old.name),{force:true}).catch(()=>{});await fs.rm(path.join(this.dir,this.text.replaces+'-verified-runtime-v1.json'),{force:true}).catch(()=>{});}
   const ok=await this.ready(name);return name==='speech'?{...SPEECH_ARGS,modelId:PACK,installed:ok,verified:ok,vadVerified:ok,runtimeVerified:ok,backend:BACKEND}:{modelId:this.text.id,bytes:this.model.bytes,installed:ok,verified:ok,runtimeVerified:ok,backend:BACKEND};
-  }finally{this.closeEngine(name);}
+  }finally{this.closeEngine(name);}},name);}finally{this.testing.delete(a.requestId);}
  });}
  async installModel(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.install('speech',a);}
  async installSummary(a){return this.install('qwen',a);}
  async transcribePCM(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.job(a.requestId,async signal=>{if(!await this.ready('speech')||signal.aborted)throw Error('Install verified selected speech or retry cancelled request');return this.speechRun(pcm(a.pcmBase64));});}
  async probeLanguagePCM(a){if(a.pack!==PACK)throw Error('Only selected speech supported');return this.job(a.requestId,async signal=>{if(!await this.ready('speech')||signal.aborted)throw Error('Install verified selected speech or retry cancelled request');return this.speechRun(pcm(a.pcmBase64,true),true);});}
- async selectSummary(a){return this.job(a.requestId,async signal=>{if(!await this.ready('qwen')||signal.aborted)throw Error('Install the meeting notes model or retry a cancelled request');const selection=await this.qwenRun(a.evidenceJSON,signal);return {modelId:this.text.id,verified:true,backend:this.textBackend,selection};});}
+ async selectSummary(a){return this.job(a.requestId,async signal=>{if(!await this.ready('qwen')||signal.aborted)throw Error('Install the meeting notes model or retry a cancelled request');const selection=await this.qwenRun(a.evidenceJSON,signal);return {modelId:this.text.id,verified:true,backend:this.textBackend,selection};},'qwen');}
  releaseEngine(){this.closeEngine('speech');return {ok:true};}releaseSummary(){this.closeEngine('qwen');return {ok:true};}
- shutdown(){for(const c of this.jobs.values())c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
+ shutdown(){for(const f of this.fetches.values())f.controller.abort();for(const c of this.jobs.values())c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
 }
 module.exports={LocalModels,download,MODELS,TEXT,textModel,HANDWRITING,PACK,QWEN,safeURL,validateSelection,qwenInput,textInput,pcm,exact};
