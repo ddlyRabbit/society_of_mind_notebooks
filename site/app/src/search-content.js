@@ -1,3 +1,4 @@
+import {hasLocalAI,localAIOn} from './local-ai.js';
 import {stripInline} from './text-blocks.js';
 import {entry,normalizeEntries,pdfEntries} from './search-index.js';
 import {sha256} from './library.js';
@@ -62,7 +63,7 @@ function boundedRecognizer(raw,limit=30000){
 }
 // Never downloads a recognizer unless the learner explicitly requests it.
 export async function searchRecognizer(language,signal,{download=false,progress=()=>{}}={}){
- if(signal?.aborted)return null;
+ if(signal?.aborted||hasLocalAI()&&!localAIOn())return null;
  if(onPhone()){
   // The model file may need a full check the first time, so allow it more time.
   let state=await bounded(()=>recognitionStatus(language).catch(()=>({available:false})),signal,60000)||{available:false};

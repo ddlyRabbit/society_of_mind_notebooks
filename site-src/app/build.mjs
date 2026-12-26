@@ -8,31 +8,48 @@ const here=path.dirname(new URL(import.meta.url).pathname),root=path.resolve(her
 const S=JSON.parse(fs.readFileSync(path.join(here,'settings.json'),'utf8')),from=process.argv[2]||root,web=path.join(from,'web');
 fs.rmSync(out,{recursive:true,force:true});fs.cpSync(web,out,{recursive:true});
 // Not used on the web: phone and Microsoft parts, and the handwriting reader's pages.
-for(const f of ['_headers','microsoft-auth-redirect.html','native-pencil-host.js','trocr-worker.mjs','vendor/ocr','vendor/msal-browser-5.32.0.mjs','vendor/msal-redirect-bridge-5.32.0.mjs','vendor/msal-browser-LICENSE.md','vendor/msal-common-LICENSE.md','vendor/apple-signin.png','vendor/apple-signin-white.png'])fs.rmSync(path.join(out,f),{recursive:true,force:true});
+for(const f of ['_headers','trocr-assets.mjs','meeting-runtime-notices','vendor/google-signin-ios.png','vendor/google-signin-ios-dark.png','microsoft-auth-redirect.html','native-pencil-host.js','trocr-worker.mjs','vendor/ocr','vendor/msal-browser-5.32.0.mjs','vendor/msal-redirect-bridge-5.32.0.mjs','vendor/msal-browser-LICENSE.md','vendor/msal-common-LICENSE.md','vendor/apple-signin.png','vendor/apple-signin-white.png'])fs.rmSync(path.join(out,f),{recursive:true,force:true});
+const rel=JSON.parse(fs.readFileSync(path.join(root,'site-src/releases.json'),'utf8')),apps={...Object.fromEntries(['ubuntu','android','ios','mac','windows'].filter(k=>rel[k]).map(k=>[k,rel[k].state==='out'?'out':'soon']))};
 const read=f=>fs.readFileSync(path.join(out,f),'utf8'),write=(f,s)=>fs.writeFileSync(path.join(out,f),s);
-const edit=(f,pairs)=>{let s=read(f);for(const [a,b] of pairs){if(a instanceof RegExp){if(!a.test(s))throw Error(f+' changed, look at this edit again: '+a);s=s.replace(a,b);continue;}if(s.split(a).length!==2)throw Error(f+' changed, look at this edit again: '+a.slice(0,90));s=s.replace(a,()=>b);}write(f,s);};
-// Speech: the engine in speech/dist, one build that every browser with a graphics chip can load.
-const dist=path.join(here,'speech/dist'),spec=Object.fromEntries(['som-web-speech.mjs','som-web-speech.wasm'].map(f=>{const b=fs.readFileSync(path.join(dist,f));return [f,{bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')}];}));
-fs.cpSync(dist,path.join(out,'vendor/meeting-ggml'),{recursive:true});fs.copyFileSync(path.join(here,'speech/web-speech-fit.js'),path.join(out,'src/web-speech-fit.js'));
-const SPEECH={
- 'src/meeting-ggml-model.js':[['GGML_WEBGPU_RELEASE_VERIFIED=false','GGML_WEBGPU_RELEASE_VERIFIED=true'],['webgpu-jspi-graph-v1','webgpu-web-app-v1'],[/GGML_WEBGPU_RUNTIME_FILES=Object\.freeze\(.*\);/,'GGML_WEBGPU_RUNTIME_FILES=Object.freeze('+JSON.stringify(spec)+');']],
- 'src/meeting-ggml-webgpu-gate.js':[["||typeof wasm?.promising!=='function'||typeof wasm?.Suspending!=='function'",''],
-  // The model always works through a whole half-minute window, however short the clip.
-  ['elapsedMs>samples/16*WEBGPU_MAX_WARM_RTF','elapsedMs>30000*WEBGPU_MAX_WARM_RTF']],
- 'src/meeting-ggml-engine.js':[["'som-selected-webgpu'","'som-web-speech'"],
-  [" // The separately patched native Dawn"," if(mod.ccall)for(const [n,k] of [['som_init',0],['som_transcribe',2],['som_probe',2],['som_close',0],['som_gpu_probe',0]])mod['_'+n]=(...a)=>mod.ccall(n,'number',Array(k).fill('number'),a,{async:true});\n // The separately patched native Dawn"]],
- 'src/meeting-ggml-worker.js':[['try{if(chosenBackend===WEBGPU_BACKEND)await testActual(opened);check();','try{check();']],
- 'src/meeting-web-ggml.js':[["let backend=null;if(","const fit=await (await import('./web-speech-fit.js')).webSpeechFit();if(!fit.ok)return {available:false,reason:fit.reason};let backend=null;if("],[/som-selected-webgpu\.(mjs|wasm)/g,'som-web-speech.$1']]
-};
+const edit=(f,pairs)=>{let s=read(f);for(const [a,b] of pairs){if(a instanceof RegExp){a.lastIndex=0;if(!a.test(s))throw Error(f+' changed, look at this edit again: '+a);a.lastIndex=0;s=s.replace(a,b);continue;}if(s.split(a).length!==2)throw Error(f+' changed, look at this edit again: '+a.slice(0,90));s=s.replace(a,()=>b);}write(f,s);};
 const EDITS={
- 'src/app.js':[['const webDrive=standaloneWeb?','const webDrive=globalThis.somWeb?.drive??(standaloneWeb?'],['config:webCloudConfig.google}):null;','config:webCloudConfig.google}):null);']],
+ 'src/app.js':[
+  ['const notebookLock=new NotebookLock(','globalThis.somWebReady=()=>globalThis.somWeb.attach({library,cloud,changed:id=>{if(current?.id===id)void refreshCurrentFromSync();scheduleSync(true);},authority:async id=>{const live=await library.get(id);if(!live||live.deleted||live.trashed||!await notebookLock.canRead(id))throw Error("Not readable now");const auth=await reliability.authority(live);return {doc:live,binding:auth.local?null:auth,lockTokens:[...(live.lockTokens||[])]};}});\nconst notebookLock=new NotebookLock('],['const webDrive=standaloneWeb?','const webDrive=globalThis.somWeb?.drive??(standaloneWeb?'],['config:webCloudConfig.google}):null;','config:webCloudConfig.google}):null);'],
+  [' if(!pencilReady||!currentPage()||busy)return;\n const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;',' if(!currentPage())return;return globalThis.somWeb.noInkText({modal,el,actions,button,close});\n const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;'],
+  [" if(!canEditWorkspace()){blockedEdit();return;}\n if(!currentPage())return;const d=current.id"," return globalThis.somWeb.noInkText({modal,el,actions,button,close});const d=current.id"]],
+ // Recording stays; everything a model would do is pointed at the installed apps.
+ 'src/meeting-section.js':[
+  ["processing:{state:'queued',pack:auto.pack,language:'auto',includeNotes:true,origin:installation}};\n   await save(RECORDINGS,id,meta);captureJournal","};\n   await save(RECORDINGS,id,meta);captureJournal"],
+  [/\.\.\.\(localSpeechAllowed&&auto\.enabled\?/g,'...(localSpeechAllowed&&auto.enabled&&!aiStatus.recordsOnly?'],
+  [/if\(ctx\.createProcessingJournal\)await enqueueMeetingProcessing\(await ctx\.createProcessingJournal\(id\)\);else scheduleAutomatic\(\);/g,''],
+  ['if(retry.length&&aiStatus.ready&&ctx.canWrite())','if(retry.length&&aiStatus.ready&&!aiStatus.recordsOnly&&ctx.canWrite())'],
+  ["summaryHelp=()=>{","summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().length>0,transcript:transcriptLines().length>0});"],
+  ["sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.'","'The transcript appears here once the Notebooks app has written it.'"],
+  ["act(()=>start('in-person',sync))","act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);})"],
+  ["let prepared;try{prepared=await selectOnlineRecording","let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson))return;try{prepared=await selectOnlineRecording"],
+  ["button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));","button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}),globalThis.somWeb.meter());"],
+  // One sender (web-record.js) copies each finished piece to Drive as it is made.
+  ["if(!journal)return onChunk(rec);await journal.putChunk(rec);","if(!journal)return onChunk(rec);await journal.putChunk(rec);if(get(RECORDINGS,id)?.syncAudio)void syncAudio(id);"],
+  [/for\(const chunk of chunks\)\{if\(disposed\|\|signal\?\.aborted\)return;await assert\(\);await audioContext\(id\);const bytes=.*?return;\}\}\n.*?status\.textContent='Audio saved in your selected private cloud\.';/s,"const got=await globalThis.somWeb.sentSoFar(audioScope,id);if(!disposed)status.textContent=!got.ms?'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.':got.left?'Saved in your Google Drive up to '+fmt(got.ms)+'.':'Saved in your Google Drive.';"],
+  ["'Audio remains on this device. '+String(e.message||e).slice(0,140)","'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.'"],
+  ["disposed||busy||get(DELETED,meta.id)||meta.deviceKey!==installation","disposed||busy||await globalThis.somWeb.recordingElsewhere(meta.id)||get(DELETED,meta.id)||meta.deviceKey!==installation"],
+  ["const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);","await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);"],
+  ["'Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.'","globalThis.somWeb.CLOSED"]],
+ 'src/meeting-capture.js':[
+  // The next piece starts before the last one ends, so no word is lost between
+  // them, and every second is drafted (web-record.js) in case the tab closes.
+  [/ begin\(\)\{\n[\s\S]*?\n stopTracks\(\)\{/,()=>fs.readFileSync(path.join(here,'recorder.txt'),'utf8').trimEnd()+'\n stopTracks(){'],
+  ['const {scope,id,consent,docId,sectionId,journal}=options;','const {scope,id,consent,docId,sectionId,journal}=options;let over;globalThis.somWeb?.holdRecording(id,new Promise(r=>over=r));options={...options,onState:s=>{if(!["starting","recording","paused"].includes(s.state))over();return hooks.onState?.(s);},onChunk:c=>hooks.onChunk?.(c)};'],
+  ['export async function beginCapture(options){','export async function beginCapture(options){const hooks=options;']],
+ 'src/tour.js':[
+  ['Ink to text turns the handwriting on the page into typed text, and Undo brings the ink back.','Undo takes back the last stroke.'],["'#cleanInk'","'#pen'"],
+  ['After Stop, the transcript and summary are made on this device: key points, action items, and open questions with blockers.','The sound is saved in your Google Drive as you go. Open the notebook in the Notebooks app and it writes the transcript and summary there.']],
  'src/web-google-drive.js':[
   ['fields=user(permissionId,displayName)','fields=user(permissionId,displayName,emailAddress)'],
   ['makeId=()=>crypto.randomUUID()}={}){','makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{}}={}){'],
   ['return {accountId:u.permissionId,displayName:cleanName(u.displayName)};','onIdentity({email:typeof u.emailAddress===\'string\'?u.emailAddress.slice(0,254):null});return {accountId:u.permissionId,displayName:cleanName(u.displayName)};'],
   // Someone who signed in here before is not asked to choose an account again.
   ["client.requestAccessToken({prompt:mode==='full'?'select_account consent':'select_account',","const known=hint();client.requestAccessToken({prompt:mode==='full'?'select_account consent':known?'':'select_account',...(known?{login_hint:known}:{}),"]],
- ...SPEECH,
  'notebooks-sw.js':[["new URL('index.html',base)","new URL('./',base)"]],
  'notebooks.webmanifest':[['"start_url":"./index.html"','"start_url":"./"']],
  'index.html':[
@@ -41,13 +58,19 @@ const EDITS={
   ['</head><body>','</head><body class="at-door">'+fs.readFileSync(path.join(here,'door.html'),'utf8').trim()+'<div id="appBody" hidden>'],
   ['<script type="module" src="./src/app.js"></script>','</div><script type="module" src="./src/web-gate.js"></script>']]
 };
+for(const f of fs.readdirSync(path.join(here,'without-ai')))fs.copyFileSync(path.join(here,'without-ai',f),path.join(out,f==='trocr.mjs'?f:'src/'+f));
 for(const [f,p] of Object.entries(EDITS))edit(f,p);
 // One mark everywhere: the web app wears the site's own icon.
 for(const [a,b] of [['icon.png','notebooks-192.png'],['icon-512.png','notebooks-512.png']])fs.copyFileSync(path.join(root,'site',a),path.join(out,b));
-fs.copyFileSync(path.join(here,'gate.css'),path.join(out,'gate.css'));fs.copyFileSync(path.join(here,'gate.js'),path.join(out,'src/web-gate.js'));
-write('src/web-cloud-config.js',`// Public identifiers only. Written by site-src/app/build.mjs.\nexport const webCloudConfig=Object.freeze({google:Object.freeze({enabled:${S.signIn},origin:${JSON.stringify(S.origin)},clientId:${JSON.stringify(S.clientId)}}),membership:Object.freeze({enabled:false}),microsoft:Object.freeze({enabled:false})});\n`);
+fs.copyFileSync(path.join(here,'gate.css'),path.join(out,'gate.css'));fs.copyFileSync(path.join(here,'gate.js'),path.join(out,'src/web-gate.js'));fs.copyFileSync(path.join(here,'web-record.js'),path.join(out,'src/web-record.js'));
+write('src/web-cloud-config.js',`// Public identifiers only. Written by site-src/app/build.mjs.\nexport const webCloudConfig=Object.freeze({google:Object.freeze({enabled:${S.signIn},origin:${JSON.stringify(S.origin)},clientId:${JSON.stringify(S.clientId)}}),membership:Object.freeze({enabled:false}),microsoft:Object.freeze({enabled:false})});\nexport const webApps=Object.freeze(${JSON.stringify(apps)});\n`);
+// Leave out every script the web app can't reach, the AI engines above all.
+const seen=new Set(),walk=f=>{f=path.normalize(f);if(seen.has(f)||!fs.existsSync(path.join(out,f)))return;seen.add(f);if(!/\.(js|mjs)$/.test(f))return;for(const m of read(f).matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]|new URL\(\s*['"](\.{1,2}\/[^'"]+\.m?js)['"]/g))walk(path.join(path.dirname(f),m[1]||m[2]));};
+walk('src/web-gate.js');walk('src/notebooks-home.js');
+for(const f of fs.readdirSync(out,{recursive:true}).map(String))if(/^(src|vendor)\/.*\.m?js$|^[^/]+\.mjs$/.test(f)&&!seen.has(path.normalize(f)))fs.rmSync(path.join(out,f));
+for(const f of fs.readdirSync(path.join(out,'src')))if(/ggml|qwen|asr|trocr|vad|native-inference/.test(f))throw Error('An AI part is still in the web app: '+f);
 // The files kept for opening quickly next time: everything small and public.
-const list=fs.readdirSync(out,{recursive:true}).map(String).filter(f=>fs.statSync(path.join(out,f)).isFile()&&!/^notebooks-sw|^vendor\/meeting-ggml\//.test(f)).sort(),lazy=fs.readdirSync(path.join(out,'vendor/meeting-ggml')).map(f=>'vendor/meeting-ggml/'+f).sort(),h=createHash('sha256');
+const list=fs.readdirSync(out,{recursive:true}).map(String).filter(f=>fs.statSync(path.join(out,f)).isFile()&&!/^notebooks-sw/.test(f)).sort(),lazy=[],h=createHash('sha256');
 for(const f of ['notebooks-sw.js',...list,...lazy]){h.update(f+'\0');h.update(fs.readFileSync(path.join(out,f)));}
 write('notebooks-sw-assets.js',`// Written by site-src/app/build.mjs. Public files only.\nconst SHELL_VERSION=${JSON.stringify(h.digest('hex').slice(0,20))};\nconst SHELL_FILES=${JSON.stringify(list.map(f=>f==='index.html'?'./':f),null,1)};\nconst LAZY_SHELL_FILES=${JSON.stringify(lazy)};\n`);
 console.log('web app:',list.length,'files',Math.round(list.reduce((n,f)=>n+fs.statSync(path.join(out,f)).size,0)/1024),'KB');

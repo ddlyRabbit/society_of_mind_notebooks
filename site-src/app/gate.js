@@ -43,10 +43,11 @@ async function enter(){
   const key=await separateStores(c.accountId);
   // Signing out inside the app ends here: back to this screen, with nothing open.
   const leave=async p=>{await drive.adapter.disconnect(p);forget();location.reload();return new Promise(()=>{});};
-  globalThis.somWeb=Object.freeze({account:key,downloads:new URL('../download',document.baseURI).href,
+  const downloads=new URL('../download',document.baseURI).href,W=await import('./web-record.js');W.watch();
+  globalThis.somWeb=Object.freeze({account:key,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,consent:W.consent,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:ui=>W.noInkText(downloads,ui),
    drive:Object.freeze({...drive,adapter:Object.freeze({...drive.adapter,disconnect:leave})})});
   $('appBody').hidden=false;
-  await import('./app.js');
+  await import('./app.js');globalThis.somWebReady();
   door.remove();document.body.classList.remove('at-door');watchSignIn();
  }catch(e){say(String(e?.message||'That did not work. Try again.'),true);go.disabled=other.disabled=false;$('appBody').hidden=true;go.focus();}
 }
