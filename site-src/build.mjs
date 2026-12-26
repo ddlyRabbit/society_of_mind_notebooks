@@ -24,6 +24,8 @@ function release(key){const r=releases[key];
  if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
  return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+// Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
+const marks=new Map(),stamp=h=>h.replace(/\/(?:img|film)\/[\w.-]+\.(?:webp|png|jpg|mp4|webm)/g,u=>{if(!marks.has(u))marks.set(u,hash(fs.readFileSync(path.join(here,'../site',u))));return u+'?'+marks.get(u);});
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,note='',first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>${note?`<p class="small gap">${note}</p>`:''}`;};
@@ -77,7 +79,7 @@ const legal=JSON.parse(read('legal.json')),fill=(k,what)=>{if(legal[k])return es
 const T={legal,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','features','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));
+for(const f of ['home','features','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
