@@ -10,11 +10,15 @@ public class GemmaNativeTest {
     @Test public void onlyPhonesThatCanRunTheModelAreLetIn(){
         // A 12 GB phone reports a little over 11 GB, an 8 GB phone about 7.5.
         assertNull(GemmaNative.unsupported(34,ARM,false,11_400_000_000L,false));
-        assertEquals("memory",GemmaNative.unsupported(34,ARM,false,7_600_000_000L,false));
-        assertNull(GemmaNative.unsupported(34,ARM,false,7_600_000_000L,true));
+        assertNull(GemmaNative.unsupported(34,ARM,false,7_600_000_000L,false));
+        assertEquals("memory",GemmaNative.unsupported(34,ARM,false,5_700_000_000L,false));
+        assertNull(GemmaNative.unsupported(34,ARM,false,5_700_000_000L,true));
         assertEquals("memory",GemmaNative.unsupported(34,ARM,true,11_400_000_000L,false));
         assertEquals("version",GemmaNative.unsupported(25,ARM,false,11_400_000_000L,false));
         assertEquals("processor",GemmaNative.unsupported(34,OLD,false,11_400_000_000L,false));
+    }
+    @Test public void theLargeModelWhereverItFits(){
+        assertEquals("gemma-4-e4b",GemmaNative.choose(11_400_000_000L).id);assertEquals("gemma-4-e2b",GemmaNative.choose(7_600_000_000L).id);
     }
     @Test public void messagesSayWhatToDo(){
         assertTrue(GemmaNative.message("operation:memory").contains("Close a few apps"));

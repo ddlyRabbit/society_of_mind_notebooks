@@ -66,9 +66,9 @@ test('native bridge wiring and bundled fonts are present',async()=>{
  assert.match(android,/@CapacitorPlugin\(name="GemmaNative"\)/);
  for(const method of ['probe','status','install','generate','close']){assert.match(android,new RegExp('public void '+method+'\\('));assert.match(ios,new RegExp('@objc public func '+method+'\\('));}
  // One model, the same bytes, everywhere it is named.
- const {PHONE_MODEL}=await import('../web/src/phone-gemma.js');
- assert.match(android,new RegExp('SIZE='+PHONE_MODEL.bytes+'L'));assert.equal(ios.replaceAll('_','').includes('bytes: Int64 = '+PHONE_MODEL.bytes),true);
- const sha=/SHA="([0-9a-f]{64})"/.exec(android)[1];assert.match(ios,new RegExp(sha));
+ const {SMALL_PHONE_MODEL,PHONE_MODEL}=await import('../web/src/phone-gemma.js');
+ for(const m of [PHONE_MODEL,SMALL_PHONE_MODEL])assert.match(android,new RegExp('new Model\\("'+m.id+'".*, ?'+m.bytes+'L'));assert.equal(ios.replaceAll('_','').includes('bytes: Int64 = '+PHONE_MODEL.bytes),true);
+ const sha=/LARGE=new Model\(.*"([0-9a-f]{64})"/.exec(android)[1];assert.match(ios,new RegExp(sha));
  assert.match(read('android/app/src/main/java/co/societyofmind/notebooks/MainActivity.java'),/registerPlugin\(GemmaNative.class\)/);
  assert.match(read('ios/App/App/SceneDelegate.swift'),/registerPluginInstance\(GemmaNative\(\)\)/);
  assert.match(read('ios/App/App.xcodeproj/project.pbxproj'),/GemmaNative.swift in Sources/);

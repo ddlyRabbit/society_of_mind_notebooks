@@ -49,12 +49,18 @@ import org.json.JSONObject;
  *  Transcripts, notes and handwriting never leave the phone. */
 @CapacitorPlugin(name="GemmaNative")
 public final class GemmaNative extends Plugin {
-    static final String MODEL="gemma-4-e4b",FILE="gemma-4-E4B-it.litertlm",RUNTIME="litert-lm-0.21.0";
-    static final long SIZE=3659530240L;
-    static final String SHA="0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0";
-    static final String URL="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/"+FILE;
-    /** Google lists 12 GB phones for this model. Such a phone reports a little over 11. */
-    static final long MEMORY=10_000_000_000L,TEST_MEMORY=5_500_000_000L,FREE=2_800_000_000L,SPARE=700L*1024*1024;
+    static final String RUNTIME="litert-lm-0.21.0";
+    /** One public file, named exactly. */
+    static final class Model{
+        final String id,file,sha,url;final long size,free;
+        Model(String id,String name,String revision,String sha,long size,long free){this.id=id;this.file=name+".litertlm";this.sha=sha;this.size=size;this.free=free;
+            this.url="https://huggingface.co/litert-community/"+name+"-litert-lm/resolve/"+revision+"/"+file;}
+    }
+    static final Model LARGE=new Model("gemma-4-e4b","gemma-4-E4B-it","28299f30ee4d43294517a4ac93abd6163412f07f","0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",3659530240L,2_800_000_000L);
+    static final Model SMALL=new Model("gemma-4-e2b","gemma-4-E2B-it","c6a1202a829ddd234650c1adaebfa7215c935c8b","3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415",2481831936L,1_800_000_000L);
+    /** Google lists 12 GB phones for the large model and 8 GB for the small one. A phone
+     *  reports somewhat less than it was sold with. */
+    static final long MEMORY=10_000_000_000L,SMALL_MEMORY=6_800_000_000L,TEST_MEMORY=5_500_000_000L,SPARE=700L*1024*1024;
     private static final long IDLE_SECONDS=20,GPU_SECONDS=120;
     private final ScheduledExecutorService watch=Executors.newSingleThreadScheduledExecutor();
     private final Object lock=new Object();
@@ -62,6 +68,7 @@ public final class GemmaNative extends Plugin {
     private final OkHttpClient downloader=new OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false).connectTimeout(30,TimeUnit.SECONDS).readTimeout(60,TimeUnit.SECONDS).build();
     private final Map<String,Session> sessions=new HashMap<>();
+    private Model model=LARGE;
     private Session active;
     private GemmaEngine engine;
     private boolean destroyed;
@@ -75,6 +82,7 @@ public final class GemmaNative extends Plugin {
     private interface Work{JSObject run(Session s)throws Exception;}
 
     @Override public void load(){
+        model=choose(totalMemory());
         engine=new GemmaEngine(model(),dir());
         memoryWatch=new ComponentCallbacks2(){
             @Override public void onTrimMemory(int level){if(level==TRIM_MEMORY_RUNNING_CRITICAL||level>=TRIM_MEMORY_BACKGROUND)onLowMemory();}
@@ -92,15 +100,21 @@ public final class GemmaNative extends Plugin {
     }
     private void later(Runnable r,long seconds){try{worker.schedule(r,seconds,TimeUnit.SECONDS);}catch(RejectedExecutionException ignored){}}
     private File dir(){return new File(getContext().getNoBackupFilesDir(),"gemma-v1");}
-    private File model(){return new File(dir(),FILE);}
-    private File partial(){return new File(dir(),FILE+".partial");}
+    private File model(){return new File(dir(),model.file);}
+    private File partial(){return new File(dir(),model.file+".partial");}
     private AtomicFile receipt(){return new AtomicFile(new File(dir(),"verified.json"));}
 
-    /** Null when this phone can run the model, otherwise why it cannot. */
+    /** The large model wherever it fits; a phone keeps the same one from then on. */
+    static Model choose(long memory){return memory>=MEMORY?LARGE:SMALL;}
+    /** Null when this phone can run its model, otherwise why it cannot. */
     static String unsupported(int sdk,String[] abis,boolean lowRam,long memory,boolean testBuild){
         if(sdk<26)return "version";
         if(!Arrays.asList(abis).contains("arm64-v8a")&&!Arrays.asList(abis).contains("x86_64"))return "processor";
-        return lowRam||memory<(testBuild?TEST_MEMORY:MEMORY)?"memory":null;
+        return lowRam||memory<(testBuild?TEST_MEMORY:SMALL_MEMORY)?"memory":null;
+    }
+    private long totalMemory(){
+        ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);if(am==null)return 0;
+        ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();am.getMemoryInfo(m);return m.totalMem;
     }
     private String unsupported(){
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);if(am==null)return "memory";
@@ -110,14 +124,14 @@ public final class GemmaNative extends Plugin {
     private void memoryCheck(){
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();am.getMemoryInfo(m);
-        if(m.lowMemory||m.availMem<FREE)throw NativeModelPolicy.failure("memory");
+        if(m.lowMemory||m.availMem<model.free)throw NativeModelPolicy.failure("memory");
     }
     private JSObject row(boolean ready,String backend){
-        JSObject r=new JSObject();r.put("modelId",MODEL);r.put("bytes",SIZE);r.put("runtime",RUNTIME);
+        JSObject r=new JSObject();r.put("modelId",model.id);r.put("bytes",model.size);r.put("runtime",RUNTIME);
         r.put("installed",ready);r.put("verified",ready);r.put("backend",backend);return r;
     }
     @PluginMethod public void probe(PluginCall call){
-        String reason=unsupported();JSObject r=new JSObject();r.put("modelId",MODEL);r.put("bytes",SIZE);
+        String reason=unsupported();JSObject r=new JSObject();r.put("modelId",model.id);r.put("bytes",model.size);
         r.put("available",reason==null);r.put("reason",reason);call.resolve(r);
     }
     /** The receipt names the exact file, so the 3.7 GB are not read again each time. */
@@ -129,13 +143,13 @@ public final class GemmaNative extends Plugin {
         }catch(Exception e){return null;}
     }
     private String stamp(){
-        File f=model();if(!f.isFile()||NativeFiles.isSymbolicLink(f)||f.length()!=SIZE)throw NativeModelPolicy.failure("digest");
-        return RUNTIME+":"+SHA+":"+f.lastModified();
+        File f=model();if(!f.isFile()||NativeFiles.isSymbolicLink(f)||f.length()!=model.size)throw NativeModelPolicy.failure("digest");
+        return RUNTIME+":"+model.sha+":"+f.lastModified();
     }
     private void submit(PluginCall call,Work task){
         String id=call.getString("session");String reason=unsupported();
         if(reason!=null){call.reject("Gemma 4 is not available on this phone ("+reason+")");return;}
-        if(id==null||!id.matches("[A-Za-z0-9_-]{16,80}")||!MODEL.equals(call.getString("modelId"))){call.reject("Invalid request");return;}
+        if(id==null||!id.matches("[A-Za-z0-9_-]{16,80}")||!model.id.equals(call.getString("modelId"))){call.reject("Invalid request");return;}
         final Session s;
         synchronized(lock){
             if(destroyed){call.reject("Gemma 4 is closed");return;}
@@ -204,14 +218,14 @@ public final class GemmaNative extends Plugin {
     }
 
     private boolean exact(File file,Session s)throws Exception{
-        if(!file.isFile()||NativeFiles.isSymbolicLink(file)||file.length()!=SIZE)return false;
+        if(!file.isFile()||NativeFiles.isSymbolicLink(file)||file.length()!=model.size)return false;
         MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] block=new byte[1024*1024];
         try(InputStream in=new FileInputStream(file)){for(int got;(got=in.read(block))!=-1;){s.check();digest.update(block,0,got);}}
         StringBuilder hex=new StringBuilder();for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
-        return SHA.contentEquals(hex);
+        return model.sha.contentEquals(hex);
     }
     private void progress(Session s,long loaded){
-        JSObject e=new JSObject();e.put("session",s.id);e.put("loaded",loaded);e.put("total",SIZE);notifyListeners("modelProgress",e);
+        JSObject e=new JSObject();e.put("session",s.id);e.put("loaded",loaded);e.put("total",model.size);notifyListeners("modelProgress",e);
     }
     private static boolean allowed(HttpUrl u){
         return u!=null&&"https".equals(u.scheme())&&u.port()==443&&u.username().isEmpty()&&u.password().isEmpty()&&NativeModelPolicy.allowedHost(u.host());
@@ -220,11 +234,11 @@ public final class GemmaNative extends Plugin {
     private void download(Session s)throws Exception{
         s.stage="gemma-download-storage";File d=dir(),temp=partial();
         if(!d.mkdirs()&&!d.isDirectory())throw NativeModelPolicy.failure("storage");
-        if(temp.length()>SIZE)temp.delete();
+        if(temp.length()>model.size)temp.delete();
         long have=temp.length();
-        if(new StatFs(d.getAbsolutePath()).getAvailableBytes()<SIZE-have+SPARE)throw NativeModelPolicy.failure("storage");
-        HttpUrl url=HttpUrl.get(URL);
-        for(int redirects=0;have<SIZE;redirects++){
+        if(new StatFs(d.getAbsolutePath()).getAvailableBytes()<model.size-have+SPARE)throw NativeModelPolicy.failure("storage");
+        HttpUrl url=HttpUrl.get(model.url);
+        for(int redirects=0;have<model.size;redirects++){
             s.stage="gemma-download-redirect";s.check();if(redirects>5||!allowed(url))throw NativeModelPolicy.failure("redirect-denied");
             s.stage="gemma-download-connect";
             Request.Builder request=new Request.Builder().url(url).header("Accept-Encoding","identity");
@@ -236,11 +250,11 @@ public final class GemmaNative extends Plugin {
                 if(!response.isSuccessful())throw NativeModelPolicy.failure("http-"+response.code());
                 if(body==null)throw NativeModelPolicy.failure("missing-body");
                 boolean more=response.code()==206;if(!more)have=0;
-                if(body.contentLength()>=0&&body.contentLength()!=SIZE-have)throw NativeModelPolicy.failure("response-length");
+                if(body.contentLength()>=0&&body.contentLength()!=model.size-have)throw NativeModelPolicy.failure("response-length");
                 s.stage="gemma-download-body";byte[] block=new byte[262144];long last=have;
                 try(InputStream in=body.byteStream();FileOutputStream out=new FileOutputStream(temp,more)){
                     for(int got;(got=in.read(block))!=-1;){
-                        s.check();if(have+got>SIZE)throw NativeModelPolicy.failure("oversize");out.write(block,0,got);have+=got;
+                        s.check();if(have+got>model.size)throw NativeModelPolicy.failure("oversize");out.write(block,0,got);have+=got;
                         if(have-last>=8*1024*1024){last=have;progress(s,have);}
                     }
                     out.getFD().sync();
@@ -249,9 +263,9 @@ public final class GemmaNative extends Plugin {
             }finally{s.download=null;}
         }
         s.stage="gemma-download-integrity";
-        if(have!=SIZE)throw new java.io.IOException("Incomplete download");
+        if(have!=model.size)throw new java.io.IOException("Incomplete download");
         if(!exact(temp,s)){temp.delete();throw NativeModelPolicy.failure("digest");}
-        s.stage="gemma-download-commit";s.check();receipt().delete();NativeFiles.replace(temp,model());progress(s,SIZE);
+        s.stage="gemma-download-commit";s.check();receipt().delete();NativeFiles.replace(temp,model());progress(s,model.size);
     }
 
     /** The model counts as ready only after it has done both jobs correctly here. */

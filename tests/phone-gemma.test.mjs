@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PHONE_MODEL,PhoneGemma,probePhoneGemma,chatParts,selectionRequest,readSelection,readingRequest,readingText,phoneReason} from '../web/src/phone-gemma.js';
+import {SMALL_PHONE_MODEL,PHONE_MODEL,PhoneGemma,probePhoneGemma,chatParts,selectionRequest,readSelection,readingRequest,readingText,phoneReason} from '../web/src/phone-gemma.js';
 import {grammarRegex} from '../web/src/grammar-regex.js';
 import {draftRequest,keyPointRequest,translationRequest,readDraft,chatPrompt} from '../web/src/meeting-compose.js';
 const row={modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,installed:true,verified:true,backend:'gpu'};
@@ -32,7 +32,7 @@ test('a line is one line, a selection may be several',()=>{
  assert.equal(readingText(' None. '),'');assert.equal(readingText('None of them came'),'None of them came');
 });
 test('a phone that cannot run the model says why and offers no download',async()=>{
- for(const [platform,reason,words] of [['android','memory',/12 GB/],['ios','memory',/iPhone/],['android','version',/newer version/],['android','processor',/processor/],['android','odd',/could not be started/]]){
+ for(const [platform,reason,words] of [['android','memory',/8 GB/],['ios','memory',/iPhone/],['android','version',/newer version/],['android','processor',/processor/],['android','odd',/could not be started/]]){
   const p=await probePhoneGemma({cap:cap({probe:async()=>({available:false,reason,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes})},platform)});
   assert.equal(p.available,false);assert.equal(p.create,undefined);assert.match(p.reason,words);
  }
@@ -49,4 +49,11 @@ test('stopping cancels this session on the phone and a late answer is dropped',a
  let finish,closed;const ctl=new AbortController(),model=new PhoneGemma({signal:ctl.signal,cap:cap({generate:()=>new Promise(r=>finish=r),close:async a=>{closed=a.session;}})});
  const run=model.generate({prompt:chatPrompt('a','b'),grammar:'root ::= "YES"\n'});await new Promise(r=>setTimeout(r));await assert.rejects(model.status(),/busy/);ctl.abort();await assert.rejects(run,{name:'AbortError'});await Promise.resolve();
  assert.equal(closed,model.session);finish({...row,text:'YES'});await assert.rejects(model.status(),{name:'AbortError'});
+});
+test('an 8 GB Android phone uses the smaller file, and keeps drawings out of the text',async()=>{
+ const asked=[],small={modelId:SMALL_PHONE_MODEL.id,bytes:SMALL_PHONE_MODEL.bytes},done={...small,installed:true,verified:true,backend:'gpu'};let kind='DRAWING';
+ const c=cap({probe:async()=>({...small,available:true}),status:async()=>done,generate:async a=>{asked.push(a);return {modelId:small.modelId,verified:true,backend:'gpu',text:a.regex==='WORDS|DRAWING'?kind:'Call Maya'};}});
+ const p=await probePhoneGemma({cap:c});assert.equal(p.bytes,SMALL_PHONE_MODEL.bytes);assert.equal(p.name,'Gemma 4 E2B');
+ const m=new PhoneGemma({cap:c});assert.equal(await m.readHandwriting('x','en-US'),'');kind='WORDS';assert.equal(await m.readHandwriting('x','en-US'),'Call Maya');
+ assert.equal(asked.length,3);assert.ok(asked.every(a=>a.modelId===SMALL_PHONE_MODEL.id));m.stop();
 });
