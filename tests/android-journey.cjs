@@ -6,8 +6,10 @@ const {_android}=require('../desktop/node_modules/playwright-core'),{execFileSyn
 process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
 const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- const [device]=await _android.devices();device.setDefaultTimeout(30000);let page;const errors=[];
- const start=async()=>{adb('shell','am','force-stop',APP);adb('shell','am','start','-W','-n',APP+'/.MainActivity');for(let i=0;;i++)try{page=await (await device.webView({pkg:APP})).page();break;}catch(e){if(i>10)throw e;await sleep(1500);}
+ let device,page;const errors=[],within=(p,ms,what)=>Promise.race([p,sleep(ms).then(()=>{throw Error(what+' took too long');})]);
+ // A fresh connection each time: an old one still offers the web view of the app that was just stopped.
+ const start=async()=>{await device?.close();adb('shell','am','force-stop',APP);await sleep(1000);adb('shell','am','start','-W','-n',APP+'/.MainActivity');
+  for(let i=0;;i++)try{[device]=await _android.devices();device.setDefaultTimeout(30000);page=await within(device.webView({pkg:APP}).then(v=>v.page()),40000,'Reaching the app');break;}catch(e){J.log('  '+e.message.split('\n')[0]);await device?.close().catch(()=>{});if(i>5)throw e;await sleep(1500);}
   page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached',timeout:60000});await sleep(1500);};
  const memory=()=>{const m=/TOTAL PSS:\s*(\d+)/.exec(adb('shell','dumpsys','meminfo',APP));J.log('  memory in use',m?Math.round(m[1]/1024)+' MB':'?');};
  let failed;try{await start();
