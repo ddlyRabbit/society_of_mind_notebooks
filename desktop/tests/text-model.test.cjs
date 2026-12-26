@@ -91,3 +91,8 @@ test('a status check elsewhere in the app does not stop the model that is workin
  // The person's own Stop still stops it at once.
  const a=id(),stopped=m.generate({requestId:a,prompt:chat('A','B'),grammar:'g'});while(!m.workers.size)await new Promise(r=>setTimeout(r,10));m.cancel({requestId:a});await assert.rejects(stopped);assert.equal(m.workers.size,0);
 }));
+test('an engine check that failed once is asked again, not remembered until the next start',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-probe-'));try{const m=new LocalModels({dir,binDir:dir,fixtures:dir,text:'gemma'});assert.equal(await m.capability(),false);
+  const put=(n,t)=>fs.writeFile(path.join(dir,n),'#!/usr/bin/env node\n'+t,{mode:0o755});await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');const v=process.platform==='darwin'?'metal':'avx2';await put('som-desktop-speech-'+v,'');await put('som-desktop-qwen-'+v,'');
+  assert.equal(await m.capability(),os.totalmem()>=5e9);}finally{await fs.rm(dir,{recursive:true,force:true});}
+});

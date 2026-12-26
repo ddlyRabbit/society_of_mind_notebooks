@@ -11,3 +11,11 @@ test('opaque chosen roots, scoped immutable sync, symlink and cross-root rejecti
  }finally{await fs.rm(d,{recursive:true,force:true});}
 });
 test('unsigned/tampered/mismatched platform release manifest fails closed',()=>{const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519'),platform=process.platform==='win32'?'windows':'linux',architecture=platform==='windows'?'x64':'amd64',artifactName=platform==='windows'?'Notebooks-1.2.0-windows-x64.exe':'Notebooks-1.2.0-ubuntu-amd64.deb',fp='a'.repeat(64);const c={publicKey:publicKey.export({type:'spki',format:'pem'}),signerFingerprint:fp,approvedDownloadHosts:['example.com']};const r={platform,architecture,channel:'direct',version:'1.2.0',build:2,appId:'co.societyofmind.notebooks',artifactName,url:'https://example.com/'+artifactName,sizeBytes:1234,sha256:'b'.repeat(64),signerFingerprint:fp,verification:{signature:'verified',publishedBytes:'verified'}};const env=x=>{const b=Buffer.from(JSON.stringify(x));return {payload:b.toString('base64'),signature:crypto.sign(null,b,privateKey).toString('base64')}};assert.equal(verifyManifest(env(r),c,'1.0.0').version,'1.2.0');assert.equal(verifyManifest(env(r),c,'1.2.0'),null);assert.throws(()=>verifyManifest({...env(r),signature:'x'},c,'1.0.0'));assert.throws(()=>verifyManifest(env({...r,platform:'macos'}),c,'1.0.0'));assert.throws(()=>verifyManifest(env({...r,url:'https://example.com.evil/'+artifactName}),c,'1.0.0'));});
+test('a damaged folder list is set aside and the app still opens',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-grants-')),store=path.join(dir,'folder-grants.json');
+ try{for(const bad of ['','{"half":','{"not":"a list"}']){
+  await fs.writeFile(store,bad);const w=new Workspace({dir,dialog:{},shell:{},window:()=>null});await w.init();assert.equal(w.folders.size,0);
+  assert.ok(!(await fs.readdir(dir)).includes('folder-grants.json'));await w.save();const again=new Workspace({dir,dialog:{},shell:{},window:()=>null});await again.init();assert.equal(again.folders.size,0);await fs.rm(store);}
+ assert.equal((await fs.readdir(dir)).filter(n=>n.startsWith('folder-grants.json.damaged-')).length,3);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

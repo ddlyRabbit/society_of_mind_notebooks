@@ -38,6 +38,8 @@ const state=(page,name)=>page.evaluate(async name=>{
  const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title===name);if(!doc)return null;const ink=await InkStore.open();
  return {objects:doc.objects.map(o=>o.text||o.kind),strokes:(await ink.getPage(doc.id,doc.pages[0].id)).length,pages:doc.pages.length};
 },name);
+/** Presses something in the list. A list that closes meanwhile, because the last notebook has just opened, is opened again. */
+async function inList(page,target){for(let i=0;;i++)try{await library(page);await target.click({timeout:6000});return;}catch(e){if(i>4)throw e;}}
 /** Notes made in an earlier version, to be found again in the new one. An older
  * version has other screens, so there the notes are saved the way it saves them. */
 async function seed(page,{older=false}={}){
@@ -93,15 +95,15 @@ async function aiUntil(page,done,minutes){
 async function speechArrives(page,{minutes=30}={}){log('PASS transcription downloaded by itself and was checked, waited',await aiUntil(page,/Transcription is ready/,minutes),'s');}
 /** The notes and handwriting models, with the button beside sign-in. */
 async function installAI(page,{minutes=60}={}){
- await library(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text here \(/,minutes),'s');
+ await inList(page,page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}));log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text here \(/,minutes),'s');
 }
 /** Off: the person is told what goes, and it goes. gone() looks on the disk. */
 async function localAIOff(page,gone){
- await library(page);await page.locator('#localAIPanel input').click();const dialog=page.locator('#dialog');await dialog.getByRole('button',{name:'Turn off and delete'}).waitFor();const said=await dialog.textContent();assert.match(said,/This deletes .* frees about [\d.]+ GB/);await shot(page,'local-ai-off-question');
+ await inList(page,page.locator('#localAIPanel input'));const dialog=page.locator('#dialog');await dialog.getByRole('button',{name:'Turn off and delete'}).waitFor();const said=await dialog.textContent();assert.match(said,/This deletes .* frees about [\d.]+ GB/);await shot(page,'local-ai-off-question');
  await dialog.getByRole('button',{name:'Turn off and delete'}).click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
 }
 async function localAIOn(page,{minutes=60}={}){
- await library(page);assert.match(await aiText(page),/Off\. Meetings/);await page.locator('#localAIPanel input').click();const dialog=page.locator('#dialog');await dialog.getByRole('button',{name:'Turn on and download'}).click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text here \(/,minutes),'s');
+ await library(page);assert.match(await aiText(page),/Off\. Meetings/);await inList(page,page.locator('#localAIPanel input'));const dialog=page.locator('#dialog');await dialog.getByRole('button',{name:'Turn on and download'}).click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text here \(/,minutes),'s');
 }
 /** Everything a meeting needs. Version 1.0.1 had one button for it, in the meeting itself. */
 async function models(page,bar,minutes,writes=true){
@@ -127,7 +129,7 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
 async function connectDrive(page){
- await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
+ await inList(page,page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}));
  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
 }
 /** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in
