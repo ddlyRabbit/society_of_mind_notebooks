@@ -32,6 +32,7 @@ import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} fr
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf} from './objects.js';
 import {createAgreement,askForAgreement} from './agreement.js';
+import {onPhone} from './phone-gemma.js';
 import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
 import {installPencilAdapter} from './native-pencil-adapter.js';
@@ -528,7 +529,7 @@ function sortDocs(list){const {by,desc}=sorting,k=by==='created'?'createdAt':'up
 function showSort(){for(const b of document.querySelectorAll('[data-sort]')){const on=b.dataset.sort===sorting.by,name={name:'Name',created:'Created',modified:'Modified'}[b.dataset.sort];b.setAttribute('aria-pressed',String(on));b.textContent=name+(on?sorting.desc?' ↓':' ↑':'');b.title=on?'Reverse the order':'Sort by '+(b.dataset.sort==='name'?'name':'date '+b.dataset.sort);}}
 for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{const by=b.dataset.sort;sorting={by,desc:sorting.by===by?!sorting.desc:by!=='name'};try{localStorage.setItem(SORT_KEY,JSON.stringify(sorting));}catch{}renderLibrary();};
 function renderLibrary(){
- renderFolders();showSort();
+ renderFolders();showSort();showExportSize();
  const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';row.append(x);}list.append(row);};
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
@@ -1106,7 +1107,7 @@ $('paperStyle').onclick=()=>{if(!canEditWorkspace()||pendingOpen||!pencilReady||
 function exportPdfMenu(){
  if(!current||busy||pendingOpen)return;const doc=current,scope=select([['all','Whole document'],['current','Current page'],['selection','Selected pages']]),range=input('');range.placeholder='1, 3-5';const rangeField=field('Page numbers or ranges',range);rangeField.hidden=true;scope.onchange=()=>{rangeField.hidden=scope.value!=='selection';};
  const format=select([['flattened','Exactly as it looks here'],['editable','Notes editable in other PDF apps']]);
- modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button('Save PDF',async()=>{
+ modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button(onPhone()?'Prepare PDF':'Save PDF',async()=>{
   const selection=scope.value==='all'?await usedPages(doc):scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value);await preparePdfExport(doc,{selection,mode:format.value});
  },'primary')));
 }
@@ -1139,14 +1140,15 @@ async function preparePdfExport(doc,{selection,mode}){
    finally{closePdfProgress(sendController);}
   };
   const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Ready.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
-  await deliver('save');
+  // A phone offers saving and sharing; elsewhere the file is simply saved.
+  if(onPhone())showPreparedPdf();else await deliver('save');
  }catch(e){if(signal.aborted)toast('Export cancelled.');else throw e;}
  finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
 }
 $('exportPDF').onclick=exportPdfMenu;
 // Everything in the library as one zip of PDFs, in the library's own folders.
 let exportJob=null;
-const exportStatus=text=>{const p=$('exportStatus');p.hidden=!text;p.textContent=text||'';$('exportAll').textContent=exportJob?'Stop export':'Export all';};
+const exportStatus=text=>{const p=$('exportStatus');p.hidden=!text;p.textContent=text||'';showExportSize();};
 /** Every page up to the last one in use. The empty page a notebook keeps ready is not exported. */
 async function usedPages(doc){
  if(doc.type!=='notebook')return null;const used=new Set((await ink.pageIds(inkDocumentId(doc))).map(String));for(const o of doc.objects||[])used.add(o.pageId);
@@ -1155,6 +1157,9 @@ async function usedPages(doc){
 }
 /** Roughly how large the zip becomes: PDFs and pictures as stored, about 60 KB for a written page. */
 const exportEstimate=list=>list.reduce((n,d)=>n+(d.type==='pdf'?Number(d.size)||0:d.pages.length*6e4)+(d.objects||[]).reduce((m,o)=>m+(Number(o.assetSize||o.bytes)||0),0),0);
+const exportSize=list=>{const n=exportEstimate(list);return n<1e6?'under 1 MB':'about '+sizeText(n);};
+/** The size stands beside Export all, so it is known before the press. */
+function showExportSize(){const list=docs.filter(d=>!isCoursePdf(d)&&!d.lockMasked&&d.pages);$('exportAll').textContent=exportJob?'Stop export':'Export all'+(list.length?' · '+exportSize(list):'');}
 async function exportLibrary(){
  if(exportJob){exportJob.abort();return;}const controller=exportJob=new AbortController(),{signal}=controller;exportStatus('Preparing…');
  try{
@@ -1167,7 +1172,7 @@ async function exportLibrary(){
    if(d.type==='pdf'){bytes=await library.bytes(id)||await file(d);if(!d.objects?.length&&!(await ink.pageIds(inkDocumentId(d))).length&&!sectionsFor(d).some(s=>Object.keys(s.records||{}).length))return bytes;}
    return exportAnnotated(d,bytes,ink,()=>{},(doc,o)=>sync.ensureAsset(doc.id,o),{selection:await usedPages(d),mode:'flattened',signal,authorize:()=>check(id)});
   };
-  const about='About '+sizeText(Math.max(1e6,exportEstimate(list)));exportStatus(about);
+  const about=exportSize(list).replace(/^./,c=>c.toUpperCase());exportStatus(about);
   const now=new Date(),day=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
   const r=await exportEverything({docs:list,folderName:d=>folderUI.folderFor(d)||null,render,original:async d=>d.type==='pdf'?await library.bytes(d.id):null,native,signal,name:'Notebooks '+day+'.zip',onProgress:(n,total,title)=>exportStatus(n<total?about+' · '+(n+1)+' of '+total+' · '+title:'Choose where to save the zip…')});
   exportJob=null;const names=a=>a.slice(0,4).join(', ')+(a.length>4?' and '+(a.length-4)+' more':''),notes=[];

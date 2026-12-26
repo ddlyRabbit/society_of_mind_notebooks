@@ -20,7 +20,7 @@ const EDITS={
   ["if(!hasPrimaryLanguage())languageDialog();",""],
   ["if(!embedded&&!tour.open&&!tour.seen()&&current","if(false&&current"],
   ["'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'","'Ready.'"],
-  ["  showPreparedPdf();\n }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.')","  await deliver('save');\n }catch(e){if(signal.aborted)toast('Export cancelled.')"],
+  ["else await deliver('save');\n }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.')","else await deliver('save');\n }catch(e){if(signal.aborted)toast('Export cancelled.')"],
   ["el('p',selectedInk.length+' strokes selected. Drag inside the selection to move it, or resize here.'),field('Scale (%)',amount)","field('Scale (%)',amount)"],
   ["'Hides this folder in Notebooks on all your devices. It does not encrypt the files in your Drive. A forgotten password cannot be recovered.'","'Hides the folder. Doesn’t encrypt it. A forgotten password can’t be recovered.'"],
   ["'Protected. It locks when you close Notebooks, or with the lock button.'","'Protected.'"],
@@ -49,12 +49,9 @@ const EDITS={
   ["const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);","await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);"],
   ["'Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.'","globalThis.somWeb.CLOSED"]],
  'src/meeting-capture.js':[
-  // Where the browser can't write AAC, plain MP4 means Opus inside MP4, which
-  // fewer players read than WebM. MP4 without a named sound format comes last.
-  ["'audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'","'audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'"],
-  // The next piece starts before the last one ends, so no word is lost between
-  // them, and every second is drafted (web-record.js) in case the tab closes.
-  [/ begin\(\)\{\n[\s\S]*?\n stopTracks\(\)\{/,()=>fs.readFileSync(path.join(here,'recorder.txt'),'utf8').trimEnd()+'\n stopTracks(){'],
+  // Every second is drafted (web-record.js) in case the tab closes.
+  ["bytesSoFar+=event.data.size;parts.push(event.data);","bytesSoFar+=event.data.size;parts.push(event.data);globalThis.somWeb?.part({id:this.id,index,startMs:start,mime,...(this.source?{source:this.source}:{})},event.data);"],
+  ["await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);","await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);globalThis.somWeb?.partDone(this.id,index);"],
   ['const {scope,id,consent,docId,sectionId,journal}=options;','const {scope,id,consent,docId,sectionId,journal}=options;let over;globalThis.somWeb?.holdRecording(id,new Promise(r=>over=r));options={...options,onState:s=>{if(!["starting","recording","paused"].includes(s.state))over();return hooks.onState?.(s);},onChunk:c=>hooks.onChunk?.(c)};'],
   ['export async function beginCapture(options){','export async function beginCapture(options){const hooks=options;']],
  // Only Chromium browsers can share a tab's sound.
