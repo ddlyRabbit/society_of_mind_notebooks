@@ -1,0 +1,47 @@
+pass desktop Community is in the top bar
+pass desktop reading never contacts Google
+pass desktop signing in keeps what was typed
+pass desktop two boxes, both empty
+pass desktop one is not enough
+pass desktop typed code stays text
+pass desktop an address becomes a link
+pass desktop a visitor can read it and change nothing
+pass desktop someone else comments
+pass desktop edits a comment
+pass desktop stays signed in
+pass desktop marks solved and edits
+pass desktop the list shows solved and one comment
+pass desktop search looks in comments too
+pass desktop back and forward work
+pass desktop the owner locks and hides
+pass desktop list accessibility 
+pass desktop post accessibility 
+pass desktop fits the screen
+pass desktop an account can be deleted, asked once
+pass desktop its posts are gone
+pass desktop no errors 
+pass desktop talks only to this site and Google
+pass phone Community is in the top bar
+pass phone reading never contacts Google
+pass phone signing in keeps what was typed
+pass phone two boxes, both empty
+pass phone one is not enough
+pass phone typed code stays text
+pass phone an address becomes a link
+pass phone a visitor can read it and change nothing
+pass phone someone else comments
+pass phone edits a comment
+pass phone stays signed in
+pass phone marks solved and edits
+pass phone the list shows solved and one comment
+pass phone search looks in comments too
+pass phone back and forward work
+pass phone the owner locks and hides
+pass phone list accessibility 
+pass phone post accessibility 
+pass phone fits the screen
+pass phone an account can be deleted, asked once
+pass phone its posts are gone
+pass phone no errors 
+pass phone talks only to this site and Google
+0 failures
