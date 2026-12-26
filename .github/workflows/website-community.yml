@@ -21,12 +21,12 @@ jobs:
         working-directory: site-src
       - name: Point the names at this machine
         run: |
-          echo "WRANGLER=$PWD/site-src/node_modules/.bin/wrangler" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"; echo "CERT=$RUNNER_TEMP/c.pem" >> "$GITHUB_ENV"; echo "KEY=$RUNNER_TEMP/k.pem" >> "$GITHUB_ENV"; mkdir -p "$RUNNER_TEMP/out"
+          echo "WRANGLER=$(ls -d "$PWD"/node_modules/.bin/wrangler "$PWD"/site-src/node_modules/.bin/wrangler 2>/dev/null | head -1)" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"; echo "CERT=$RUNNER_TEMP/c.pem" >> "$GITHUB_ENV"; echo "KEY=$RUNNER_TEMP/k.pem" >> "$GITHUB_ENV"; mkdir -p "$RUNNER_TEMP/out"
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com" 2>/dev/null
           echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
       - if: matrix.engine == 'chromium'
-        run: node site-src/community/check.mjs 2>&1 | tee "$OUT/server.txt"
+        run: node site-src/community/check.mjs 2>&1 | tee "$OUT/server.txt"; exit ${PIPESTATUS[0]}
         shell: bash
       - if: always()
         run: node site-src/community/ui.mjs ${{ matrix.engine }}
