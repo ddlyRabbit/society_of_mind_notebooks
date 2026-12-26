@@ -5,7 +5,17 @@ on:
 permissions:
   contents: write
 jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get install -yq ffmpeg >/dev/null
+          bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: talk, path: '${{ runner.temp }}/talk.wav'}
   web:
+    needs: voice
     runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 25
     strategy:
@@ -27,10 +37,11 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then echo "127.0.0.1 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts; echo TLS_PORT=443 >> "$GITHUB_ENV"; exit 0; fi
           echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
-      - if: matrix.part == 'record'
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then brew install -q ffmpeg python@3.12 >/dev/null 2>&1 || true; else sudo apt-get install -yq ffmpeg >/dev/null; fi
-          bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
+      - uses: actions/download-artifact@v4
+        with: {name: talk, path: '${{ runner.temp }}'}
+      - name: Give the test machine a sound card
+        if: matrix.part == 'record' && runner.os == 'Linux'
+        run: sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
       - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
         env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
       - if: always()

@@ -7,7 +7,7 @@ const b=await kind.launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_dur
 // Firefox and WebKit test builds have no microphone file to play: a spoken track stands in.
 const said=voice?fs.readFileSync(voice).toString('base64'):'';
 const mic=`(()=>{const need=${E!=='chromium'};if(!need)return;const data='${said}';let ctx,buf;navigator.mediaDevices??Object.defineProperty(navigator,'mediaDevices',{value:new EventTarget()});
- navigator.mediaDevices.getUserMedia=async()=>{ctx=new AudioContext();await ctx.resume();const d=ctx.createMediaStreamDestination();if(data){buf??=Uint8Array.from(atob(data),c=>c.charCodeAt(0));const s=ctx.createBufferSource();s.buffer=await ctx.decodeAudioData(buf.buffer.slice(0));s.loop=true;s.connect(d);s.start();}else{const o=ctx.createOscillator();o.connect(d);o.start();}globalThis.testMic=d.stream;return d.stream;};})()`;
+ navigator.mediaDevices.getUserMedia=async()=>{ctx=new AudioContext();void ctx.resume();const d=ctx.createMediaStreamDestination();if(data){buf??=Uint8Array.from(atob(data),c=>c.charCodeAt(0));const s=ctx.createBufferSource();s.buffer=await ctx.decodeAudioData(buf.buffer.slice(0));s.loop=true;s.connect(d);s.start();}else{const o=ctx.createOscillator();o.connect(d);o.start();}globalThis.testMic=d.stream;return d.stream;};})()`;
 const sizes={desktop:{viewport:{width:1280,height:860}},phone:E==='firefox'?{viewport:{width:390,height:844}}:devices[E==='webkit'?'iPhone 14':'Pixel 7']};
 for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.life=3600;G.calls=[];G.odd=[];G.offline=false;const tag=size,errs=[],outside=new Set();
  const c=await b.newContext({...opt,ignoreHTTPSErrors:true,...(E==='chromium'?{permissions:['microphone']}:{})});await c.addInitScript(mic);c.on('request',r=>{const h=new URL(r.url()).hostname;if(h&&!['notebooks.societyofmind.co','accounts.google.com','www.googleapis.com'].includes(h))outside.add(h);});
@@ -19,6 +19,7 @@ for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.li
  let p;const shot=n=>p.screenshot({path:`${OUT}/rec-${E}-${size}-${n}.png`});
  // What this browser holds: every piece, in order.
  const pieces=()=>p.evaluate(async()=>{const db=await new Promise((o,n)=>{const r=indexedDB.open('som-meeting-audio-v1');r.onsuccess=()=>o(r.result);r.onerror=()=>n(r.error);});const rows=await new Promise(o=>{const r=db.transaction('chunks').objectStore('chunks').getAll();r.onsuccess=()=>o(r.result);});db.close();return rows.map(({bytes,...x})=>({...x,b64:btoa(Array.from(new Uint8Array(bytes),v=>String.fromCharCode(v)).join(''))}));});
+ const state=async()=>log('info '+tag+' recorder '+JSON.stringify(await p.evaluate(async()=>{const m=await import('/app/src/meeting-capture.js'),a=m.activeCapture(),i=document.querySelector('#recordingIndicator');return {none:!a,invalidated:a?.invalidated,closed:a?.capture.closed,status:a?.capture.status(),body:document.body.className,indicator:{hidden:i.hidden,shown:getComputedStyle(i).display,text:i.innerText},said:document.querySelector('.meeting-status')?.innerText};}).catch(e=>e.message)));
  const secs=t=>{const m=/(?:(\d+):)?(\d+):(\d\d)/.exec(t||'');return m?(+m[1]||0)*3600+ +m[2]*60+ +m[3]:-1;};
  try{
   p=await open();log('info '+tag+' formats '+await p.evaluate(()=>globalThis.MediaRecorder?['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus'].filter(x=>MediaRecorder.isTypeSupported(x)).join(', '):'no MediaRecorder'));
@@ -34,7 +35,7 @@ for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.li
   ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),tag+' fits while recording');
   ok(await until(()=>audio().length>=1,35000),tag+' the first piece is in Drive while still recording');
   // Another notebook, and the recording goes on.
-  await drawer(p);await p.locator('#newNotebook').click();await p.waitForTimeout(1200);await settle(p);const had=audio().length;ok(await until(()=>audio().length>had,35000),tag+' keeps recording and sending from another notebook');await shot('4-elsewhere');
+  await drawer(p);await p.locator('#newNotebook').click();await p.waitForTimeout(1200);await settle(p);const had=audio().length;ok(await until(()=>audio().length>had,35000),tag+' keeps recording and sending from another notebook');await shot('4-elsewhere');await state();
   await p.getByRole('button',{name:'Open recording notebook'}).click();await p.locator('.meeting-live').waitFor();
   // The connection goes for a while.
   G.offline=true;await p.waitForTimeout(17000);const off=audio().length;ok(await p.locator('.meeting-live').isVisible(),tag+' keeps recording with no internet');G.offline=false;ok(await until(()=>audio().length>off,45000),tag+' catches up once the internet is back');
@@ -62,7 +63,7 @@ for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.li
    await p.locator('.meeting-bar').first().getByRole('button',{name:/online meeting/}).click();const live=await p.locator('.meeting-live').waitFor({timeout:15000}).then(()=>true,()=>false);if(!live)log('info online: '+await p.locator('.meeting-status').innerText());else{await p.waitForTimeout(18000);await shot('10-online');await p.locator('.meeting-bar').first().getByRole('button',{name:'Stop'}).click();ok(await until(()=>audio().length>=count+4,40000),'online meeting: both sides are in Drive, '+(audio().length-count)+' pieces');const o=(await pieces()).filter(x=>x.source);log('info online pieces '+o.map(x=>x.source+' '+x.startMs+'+'+x.durationMs).join(', '));ok(o.some(x=>x.source==='remote')&&o.some(x=>x.source==='microphone'),'online meeting: the call and the microphone are kept apart');}
   }else ok(!await p.getByRole('button',{name:/online meeting/}).isVisible(),tag+' offers no online recording where the browser cannot do it');
   ok(!outside.size,tag+' talks only to this site and Google '+[...outside]);ok(!G.odd.length,tag+' no odd requests '+G.odd.slice(0,4).join(' | '));
- }catch(e){ok(false,tag+' stopped: '+e.message.slice(0,600)+' odd '+G.odd.slice(0,3));await shot('stopped').catch(()=>{});log('info '+await p?.locator('.meeting-workspace').innerText().catch(()=>''));}
+ }catch(e){ok(false,tag+' stopped: '+e.message.slice(0,600)+' odd '+G.odd.slice(0,3));await shot('stopped').catch(()=>{});await state().catch(()=>{});log('info '+await p?.locator('.meeting-workspace').innerText().catch(()=>''));}
  for(const x of new Set(errs))ok(/401|404|Failed to load resource|ERR_|NetworkError|CORS|access control|network connection was lost|Could not connect/i.test(x)||/service.?worker|SSL|certificate/i.test(x),tag+' '+x);
  await c.close();await new Promise(r=>setTimeout(r,2500));}
 await b.close();stop();log(bad+' failures');process.exit(bad?1:0);
