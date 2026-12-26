@@ -1,11 +1,11 @@
 {
   "name": "som-notebooks",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
-  "description": "Private notebook and PDF workspace (desktop test candidate)",
+  "description": "A private notebook for handwriting, PDFs and meetings",
   "author": {
     "name": "Society of Mind",
-    "email": "notebooks-maintainer@example.invalid"
+    "email": "ddlyRabbit@users.noreply.github.com"
   },
   "homepage": "https://societyofmind.co/",
   "main": "src/main.cjs",
@@ -75,7 +75,7 @@
         "deb"
       ],
       "category": "Education",
-      "maintainer": "Society of Mind <notebooks-maintainer@example.invalid>",
+      "maintainer": "Society of Mind <ddlyRabbit@users.noreply.github.com>",
       "icon": "src/icon.png",
       "artifactName": "Notebooks-${version}-ubuntu-amd64.deb"
     },

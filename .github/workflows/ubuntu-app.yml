@@ -1,11 +1,24 @@
 name: Ubuntu app
 # Builds the .deb, installs it as a person would, updates the previous build with
 # notes in it, and runs a whole day in the app with the real models.
+# From main, with "publish" ticked, the package that passed all of it goes on GitHub.
 on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', '.github/workflows/ubuntu-app.yml']
   pull_request:
     branches: [main, 'dot/**']
     paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', 'tests/journey.cjs', 'tests/fixtures/**', '.github/workflows/ubuntu-app.yml']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Put the tested package on the releases page
+        type: boolean
+        default: false
+      notes:
+        description: What is new, in plain words
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -16,6 +29,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    environment: ${{ inputs.publish && github.ref == 'refs/heads/main' && 'notebooks-android-direct-release' || '' }}
     defaults: {run: {working-directory: desktop}}
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +47,12 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev
           python3 scripts/build-native.py --private-tester --jobs 4
+      # Google's sign-in file for installed apps. It is kept out of the public code.
+      - name: Add Google Drive sign-in, when it is set up
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        env: {CLIENT: '${{ secrets.GOOGLE_DESKTOP_CLIENT_JSON }}'}
+        run: |
+          if [ -n "$CLIENT" ]; then printf '%s' "$CLIENT" > google-client.json; node -e "const {cleanClient}=require('./src/google-drive.cjs');cleanClient(require('fs').readFileSync('google-client.json','utf8'))"; else echo '::warning::Google Drive sign-in is not set up; this package leaves it off'; fi
       - run: npm run pack:linux
         env: {CSC_IDENTITY_AUTO_DISCOVERY: 'false'}
       - name: Check the package
@@ -41,7 +61,12 @@ jobs:
           deb="$(ls dist/Notebooks-*-ubuntu-amd64.deb)"; dpkg-deb -I "$deb"
           names="$(dpkg-deb -c "$deb" | awk '{print $6}')"
           for f in som-desktop-speech-avx2 som-desktop-qwen-avx2 som-desktop-qwen-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
-          ! grep -E '\.(gguf|ggml|onnx)$|google-client\.json' <<< "$names"
+          ! grep -E '\.(gguf|ggml|onnx|pem|p12|jks|keystore|env)$' <<< "$names"
+          if [ -f google-client.json ]; then grep -q '/google-client\.json$' <<< "$names"; else ! grep 'google-client\.json' <<< "$names"; fi
+          dpkg-deb -x "$deb" /tmp/unpacked
+          # No keys, no test recordings, nobody's folder names.
+          ! grep -rIlE 'PRIVATE KEY-----|gh[ps]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{30}' /tmp/unpacked
+          ! grep -rlE '/home/(runner|claude|abhinav)[a-z0-9]*/' /tmp/unpacked/opt/Notebooks/resources/native-bin /tmp/unpacked/opt/Notebooks/resources/web /tmp/unpacked/opt/Notebooks/resources/app.asar
           (cd dist && sha256sum Notebooks-*.deb | tee SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -96,3 +121,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: ubuntu-journey, path: /home/runner/shots}
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: [build, journey]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write}
+    env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: ubuntu-deb, path: new}
+      - run: |
+          set -euo pipefail
+          cd new; sha256sum -c SHA256SUMS
+          deb="$(ls Notebooks-*-ubuntu-amd64.deb)"; version="$(dpkg-deb -f "$deb" Version)"; tag="notebooks-ubuntu-$version"
+          printf '%s\n' "$NOTES" > ../notes.md
+          gh release create "$tag" "$deb" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Ubuntu $version" --notes-file ../notes.md --draft
+          mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$deb" "../back/$deb"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          cd ..; curl -fsSL --retry 5 -o public.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deb"; cmp public.deb "new/$deb"
