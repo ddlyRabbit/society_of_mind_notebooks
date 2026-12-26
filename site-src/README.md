@@ -139,3 +139,7 @@ Download each file signed out and compare its checksum before you link it.
 - **Before payments open:** a full postal address in `legal.json`, and how to pay, cancel and get a refund in the terms.
 - **By 14 May 2027,** when the main part of the DPDP Act starts: the notice in the languages of the Constitution's Eighth Schedule, and a decision on the one-year record that rule 8(3) of the DPDP Rules asks for.
 - **When Android comes out:** the Society of Mind account in the privacy policy.
+
+## The reMarkable film
+
+`site/film/film-remarkable.*` and its still are cut from an animation the owner made, not captured. `media.py` clears both folders, so keep a copy before running it.

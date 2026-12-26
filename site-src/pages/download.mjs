@@ -8,6 +8,6 @@ export const body=({facts,release,check,file,releases,anyOut,win,esc})=>`
 <article id="ios"><h2>iPhone and iPad</h2><div>${releases.ios.note?`<p>${esc(releases.ios.note)}</p>`:'<p>With Apple Pencil.</p>'}</div><div>${release('ios')}</div></article>
 <article id="web"><h2>Web app</h2><div><p>Chrome, Edge, Firefox and Safari, with your Google account. Write, paste PDF links and record to your own Drive. The AI is in the installed apps.</p></div><div>${facts.web==='open'?'<a class="btn" href="/app/">Open web app</a>':'<p class="state">Coming soon</p>'}</div></article>
 <article id="mac"><h2>Mac</h2><div><p>With transcripts and summaries on your Mac.</p></div><div><p class="state">Coming soon</p></div></article>
-<article id="remarkable"><h2>reMarkable</h2><div><p>The paper tablet.</p></div><div><p class="state">Coming soon</p></div></article>
+<article id="remarkable"><h2>reMarkable</h2><div><p>For reMarkable 1 and 2. Installs over USB.</p></div><div><p class="state">Coming soon</p></div></article>
 <article id="windows"><h2>Windows</h2><div><p>${facts.web==='open'?'Use the web app for now.':'After the Mac.'}</p></div><div><p class="state">Coming later</p></div></article>
 </div></section>`;
