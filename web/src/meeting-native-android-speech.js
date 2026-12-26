@@ -72,7 +72,8 @@ export class NativeAndroidSpeech{
   this.session=crypto.randomUUID();this.abort=()=>this.stop();signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.stop();
  }
  assert(){if(this.closed||this.signal?.aborted)throw invalid();}
- async request(method,pack,payload,timeout=180000){
+ // Half a minute of speech can take a slow phone several minutes; the limit is for work that hangs.
+ async request(method,pack,payload,timeout=900000){
   this.assert();if(this.busy)throw Error('Native speech busy');this.busy=true;let timer;
   try{const stopped=new Promise((_,reject)=>this.reject=reject);const timed=new Promise((_,reject)=>timer=setTimeout(()=>{this.stop();reject(Error('Local speech timed out; recording retained'));},timeout));
    const data=await Promise.race([this.plugin[method]({session:this.session,pack,...payload}),stopped,timed]);this.assert();return data;
