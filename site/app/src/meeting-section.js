@@ -63,7 +63,7 @@ export async function mount(root,ctx){
  const get=(col,id)=>records[col]?.[id];const items=col=>Object.entries(records[col]||{});
  const save=async(col,id,value)=>{await assert(true);if(disposed)throw Error('Notebook closed');await ctx.putRecord(col,validId(id),value,get(col,id)??null);if(disposed)return;records[col]??={};records[col][id]=structuredClone(value);};
  const refreshRecords=async()=>{await assert(true);await ctx.refresh?.();await assert(true);records=structuredClone(ctx.records||records);};
- const report=e=>{if(!disposed&&!signal?.aborted)status.textContent=String(e?.message||e).slice(0,220);};
+ const report=e=>{if(!disposed&&!signal?.aborted)status.textContent=globalThis.somWeb.plain(e).slice(0,220);};
  async function act(fn,{rendered=true}={}){if(busy||disposed)return;busy=true;status.textContent='';try{await fn();}catch(error){report(error);}finally{busy=false;if(rendered&&!disposed)render();}}
  const wrap=el('section',null,'meeting-workspace'),status=el('p','','meeting-status'),body=el('div',null,'meeting-body');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
@@ -264,7 +264,7 @@ export async function mount(root,ctx){
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
     const more=finished().length>0;bar.append(button(more?'● Resume':'● Record',()=>act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);}),{disabled:busy||!capture.available,primary:true}));
-    if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson))return;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
+    if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson,true))return;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
     const file=el('input');file.type='file';file.accept='audio/*,.m4a,.wav,.ogg,.webm,.mp3';file.hidden=true;file.onchange=()=>{const chosen=file.files?.[0];file.value='';if(chosen)void act(()=>importAudio(chosen));};
     if(reader&&!reader.ready)bar.append(button('Read my handwriting · '+Math.round(reader.bytes/1e6)+' MB, once',()=>act(installReader),{disabled:busy}));
     bar.append(file,button('Import audio',()=>nativeImport.available?void act(importNativeAudio):appleAudioImport?void act(()=>importAudio(null)):file.click(),{disabled:busy}));

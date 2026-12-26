@@ -19,6 +19,7 @@ const EDITS={
   [" if(!canEditWorkspace()){blockedEdit();return;}\n if(!currentPage())return;const d=current.id"," return globalThis.somWeb.noInkText({modal,el,actions,button,close});const d=current.id"]],
  // Recording stays; everything a model would do is pointed at the installed apps.
  'src/meeting-section.js':[
+  ["status.textContent=String(e?.message||e).slice(0,220);};","status.textContent=globalThis.somWeb.plain(e).slice(0,220);};"],
   ["processing:{state:'queued',pack:auto.pack,language:'auto',includeNotes:true,origin:installation}};\n   await save(RECORDINGS,id,meta);captureJournal","};\n   await save(RECORDINGS,id,meta);captureJournal"],
   [/\.\.\.\(localSpeechAllowed&&auto\.enabled\?/g,'...(localSpeechAllowed&&auto.enabled&&!aiStatus.recordsOnly?'],
   [/if\(ctx\.createProcessingJournal\)await enqueueMeetingProcessing\(await ctx\.createProcessingJournal\(id\)\);else scheduleAutomatic\(\);/g,''],
@@ -26,7 +27,7 @@ const EDITS={
   ["summaryHelp=()=>{","summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().length>0,transcript:transcriptLines().length>0});"],
   ["sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.'","'The transcript appears here once the Notebooks app has written it.'"],
   ["act(()=>start('in-person',sync))","act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);})"],
-  ["let prepared;try{prepared=await selectOnlineRecording","let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson))return;try{prepared=await selectOnlineRecording"],
+  ["let prepared;try{prepared=await selectOnlineRecording","let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson,true))return;try{prepared=await selectOnlineRecording"],
   ["button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));","button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}),globalThis.somWeb.meter());"],
   // One sender (web-record.js) copies each finished piece to Drive as it is made.
   ["if(!journal)return onChunk(rec);await journal.putChunk(rec);","if(!journal)return onChunk(rec);await journal.putChunk(rec);if(get(RECORDINGS,id)?.syncAudio)void syncAudio(id);"],
@@ -41,6 +42,8 @@ const EDITS={
   [/ begin\(\)\{\n[\s\S]*?\n stopTracks\(\)\{/,()=>fs.readFileSync(path.join(here,'recorder.txt'),'utf8').trimEnd()+'\n stopTracks(){'],
   ['const {scope,id,consent,docId,sectionId,journal}=options;','const {scope,id,consent,docId,sectionId,journal}=options;let over;globalThis.somWeb?.holdRecording(id,new Promise(r=>over=r));options={...options,onState:s=>{if(!["starting","recording","paused"].includes(s.state))over();return hooks.onState?.(s);},onChunk:c=>hooks.onChunk?.(c)};'],
   ['export async function beginCapture(options){','export async function beginCapture(options){const hooks=options;']],
+ // Only Chromium browsers can share a tab's sound.
+ 'src/meeting-online-capture.js':[["return !mobile&&typeof","return !mobile&&navigator.userAgentData&&typeof"]],
  'src/tour.js':[
   ['Ink to text turns the handwriting on the page into typed text, and Undo brings the ink back.','Undo takes back the last stroke.'],["'#cleanInk'","'#pen'"],
   ['After Stop, the transcript and summary are made on this device: key points, action items, and open questions with blockers.','The sound is saved in your Google Drive as you go. Open the notebook in the Notebooks app and it writes the transcript and summary there.']],

@@ -38,20 +38,20 @@ function layout(p,body){
 ${p.id==='404'?'<meta name="robots" content="noindex">':`<link rel="canonical" href="${url}">`}
 <meta name="theme-color" content="#F1DAC3" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#131419" media="(prefers-color-scheme:dark)">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Notebooks by Society of Mind"><meta property="og:title" content="${esc(p.share||p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${share}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Notebooks: one long notebook that stays yours, beside a hand-drawn Moon"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="preload" href="/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/${cssName}">
 ${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
 </head>
 <body class="p-${bodyId}">
 <a class="skip" href="#main">Skip to the page</a>
-<header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon-64.png" width="32" height="32" alt="">Notebooks</a>
+<header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a>
 <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
 <nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
 <main id="main" tabindex="-1">
 ${body.trim()}
 </main>
-<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon-64.png" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Every screen on this site is the real app, filled with made-up notes. This site sets no cookies and loads nothing from anyone else.</p></div>
+<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Every screen on this site is the real app, filled with made-up notes. This site sets no cookies and loads nothing from anyone else.</p></div>
 <ul aria-label="Pages">${[...nav,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li><li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li><li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Font licences</a></li></ul></div></footer>
 <script src="/${jsName}" defer data-root></script>

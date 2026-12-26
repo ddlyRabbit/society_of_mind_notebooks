@@ -33,7 +33,10 @@ export function noInkText(downloads,{modal,el:make,actions,button,close}){
 }
 
 // ---- Before the first recording in a meeting.
-export const consent=ask=>ask('Before you record',[el('p','Tell everyone in the meeting that you’re recording, and check that they’re fine with it.'),el('p','The sound is saved in this browser as you go, and in your own Google Drive.')],[['Cancel',()=>false],['Everyone knows, record',()=>true,true]]);
+export const consent=(ask,online)=>ask('Before you record',[el('p','Tell everyone in the meeting that you’re recording, and check that they’re fine with it.'),el('p','The sound is saved in this browser as you go, and in your own Google Drive.'),...(online?[el('p','Next, your browser asks what to share. Pick the tab with your meeting and switch on its audio.')]:[])],[['Cancel',()=>false],['Everyone knows, record',()=>true,true]]);
+
+/** A browser's own error, in words that say what to do. */
+export function plain(e){const n=e?.name;return n==='NotAllowedError'?'Your browser didn’t allow that. Allow the microphone for this site, then try again.':n==='NotFoundError'?'No microphone was found. Connect one and try again.':n==='NotReadableError'?'Another app is using the microphone. Close it and try again.':n==='AbortError'?'Nothing was recorded.':n==='QuotaExceededError'?'This browser is out of space. Free some space and try again.':String(e?.message||e);}
 
 // ---- Every second of sound is written down at once, so a closed tab, a crash or
 // a flat battery costs a second or two and not the piece being recorded.

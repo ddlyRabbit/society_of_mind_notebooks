@@ -41,5 +41,5 @@ for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.de
   ok(!outside.size,tag+' talks only to this site and Google '+[...outside]);ok(!G.odd.length,tag+' no odd requests '+G.odd.slice(0,4).join(' | '));
  }catch(e){ok(false,tag+' stopped: '+e.message.slice(0,500)+' odd '+G.odd.slice(0,3));await shot('stopped').catch(()=>{});}
  for(const x of new Set(errs))ok(/401|404/.test(x)||/service.?worker|SSL|certificate/i.test(x),tag+' '+x);
- await c.close();}
+ await c.close();await new Promise(r=>setTimeout(r,2500));}
 await b.close();stop();log(bad+' failures');process.exit(bad?1:0);
