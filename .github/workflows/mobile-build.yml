@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mobile-checks-${{ github.ref }}
+  group: mobile-build-checks-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   web-tests:
