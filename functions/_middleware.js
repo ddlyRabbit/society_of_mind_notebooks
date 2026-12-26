@@ -15,6 +15,6 @@ export async function onRequest({request, next}) {
   if (page.status !== 200 || !/text\/html/.test(page.headers.get('content-type') || '')) return page;
   const out = new Headers(page.headers);
   for (const h of ['etag', 'last-modified', 'content-length', 'content-encoding', 'accept-ranges']) out.delete(h);
-  out.set('cache-control', 'private, no-cache');
+  out.set('cache-control', 'private, no-cache, no-transform');
   return new Response(request.method === 'HEAD' ? null : priced(await page.text(), request.cf?.country), {status: 200, headers: out});
 }

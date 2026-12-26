@@ -79,6 +79,7 @@ fs.writeFileSync(path.join(out,'licences.txt'),'Fonts on this site\n\n'+fs.readd
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
 // place the speech model comes from. Notes and speech have nowhere else to go.
 const APP_CSP=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client","style-src 'self' 'unsafe-inline'","img-src 'self' data: blob:","font-src 'self' data:","media-src 'self' blob: data:","connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/","frame-src 'self' blob: https://accounts.google.com/gsi/","worker-src 'self' blob:","object-src 'none'","base-uri 'self'","form-action 'none'","frame-ancestors 'none'"].join('; ');
+// no-transform keeps Cloudflare from adding its visitor counter to our pages. The two priced pages get it in functions/_middleware.js.
 fs.writeFileSync(path.join(out,'_headers'),`/*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
@@ -106,7 +107,9 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-https://:project.pages.dev/*
+${['/app/','/features','/how-it-works','/privacy','/download'].map(p=>`${p}
+  Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
+`).join('')}https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
