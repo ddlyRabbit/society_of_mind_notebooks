@@ -1,0 +1,25 @@
+name: Drawing speed
+on:
+  push:
+    branches: [website-draw]
+permissions:
+  contents: write
+jobs:
+  draw:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{engine: chromium, os: macos-15}, {engine: webkit, os: macos-15}, {engine: firefox, os: macos-15}, {engine: chromium, os: ubuntu-24.04}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest && npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site-src
+      - run: node site-src/app/check/draw.mjs ${{ matrix.engine }}
+        env: {OUT: '${{ runner.temp }}/out'}
+      - run: |
+          git config --global user.name 'github-actions[bot]'; git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cd "$RUNNER_TEMP/out"; git init -q -b x; git add -A; git commit -qm "Drawing speed"; git remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"; git push -qf origin "x:website-draw-${{ matrix.engine }}-${{ runner.os }}"
