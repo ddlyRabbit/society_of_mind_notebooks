@@ -18,7 +18,8 @@ async function skipTour(page,tries=8){const skip=page.locator('.tour').getByRole
 async function notebook(page,name){
  for(let i=0;;i++)try{await library(page);await page.locator('#newNotebook').click({timeout:6000});break;}catch(e){if(i>3)throw e;}
  await skipTour(page);
- await ready(page);await page.locator('#docName').fill(name);await page.locator('#docName').press('Enter');await page.waitForTimeout(400);
+ await ready(page);await page.locator('#docName').fill(name);await page.locator('#docName').press('Enter');
+ await page.waitForFunction(async n=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).some(d=>d.title===n);},name);await page.waitForTimeout(400);
 }
 async function open(page,name){await library(page);const row=page.locator('#documents .document strong',{hasText:RegExp('^'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$')}).first();
  // The list is drawn again when the library has been read; a row can be replaced under the pointer.
