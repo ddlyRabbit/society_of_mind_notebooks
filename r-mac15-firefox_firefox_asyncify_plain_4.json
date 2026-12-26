@@ -1,0 +1,51 @@
+{
+ "label": "r-mac15-firefox_firefox_asyncify_plain_4",
+ "engine": "asyncify",
+ "threads": 4,
+ "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0",
+ "conn": {
+  "type": null,
+  "effective": null,
+  "save": null
+ },
+ "dip": "/plain",
+ "caps": {
+  "isolated": false,
+  "cores": 3,
+  "jspi": "function",
+  "gpu": true
+ },
+ "tries": [
+  true
+ ],
+ "adapter": {
+  "vendor": "",
+  "arch": "",
+  "desc": "",
+  "fallback": false,
+  "f16": true,
+  "maxBuf": 2147483644,
+  "maxBind": 2147483644
+ },
+ "store": {
+  "how": "createWritable",
+  "ms": 8713
+ },
+ "err": [
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory",
+  "ggml_backend_load_best: failed to enumerate : No such file or directory"
+ ],
+ "init": 1009,
+ "version": "162.0.1 PAGE CRASHED stopped after 6 min",
+ "peakProcessMB": 1225
+}
