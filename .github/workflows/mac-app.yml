@@ -15,9 +15,11 @@ jobs:
   # The Macs here have 7 GB of memory, too little for Gemma. ubuntu-app.yml tries the same
   # engine and page with it on a computer with 16 GB.
   mac:
+    # The builder skips even the Mac's own free signature on a pull request unless told. No
+    # certificate is involved.
     runs-on: macos-15
     timeout-minutes: 120
-    env: {PROFILE: /tmp/notebooks-profile, SHOTS: /tmp/shots, AUDIO: /tmp/meeting.wav, SOM_DESKTOP_EXECUTABLE: /Applications/Notebooks.app/Contents/MacOS/Notebooks}
+    env: {PROFILE: /tmp/notebooks-profile, SHOTS: /tmp/shots, AUDIO: /tmp/meeting.wav, SOM_DESKTOP_EXECUTABLE: /Applications/Notebooks.app/Contents/MacOS/Notebooks, CSC_FOR_PULL_REQUEST: 'true'}
     defaults: {run: {working-directory: desktop}}
     steps:
       - uses: actions/checkout@v4
