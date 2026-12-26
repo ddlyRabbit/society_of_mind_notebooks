@@ -97,6 +97,7 @@ pdf+=text('use this on Saturday!',.62,.292,.044,color=RED,width=W)
 pdf+=[circle((.334,.640),.037,color=RED,width=.0030)]
 pdf+=text('Tycho. The rays start here',.60,.722,.040,color=BLUE,width=W)+arrow((.595,.713),(.375,.652),BLUE)
 scene['pdf']=pdf
+scene['paper']=text('try this with our photos',.385,.1615,.044,width=.0024)  # on the pasted paper
 json.dump(scene,open('scene.json','w'),separators=(',',':'),ensure_ascii=False)
 for n,p in(('p1',p1),('p2',p2)):preview(p['strokes'],n+'.png',700)
 preview(live,'live.png',700)

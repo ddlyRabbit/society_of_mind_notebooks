@@ -29,10 +29,10 @@ const part=process.argv[2],exe=process.env.APP,wav=process.env.WAV;
   mark('saved');await film.frame(page,30);await shot(page,'desk-link-saved');log('documents',await page.locator('#documents').innerText());
   const doc=page.locator('#documents .document',{hasText:paper.id.replace(/v\d+$/,'')}).first();if(await doc.count()){await doc.click();}await L.ready(page);mark('open');await L.drawer(page,false);for(let i=0;i<6;i++){await sleep(100);await film.frame(page);}await sleep(900);
   // The author's e-mail address is left out of the picture.
-  await page.evaluate(()=>{const n=document.createElement('div');n.style.cssText='position:fixed;left:112px;top:603px;width:300px;height:26px;z-index:50;pointer-events:none;background:'+(getComputedStyle(document.querySelector('#pageFrame')).backgroundColor.replace('rgba(0, 0, 0, 0)','')||'#fdfdfd');document.body.append(n);});await film.glide(page,wide,16);await film.frame(page,24);
+  await page.evaluate(()=>{const n=document.createElement('div');n.style.cssText='position:fixed;left:112px;top:603px;width:300px;height:26px;z-index:50;pointer-events:none;background:#fff';document.body.append(n);});await film.glide(page,wide,16);await film.frame(page,24);
   await shot(page,'desk-link-open');mark('write');await page.locator('#highlighter').click().catch(async e=>log('marker',e.message.slice(0,80)));const b=await page.locator('#inkCanvas').boundingBox(),v=page.viewportSize()||{width:1280,height:800};log('canvas',b);
   const y=247,x0=b.x+b.width*.2,x1=b.x+b.width*.8;await page.mouse.move(x0,y);await page.mouse.down();for(let i=1;i<=40;i++){await page.mouse.move(x0+(x1-x0)*i/40,y+Math.sin(i/5)*1.5);if(i%2===0)await film.frame(page);}await page.mouse.up();await sleep(500);
-  await page.locator('#pen').click();const cx=b.x+b.width*.9,cy=y+30;await page.mouse.move(cx,cy);await page.mouse.down();for(let i=1;i<=24;i++){await page.mouse.move(cx+(i<9?i*2:16+(i-8)*3),cy+(i<9?i*3:24-(i-8)*4));if(i%2===0)await film.frame(page);}await page.mouse.up();await sleep(400);
+  await page.locator('#pen').click();await L.write(page,scene.paper,film,9);await sleep(400);
   await film.frame(page,36);mark('end');await shot(page,'desk-link-marked');film.end();
  },async films(){
   await L.openDoc(page,'Backyard telescope');await L.drawer(page,false);const film=new Film('film-write'),h=await page.evaluate(()=>document.querySelector('#pageArea').scrollHeight);
