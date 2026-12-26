@@ -1,16 +1,16 @@
-03:41:28 seeded {
-  bike: '3981d7ec-2290-4ef8-af02-53a5bfe208ef',
-  books: '60b8989a-2bdd-40d7-9b90-73dab2e5ba3f',
-  star: '7e836074-bf5e-4143-b6c6-5094b2df607e',
-  bread: '784017db-747a-4598-bb05-97c3c6446008',
-  read: 'f661fe08-5a53-40bf-a1c7-5fd99aca8a0f',
-  telescope: 'e7f85347-f681-4491-9bcf-0f10349e4645',
-  pdf: '7beedc6c-2b15-48d2-a65e-089e3557cde7'
+06:11:08 seeded {
+  bike: 'efc06665-eae2-4165-a057-caf50b954279',
+  books: '304e2c6e-e417-49aa-a441-92451f9ed5d6',
+  star: '96c4434f-5f32-4f78-8186-9e23f7c199a3',
+  bread: 'd8cfecce-2579-4243-a9d7-3c8665ab8951',
+  read: '9838409e-1a11-4e21-8676-f11e6559f6eb',
+  telescope: 'ffa9ec51-7832-4228-a5dc-81bbf1c01580',
+  pdf: '08e8bfd9-6789-421d-b2b2-832a9c320fef'
 }
-03:41:31 shot desk-ink-before
-03:41:32 shot desk-reader-consent
-03:41:49 toast Turned 3 lines into text. Undo brings the ink back.
-03:41:49 shot desk-ink-after
-03:41:52 shot desk-ink-undone
-03:42:11 film film-read 156 81627
-03:42:11 read ms 18877
+06:11:11 shot desk-ink-before
+06:11:11 shot desk-reader-consent
+06:11:25 toast Turned 3 lines into text. Undo brings the ink back.
+06:11:26 shot desk-ink-after
+06:11:28 shot desk-ink-undone
+06:11:41 film film-read 139 72197
+06:11:41 read ms 12994
