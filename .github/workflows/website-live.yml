@@ -1,0 +1,24 @@
+name: Website live check
+# Reads the public site the way a visitor would. Push any commit to the branch website-live-check to run it.
+on:
+  push:
+    branches: [website-live-check]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest && npx playwright install --with-deps chromium
+        working-directory: site-src
+      - run: mkdir -p out && node site-src/check/live.mjs 2>&1 | tee out/live.txt
+        shell: bash
+      - if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/r" && cp out/* "$RUNNER_TEMP/r/" && cd "$RUNNER_TEMP/r" && git init -q && git add -A
+          git -c user.name=website-check -c user.email=website-check@users.noreply.github.com commit -qm "Live check of ${GITHUB_SHA::7}"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/website-live-result
