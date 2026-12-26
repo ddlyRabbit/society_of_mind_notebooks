@@ -97,7 +97,7 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         #else
         let channel="appstore"
         #endif
-        call.resolve(["app":"notebooks","platform":"ios","build":build,"channel":channel])
+        call.resolve(["app":"notebooks","platform":"ios","build":build,"channel":channel,"testCopy":Bundle.main.object(forInfoDictionaryKey:"SOMTestCopy") as? Bool==true])
     }
     @objc func updateInfo(_ call: CAPPluginCall) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

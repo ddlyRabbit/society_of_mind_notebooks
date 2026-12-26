@@ -19,13 +19,15 @@ export function installAccountUI({entry,modal,actions,button,el,close,report}){
   function providerButton(provider,action){const name=provider==='apple'?'Apple':'Google',isIOS=provider==='google'&&globalThis.Capacitor?.getPlatform?.()==='ios';const base=provider==='apple'?'apple-signin':isIOS?'google-signin-ios':'google-signin';const b=button('',action,'apple-signin');b.setAttribute('aria-label','Sign in with '+name);const picture=document.createElement('picture'),source=document.createElement('source');source.media='(prefers-color-scheme:dark)';source.srcset='./vendor/'+base+(provider==='apple'?'-white':'-dark')+'.png';const img=document.createElement('img');img.src='./vendor/'+base+'.png';img.alt='Sign in with '+name;img.width=isIOS?188:198;img.height=44;picture.append(source,img);b.append(picture);return b;}
 
   try{
+   // Apple gives its sign-in to paid developer accounts only, so a test copy has Google's.
+   const testCopy=(await globalThis.Capacitor?.Plugins?.WorkspaceNative?.releasePolicyInfo?.().catch(()=>null))?.testCopy===true;
    const session=await api.getMembershipSession();
    if(!session){status.textContent='Not signed in';controls.append(actions(
-    providerButton('apple',run(()=>native().signIn({provider:'apple'}))),providerButton('google',run(()=>native().signIn({provider:'google'})))));return;}
+    ...(testCopy?[]:[providerButton('apple',run(()=>native().signIn({provider:'apple'})))]),providerButton('google',run(()=>native().signIn({provider:'google'})))));return;}
    const user=session.user||{};status.textContent='Signed in: '+(user.login||'Society of Mind account');
    const platform=globalThis.Capacitor?.getPlatform?.();
    if(!user.googleSub)controls.append(button('Link Google sign-in',run(()=>native().signIn({provider:'google',link:true}))));
-   if(!user.appleLinked&&['ios','android'].includes(platform))controls.append(button('Link Apple sign-in',run(()=>native().signIn({provider:'apple',link:true}))));
+   if(!testCopy&&!user.appleLinked&&['ios','android'].includes(platform))controls.append(button('Link Apple sign-in',run(()=>native().signIn({provider:'apple',link:true}))));
    controls.append(button('Sign out',run(()=>native().signOut())));
    const deletion=el('details');deletion.append(el('summary','Delete account'),el('p','Permanent deletion removes your shared account and hosted Learn progress, quizzes, annotations and PDF copies. Your private cloud files and device-local exports remain yours. Cancel your store subscription separately. If your account is deleted and recreated, restore requires verified ownership and support review. Signing out or reinstalling does not remove your lifetime entitlement. Export work first.'));
    const input=el('input','',{type:'text',placeholder:'DELETE MY ACCOUNT',autocomplete:'off','aria-label':'Type DELETE MY ACCOUNT'});
