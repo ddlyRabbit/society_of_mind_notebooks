@@ -6,14 +6,14 @@ permissions:
   contents: write
   actions: read
 env:
-  DESKTOP_RUN: '51887579531'
+  RELEASE: notebooks-ubuntu-1.0.1
   APP_REF: claude/notebooks-release-fixes
 jobs:
   desktop:
     strategy:
       fail-fast: false
       matrix:
-        part: [read] # all parts: screens, films, read, meeting
+        part: [screens, films, read, meeting]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -27,7 +27,7 @@ jobs:
       - name: Get the packaged app
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          gh run download "$DESKTOP_RUN" -R "$GITHUB_REPOSITORY" -n Notebooks-PRIVATE-DESKTOP-ubuntu -D "$RUNNER_TEMP/deb"
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -p "*.deb" -D "$RUNNER_TEMP/deb"
           dpkg-deb -x "$(find "$RUNNER_TEMP/deb" -name '*.deb' | head -1)" "$RUNNER_TEMP/app"
           exe="$(find "$RUNNER_TEMP/app/opt" -type f \( -name som-notebooks -o -name Notebooks \) | head -1)"; test -x "$exe"; echo "APP=$exe" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
       - if: matrix.part == 'meeting'

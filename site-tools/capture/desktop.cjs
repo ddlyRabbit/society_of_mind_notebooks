@@ -2,8 +2,6 @@ const {_electron}=require('playwright'),fs=require('node:fs'),path=require('node
 const part=process.argv[2],exe=process.env.APP,wav=process.env.WAV;
 (async()=>{
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'nb-'));fs.writeFileSync(path.join(profile,'microphone-allowed'),'1');
- // Placeholder so the drawer shows the released layout. It is never signed in with.
- fs.writeFileSync(path.join(profile,'google-client.json'),JSON.stringify({installed:{client_id:'000000000000-sample.apps.googleusercontent.com',client_secret:'sample-sample-sample'}}));
  const app=await _electron.launch({executablePath:exe,args:['--no-sandbox','--som-private-test-profile='+profile,'--force-device-scale-factor=2','--use-gl=swiftshader',...(part==='meeting'?['--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wav+'%noloop']:[])],timeout:120000});
  const page=await app.firstWindow();page.on('pageerror',e=>log('PAGEERROR',e.message));page.on('console',m=>{if(m.type()==='error')log('console',m.text().slice(0,300));});
  await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setContentSize(1280,800);});
