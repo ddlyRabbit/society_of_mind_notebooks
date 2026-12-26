@@ -1,0 +1,13 @@
+{
+ "_": "Facts for the terms and the privacy policy that only the owner can give. Empty ones show as marked gaps and the pages say Draft. The build stops if ready is true while one is empty.",
+ "ready": false,
+ "name": "",
+ "address": "",
+ "email": "",
+ "law": "",
+ "courts": "",
+ "officer": "",
+ "age": "",
+ "cap": "",
+ "from": ""
+}

@@ -1,5 +1,5 @@
 const {chromium}=require('playwright'),fs=require('node:fs'),serve=require('./serve.cjs');const OUT=process.env.OUT,scheme=process.argv[2];fs.mkdirSync(OUT,{recursive:true});
-const P=['','features','how-it-works','privacy','download','pricing','404'];
+const P=['','features','how-it-works','privacy','download','pricing','community','terms','404'];
 (async()=>{const s=await serve(),b=await chromium.launch();await Promise.all([['phone',390,844,2],['tablet',820,1180,1],['desk',1440,900,1]].map(async([n,w,h,d])=>{const c=await b.newContext({viewport:{width:w,height:h},deviceScaleFactor:d,colorScheme:scheme,reducedMotion:'reduce',isMobile:n==='phone',hasTouch:n!=='desk'}),p=await c.newPage();
  for(const x of P){await p.goto(s.url+'/'+x,{waitUntil:'load'});await p.evaluate(async()=>{for(const i of document.images)i.loading='eager';await Promise.all([...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r;})));await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));});await p.waitForTimeout(500);await p.screenshot({path:`${OUT}/${x||'home'}-${n}-${scheme}.jpg`,type:'jpeg',quality:80,fullPage:true});if(!x||x==='pricing')await p.screenshot({path:`${OUT}/top-${x||'home'}-${n}-${scheme}.png`});}
  await c.close();}));await b.close();s.close();})();

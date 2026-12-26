@@ -15,6 +15,7 @@
 .door a{color:var(--accent)}
 .door a.button{display:inline-block;padding:14px 20px;border-radius:12px;background:var(--btn);color:var(--on-color);text-decoration:none;font-weight:600}
 .door .foot{display:flex;gap:0 20px;flex-wrap:wrap}.door .foot a{padding:12px 0}.door .link{padding:6px 0}
+#doorTerms[hidden],.door .go[hidden]{display:none}#doorTerms{display:flex;gap:14px;align-items:center;font-size:18px;line-height:1.45;min-height:52px;cursor:pointer}#doorTerms input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--btn)}
 #doorMessage:empty{display:none}#doorMessage.bad{color:var(--danger,#9B2C1F);font-weight:600}
 @media(prefers-color-scheme:dark){#doorMessage.bad{color:#FFB4A5}}
 .again{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:900;width:min(560px,calc(100% - 24px));box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:12px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:14px;box-shadow:0 8px 30px #0003;line-height:1.4}

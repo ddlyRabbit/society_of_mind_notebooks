@@ -7,7 +7,7 @@
 // Drive and by the browser's own storage.
 import * as provider from './cloud.js';
 import {createStandaloneGoogleDrive} from './web-google-drive.js';
-import {webCloudConfig} from './web-cloud-config.js';
+import {webCloudConfig,TERMS} from './web-cloud-config.js';
 
 const HINT='som-web-account';
 const $=id=>document.getElementById(id);
@@ -35,12 +35,23 @@ async function signIn(){
  try{return await drive.connect({});}
  catch(e){if(!String(e?.message).startsWith('No private workspace is visible.'))throw e;return drive.connect({allowCreate:true});}
 }
+// One tick, once per account: the terms and the privacy policy. The yes is kept
+// in the person's own Drive, so their other browsers don't ask again.
+const TICK='som-web-terms';
+async function agree(key){
+ if(!TERMS)return;const path='accepted/terms-'+TERMS+'.json',have=()=>{try{const v=JSON.parse(localStorage.getItem(TICK)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}},keep=()=>{try{localStorage.setItem(TICK,JSON.stringify({...have(),[key]:TERMS}));}catch{}};
+ if(have()[key]===TERMS)return;
+ if((await drive.adapter.listPrivate('google',path).catch(()=>[])).some(f=>f.path===path)){keep();return;}
+ say('');go.hidden=true;other.hidden=true;const box=$('doorTerms');box.hidden=false;const tick=box.querySelector('input');tick.checked=false;tick.focus();
+ await new Promise(ok=>{tick.onchange=()=>{if(tick.checked)ok();};});box.hidden=true;keep();
+ await drive.adapter.uploadPrivate('google',path,new TextEncoder().encode(JSON.stringify({terms:TERMS,privacy:TERMS,accepted:new Date().toISOString()}))).catch(()=>{});
+}
 async function enter(){
  go.disabled=other.disabled=true;say('Waiting for Google…');
  try{
   const c=await signIn();say('Opening your notebooks…');
   if(identity?.email)try{localStorage.setItem(HINT,JSON.stringify({email:identity.email,name:c.displayName}));}catch{}
-  const key=await separateStores(c.accountId);
+  const key=await separateStores(c.accountId);await agree(key);say('Opening your notebooks…');
   // Signing out inside the app ends here: back to this screen, with nothing open.
   const leave=async p=>{await drive.adapter.disconnect(p);forget();location.reload();return new Promise(()=>{});};
   const downloads=new URL('../download',document.baseURI).href,W=await import('./web-record.js');W.watch();
@@ -49,7 +60,7 @@ async function enter(){
   $('appBody').hidden=false;
   await import('./app.js');globalThis.somWebReady();
   door.remove();document.body.classList.remove('at-door');watchSignIn();
- }catch(e){say(String(e?.message||'That did not work. Try again.'),true);go.disabled=other.disabled=false;$('appBody').hidden=true;go.focus();}
+ }catch(e){say(String(e?.message||'That did not work. Try again.'),true);go.disabled=other.disabled=go.hidden=false;$('appBody').hidden=true;go.focus();}
 }
 
 // After an hour Google's pass runs out. Writing goes on and is saved in this

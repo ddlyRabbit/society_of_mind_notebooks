@@ -6,7 +6,7 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
-/style.5dea0e33e6.css
+/style.e18f07ad2c.css
   Cache-Control: public, max-age=31536000, immutable
 /site.77b477ba05.js
   Cache-Control: public, max-age=31536000, immutable
@@ -35,6 +35,18 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /download
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/community
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/terms
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+/community.83e9c9363c.js
+  Cache-Control: public, max-age=31536000, immutable
+/community
+  ! Content-Security-Policy
+  ! Referrer-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self'; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
 https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*

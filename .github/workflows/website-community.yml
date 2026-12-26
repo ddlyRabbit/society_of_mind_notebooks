@@ -1,0 +1,40 @@
+name: Community check
+# Tests the community's server and page against a local database. Push to website-community to run it.
+on:
+  push:
+    branches: [website-community]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock wrangler@4 playwright@latest @axe-core/playwright@4.10.2 && npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site-src
+      - name: Point the names at this machine
+        run: |
+          echo "WRANGLER=$PWD/site-src/node_modules/.bin/wrangler" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"; echo "CERT=$RUNNER_TEMP/c.pem" >> "$GITHUB_ENV"; echo "KEY=$RUNNER_TEMP/k.pem" >> "$GITHUB_ENV"; mkdir -p "$RUNNER_TEMP/out"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com" 2>/dev/null
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - if: matrix.engine == 'chromium'
+        run: node site-src/community/check.mjs 2>&1 | tee "$OUT/server.txt"
+        shell: bash
+      - if: always()
+        run: node site-src/community/ui.mjs ${{ matrix.engine }}
+      - if: always() && matrix.engine == 'chromium'
+        run: |
+          sudo sed -i 's/ accounts.google.com$//' /etc/hosts
+          node site-src/community/ui.mjs chromium real
+      - if: always()
+        run: |
+          cd "$OUT" && git init -q && git add -A && git -c user.name=website-check -c user.email=website-check@users.noreply.github.com commit -qm "Community check of ${GITHUB_SHA::7}"
+          git push -fq "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/website-community-${{ matrix.engine }}

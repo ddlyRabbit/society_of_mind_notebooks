@@ -5,7 +5,10 @@ const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT
 const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const css=read('style.css').replace(/\n+/g,'\n'),js=read('site.js'),cssName='style.'+hash(css)+'.css',jsName='site.'+hash(js)+'.js';
-for(const f of fs.readdirSync(out))if(/^(style|site)\.[0-9a-f]{10}\.(css|js)$|\.html$/.test(f))fs.rmSync(path.join(out,f));
+for(const f of fs.readdirSync(out))if(/^(style|site|community)\.[0-9a-f]{10}\.(css|js)$|\.html$/.test(f))fs.rmSync(path.join(out,f));
+// The community page's own script, with its settings written in.
+const comm=read('community/page.js').replace(/^import .*settings\.js';\n/m,()=>read('community/settings.js').replace(/^export /gm,'')),commName='community.'+hash(comm)+'.js';
+fs.writeFileSync(path.join(out,commName),comm);
 fs.writeFileSync(path.join(out,cssName),css);fs.writeFileSync(path.join(out,jsName),js);
 
 /** A screen of the app. Dark pictures are shown to people who use dark mode. */
@@ -26,6 +29,7 @@ const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd6
 const show=(name,alt,steps,note='')=>{const f=film(name,alt);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>${note?`<p class="small gap">${note}</p>`:''}`;};
 const films=JSON.parse(read('films.json'));
 const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
+const open=releases.facts.community?[['community','Community']]:[];
 const facts=releases.facts;delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
 // What syncs today, in one sentence, from what the released apps really do.
 facts.syncApp=facts.drive.ubuntu||android&&facts.drive.android;facts.sync=facts.syncApp||web;
@@ -53,32 +57,36 @@ ${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a>
 <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
-<nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
+<nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}${open.map(([h,t])=>`<a class="btn line" href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
 <main id="main" tabindex="-1">
 ${body.trim()}
 </main>
-<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Real app screens, made-up notes. No cookies.</p></div>
-<ul aria-label="Pages">${[...nav,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
-<ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li><li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li><li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Font licences</a></li></ul></div></footer>
-<script src="/${jsName}" defer data-root></script>
+<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Real app screens, made-up notes. ${facts.community?'No tracking.':'No cookies.'}</p></div>
+<ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
+<ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy#policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Font licences</a></li></ul></div></footer>
+<script src="/${jsName}" defer data-root></script>${p.script==='community'?`<script type="module" src="/${commName}"></script>`:''}
 </body>
 </html>
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-const T={show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+// What only the owner can fill in. A gap shows as a gap, and never goes live unnoticed.
+const legal=JSON.parse(read('legal.json')),fill=(k,what)=>{if(legal[k])return esc(legal[k]);if(legal.ready)throw Error('legal.json says ready, but this is empty: '+k);return `<mark>[${esc(what)}]</mark>`;};
+const T={legal,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','features','how-it-works','privacy','download','pricing','404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));
+for(const f of ['home','features','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
-fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),exclude:[]})+'\n');
+fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),...(facts.community?['/api/*']:[])],exclude:[]})+'\n');
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),'Fonts on this site\n\n'+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
 // place the speech model comes from. Notes and speech have nowhere else to go.
 const APP_CSP=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client","style-src 'self' 'unsafe-inline'","img-src 'self' data: blob:","font-src 'self' data:","media-src 'self' blob: data:","connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/","frame-src 'self' blob: https://accounts.google.com/gsi/","worker-src 'self' blob:","object-src 'none'","base-uri 'self'","form-action 'none'","frame-ancestors 'none'"].join('; ');
+// The community page also needs Google's sign-in button, and nothing else.
+const COMM_CSP="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; img-src 'self'; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests";
 // no-transform keeps Cloudflare from adding its visitor counter to our pages. The two priced pages get it in functions/_middleware.js.
 fs.writeFileSync(path.join(out,'_headers'),`/*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
@@ -107,9 +115,17 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-${['/app/','/features','/how-it-works','/privacy','/download'].map(p=>`${p}
+${['/app/','/features','/how-it-works','/privacy','/download',...(facts.community?['/community']:[]),...(facts.terms?['/terms']:[])].map(p=>`${p}
   Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
-`).join('')}https://:project.pages.dev/*
+`).join('')}${facts.community?`/${commName}
+  Cache-Control: public, max-age=31536000, immutable
+/community
+  ! Content-Security-Policy
+  ! Referrer-Policy
+  Content-Security-Policy: ${COMM_CSP}
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+`:''}https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex

@@ -7,6 +7,7 @@ const RUPEES = {month: '₹49', once: '₹750'};
 export const priced = (html, country) => country === 'IN'
   ? html.replace(/(<span data-price="(month|once)">)[^<]*(<\/span>)/g, (_, a, k, z) => a + RUPEES[k] + z) : html;
 export async function onRequest({request, next}) {
+  if (new URL(request.url).pathname.startsWith('/api/')) return next();
   // Always work from the whole page: a "not changed" answer could bring back a
   // copy that was made for another country.
   const headers = new Headers(request.headers);
