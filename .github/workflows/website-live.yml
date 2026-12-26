@@ -21,6 +21,8 @@ jobs:
         env:
           SITE: ${{ contains(github.event.head_commit.message, '[preview]') && 'https://website.som-notebooks.pages.dev' || '' }}
       - if: always()
+        run: (node site-src/app/check/link.mjs; node site-src/app/check/link.mjs real) 2>&1 | tee out/link.txt
+      - if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/r" && cp out/* "$RUNNER_TEMP/r/" && cd "$RUNNER_TEMP/r" && git init -q && git add -A
           git -c user.name=website-check -c user.email=website-check@users.noreply.github.com commit -qm "Live check of ${GITHUB_SHA::7}"
