@@ -24,8 +24,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci && (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
+      - run: npm ci
       # Speech is built here; Gemma's engine comes as a published package.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ios/App/NativeWhisper-SPM/whisper.xcframework
+            ios/App/NativeWhisper-SPM/.source-receipt
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh') }}
       - run: bash scripts/prepare-native-whisper-ios.sh
       - run: npx cap sync ios
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
