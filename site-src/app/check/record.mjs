@@ -2,6 +2,8 @@
 // another notebook, a lost connection, a tab that closes, and a second device.
 import {chromium,firefox,webkit,devices} from 'playwright';import fs from 'node:fs';import {start,G} from './rig.mjs';
 const OUT=process.env.OUT,E=process.argv[2],U='https://notebooks.societyofmind.co/app/';fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/record-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t)bad++;log((t?'pass ':'FAIL ')+m);};
+// The same made-up person as the apps' own tests, so they can open what is recorded here.
+Object.assign(G.people.A,{permissionId:'person-1',displayName:'Test person'});
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),kind={chromium,firefox,webkit}[E],voice=process.env.VOICE;
 const b=await kind.launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false,'media.navigator.streams.fake':true,'media.navigator.permission.disabled':true,'media.autoplay.default':0,'media.autoplay.blocking_policy':0}}:E==='chromium'?{args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',...(voice?['--use-file-for-fake-audio-capture='+voice]:[]),'--auto-select-tab-capture-source-by-title=The call','--autoplay-policy=no-user-gesture-required']}:{});log('info '+E+' '+b.version()+' on '+process.platform);
 // Firefox and WebKit test builds have no microphone file to play: a spoken track stands in.
@@ -46,6 +48,7 @@ for(const [size,opt] of Object.entries(sizes)){G.files.clear();G.person='A';G.li
   const mine=await pieces(),row=[...mine].sort((x,y)=>x.startMs-y.startMs),gaps=row.slice(1).map((x,i)=>x.startMs-row[i].startMs-row[i].durationMs);log('info '+tag+' pieces '+row.map(x=>x.index+':'+x.startMs+'+'+x.durationMs+' '+x.mime+' '+x.size).join(', '));log('info '+tag+' gaps ms '+gaps.join(', '));
   const quick=gaps.filter(g=>g<1500);ok(quick.every(g=>g<=120),tag+' nothing lost between pieces, worst '+Math.max(...quick)+' ms');ok(audio().length===row.length,tag+' every piece is in Drive: '+audio().length+' of '+row.length);
   const dir=OUT+'/recording-'+E+'-'+size;fs.mkdirSync(dir,{recursive:true});for(const x of row)fs.writeFileSync(dir+'/'+String(x.index).padStart(4,'0')+({'audio/mp4':'.m4a','audio/webm':'.webm','audio/ogg':'.ogg'}[x.mime]),Buffer.from(x.b64,'base64'));fs.writeFileSync(dir+'/pieces.json',JSON.stringify(row.map(({b64,key,session,...x})=>x),null,1));
+  await p.waitForTimeout(5000);await until(async()=>/Synced/.test(await p.locator('#networkState').innerText().catch(()=>'')));fs.writeFileSync(OUT+'/drive-'+E+'-'+size+'.json',JSON.stringify([...G.files.values()].map(f=>({id:f.id,name:f.name,mimeType:f.mimeType,parents:[f.parent==='root'?'my-drive':f.parent],appProperties:f.app||null,modifiedTime:new Date().toISOString(),data:f.body?f.body.toString('base64'):''}))));
   // It plays back here.
   await p.getByRole('button',{name:'▶ Play'}).click();ok(await until(()=>p.evaluate(()=>[...document.querySelectorAll('audio')].some(a=>a.currentTime>.2)),12000),tag+' plays back in the browser');await p.evaluate(()=>document.querySelectorAll('audio').forEach(a=>a.pause()));
   // Handwriting to text points to the app.

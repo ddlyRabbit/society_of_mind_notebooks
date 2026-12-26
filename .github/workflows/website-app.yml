@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get install -yq ffmpeg >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -yq ffmpeg >/dev/null
           bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
       - uses: actions/upload-artifact@v4
         with: {name: talk, path: '${{ runner.temp }}/talk.wav'}
@@ -41,7 +41,7 @@ jobs:
         with: {name: talk, path: '${{ runner.temp }}'}
       - name: Give the test machine a sound card
         if: matrix.part == 'record' && runner.os == 'Linux'
-        run: sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
+        run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
       - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
         env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
       - if: always()

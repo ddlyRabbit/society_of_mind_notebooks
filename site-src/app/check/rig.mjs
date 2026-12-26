@@ -26,7 +26,7 @@ export async function start({cert,key}){
   if(u.hostname==='huggingface.co'&&G.models)return G.models(u,q,r);
   if(u.hostname!=='www.googleapis.com'){G.odd.push(q.method+' '+u.href);r.writeHead(404,cors).end();return;}
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
-  const id=/^Bearer t-(\d+)-/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
+  const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
   G.calls.push({id,m:q.method,p:u.pathname});const mine=[...G.files.values()].filter(f=>f.owner===id),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:false,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
   if(u.pathname==='/drive/v3/about')return js(r,{user:who});
   if(u.pathname==='/drive/v3/files'&&q.method==='GET'){const w=u.searchParams.get('q')||'';if(w.includes('appProperties'))return js(r,{files:mine.filter(f=>f.app).map(pub)});const p=/'([^']+)' in parents/.exec(w)?.[1];if(!p||p==='root'){G.odd.push('wide listing '+w);return js(r,{files:[]});}return js(r,{files:mine.filter(f=>f.parent===p).map(pub)});}

@@ -95,7 +95,7 @@ async function sendAll(){
   }catch{/* locked, signed out or offline: it stays here and goes later */}
  }
 }
-export const CLOSED='This page was closed before you pressed Stop. The recording up to then is saved.';
+export const CLOSED='This page was closed before you pressed Stop. The recording up to then is saved. In the Notebooks app, press Create notes.';
 /** How much of one recording is in Drive. */
 export async function sentSoFar(scope,id){await send();const all=await audio.list(scope,id);let ms=0,left=0;for(const c of all)if(await inStore('readonly',s=>s.get(scope+'/'+id+'/'+c.index),'sent'))ms=Math.max(ms,c.startMs+c.durationMs);else left++;return {ms,left,all:all.length};}
 
