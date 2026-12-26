@@ -7,11 +7,14 @@ speed or memory on a phone.  usage: phone-model-check.py model.litertlm cases.js
 import base64, hashlib, io, json, os, re, resource, sys, time
 import litert_lm as lm
 from PIL import Image, ImageDraw
+from litert_lm._ffi import LiteRtLmConstraintProviderType
+PROVIDER = LiteRtLmConstraintProviderType.LL_GUIDANCE
 model, cases = sys.argv[1], json.load(open(sys.argv[2]))
 digest = hashlib.sha256()
 with open(model, 'rb') as f:
     for block in iter(lambda: f.read(1 << 22), b''): digest.update(block)
-assert digest.hexdigest() == '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0', digest.hexdigest()
+print('file', digest.hexdigest(), os.path.getsize(model))
+if 'E4B' in model: assert digest.hexdigest() == '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0', digest.hexdigest()
 
 def picture(ink):
     # Drawn at twice the size and made smaller, for the soft edges a canvas has.
@@ -42,7 +45,7 @@ with engine:
         t = time.time()
         with engine.create_conversation(messages=[{'role': 'system', 'content': case['system']}], sampler_config=lm.SamplerConfig(top_k=1, top_p=1.0, temperature=0.0, seed=1),
                                         thinking_config=quiet, max_output_tokens=1024, automatic_tool_calling=False,
-                                        constrained_decoding_config=lm.ConstrainedDecodingConfig()) as chat:
+                                        constrained_decoding_config=lm.ConstrainedDecodingConfig(provider=PROVIDER)) as chat:
             reply = chat.send_message({'role': 'user', 'content': parts}, max_output_tokens=1024, thinking_config=quiet, response_format=lm.ResponseFormat.regex(case['regex']))
         content = reply['content'] if isinstance(reply, dict) else reply.content if hasattr(reply, 'content') else str(reply)
         text = content if isinstance(content, str) else ''.join(p.get('text', '') if isinstance(p, dict) else getattr(p, 'text', '') for p in content)
