@@ -70,7 +70,6 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
  for(const box of $$('.film')){const f=$('video',box),b=$('.play',box);let asked=null;const label=()=>{b.textContent=f.paused?'Play':'Pause';};f.addEventListener('play',label);f.addEventListener('pause',label);
   b.onclick=()=>{asked=f.paused;if(f.paused)void f.play();else f.pause();};label();
   const o=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){if(asked!==false&&(!calm()||asked))f.play().catch(()=>{});}else if(!f.paused){f.pause();}}},{threshold:.45});o.observe(box);
-  if(f.dataset.tall&&matchMedia('(max-width:600px)').matches)f.poster=f.dataset.tall;
   // The steps beside a film light up as it plays. A press on one jumps there.
   const cue=$('.cue',box.parentElement);if(cue&&box.parentElement.classList.contains('show')){const items=$$('li',cue),at=items.map(i=>Number(i.dataset.at));
    const mark=()=>{let n=0;at.forEach((t,i)=>{if(f.currentTime>=t-.05)n=i;});items.forEach((x,i)=>x.classList.toggle('on',i===n));};

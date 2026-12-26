@@ -67,7 +67,7 @@ section.band{padding-block:clamp(64px,9vw,136px)}
 .hand img,.hand video{border-radius:clamp(20px,2.7vw,31px);width:100%}.hand.tab img{border-radius:clamp(9px,1.2vw,14px)}
 figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:14px}.night figcaption{color:var(--nsoft)}
 .film{position:relative}.film .play{position:absolute;right:12px;bottom:12px;min-height:44px;padding:8px 15px;border-radius:12px;border:0;background:#15161ce0;color:#fff;font:600 14px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
-.has-tall video{aspect-ratio:var(--r,1280/800);height:auto}@media(max-width:600px){.has-tall video{aspect-ratio:720/1040}}
+.scr{display:grid}.scr>*{grid-area:1/1;min-width:0}.scr video{height:100%;object-fit:cover}
 .show{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,300px);gap:clamp(24px,3.4vw,52px);align-items:center}
 .cue{list-style:none;margin:0;padding:0;display:grid;gap:4px;counter-reset:c}.cue li{counter-increment:c;display:grid;gap:4px;padding:14px 16px 14px 52px;border-radius:16px;position:relative}
 .cue li::before{content:counter(c);position:absolute;left:12px;top:13px;width:28px;height:28px;border-radius:14px;display:grid;place-items:center;font:650 15px/1 "Familjen Grotesk",system-ui,sans-serif;border:1.5px solid currentColor}
@@ -125,7 +125,7 @@ code,pre{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font
 footer.end{background:light-dark(#1f1742,#100d20);color:var(--nsoft);padding-block:clamp(44px,5vw,76px)}.end a{color:var(--moon);text-decoration:none;display:inline-block;padding:7px 0;min-height:36px}.end a:hover{text-decoration:underline}
 .end .wrap{display:grid;grid-template-columns:2fr 1fr 1fr;gap:36px}.end a.brand{color:var(--moon);display:inline-flex}.end ul{list-style:none;padding:0}.end .small{color:var(--nsoft)}.end :focus-visible{outline-color:var(--mark)}
 .close{display:grid;gap:26px;justify-items:start}
-.pagehead{padding-block:calc(var(--row)*2) calc(var(--row)*2)}.pagehead .wrap{display:grid;gap:24px}.pagehead .lede{max-width:56ch}
+.pagehead{padding-block:calc(var(--row)*2) calc(var(--row)*2)}.pagehead .wrap{display:grid;gap:24px}.pagehead .lede{max-width:56ch}@media(min-width:1001px){.pagehead:has(.ink) h1{max-width:min(16ch,62vw)}}
 .pagehead .ink{position:absolute;right:max(3vw,10px);top:0;height:100%;width:min(38vw,520px);pointer-events:none}
 @media(max-width:1000px){.top nav{display:none;position:absolute;inset:66px 0 auto;background:var(--bg);border-bottom:1px solid var(--edge);flex-direction:column;align-items:stretch;padding:10px var(--pad) 20px;gap:2px}.top nav.open{display:flex}.top nav .btn{margin:8px 0 0;justify-content:center}.top nav a:not(.btn){padding:13px 10px;font-size:18px}
 #menu{display:inline-flex;min-height:44px;align-items:center;padding:9px 16px;border-radius:12px;border:0;background:var(--card);color:var(--ink);font:600 16px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
