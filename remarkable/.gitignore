@@ -1,0 +1,7 @@
+build*/
+.sdk/
+*.deb
+*.tar.gz
+*.partial
+*.sh.download
+device-oauth.json
