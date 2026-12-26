@@ -50,7 +50,7 @@ const each=async(items,limit,fn)=>{let next=0;await Promise.all(Array.from({leng
 /** The same list, read and upload the sync engine already uses, plus flush(), which writes the files. */
 export function notebookFiles(backend,{scope,name='som-notebook-files-v1'}){
  if(typeof backend.remove!=='function')return {...backend,flush:async()=>({written:0,removed:0})};
- const shelf=shelfFor(name),packed=new Map(),loose=new Map(),waiting=new Map(),opened=new Map(),quiet=new Set(),known=new Map(),done=new Map();let seen=new Map();
+ const shelf=shelfFor(name),packed=new Map(),loose=new Map(),waiting=new Map(),opened=new Map(),standing=new Map(),quiet=new Set(),known=new Map(),done=new Map();let seen=new Map();
  const filesKey=map=>[...(map?.values()||[])].map(e=>e.path+'|'+e.hash).sort().join(' ');
  const group=(map,id)=>{if(!map.has(id))map.set(id,new Map());return map.get(id);};
  async function open(entry){
@@ -70,9 +70,10 @@ export function notebookFiles(backend,{scope,name='som-notebook-files-v1'}){
  // as they were after its last complete sync has nothing to compare, and is left out of the list.
  async function listOnce(prefix,{events=null}={}){
   if(prefix&&!'f/v1/'.startsWith(prefix)&&!prefix.startsWith('f/v1/'))return backend.list(prefix);
-  const only=prefix?FOLDERS:null,entries=prefix?[...await backend.list('f/v1/'),...await backend.list(PREFIX+FOLDERS+'/')]:await backend.list('');
+  const only=prefix?FOLDERS:null;standing.clear();const entries=prefix?[...await backend.list('f/v1/'),...await backend.list(PREFIX+FOLDERS+'/')]:await backend.list('');
   packed.clear();loose.clear();waiting.clear();opened.clear();quiet.clear();known.clear();done.clear();seen=new Map();const shelved=await shelf.keys('index',scope),marks=new Map(events?await shelf.all('settled',scope):[]),out=[],files=[];
   const add=(path,hash,size,extra)=>{const old=seen.get(path);if(old){if(old.hash!==hash)throw Error('Conflicting cloud data for '+path);return;}const e={path,hash,size,...extra};seen.set(path,e);out.push(e);};
+  for(const e of entries)standing.set(e.id??e.path,e);
   for(const e of entries){const m=PACKED.exec(e.path),id=notebookOf(e.path);if(m){if(m[2]!==e.hash.slice(0,32))throw Error('Private cloud file failed integrity check');group(packed,m[1]).set(e.path,e);files.push(e);}else if(id!==null){group(loose,id).set(e.path,e);add(e.path,e.hash,e.size,{loose:e});}else out.push(e);}
   const held=await shelf.all('waiting',scope),busy=new Set(held.map(([path])=>notebookOf(path)));
   for(const [id,mark] of marks){if(packed.has(id)&&!loose.has(id)&&!busy.has(id)&&mark.events===events.get(id)&&mark.files===filesKey(packed.get(id)))quiet.add(id);else if(packed.has(id)||loose.has(id))for(const key of mark.files.split(' '))for(const [path,hash] of key&&await shelf.index(scope,key)||[])known.set(path,hash);}
@@ -110,16 +111,18 @@ export function notebookFiles(backend,{scope,name='som-notebook-files-v1'}){
   for(const [path,bytes] of held)put(path,bytes);
   let kept=files.length===1&&records.size===before?files[0]:null,fresh=0;
   if(!kept){const bytes=await pack(records),hash=await sha256(bytes),path=PREFIX+id+'/'+hash.slice(0,32)+'.bin';kept=files.find(e=>e.path===path&&e.hash===hash);
-   if(!kept){kept={...await backend.upload(path,bytes),path,hash,size:bytes.length};fresh=1;}
+   if(!kept){kept={...await backend.upload(path,bytes,{latest:!!main}),path,hash,size:bytes.length};standing.set(kept.id??path,kept);fresh=1;}
    const index=[];for(const [p,b] of records)index.push([p,await sha256(b),b.length]);await shelf.keep(scope,path+'|'+hash,index,bytes);opened.set(path+'|'+hash,{records,bytes});}
   await shelf.sent(scope,[...held.keys()]);waiting.delete(id);
   // Only now, with the new file checked by Drive itself, do the ones it holds go.
-  const gone=files.filter(e=>e!==kept);if(gone.length||small.length)await backend.remove({keep:kept,replaced:gone,small});
+  const gone=files.filter(e=>e!==kept);if(gone.length||small.length){await backend.remove({keep:kept,replaced:gone,small});for(const e of [...gone,...small])standing.delete(e.id??e.path);}
   await shelf.forget(scope,gone.map(e=>e.path+'|'+e.hash));packed.set(id,new Map([...(main?[main]:[]),kept].map(e=>[e.path,e])));loose.delete(id);return fresh;
  }
  async function flush(){let written=0;const ids=new Set([...loose.keys(),...waiting.keys(),...[...packed].filter(([,m])=>m.size>1).map(([id])=>id)]);await each([...ids],4,async id=>{written+=await write(id);});
   if(done.size)await shelf.settle(scope,[...done].filter(([id])=>packed.get(id)?.size).map(([id,events])=>[id,{files:filesKey(packed.get(id)),events}]));opened.clear();done.clear();return {written};}
  return {packs:true,list,read:readRecord,upload,uploadAll,flush,isQuiet:id=>quiet.has(id),
+  /** Every file as it stands in Drive after flush(). heavy: a notebook whose latest changes wait in a second file. */
+  standing:()=>[...standing.values()],latest:path=>{const m=PACKED.exec(path),all=m&&[...(packed.get(m[1])?.values()||[])];return !!all&&all.length>1&&all.reduce((a,b)=>b.size>a.size?b:a).path!==path;},
   /** This device already took this record in, from a file since replaced. */
   knows:(path,hash)=>known.get(path)===hash,settled:(id,events)=>{done.set(id,events);}};
 }
