@@ -1,6 +1,6 @@
 // The community page. Everything people wrote is put on the page as plain text,
 // never as HTML. Google's script loads only once someone wants to sign in.
-import {CLIENT_ID, TERMS} from './settings.js';
+import {CLIENT_ID, TERMS, PRIVACY} from './settings.js';
 const root = document.getElementById('comm'), API = '/api/community/';
 const KINDS = {question: 'Question', issue: 'Issue', feedback: 'Feedback'};
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v !== undefined && v !== null && v !== false) { if (k.startsWith('on')) n[k] = v; else if (k === 'class') n.className = v; else if (['value', 'checked', 'textContent', 'disabled', 'hidden'].includes(k)) n[k] = v; else n.setAttribute(k, v === true ? '' : v); } n.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false)); return n; };
@@ -36,19 +36,19 @@ async function googleButton(host, after) {
     host.replaceChildren(); id.renderButton(host, {type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill'});
   } catch (e) { host.replaceChildren(button('Sign in with Google', () => googleButton(host, after), 'btn')); tell(e.message); }
 }
-/** The bottom of a form: Google's button, or a name and one tick the first time, then the button itself. */
+/** The bottom of a form: Google's button, or a name and the boxes the first time, then the button itself. */
 function finish(label, send, cancel) {
   const box = el('div', {class: 'finish'});
   const draw = () => {
     box.replaceChildren(); const row = el('div', {class: 'row'});
     if (!me.signedIn) { const host = el('div', {class: 'gsi'}); row.append(host); box.append(row); void googleButton(host, () => { draw(); account(); box.querySelector('input,button')?.focus(); }); }
     else {
-      let name, tick; if (!me.ready) {
-        name = el('input', {type: 'text', maxlength: 30, value: me.name || me.suggested || '', autocomplete: 'nickname', required: true}); tick = el('input', {type: 'checkbox', required: true});
-        box.append(el('label', {class: 'field'}, 'Public name', name), el('label', {class: 'tick'}, tick, el('span', {}, 'I accept the ', el('a', {href: '/terms', target: '_blank'}, 'terms'), ' and ', el('a', {href: '/privacy', target: '_blank'}, 'privacy policy'))));
+      let name, ticks = []; if (!me.ready) {
+        name = el('input', {type: 'text', maxlength: 30, value: me.name || me.suggested || '', autocomplete: 'nickname', required: true}); ticks = me.ask.map(doc => [doc, el('input', {type: 'checkbox', required: true})]);
+        box.append(el('label', {class: 'field'}, 'Public name', name), ...ticks.map(([doc, t]) => el('label', {class: 'tick'}, t, doc === 'terms' ? el('span', {}, 'I’m 18 or over and agree to the ', el('a', {href: '/terms', target: '_blank'}, 'terms')) : el('span', {}, 'I agree to the ', el('a', {href: '/privacy-policy', target: '_blank'}, 'privacy policy')))));
       }
       row.append(el('button', {type: 'submit', class: 'btn'}, label)); box.append(row);
-      box.ready = async () => { if (me.ready) return; if (!tick.checked) { tick.focus(); throw Error('Tick the box to accept the terms.'); } me = await ask('PUT', 'me', {name: name.value, accept: TERMS}); account(); draw(); };
+      box.ready = async () => { if (me.ready) return; const open = ticks.find(([, t]) => !t.checked); if (open) { open[1].focus(); throw Error(ticks.length > 1 ? 'Tick both boxes first.' : 'Tick the box first.'); } me = await ask('PUT', 'me', {name: name.value, accept: {terms: TERMS, privacy: PRIVACY}}); account(); draw(); };
     }
     if (cancel) row.append(button('Cancel', cancel));
   };
@@ -62,7 +62,7 @@ function account() {
   bar.replaceChildren(); if (!me.signedIn) return;
   bar.append(...[el('span', {}, me.name ? me.name + (me.owner ? ' (owner)' : '') : 'Signed in'), me.ready && button('Rename', async () => { const name = prompt('Public name', me.name); if (name === null) return; me = await ask('PUT', 'me', {name}); account(); await route(); }),
     button('Sign out', async () => { await ask('DELETE', 'session'); me = {signedIn: false}; account(); await route(); }),
-    me.name && button('Delete my account', async () => { if (!confirm('Delete your name, posts and comments for good?')) return; await ask('DELETE', 'me'); me = {signedIn: false}; account(); go('/community'); })].filter(Boolean));
+    me.name && button('Delete my account', async () => { if (!confirm('Take your name, posts and comments off the site for good?')) return; await ask('DELETE', 'me'); me = {signedIn: false}; account(); go('/community'); })].filter(Boolean));
 }
 
 // ---- The list

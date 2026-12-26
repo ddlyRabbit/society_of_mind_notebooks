@@ -7,7 +7,7 @@
 // Drive and by the browser's own storage.
 import * as provider from './cloud.js';
 import {createStandaloneGoogleDrive} from './web-google-drive.js';
-import {webCloudConfig,TERMS} from './web-cloud-config.js';
+import {webCloudConfig,TERMS,PRIVACY} from './web-cloud-config.js';
 
 const HINT='som-web-account';
 const $=id=>document.getElementById(id);
@@ -35,16 +35,30 @@ async function signIn(){
  try{return await drive.connect({});}
  catch(e){if(!String(e?.message).startsWith('No private workspace is visible.'))throw e;return drive.connect({allowCreate:true});}
 }
-// One tick, once per account: the terms and the privacy policy. The yes is kept
-// in the person's own Drive, so their other browsers don't ask again.
-const TICK='som-web-terms';
+// Two boxes, once per account and version: the terms, and the privacy policy.
+// Each yes is kept in the person's own Drive, so their other browsers don't ask
+// again. A new version of one text brings back that one box.
+const TICK='som-web-agreed',DOCS={terms:TERMS,privacy:PRIVACY},fileOf=doc=>'accepted/'+doc+'-'+DOCS[doc]+'.json';
+const yeses=()=>{try{const v=JSON.parse(localStorage.getItem(TICK)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}},saveYeses=v=>{try{localStorage.setItem(TICK,JSON.stringify(v));}catch{}};
 async function agree(key){
- if(!TERMS)return;const path='accepted/terms-'+TERMS+'.json',have=()=>{try{const v=JSON.parse(localStorage.getItem(TICK)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}},keep=()=>{try{localStorage.setItem(TICK,JSON.stringify({...have(),[key]:TERMS}));}catch{}};
- if(have()[key]===TERMS)return;
- if((await drive.adapter.listPrivate('google',path).catch(()=>[])).some(f=>f.path===path)){keep();return;}
- say('');go.hidden=true;other.hidden=true;const box=$('doorTerms');box.hidden=false;const tick=box.querySelector('input');tick.checked=false;tick.focus();
- await new Promise(ok=>{tick.onchange=()=>{if(tick.checked)ok();};});box.hidden=true;keep();
- await drive.adapter.uploadPrivate('google',path,new TextEncoder().encode(JSON.stringify({terms:TERMS,privacy:TERMS,accepted:new Date().toISOString()}))).catch(()=>{});
+ if(!TERMS)return;const keep=doc=>{const all=yeses();saveYeses({...all,[key]:{...all[key],[doc]:DOCS[doc]}});};
+ let open=Object.keys(DOCS).filter(doc=>yeses()[key]?.[doc]!==DOCS[doc]);if(!open.length)return;
+ const saved=(await drive.adapter.listPrivate('google','accepted/').catch(()=>[])).map(f=>f.path);
+ open=open.filter(doc=>{if(!saved.includes(fileOf(doc)))return true;keep(doc);return false;});if(!open.length)return;
+ say('');go.hidden=true;other.hidden=true;const box=$('doorTerms'),ticks=[...box.querySelectorAll('input')].filter(t=>{const need=open.includes(t.name);t.checked=false;t.closest('label').hidden=!need;return need;});
+ box.hidden=false;ticks[0].focus();
+ await new Promise(ok=>{for(const t of ticks)t.onchange=()=>{if(ticks.every(x=>x.checked))ok();};});box.hidden=true;const accepted=new Date().toISOString();
+ for(const doc of open){keep(doc);await drive.adapter.uploadPrivate('google',fileOf(doc),new TextEncoder().encode(JSON.stringify({document:doc,version:DOCS[doc],accepted}))).catch(()=>{});}
+}
+// Taking the yes back, from the link in the privacy policy: the same sign-in,
+// then every record of it goes, here and in Drive. Notes stay where they are.
+const LEAVING=location.hash==='#withdraw';
+async function withdraw(key){
+ say('Removing your consent…');
+ for(let i=0;i<20;i++){const f=(await drive.adapter.listPrivate('google','accepted/')).find(x=>/^accepted\/(terms|privacy)-/.test(x.path));if(!f)break;
+  const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id),{method:'DELETE',headers:{authorization:'Bearer '+drive.pass()}});if(!r.ok&&r.status!==404)throw Error('That didn’t work. Try again.');}
+ const all=yeses();delete all[key];saveYeses(all);await drive.adapter.disconnect('google');forget();
+ go.hidden=other.hidden=true;say('Done. Your consent is withdrawn and you’re signed out. Your files stay in your own Drive.');
 }
 // A PDF from a pasted link. Our server fetches it, and first asks Google whether
 // this sign-in is real. Nothing is kept there.
@@ -56,7 +70,7 @@ async function fetchLink(url,signal){
 async function enter(){
  go.disabled=other.disabled=true;say('Waiting for Google…');
  try{
-  const c=await signIn();say('Opening your notebooks…');
+  const c=await signIn();if(LEAVING)return await withdraw((await separateStores(c.accountId)));say('Opening your notebooks…');
   if(identity?.email)try{localStorage.setItem(HINT,JSON.stringify({email:identity.email,name:c.displayName}));}catch{}
   const key=await separateStores(c.accountId);await agree(key);say('Opening your notebooks…');
   // Signing out inside the app ends here: back to this screen, with nothing open.
@@ -83,7 +97,7 @@ const known=remembered();
 if(!drive.available){say('The web app is coming soon. You can use Notebooks now on your own devices.');go.hidden=other.hidden=true;$('doorApps').className='primary button';}
 else if(!globalThis.isSecureContext||!globalThis.indexedDB||!crypto?.subtle){say('This browser is too old for Notebooks.',true);go.hidden=other.hidden=true;}
 else{
- $('doorGoText').textContent=known?'Continue as '+known.name:'Continue with Google';other.hidden=!known;
+ if(LEAVING)$('doorTitle').textContent='Withdraw your consent';$('doorGoText').textContent=known?'Continue as '+known.name:'Continue with Google';other.hidden=!known;
  go.disabled=other.disabled=true;say(navigator.onLine?'':'You’re offline.');
  const ready=()=>drive.prepare().then(()=>{go.disabled=other.disabled=false;say('');},e=>say(navigator.onLine?e.message:'You’re offline.',true));
  void ready();window.addEventListener('online',()=>{if(!globalThis.somWeb)void ready();});

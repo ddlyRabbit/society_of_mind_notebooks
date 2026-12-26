@@ -5,6 +5,11 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('question','issue','feedback')), title TEXT NOT NULL, body TEXT NOT NULL, solved INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, edited INTEGER, active INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, post INTEGER NOT NULL, user TEXT NOT NULL, body TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, edited INTEGER)`,
   `CREATE TABLE IF NOT EXISTS writes (user TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL)`,
+  // Each yes, with the text it was for, its version and its date.
+  `CREATE TABLE IF NOT EXISTS accepted (user TEXT NOT NULL, doc TEXT NOT NULL CHECK (doc IN ('terms','privacy')), version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, doc, version))`,
+  // What Indian law has us keep for 180 days after an account closes or a post is removed for breaking the rules. Nobody sees it on the site.
+  `CREATE TABLE IF NOT EXISTS kept (user TEXT NOT NULL, what TEXT NOT NULL, data TEXT NOT NULL, until INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS kept_until ON kept (until)`,
   `CREATE INDEX IF NOT EXISTS posts_active ON posts (active DESC, id DESC)`,
   `CREATE INDEX IF NOT EXISTS posts_user ON posts (user)`,
   `CREATE INDEX IF NOT EXISTS comments_post ON comments (post, id)`,

@@ -1,13 +1,15 @@
 {
- "_": "Facts for the terms and the privacy policy that only the owner can give. Empty ones show as marked gaps and the pages say Draft. The build stops if ready is true while one is empty.",
- "ready": false,
- "name": "",
- "address": "",
- "email": "",
- "law": "",
- "courts": "",
- "officer": "",
- "age": "",
- "cap": "",
- "from": ""
+ "_": "Facts for the terms and the privacy policy that only the owner can give. The build stops if one is empty while the pages are on.",
+ "ready": true,
+ "name": "Abhinav Roy",
+ "address": "Mumbai, India",
+ "email": "societyofmind32@gmail.com",
+ "law": "India",
+ "courts": "Mumbai",
+ "officer": "Abhinav Roy",
+ "phone": "+91 74880 14484",
+ "whatsapp": "https://wa.me/917488014484",
+ "age": "18",
+ "months": "3",
+ "from": "27 December 2026"
 }

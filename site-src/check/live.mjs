@@ -4,7 +4,7 @@ const U=process.env.SITE||'https://notebooks.societyofmind.co',root=new URL('../
 const FACTS=['terms','community'].filter(x=>fs.existsSync(new URL(x+'.html',root)));
 const ok=(v,t)=>{if(!v)bad++;console.log((v?'pass ':'FAIL ')+t);},hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const price=s=>s.replace(/(<span data-price="[a-z]+">)[^<]*/g,'$1');
-for(const p of ['','features','how-it-works','privacy','pricing','download',...FACTS]){const r=await fetch(U+'/'+p),t=await r.text(),mine=fs.readFileSync(new URL((p||'index')+'.html',root),'utf8');
+for(const p of ['','features','how-it-works','privacy','pricing','download',...FACTS,...(FACTS.includes('terms')?['privacy-policy']:[])]){const r=await fetch(U+'/'+p),t=await r.text(),mine=fs.readFileSync(new URL((p||'index')+'.html',root),'utf8');
  ok(r.status===200&&price(t).replace(/<script[^>]*cloudflareinsights[^>]*><\/script>/,'')===price(mine),'/'+p+' '+r.status+' is the committed page');
  if(!p||p==='pricing'){const seen=[...t.matchAll(/data-price="([a-z]+)">([^<]*)/g)].map(m=>m[1]+' '+m[2]);ok(seen.length&&seen.every(x=>/\$/.test(x))&&!/₹/.test(t),'/'+p+' from this machine: '+[...new Set(seen)].join(', ')+', cache '+r.headers.get('cache-control')+', seen from '+r.headers.get('cf-ray'));}}
 if(FACTS.includes('community')){const r=await fetch(U+'/api/community/posts'),j=await r.json().catch(()=>({}));ok(r.status===200&&Array.isArray(j.posts),'the community answers '+r.status+' '+(j.error||''));}

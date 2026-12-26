@@ -4,10 +4,12 @@
 // Google's own keys. What is kept of it is a scrambled account number, so the
 // same person is the same person next time. The e-mail address is looked at once,
 // to recognise the owner of the site, and never stored or sent to a page.
-import {CLIENT_ID, TERMS} from '../../../site-src/community/settings.js';
+// Each yes to the terms and to the privacy policy is kept with its version and date.
+import {CLIENT_ID, TERMS, PRIVACY} from '../../../site-src/community/settings.js';
 import {SCHEMA} from '../../../site-src/community/schema.js';
 
-const HOUR = 3600e3, DAY = 24 * HOUR, STAY = 30 * DAY, PAGE = 30;
+const HOUR = 3600e3, DAY = 24 * HOUR, STAY = 30 * DAY, KEEP = 180 * DAY, PAGE = 30;
+const DOCS = {terms: TERMS, privacy: PRIVACY}, BOTH = TERMS + ' ' + PRIVACY; // what an account has said yes to, in one mark
 const KINDS = ['question', 'issue', 'feedback'];
 const LIMITS = {post: [[HOUR, 5], [DAY, 20]], comment: [[10 * 60e3, 15], [DAY, 150]], edit: [[HOUR, 60]]};
 const text = new TextEncoder();
@@ -95,10 +97,12 @@ async function answer(context) {
     const session = key ? await one('SELECT google, owner FROM sessions WHERE key = ? AND expires > ?', key, now) : null;
     const me = session ? await one('SELECT * FROM users WHERE id = ?', session.google) : null;
     const boss = Boolean(session?.owner);
-    const profile = () => ({signedIn: Boolean(session), name: me?.name || null, owner: boss, ready: Boolean(me && me.terms === TERMS), terms: TERMS});
+    // Which of the two texts this person has not agreed to yet, in the version that counts now.
+    const missing = async (user, u) => u?.terms === BOTH ? [] : (rows => Object.keys(DOCS).filter(d => !rows.some(r => r.doc === d && r.version === DOCS[d])))(u ? await all('SELECT doc, version FROM accepted WHERE user = ?', user) : []);
+    const profile = async () => ({signedIn: Boolean(session), name: me?.name || null, owner: boss, ready: Boolean(me && me.terms === BOTH), ask: session ? await missing(session.google, me) : [], ...DOCS});
     const member = () => {
       if (!session) refuse(401, 'Sign in first.');
-      if (!me || me.terms !== TERMS) refuse(428, 'Choose a name and accept the terms first.');
+      if (!me || me.terms !== BOTH) refuse(428, 'Choose a name and tick both boxes first.');
       if (me.blocked && !boss) refuse(403, 'You can’t post here.');
       return me;
     };
@@ -114,26 +118,32 @@ async function answer(context) {
       if (!p || p.hidden && !boss) refuse(404, 'That post isn’t here.');
       return p;
     };
+    // A post or comment the owner took down is kept out of sight for 180 days, then goes.
+    const keepRow = (table, where, args) => q("INSERT INTO kept (user, what, data, until) SELECT user, '" + table + "', json_object('id', id, " + (table === 'posts' ? "'title', title" : "'post', post") + ", 'body', body, 'created', created, 'removed', ?), ? FROM " + table + ' WHERE ' + where, now, now + KEEP, ...args);
+    const keepHidden = (comments, posts, a, b) => [keepRow('comments', 'hidden = 1 AND (' + comments + ')', a), keepRow('posts', 'hidden = 1 AND (' + posts + ')', b)];
+    const tidy = () => run('DELETE FROM kept WHERE until < ?', now);
     const [what, id, more] = path;
 
     if (what === 'me' && !id) {
-      if (method === 'GET') return json(profile());
+      if (method === 'GET') return json(await profile());
       if (method === 'PUT') {
         if (!session) refuse(401, 'Sign in first.');
-        const fresh = !me || me.terms !== TERMS;
-        if (fresh && input.accept !== TERMS) refuse(428, 'Tick the box to accept the terms.');
+        const need = await missing(session.google, me);
+        if (need.some(d => input.accept?.[d] !== DOCS[d])) refuse(428, need.length > 1 ? 'Tick both boxes first.' : 'Tick the box first.');
         const name = displayName(input.name ?? me?.name, boss);
         if (await one('SELECT 1 AS x FROM users WHERE name = ? AND id <> ?', name, session.google)) refuse(409, 'That name is taken.');
-        if (!me) await run('INSERT INTO users (id, name, owner, terms, terms_at, created) VALUES (?, ?, ?, ?, ?, ?)', session.google, name, boss ? 1 : 0, TERMS, now, now);
-        else await run('UPDATE users SET name = ?, owner = ?, terms = ?, terms_at = ? WHERE id = ?', name, boss ? 1 : 0, TERMS, fresh ? now : me.terms_at, me.id);
-        return json({signedIn: true, name, owner: boss, ready: true, terms: TERMS});
+        await db.batch([...need.map(d => q('INSERT OR IGNORE INTO accepted (user, doc, version, at) VALUES (?, ?, ?, ?)', session.google, d, DOCS[d], now)),
+          me ? q('UPDATE users SET name = ?, owner = ?, terms = ?, terms_at = ? WHERE id = ?', name, boss ? 1 : 0, BOTH, need.length ? now : me.terms_at, me.id)
+            : q('INSERT INTO users (id, name, owner, terms, terms_at, created) VALUES (?, ?, ?, ?, ?, ?)', session.google, name, boss ? 1 : 0, BOTH, now, now)]);
+        return json({signedIn: true, name, owner: boss, ready: true, ask: [], ...DOCS});
       }
       // Everything of theirs goes: name, posts with their comments, and comments elsewhere.
       if (method === 'DELETE') {
         if (!session) refuse(401, 'Sign in first.');
         const g = session.google;
         // A blocked person's marker stays, without a name, or the block would end here.
-        await db.batch([q('DELETE FROM comments WHERE user = ? OR post IN (SELECT id FROM posts WHERE user = ?)', g, g), q('DELETE FROM posts WHERE user = ?', g), q('DELETE FROM writes WHERE user = ?', g), q('DELETE FROM sessions WHERE google = ?', g),
+        if (me) await db.batch([q("INSERT INTO kept (user, what, data, until) SELECT id, 'account', json_object('name', name, 'created', created, 'closed', ?, 'agreed', (SELECT group_concat(doc || ' ' || version || ' ' || at) FROM accepted WHERE user = users.id)), ? FROM users WHERE id = ?", now, now + KEEP, g), ...keepHidden('user = ? OR post IN (SELECT id FROM posts WHERE user = ?)', 'user = ?', [g, g], [g])]);
+        await db.batch([q('DELETE FROM accepted WHERE user = ?', g), q('DELETE FROM comments WHERE user = ? OR post IN (SELECT id FROM posts WHERE user = ?)', g, g), q('DELETE FROM posts WHERE user = ?', g), q('DELETE FROM writes WHERE user = ?', g), q('DELETE FROM sessions WHERE google = ?', g),
           me?.blocked ? q("UPDATE users SET name = 'removed ' || substr(id, 1, 12) WHERE id = ?", g) : q('DELETE FROM users WHERE id = ?', g)]);
         return json({ok: true}, 200, {'set-cookie': '__Host-community=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'});
       }
@@ -145,8 +155,8 @@ async function answer(context) {
         const owner = Boolean(env.OWNER_EMAIL && g.email_verified === true && String(g.email).toLowerCase() === String(env.OWNER_EMAIL).trim().toLowerCase());
         const pass = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
         await db.batch([q('DELETE FROM sessions WHERE expires < ?', now), q('INSERT INTO sessions (key, google, owner, expires) VALUES (?, ?, ?, ?)', await hex(pass), google, owner ? 1 : 0, now + STAY), q('UPDATE users SET owner = ? WHERE id = ?', owner ? 1 : 0, google)]);
-        const u = await one('SELECT * FROM users WHERE id = ?', google);
-        return json({signedIn: true, name: u?.name || null, suggested: u ? null : String(g.given_name || g.name || '').replace(SECRET, '').slice(0, 30), owner, ready: Boolean(u && u.terms === TERMS), terms: TERMS}, 200,
+        const u = await one('SELECT * FROM users WHERE id = ?', google); await tidy();
+        return json({signedIn: true, name: u?.name || null, suggested: u ? null : String(g.given_name || g.name || '').replace(SECRET, '').slice(0, 30), owner, ready: Boolean(u && u.terms === BOTH), ask: await missing(google, u), ...DOCS}, 200,
           {'set-cookie': '__Host-community=' + pass + '; Path=/; Max-Age=' + STAY / 1000 + '; HttpOnly; Secure; SameSite=Lax'});
       }
       if (method === 'DELETE') {
@@ -165,6 +175,7 @@ async function answer(context) {
           where.push("(p.title LIKE ? ESCAPE '\\' OR p.body LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM comments c WHERE c.post = p.id AND c.hidden = 0 AND c.body LIKE ? ESCAPE '\\'))"); args.push(like, like, like);
         }
         if (before) { where.push('(p.active < ? OR p.active = ? AND p.id < ?)'); args.push(Number(before[1]), Number(before[1]), Number(before[2])); }
+        if (!before) await tidy();
         const rows = await all('SELECT ' + COLUMNS + ' FROM posts p JOIN users u ON u.id = p.user WHERE ' + where.join(' AND ') + ' ORDER BY p.active DESC, p.id DESC LIMIT ' + (PAGE + 1), ...args), last = rows[PAGE - 1];
         return json({posts: rows.slice(0, PAGE).map(card), next: rows.length > PAGE ? last.active + '-' + last.id : null});
       }
@@ -199,7 +210,7 @@ async function answer(context) {
       }
       if (method === 'DELETE') {
         if (!session) refuse(401, 'Sign in first.'); if (!own && !boss) refuse(403, 'Only the author can delete this.');
-        await db.batch([q('DELETE FROM comments WHERE post = ?', p.id), q('DELETE FROM posts WHERE id = ?', p.id)]); return json({ok: true});
+        await db.batch([keepRow('comments', 'post = ? AND hidden = 1', [p.id]), ...(!own || p.hidden ? [keepRow('posts', 'id = ?', [p.id])] : []), q('DELETE FROM comments WHERE post = ?', p.id), q('DELETE FROM posts WHERE id = ?', p.id)]); return json({ok: true});
       }
       if (method === 'POST') {
         member(); if (p.locked && !boss) refuse(403, 'This post is locked.');
@@ -213,7 +224,7 @@ async function answer(context) {
       const c = await one('SELECT c.*, p.locked, p.hidden AS gone FROM comments c JOIN posts p ON p.id = c.post WHERE c.id = ?', Number(id)), own = Boolean(me && c?.user === me.id);
       if (!session) refuse(401, 'Sign in first.');
       if (!c || (c.hidden || c.gone) && !boss) refuse(404, 'That comment isn’t here.');
-      if (method === 'DELETE') { if (!own && !boss) refuse(403, 'Only the author can delete this.'); await run('DELETE FROM comments WHERE id = ?', c.id); return json({ok: true}); }
+      if (method === 'DELETE') { if (!own && !boss) refuse(403, 'Only the author can delete this.'); await db.batch([...(!own || c.hidden ? [keepRow('comments', 'id = ?', [c.id])] : []), q('DELETE FROM comments WHERE id = ?', c.id)]); return json({ok: true}); }
       if (typeof input.hidden === 'boolean') { if (!boss) refuse(403, 'Only the site’s owner can do that.'); await run('UPDATE comments SET hidden = ? WHERE id = ?', input.hidden ? 1 : 0, c.id); return json({ok: true}); }
       member(); if (!own) refuse(403, 'Only the author can change this.'); if (c.locked && !boss) refuse(403, 'This post is locked.');
       const body = words(input.body, 4000, 'The text', true); await limit('edit'); await run('UPDATE comments SET body = ?, edited = ? WHERE id = ?', body, now, c.id); return json({ok: true});

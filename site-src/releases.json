@@ -40,7 +40,7 @@
     "importsSync": true,
     "androidRecordGB": 6,
     "web": "open",
-    "terms": "preview",
-    "community": "preview"
+    "terms": true,
+    "community": true
   }
 }

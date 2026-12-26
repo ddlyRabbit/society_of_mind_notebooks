@@ -1,16 +1,77 @@
-export const meta={title:'Notebooks terms of service',description:'The terms for the Notebooks apps, the web app and the community.'};
-export const body=({fill:g,legal,money})=>`
-<section class="sheet pagehead"><div class="wrap"><h1>Terms of service</h1><p class="lede">${legal.ready?`In force from ${g('from','start date')}.`:'<mark>Draft, not in force. The marked gaps need the owner’s facts.</mark>'}</p></div></section>
-<section class="band flush"><div class="wrap legal">
-<h2>1. Who we are</h2><p>${g('name','legal name of the person or company')}, ${g('address','postal address')} (“we”). These terms cover the Notebooks apps, the web app, this website and its community. You need to be at least ${g('age','minimum age')} to accept them.</p>
-<h2>2. Your notes are yours</h2><p>We claim no rights in them and get no copy. They live on your device and, if you connect it, in your own Google Drive under Google’s terms. Keep your own backups. Without Drive, your device holds the only copy.</p>
-<h2>3. Recording</h2><p>You decide what you record. Laws differ on when everyone must know or agree. If you record, getting any permission the law needs is up to you, before you start.</p>
-<h2>4. Text written by AI</h2><p>Transcripts, summaries and handwriting to text are made by AI models on your device. They can be wrong. Check them before you rely on them.</p>
-<h2>5. Price</h2><p>Notebooks is free without sync between devices. Sync is free for three months. After that it costs ${money('month')} a month, or ${money('once')} once for a perpetual licence, which keeps sync for as long as we offer Notebooks. Payments aren’t open yet. Nobody is charged without agreeing to it first. If you don’t pay, sync stops. Everything else, your notes included, keeps working.</p>
-<h2>6. Community</h2><p>What you post is public, under the name you choose. It stays yours, and you let us store it and show it here. Don’t post anything illegal, abusive, false about a person, private about someone else, copied without permission, or spam. We may hide, lock or delete posts and stop someone from posting. Help from other people is theirs, not ours.</p>
-<h2>7. Fair use</h2><p>Don’t break the law with Notebooks, attack it, or get around its limits. Fonts, AI models and other parts by other people keep their own licences.</p>
-<h2>8. What we promise, and what we don’t</h2><p>We work to keep Notebooks good, but it comes as it is, without a guarantee that it is free of errors, always available or right for a certain purpose. As far as the law allows, we aren’t liable for lost notes or recordings, lost profit or indirect loss, and our total liability to you is limited to ${g('cap','limit, for example what you paid us in the last 12 months')}. Nothing here takes away rights the law gives you as a consumer.</p>
-<h2>9. Changes and leaving</h2><p>If these terms change, you’re asked to accept the new version. You can leave any time: sign out, remove the app, and delete your community account on the community page.</p>
-<h2>10. Law</h2><p>The law of ${g('law','country or state')} applies, and the courts of ${g('courts','city')} decide disputes.</p>
-<h2>11. Contact</h2><p>${g('email','contact address')}. Complaints about something posted in the community: ${g('officer','name and contact of the grievance officer')}.</p>
-<p class="small gap">See also the <a href="/privacy#policy">privacy policy</a>.</p></div></section>`;
+import {page,list,mail,chat} from './legal.mjs';
+export const meta={title:'Notebooks terms of service',description:'The terms for the Notebooks apps, the web app, sync and the community.'};
+export const body=({legal:l,money,facts})=>page({title:'Terms of service',from:l.from,
+short:[
+'Your notes are yours. We never get a copy, so keep your own backups.',
+'You decide what you record, import and post, and you answer for it.',
+'Notebooks and its AI come as they are. Check what the AI writes.',
+'Without sync, Notebooks is free. A perpetual licence keeps sync going under the <a href="#perpetual">conditions in section 9</a>.',
+'If something goes wrong, what we owe you is limited, as far as the law allows. Your legal rights as a consumer stay.'],
+parts:[
+['who','Who these terms are between',
+`Notebooks is made and run by ${l.name}, ${l.address} (“we”, “us”). “You” are the person who uses it. If you use it for a company or someone else, you confirm that you may accept these terms for them.`,
+`These terms cover the Notebooks apps, the web app, sync, this website and its community (together, “Notebooks”). The <a href="/privacy-policy">privacy policy</a> is a separate text and says what happens to personal data.`],
+['age','Who can use it',
+`You must be ${l.age} or older. If you are not, please don’t use Notebooks, sign in or post.`],
+['accept','How you accept',
+'You accept by ticking the box when you first sign in to the web app or post in the community, or, where there is no box, by installing or using Notebooks after you could read these terms. This is an electronic contract under the Information Technology Act, 2000 and needs no signature. If you don’t agree, don’t use Notebooks.'],
+['licence','What you may do with Notebooks',
+'We give you a personal, limited, non-exclusive, non-transferable right to install and use Notebooks on your own devices, for private use or for your work, for as long as you keep to these terms. A perpetual licence is about how long you may use sync, not about owning the software.',
+'Notebooks, its name, logo, design and code belong to us or to the people we have them from. Fonts, AI models and other parts made by others keep their own licences, listed in <a href="/licences.txt">credits and licences</a>. You may not sell or rent out Notebooks, pass it off as yours, or get around its limits or its payment, except where the law or one of those licences allows it.'],
+['notes','Your notes and backups',
+'Everything you write, import and record stays yours. We claim no rights in it and have no copy of it. It lives on your device and, if you connect it, in your own Google Drive.',
+'That also means we can’t restore anything for you. Without Drive, your device holds the only copy. Sync is not a backup: a change or a deletion on one device can reach the others. Export what matters and keep a copy somewhere else. You also look after your devices, your passwords and your Google account.'],
+['recording','Recording people',
+'Pressing Record starts recording at once, without asking or telling anyone else. You alone decide whom and what you record. The law differs from place to place, and it may need you to tell everyone or to have their consent first. Workplaces, courts, clinics, schools and calls can have stricter rules.',
+'Before you record, store, transcribe or share, getting every permission and giving every notice is your responsibility. We don’t hear the recordings, can’t check this and aren’t responsible for it.'],
+['ai','What the AI writes',
+'Transcripts, translations, summaries and handwriting to text are made by AI models. They can be wrong, leave things out, mix up speakers or say something nobody said. They are not a verbatim record and not medical, legal, financial or any other professional advice. Compare them with the recording or your handwriting before you rely on them, share them or decide anything with them. What you do with them is your decision and your responsibility.',
+'If you paste a transcript into ChatGPT, Claude or another service, that service’s own terms apply, and what it does with the text is between you and that service.'],
+['price','Price and payment',
+`Notebooks without sync between devices is free. Sync is free for the first three months. After that it costs ${money('month')} a month, or ${money('once')} once for a perpetual licence. Your price depends on the country you visit from.`,
+'Payments are not open yet. Nobody is charged without agreeing to the price first. Before payments open, this page will say how to pay, what tax is included, and how cancelling and refunds work.',
+'If you don’t pay, or stop, sync stops. The rest of Notebooks keeps working, and your files stay on your device and in your Drive. We may change the monthly price for the time ahead. You will be told before a new price applies to you and can stop before it does.'],
+['perpetual','What “perpetual licence” means',
+'A perpetual licence is one payment instead of a monthly one. It has no end date, and it lasts for as long as all of these are true:',
+list(['we offer Notebooks,','it stays practically possible for us to support the platform you use. That stops being so if, for example, the maker of a system, a store or a browser restricts, blocks or drops what Notebooks needs, or makes it unreasonably hard or costly, and','Google Drive lets apps from outside Google, like this one, connect to it in the way sync needs.']),
+'If one platform or one part can no longer be supported, the licence goes on for the others. If sync has to end for all of them, the licence ends with it. We’ll say so on this website as early as we reasonably can. What you have installed isn’t switched off by us, and your files stay yours, on your device and in your Drive. Ending for one of these reasons is not a breach by us, and no refund is due for it unless the law gives you one.',
+'The licence is for you alone. It doesn’t promise any single feature, future platform or new product.'],
+['others','Services by others',
+'Parts of Notebooks depend on companies we don’t control: Google for sign-in and Drive, Cloudflare for this website, the community and importing links in the web app, GitHub for downloads, Hugging Face and jsDelivr for the AI models, and the makers of your device, system and browser. Their own terms apply to you. They can change, limit or end their service, charge for it or have a fault. We aren’t responsible for that, or for what a linked website contains.',
+'When you import a link, you ask us or your device to fetch that file for you. Import only what you may copy and keep.'],
+['fair','Fair use',
+'You agree not to:',
+list(['use Notebooks to break the law or someone’s rights, including privacy, copyright and confidentiality,','attack, overload, probe or disturb Notebooks or the services behind it, or use it to reach systems that aren’t yours,','fetch, post or sign in by script or in bulk,','spread malware, spam or fraud,','use another person’s account, or pretend to be someone else,','get around a limit, a block or a payment.'])],
+...(facts.community?[['community','The community',
+'What you post is public, under the name you choose. Anyone can read, copy and share it, and search engines can find it. Don’t post private notes or anything you’d want to take back. Your posts stay yours. You give us a free, worldwide right to store, show, format and move them so that we can run the community, for as long as they are up.',
+'You alone answer for what you post. You may not post anything that:',
+list(['belongs to someone else and that you have no right to post, or that infringes a copyright, trademark, patent or other right,','is obscene, pornographic or paedophilic, or invades someone’s privacy, bodily privacy included,','insults or harasses someone for their gender, is racially or ethnically objectionable, promotes hatred or violence between groups, or encourages money laundering or gambling,','harms children,','misleads people about where it comes from, or is false information shared knowingly,','impersonates anyone,','threatens the unity, integrity, defence, security or sovereignty of India, its friendly relations with other countries or public order, or incites an offence,','contains malware,','promotes an online game that isn’t permitted,','breaks any other law, defames anyone, is abusive, or is spam.']),
+'If you break these rules, we may at once remove or hide the post, lock it, or suspend or end your access. Unlawful posts can also bring punishment under the Information Technology Act and other laws, and some offences must be reported to the authorities.',
+'We don’t check posts before they appear, we don’t agree with them by leaving them up, and we have no duty to host any of them. Help from other people is theirs, not ours. Try nothing you don’t understand, and keep a backup first.'],
+['complaints','Complaints about a post',
+`Something in the community breaks the law or these rules? Tell the Grievance Officer, ${l.officer}: ${chat(l)} or ${mail(l)}. Send the link to the post, what is wrong with it, and how to reach you.`,
+'We confirm a complaint within 24 hours and settle it within 7 days, or sooner where the law asks for it. That is 36 hours for most requests to remove unlawful content, and 2 hours when it shows someone’s private body parts or a sexual act, or impersonates them, also with altered pictures. If you disagree with the result, you can appeal to the government’s Grievance Appellate Committee within 30 days.']]:[]),
+['stop','Stopping, suspending and changing Notebooks',
+'You can stop at any time: sign out, remove the app'+(facts.community?', and delete your community account on the community page':'')+'.',
+'We may limit, suspend or end someone’s access to the parts we run if they break these terms or the law, if they put others or Notebooks at risk, or if an authority orders it. Where we reasonably can, we’ll say why. We may also change, move or stop parts of Notebooks, for example for security, because of the law, because a service we depend on changes, or because we can’t keep them going. If we stop offering Notebooks, we’ll say so here as early as we reasonably can.'],
+['asis','As it is, without a warranty',
+'We work to keep Notebooks good, but as far as the law allows we provide it “as is” and “as available”, without any warranty, spoken, written or implied. That includes any warranty that it is free of errors, secure, never interrupted, fit for a certain purpose, or that it works with every device, or that notes, recordings and sync never get lost. Versions called preview, beta or experimental are for trying out and can fail. Don’t rely on Notebooks where a fault could harm a person or cause serious loss.'],
+['liability','Limits on what we owe',
+'As far as the law allows, we are not liable for lost or damaged notes, recordings or other data, lost profit, income, business, savings or reputation, the cost of replacing something, or any indirect, special or consequential loss. We are also not liable for what you or others record, import or post, for what the AI writes, or for services by others.',
+`As far as the law allows, everything we could owe you about Notebooks, for whatever reason and all claims together, is limited to what you paid us for Notebooks in the ${l.months} months before the event that caused the claim. If you paid nothing in that time, that is nothing.`,
+'These limits reflect a product that is free or costs very little. They don’t apply to fraud, to harm caused on purpose, or to anything else for which the law does not let us limit what we owe.'],
+['indemnity','If someone makes a claim against us because of you',
+'If a claim, fine or cost comes to us because you broke these terms or the law, or because of something you recorded, imported or posted, you will cover our reasonable loss and costs, legal fees included, as far as the law allows. This doesn’t cover the part that we caused. We’ll tell you about the claim and won’t settle it in your name without asking you.'],
+['force','Events beyond our control (force majeure)',
+'We aren’t responsible for a delay or failure caused by something we can’t reasonably control. Examples are natural disasters, fire, flood, epidemics, war, terrorism, riots, strikes, power or network failures, attacks on computer systems, failures or decisions of the companies we depend on, changes to or loss of access to Google Drive, an app store, a system or a browser, new laws, orders or sanctions, and serious illness or death. What we owe pauses for as long as it lasts. If it goes on so long that continuing isn’t reasonable, we may end the affected part.'],
+['consumer','Your rights as a consumer',
+'Nothing in these terms takes away a right that the law gives you and that a contract can’t remove. In India that includes your rights under the Consumer Protection Act, 2019, and your right to go to the consumer commission where you live. If you live elsewhere, the consumer protection your own law makes binding stays too.'],
+['changes','Changes to these terms',
+'We may change these terms, for example when Notebooks, a service it depends on or the law changes. The new version appears here with its date. If the change matters to you, the web app and the community ask you to agree again before you go on. If you don’t agree, stop using those parts. A change never works backwards.'],
+['law','Law and courts',
+`The law of ${l.law} applies. Please write to us first, since most things can be solved that way. For anything that can’t be, the courts in ${l.courts}, India, decide, and only they, except where the law lets you as a consumer go to another court or commission.`],
+['rest','The rest',
+list(['If one part of these terms is invalid or can’t be enforced, the rest stays, and that part applies as far as the law allows.','If we don’t insist on something once, we can still do so later.','These terms and the texts they link to are the whole agreement between us about Notebooks.','You can’t pass your rights on to someone else. We may pass this agreement to whoever takes over Notebooks, if that doesn’t make your position worse.','We are independent of each other. No one else gets rights from these terms.','Sections that by their nature should last, such as those on limits, claims, law and courts, stay after you stop.','The English text counts.'])],
+['contact','Contact',
+`${l.name}, ${l.address}. ${mail(l)}. Grievance Officer: ${l.officer}, ${chat(l)}. We confirm complaints from customers within 48 hours at the latest and settle them within one month.`]
+]});
