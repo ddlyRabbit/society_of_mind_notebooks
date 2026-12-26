@@ -1,0 +1,24 @@
+#include "penmodel.h"
+#include <cmath>
+#include <iostream>
+namespace {input_event event(int type,int code,int value){input_event e{};e.type=type;e.code=code;e.value=value;return e;}}
+int main(){
+ PenModel model(10,1010,20,2020,100,4100);
+ auto syn=[&]{return model.handle(event(EV_SYN,SYN_REPORT,0));};
+ model.handle(event(EV_ABS,ABS_X,510));model.handle(event(EV_ABS,ABS_Y,1020));model.handle(event(EV_ABS,ABS_PRESSURE,2100));model.handle(event(EV_KEY,BTN_TOUCH,1));auto press=syn();
+ if(press.phase!=PenFrame::Press||press.raw!=QPointF(.5,.5)||press.pressure!=.5)return 1;
+ if(syn().phase!=PenFrame::None)return 2;
+ model.handle(event(EV_ABS,ABS_X,610));if(syn().phase!=PenFrame::Move)return 3;
+ model.handle(event(EV_KEY,BTN_TOUCH,0));if(syn().phase!=PenFrame::Release)return 4;
+ model.handle(event(EV_KEY,BTN_TOOL_RUBBER,1));model.handle(event(EV_KEY,BTN_TOUCH,1));if(!syn().eraser)return 5;
+ if(model.handle(event(EV_SYN,SYN_DROPPED,0)).phase!=PenFrame::Cancel)return 6;
+ model.handle(event(EV_ABS,ABS_X,710));if(syn().phase!=PenFrame::None)return 7;
+ QVector<QPointF> screen{{.15,.17},{.85,.17},{.15,.83},{.85,.83}};
+ // Synthetic swapped/inverted axes, a common hardware orientation difference.
+ QVector<QPointF> raw;for(auto p:screen)raw.append({1-p.y(),p.x()});
+ PenCalibration c;if(!c.fit(raw,screen)||!c.valid())return 8;
+ auto a=c.map({.4,.2});if(std::abs(a.x()-.2)>.001||std::abs(a.y()-.6)>.001)return 9;
+ PenCalibration persisted;if(!persisted.load(c.values())||std::abs(persisted.map({.4,.2}).y()-.6)>.001)return 10;
+ raw[3]={.5,.5};if(c.fit(raw,screen)||c.valid())return 11;
+ std::cout<<"Synthetic evdev frame, pressure, eraser, lost-frame recovery and four-point rotated calibration passed.\n";return 0;
+}

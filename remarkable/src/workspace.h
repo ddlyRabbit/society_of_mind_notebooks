@@ -15,15 +15,17 @@ class Workspace : public QObject {
  Q_PROPERTY(QVariantList pages READ pages NOTIFY changed)
  Q_PROPERTY(QVariantList folders READ folders NOTIFY changed)
  Q_PROPERTY(QString selectedFolder READ selectedFolder NOTIFY changed)
+ Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY changed)
  Q_PROPERTY(bool editable READ editable NOTIFY changed)
  Q_PROPERTY(bool isPdf READ isPdf NOTIFY changed)
+ Q_PROPERTY(bool isCourse READ isCourse NOTIFY changed)
  Q_PROPERTY(QString active READ active NOTIFY changed)
  Q_PROPERTY(QString title READ title NOTIFY changed)
  Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 public:
  explicit Workspace(const QString &root,QObject *parent=nullptr);
  QVariantList documents() const; QVariantList pages() const; QVariantList folders() const;
- QString selectedFolder()const{return selectedFolder_;} bool editable()const; bool isPdf()const;
+ QString selectedFolder()const{return selectedFolder_;} QString searchQuery()const{return search_;} bool editable()const; bool isPdf()const; bool isCourse()const;
  QString active()const{return active_;} QString title()const; QString error()const{return error_;}
  Q_INVOKABLE void create(const QString &title,const QString &paper);
  Q_INVOKABLE void open(const QString &id);
@@ -36,6 +38,7 @@ public:
  Q_INVOKABLE bool undo(const QString &page);
  Q_INVOKABLE void clearError();
  Q_INVOKABLE void selectFolder(const QString &id);
+ Q_INVOKABLE void setSearch(const QString &query);
  Q_INVOKABLE void createFolder(const QString &name);
  Q_INVOKABLE void renameFolder(const QString &id,const QString &name);
  Q_INVOKABLE bool unlockFolder(const QString &id,const QString &password);
@@ -55,7 +58,7 @@ public:
   void reload();
 signals: void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
 private:
- QDir root_; QString active_,error_,selectedFolder_; qint64 clock_=0;
+ QDir root_; QString active_,error_,selectedFolder_,search_; qint64 clock_=0;
  Reducer reducer_; std::unique_ptr<PdfDocument> pdf_; QJsonArray folderEvents_; QMap<QString,QJsonObject> folderMap_; QMap<QString,QString> unlocked_; bool folderCatalogOk_=true;
  QSet<QString> broken_;
  QMap<QString,QJsonArray> events_; QMap<QString,QJsonObject> docs_;

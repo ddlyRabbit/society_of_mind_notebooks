@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QList>
 #include <QString>
+#include <functional>
 #include <fpdfview.h>
 class PdfDocument {
 public:
@@ -16,6 +17,7 @@ public:
  int count()const; QSizeF size(int index)const;
  QImage render(int index,int pixelWidth,int pixelHeight)const;
  void exportAnnotated(const QString &destination,const QList<QJsonArray> &pageStrokes,const QList<QImage> &overlays={});
+ void exportAnnotatedStreaming(const QString &destination,const std::function<QJsonArray(int)> &pageStrokes,const std::function<QImage(int)> &overlays);
  static QString digestFile(const QString &filename);
  static void verifiedCopy(const QString &source,const QString &destination,const QString &digest);
 private:

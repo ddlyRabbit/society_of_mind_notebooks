@@ -41,8 +41,8 @@ int main(int argc,char **argv){
   auto digest=QPasswordDigestor::deriveKeyPbkdf2(QCryptographicHash::Sha256,password,salt,100000,32).toHex();
   QJsonObject lock{{"v",1},{"id","folder-lock-test"},{"folderId",folder},{"clock",double(QDateTime::currentMSecsSinceEpoch()+1000)},{"op","lock"},{"lock",QJsonObject{{"salt",QString::fromLatin1(salt.toHex())},{"hash",QString::fromLatin1(digest)},{"rounds",100000}}}};
   auto bytes=r.folderBytes(lock);QFile f(tmp.filePath(Wire::physical("f/v1/"+folder+"/folder-lock-test.json",Wire::hash(bytes))));if(!f.open(QIODevice::WriteOnly)||f.write(bytes)!=bytes.size())return 16;f.close();
-  w.reload();w.open(privateDoc);if(!w.active().isEmpty()||!w.pageObjects(p).isEmpty())return 17;
-  if(w.unlockFolder(folder,"bad")||!w.unlockFolder(folder,"test-password"))return 18;w.selectFolder(folder);if(w.documents().size()!=1)return 19;
+  w.reload();w.setSearch("Meeting");if(!w.documents().isEmpty())return 17;w.open(privateDoc);if(!w.active().isEmpty()||!w.pageObjects(p).isEmpty())return 17;
+  if(w.unlockFolder(folder,"bad")||!w.unlockFolder(folder,"test-password"))return 18;w.selectFolder(folder);if(w.documents().size()!=1)return 19;w.setSearch("Meeting");if(w.documents().size()!=1)return 19;w.setSearch("");
   w.open(privateDoc);if(w.pageObjects(p).size()!=1)return 20;
   w.switchRoot(tmp.path());w.open(privateDoc);if(!w.active().isEmpty())return 21;
  }

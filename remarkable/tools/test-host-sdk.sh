@@ -21,10 +21,23 @@ libs=(-L"$host/usr/lib" -lQt6Core -lQt6Qml -lQt6Gui -lQt6Network -lz "$PDFIUM_HO
 bash "$root/tools/bundle-reducers.sh" "$out/reducers_bundle.h"
 "$host/usr/libexec/moc" "$root/src/workspace.h" -o "$out/moc_workspace.cpp"
 "$host/usr/libexec/moc" "$root/src/reducer.h" -o "$out/moc_reducer.cpp"
-g++ "${flags[@]}" "$root/tests/wire.cpp" "$root/src/wire.cpp" "${libs[@]}" -o "$out/wire-test"
-g++ "${flags[@]}" "$root/tests/reducers.cpp" "$root/src/reducer.cpp" "$out/moc_reducer.cpp" "${libs[@]}" -o "$out/reducer-test"
-g++ "${flags[@]}" "$root/tests/workspace.cpp" "$root/src/workspace.cpp" "$root/src/wire.cpp" "$root/src/reducer.cpp" "$root/src/pdf.cpp" "$root/src/pagepaint.cpp" "$out/moc_workspace.cpp" "$out/moc_reducer.cpp" "${libs[@]}" -o "$out/workspace-test"
-g++ "${flags[@]}" "$root/tests/pdf-test.cpp" "$root/src/pdf.cpp" "${libs[@]}" -o "$out/pdf-test"
+"$host/usr/libexec/moc" "$root/src/drive.h" -o "$out/moc_drive.cpp"
+mkdir -p "$out/core"
+core=()
+for name in workspace wire reducer pdf pagepaint penmodel; do
+  obj="$out/core/$name.o";g++ "${flags[@]}" -c "$root/src/$name.cpp" -o "$obj";core+=("$obj")
+done
+for name in workspace reducer; do
+  obj="$out/core/moc_$name.o";g++ "${flags[@]}" -c "$out/moc_$name.cpp" -o "$obj";core+=("$obj")
+done
+for test in wire reducers workspace pdf-test pen-test; do
+  binary="$test-test";[[ "$test" == "pdf-test" ]] && binary=pdf-test
+  [[ "$test" == "pen-test" ]] && binary=pen-test
+  [[ "$test" == "reducers" ]] && binary=reducer-test
+  g++ "${flags[@]}" "$root/tests/$test.cpp" "${core[@]}" "${libs[@]}" -o "$out/$binary"
+done
+g++ -DSOM_DRIVE_TEST "${flags[@]}" "$root/tests/drive-test.cpp" "$root/src/drive.cpp" "$out/moc_drive.cpp" "${core[@]}" "${libs[@]}" -o "$out/drive-test"
+"$loader" --library-path "$lib" "$out/pen-test"
 node "$root/tests/interoperability.mjs" generate "$out/shared.wink"
 "$loader" --library-path "$lib" "$out/wire-test" "$out/shared.wink" "$out/roundtrip.wink"
 node "$root/tests/interoperability.mjs" verify "$out/roundtrip.wink"
@@ -34,3 +47,5 @@ node "$root/tests/reducer-fixtures.mjs" verify "$out/reducer-native.json"
 python3 "$root/tests/pdf-fixture.py" "$out/original.pdf"
 "$loader" --library-path "$lib" "$out/pdf-test" "$out/original.pdf"
 "$loader" --library-path "$lib" "$out/workspace-test" "$out/original.pdf"
+
+"$loader" --library-path "$lib" "$out/drive-test" "$out/original.pdf"

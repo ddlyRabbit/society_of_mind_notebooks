@@ -26,3 +26,12 @@ set -u
 cmake -S "$source_dir" -B "$out" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$out" --parallel "${JOBS:-2}"
 file "$out/som-notebooks"
+# Bind the resulting executable to the independently verified SDK identity,
+# so packaging an ARM64 (or ARMHF) binary under a different model name fails.
+python3 - "$source_dir/tools/targets.json" "$model" "$out" <<'PYBUILD'
+import hashlib, json, pathlib, sys
+cfg=json.load(open(sys.argv[1])); model=sys.argv[2]; out=pathlib.Path(sys.argv[3])
+with (out/"som-notebooks").open("rb") as f:
+    digest=hashlib.file_digest(f,"sha256").hexdigest()
+(out/"som-build-target.json").write_text(json.dumps({"model":model,"sdk":cfg["sdk"],"software":cfg["software"],"sdkSha256":cfg["targets"][model]["sha256"],"binarySha256":digest},indent=2))
+PYBUILD

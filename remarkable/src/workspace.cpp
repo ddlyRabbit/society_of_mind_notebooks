@@ -27,7 +27,7 @@ int indexOf(const QJsonArray &a,const QString &id){for(int i=0;i<a.size();i++)if
 Workspace::Workspace(const QString &root,QObject *parent):QObject(parent),root_(root){
  reload();
 }
-void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();unlocked_.clear();root_=QDir(path);reload();}
+void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();search_.clear();unlocked_.clear();root_=QDir(path);reload();}
 void Workspace::reload(){
  auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkFiles_.clear();inkLru_.clear();history_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;
  root_.mkpath("."); QFile::setPermissions(root_.absolutePath(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
@@ -71,14 +71,15 @@ bool Workspace::readable(const QJsonObject &d)const{
  return !d.isEmpty()&&!d["deleted"].toBool()&&!d["trashed"].toBool()&&!d["locked"].toBool()&&!broken_.contains(d["id"].toString())&&folderReadable(d["folderId"].toString());
 }
 bool Workspace::isPdf()const{return docs_.value(active_)["type"]=="pdf";}
-bool Workspace::editable()const{const auto d=docs_.value(active_);return readable(d)&&(d["type"]=="notebook"||d["type"]=="pdf"&&pdf_)&&!d.contains("course")&&!active_.startsWith("pdf-");}
+bool Workspace::isCourse()const{return docs_.value(active_).contains("course");}
+bool Workspace::editable()const{const auto d=docs_.value(active_);return readable(d)&&(d["type"]=="notebook"||d["type"]=="pdf"&&pdf_)&&!active_.startsWith("pdf-");}
 QVariantList Workspace::documents()const{
  QVariantList out;for(auto d:docs_){
   if(!readable(d))continue;
   auto folder=d["folderId"].toString();if(folderMap_.value(folder)["deleted"].toBool())folder.clear();
-  if(folder!=selectedFolder_)continue;
+  if(search_.trimmed().isEmpty()){if(folder!=selectedFolder_)continue;}else if(!reducer_.matches(d,search_))continue;
   if(d["id"].toString().startsWith("pdf-"))continue; // private Learn course PDF access requires the course registry
-  d["readOnly"]=d.contains("course");out.append(d.toVariantMap());
+  d["readOnly"]=false;out.append(d.toVariantMap());
  }return out;
 }
 QVariantList Workspace::folders()const{
@@ -92,7 +93,8 @@ QVariantList Workspace::pages()const{
  auto list=d["pages"].toArray().toVariantList();if(isPdf()&&pdf_)try{for(int i=0;i<list.size();i++){auto pg=list[i].toMap();auto size=pdf_->size(i);pg["paper"]=QVariantMap{{"width",size.width()},{"height",size.height()}};list[i]=pg;}}catch(...){return {};}
  return list;
 }
-void Workspace::selectFolder(const QString &id){if(!id.isEmpty()&&(!folderReadable(id)||folderMap_.value(id)["deleted"].toBool()))return;active_.clear();pdf_.reset();selectedFolder_=id;emit changed();}
+void Workspace::selectFolder(const QString &id){if(!id.isEmpty()&&(!folderReadable(id)||folderMap_.value(id)["deleted"].toBool()))return;active_.clear();pdf_.reset();selectedFolder_=id;search_.clear();emit changed();}
+void Workspace::setSearch(const QString &query){auto clean=query.left(200);if(clean==search_)return;search_=clean;emit changed();}
 bool Workspace::folderEvent(const QString &kind,const QString &id,const QString &name){
  if(!folderCatalogOk_)return false;auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);
  QJsonObject e{{"v",1},{"id",Wire::uuid()},{"folderId",id},{"clock",double(now)},{"op",kind},{"name",name.trimmed()}};
@@ -149,17 +151,19 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
  }return out;
 }
 void Workspace::addMeeting(const QString &page){
- if(!editable()||isPdf())return;auto d=docs_.value(active_);auto pages=d["pages"].toArray();if(indexOf(pages,page)<0)return;
+ if(!editable()||isPdf()||isCourse())return;auto d=docs_.value(active_);auto pages=d["pages"].toArray();if(indexOf(pages,page)<0)return;
  QString after=page,previous;for(auto v:d["sections"].toArray()){auto s=v.toObject();auto ids=s["pageIds"].toArray();if(ids.contains(page)){previous=s["id"].toString();after=ids.last().toString();break;}}
  QString section=Wire::uuid(),pg=Wire::uuid();QJsonObject op{{"v",1},{"op","create"},{"id",section},{"title","Meeting"},{"type","meeting"},{"pageId",pg},{"afterId",previous.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(previous)}};
  event(active_,"page-add",{{"page",QJsonObject{{"id",pg},{"template",pages[indexOf(pages,after)].toObject()["template"]}}},{"afterId",after},{"sectionV1",op}});
 }
 void Workspace::addTyped(const QString &page,const QString &text){
  if(!editable()||text.trimmed().isEmpty()||indexOf(docs_.value(active_)["pages"].toArray(),page)<0)return;
- event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","text"},{"x",.09},{"y",.09},{"w",.82},{"h",.25},{"text",text.left(16000)},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}}}});
+ double y=.09;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page)y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
+ if(y+.25>.98){fail("This page has no room for another text box. Continue on a new page.");return;}
+ event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","text"},{"x",.09},{"y",y},{"w",.82},{"h",.25},{"text",text.left(16000)},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}}}});
 }
 void Workspace::editTyped(const QString &id,const QString &text){if(!editable())return;for(auto v:docs_[active_]["objects"].toArray()){auto o=v.toObject();if(o["id"]==id&&o["kind"]=="text"){event(active_,"object-patch",{{"id",id},{"patch",QJsonObject{{"text",text.left(16000)}}}});return;}}}
-void Workspace::trashDocument(const QString &id){if(readable(docs_.value(id))&&event(id,"patch",{{"trash",QJsonObject{{"action","trash"},{"scope","document"}}}})){if(active_==id){active_.clear();pdf_.reset();}emit changed();}}
+void Workspace::trashDocument(const QString &id){if(readable(docs_.value(id))&&!docs_.value(id).contains("course")&&event(id,"patch",{{"trash",QJsonObject{{"action","trash"},{"scope","document"}}}})){if(active_==id){active_.clear();pdf_.reset();}emit changed();}}
 QString Workspace::title()const{return docs_.value(active_)["title"].toString();}
 void Workspace::fail(const QString &e){error_=e;emit errorChanged();}
 void Workspace::clearError(){error_.clear();emit errorChanged();}
@@ -225,14 +229,14 @@ void Workspace::exportPdf(const QUrl &dest){
   auto objectsFor=[&](const QString &page){auto list=pageObjects(page);for(auto v:list){auto o=v.toMap();if(o["kind"]=="image"&&o["image"].value<QImage>().isNull())throw std::runtime_error("An image is not cached or did not pass verification; sync before exporting");}return list;};
   if(isPdf()){
    if(!pdf_)throw std::runtime_error("Open the verified PDF first");
-   PdfDocument copy(originalPath(d));QList<QJsonArray> annotations;QList<QImage> overlays;
-   int i=0;for(auto p:d["pages"].toArray()){
-    auto id=p.toObject()["id"].toString();annotations.append(Wire::materialize(pageOps(id)));auto objects=objectsFor(id);
-    if(objects.isEmpty())overlays.append(QImage());else{auto sz=copy.size(i);QSize dim(int(sz.width()*2),int(sz.height()*2));if(dim.width()>2048||dim.height()>2048)dim.scale(2048,2048,Qt::KeepAspectRatio);
-     QImage overlay(dim,QImage::Format_ARGB32);overlay.fill(Qt::transparent);QPainter painter(&overlay);PagePaint::objects(painter,dim,objects);painter.end();overlays.append(overlay);}
-    i++;
-   }
-   copy.exportAnnotated(output,annotations,overlays);
+   PdfDocument copy(originalPath(d));const auto pages=d["pages"].toArray();
+   if(pages.size()!=copy.count())throw std::runtime_error("PDF page manifest mismatch");
+   copy.exportAnnotatedStreaming(output,
+    [&](int i){return Wire::materialize(pageOps(pages[i].toObject()["id"].toString()));},
+    [&](int i){auto objects=objectsFor(pages[i].toObject()["id"].toString());if(objects.isEmpty())return QImage();
+      auto sz=copy.size(i);QSize dim(qMax(1,int(sz.width()*2)),qMax(1,int(sz.height()*2)));if(dim.width()>2048||dim.height()>2048)dim.scale(2048,2048,Qt::KeepAspectRatio);
+      QImage overlay(dim,QImage::Format_ARGB32);if(overlay.isNull())throw std::runtime_error("Cannot allocate PDF overlay");overlay.fill(Qt::transparent);QPainter painter(&overlay);PagePaint::objects(painter,dim,objects);painter.end();return overlay;});
+
   }else{
    const auto pages=d["pages"].toArray();if(pages.isEmpty())throw std::runtime_error("Notebook has no visible pages");
    QSaveFile file(output);if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner))throw std::runtime_error("Cannot create notebook export");
@@ -265,13 +269,15 @@ void Workspace::insertImage(const QString &page,const QUrl &source){
  auto b=f.readAll();QBuffer buf(&b);buf.open(QIODevice::ReadOnly);QImageReader r(&buf);r.setDecideFormatFromContent(true);auto format=r.format();auto sz=r.size();
  if((format!="png"&&format!="jpeg")||!sz.isValid()||qint64(sz.width())*sz.height()>24000000)throw std::runtime_error("Image must be a valid PNG or JPEG");
  auto digest=Wire::hash(b);if(!write("a/"+active_+"/"+digest,b))return;
- double w=.7,h=qMin(.7,w*sz.height()/sz.width());event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","image"},{"x",.1},{"y",.1},{"w",w},{"h",h},{"assetHash",digest},{"mime",format=="png"?"image/png":"image/jpeg"},{"assetSize",double(b.size())},{"pixelWidth",sz.width()},{"pixelHeight",sz.height()},{"name",QFileInfo(source.toLocalFile()).fileName().left(180)}}}});
+ double w=.7,h=qMin(.7,w*sz.height()/sz.width()),y=.1;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page)y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
+ if(y+h>.98){fail("This page has no room for another image. Continue on a new page.");return;}
+ event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","image"},{"x",.1},{"y",y},{"w",w},{"h",h},{"assetHash",digest},{"mime",format=="png"?"image/png":"image/jpeg"},{"assetSize",double(b.size())},{"pixelWidth",sz.width()},{"pixelHeight",sz.height()},{"name",QFileInfo(source.toLocalFile()).fileName().left(180)}}}});
  }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
 }
-void Workspace::rename(const QString &title){if(editable()&&!title.trimmed().isEmpty())event(active_,"patch",{{"title",title.trimmed().left(180)}});}
+void Workspace::rename(const QString &title){if(editable()&&!isCourse()&&!title.trimmed().isEmpty())event(active_,"patch",{{"title",title.trimmed().left(180)}});}
 void Workspace::grow(const QString &lastId){
  auto d=docs_.value(active_);auto p=d["pages"].toArray();if(!editable()||isPdf()||p.isEmpty()||p.last().toObject()["id"].toString()!=lastId||p.size()>=3000)return;
- auto old=p.last().toObject();QJsonObject pg{{"id",Wire::uuid()},{"template",old["template"]}};if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
+ auto old=p.last().toObject();QJsonObject pg{{"id",Wire::uuid()},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return;pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
  event(active_,"page-add",{{"page",pg},{"afterId",lastId}});
 }
 void Workspace::changePaper(const QString &page,const QString &paper){auto d=docs_.value(active_);if(editable()&&!isPdf()&&indexOf(d["pages"].toArray(),page)>=0)event(active_,"page-template",{{"id",page},{"template",paperStyle(paper)}});}
@@ -288,7 +294,7 @@ QJsonArray Workspace::pageOps(const QString &page){
   QFile f(file);auto e=Wire::parsePhysical(QFileInfo(f).fileName());
   if(e.size()!=2||!e[0].startsWith(prefix)||f.size()>64*1024*1024+6||!f.open(QIODevice::ReadOnly))throw std::runtime_error("Unreadable ink file");
   auto bytes=f.readAll();if(Wire::hash(bytes)!=e[1]||e[0]!=prefix+e[1].left(32)+".bin")throw std::runtime_error("Ink hash mismatch");auto batch=Wire::decode(bytes);
-  for(auto v:batch){auto o=v.toObject();if(o["doc"].toString()!=inkAuthority()||o["page"].toString()!=page)throw std::runtime_error("Ink belongs to another page or original");decodedPoints+=o["stroke"].toObject()["points"].toArray().size();if(decodedPoints>1500000||ops.size()>=100000)throw std::runtime_error("Page ink exceeds tablet memory budget");ops.append(v);}
+  for(auto v:batch){auto o=v.toObject();if(o["doc"].toString()!=inkAuthority()||o["page"].toString()!=page)throw std::runtime_error("Ink belongs to another page or original");decodedPoints+=o["stroke"].toObject()["points"].toArray().size();if(decodedPoints>300000||ops.size()>=100000)throw std::runtime_error("Page ink exceeds tablet memory budget");ops.append(v);}
  }
  cacheInk(key,ops);return ops;
 }

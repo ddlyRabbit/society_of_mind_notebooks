@@ -9,10 +9,10 @@ e-paper Qt stack, not Electron or a tablet browser.
 
 * Local notebook library, folders, folder creation/rename/move, folder password
   verification, continuous pages with prior paper type, pressure-sensitive
-  Learn-style pen, highlighter, stroke eraser, undo and direct colours. Locked
+  Learn-style pen, highlighter, stroke eraser, undo, direct colours and global notebook/section search. Locked
   notebook manifests are concealed until unlocked on a supported companion.
 * Atomic immutable metadata and WINK ink journals compatible with the existing
-  Notebooks app. The actual production JS reducers are bundled at build time
+  Notebooks app. Compressed immutable page ink batches are uploaded without duplicate operation IDs. The actual production JS reducers are bundled at build time
   into Qt's native JS engine. No separate metadata schema is maintained.
   Notebook/folder locks, trash, page identities, objects and mixed sections
   reduce using the same production code. Corrupt or unsupported data fails
@@ -23,13 +23,14 @@ e-paper Qt stack, not Electron or a tablet browser.
   typed/image layers, and notebook PDF export with meeting transcript/summary.
   Exports never overwrite originals. Rendering and page ink are bounded for
   older tablet memory. The app does not write stock reMarkable notes.
+* Direct read-only Linux Marker digitizer adapter with four-point on-device calibration, pressure and eraser events, plus normal Qt-pointer fallback. Input is scoped to the foreground app; no keyboard recording or OS-wide input injection. A real-device calibration and palm-rejection test remain necessary.
 * Meeting sections display combined transcript and the newest summary with
   Key points, Action items and Open questions. Recording and inference take
   place on the connected companion app; no speech models on the e-paper device.
 * Limited-input Google Drive device authorization, exact private root/account
   verification, account-specific immutable journal, local adoption with
   recovery staging, folder records, content hash verification, lazy ordinary
-  PDF originals and resumable upload sessions. No broad Drive access. A new
+  PDF originals and resumable upload sessions. No broad Drive access. Automatic sync runs when the library is visible, avoiding interruption of active writing. A new
   workspace must first be created in the current app on another device.
   Connection credentials are held only in memory.
 
@@ -43,6 +44,7 @@ e-paper Qt stack, not Electron or a tablet browser.
   projection, ordinary PDF reading, and rotated PDF vector annotation export
   preserving the original. The offscreen Qt UI opened both a notebook and a
   real PDF and persisted test ink.
+* The simulated Google provider fixture exercised scoped adoption, account identity and root mismatch, disconnect during upload, lazy PDF download, duplicate-ink batch retry, and preservation of local ink. This is not live authorization.
 * These are host and cross-build checks, **not physical-device results**.
   Verify actual panel update cadence, pen mapping/pressure, palm rejection,
   performance, touch and keyboard orientation on each model.
@@ -78,7 +80,7 @@ Replace rm2 with the exact model in `tools/targets.json` throughout. Each SDK
 is checked against a pinned SHA-256 from the official download previously
 verified against the server-provided integrity hash. The package contains
 the application executable, not a replacement for the tablet's SDK/system
-libraries. Packages are unsigned development candidates and not interchangeable
+libraries. The build-specific checksum and model proof must match the package manifest. Packages are unsigned development candidates and not interchangeable
 across models/firmware. Confirm the PDFium ABI and stock firmware version
 during physical QA.
 
@@ -98,6 +100,7 @@ PDFium wheel is a test-only dependency, never shipped to the device.
 
 ```sh
 bash remarkable/tools/test-host-sdk.sh /tmp/som-rm2-sdk /tmp/som-host-tests
+bash remarkable/tools/test-host-ui.sh /tmp/som-rm2-sdk /tmp/som-host-tests
 ```
 
 OAuth configuration goes in the application data directory

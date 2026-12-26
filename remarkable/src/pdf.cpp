@@ -58,19 +58,24 @@ void PdfDocument::verifiedCopy(const QString &source,const QString &dest,const Q
  require(QString::fromLatin1(sha.result().toHex())==digest&&out.commit(),"PDF changed during import");
 }
 void PdfDocument::exportAnnotated(const QString &dest,const QList<QJsonArray> &strokes,const QList<QImage> &overlays){
- require(strokes.size()==count()&&!QFile::exists(dest)&&QFileInfo(dest).absoluteFilePath()!=QFileInfo(file_).absoluteFilePath(),"Export requires a new file");
+ require(strokes.size()==count()&&(overlays.isEmpty()||overlays.size()==count()),"Export page count mismatch");
+ exportAnnotatedStreaming(dest,[&](int i){return strokes[i];},[&](int i){return overlays.isEmpty()?QImage():overlays[i];});
+}
+void PdfDocument::exportAnnotatedStreaming(const QString &dest,const std::function<QJsonArray(int)> &strokeProvider,const std::function<QImage(int)> &overlayProvider){
+ require(!QFile::exists(dest)&&QFileInfo(dest).absoluteFilePath()!=QFileInfo(file_).absoluteFilePath(),"Export requires a new file");
  for(int idx=0;idx<count();idx++){
-  if(strokes[idx].isEmpty()&&(overlays.size()!=count()||overlays[idx].isNull()))continue;Page p{FPDF_LoadPage(doc_,idx)};require(p.page,"Unable to load PDF page for export");
+  auto strokes=strokeProvider(idx);auto overlay=overlayProvider(idx);
+  if(strokes.isEmpty()&&overlay.isNull())continue;Page p{FPDF_LoadPage(doc_,idx)};require(p.page,"Unable to load PDF page for export");
   auto sz=size(idx);const int w=std::max(1,int(std::round(sz.width()*100))),h=std::max(1,int(std::round(sz.height()*100)));double dim=qMin(sz.width(),sz.height());
   auto map=[&](QPointF v){
    double x,y;require(FPDF_DeviceToPage(p.page,0,0,w,h,0,int(std::round(v.x()*100)),int(std::round(v.y()*100)),&x,&y),"Page coordinate conversion failed");return QPointF(x,y);};
   auto coord=[&](QJsonObject point){return QPointF(point["x"].toDouble()*sz.width(),point["y"].toDouble()*sz.height());};
-  if(overlays.size()==count()&&!overlays[idx].isNull()){
-   auto image=overlays[idx].convertToFormat(QImage::Format_ARGB32);Bitmap bitmap{FPDFBitmap_CreateEx(image.width(),image.height(),FPDFBitmap_BGRA,image.bits(),image.bytesPerLine())};require(bitmap.bitmap,"Cannot create PDF image layer");Path obj;obj.object=FPDFPageObj_NewImageObj(doc_);require(obj.object,"Cannot allocate PDF overlay");
+  if(!overlay.isNull()){
+   auto image=overlay.convertToFormat(QImage::Format_ARGB32);Bitmap bitmap{FPDFBitmap_CreateEx(image.width(),image.height(),FPDFBitmap_BGRA,image.bits(),image.bytesPerLine())};require(bitmap.bitmap,"Cannot create PDF image layer");Path obj;obj.object=FPDFPageObj_NewImageObj(doc_);require(obj.object,"Cannot allocate PDF overlay");
    FPDF_PAGE list[]={p.page};require(FPDFImageObj_SetBitmap(list,1,obj.object,bitmap.bitmap),"Cannot embed PDF overlay");
    auto bl=map(QPointF(0,sz.height())),br=map(QPointF(sz.width(),sz.height())),tl=map(QPointF(0,0));require(FPDFImageObj_SetMatrix(obj.object,br.x()-bl.x(),br.y()-bl.y(),tl.x()-bl.x(),tl.y()-bl.y(),bl.x(),bl.y()),"Cannot align PDF overlay");obj.insert(p.page);
   }
-  for(auto val:strokes[idx]){
+  for(auto val:strokes){
    auto stroke=val.toObject();auto points=stroke["points"].toArray();if(points.isEmpty())continue;
    QColor c(stroke["color"].toString());require(c.isValid(),"Invalid annotation color");auto tool=stroke["tool"].toString();double width=stroke["width"].toDouble()*dim;
    bool marker=tool=="marker"||tool=="highlighter";int alpha=tool=="highlighter"?77:tool=="marker"?173:tool=="pencil"?184:255;

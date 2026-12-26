@@ -36,6 +36,9 @@ jobs:
       - name: Run host-native interoperability tests
         if: matrix.model == 'rm2'
         run: bash remarkable/tools/test-host-sdk.sh "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/host-tests"
+      - name: Run offscreen native UI smoke
+        if: matrix.model == 'rm2'
+        run: bash remarkable/tools/test-host-ui.sh "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/host-tests"
       - name: Package unsigned experimental candidate
         run: python3 remarkable/tools/package-candidate.py "${{ matrix.model }}" "$RUNNER_TEMP/build/som-notebooks" "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@v4

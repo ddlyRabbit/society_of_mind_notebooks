@@ -30,6 +30,6 @@ signals: void changed();
 private:
  Workspace *workspace_; QString base_,clientId_,clientSecret_,status_,code_,url_,account_,rootId_,access_,refresh_;
  QThread *worker_=nullptr;QAtomicInt cancelled_=0;bool disconnectPending_=false;
- QTimer timer_;QString lastActive_;
+ QTimer timer_;QString lastActive_;quint64 generation_=0; qint64 expiry_=0;
  void start(bool signIn,const QString &requestedPdf={}); void finish();
 };

@@ -17,9 +17,10 @@ public:
  QJsonArray folders(const QJsonArray &events);
  QJsonObject folderEvent(const QJsonObject &event);
  QByteArray folderBytes(const QJsonObject &event);
+ bool matches(const QJsonObject &doc,const QString &query)const;
 private:
  ReducerPlatform platform_;
  QJSEngine engine_;
- QJSValue doc_,folders_,folderEvent_;
+ QJSValue doc_,folders_,folderEvent_,matches_;
  QJsonValue call(const QJSValue &function,const QJsonValue &arg);
 };

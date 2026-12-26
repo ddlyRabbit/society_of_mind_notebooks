@@ -25,7 +25,7 @@ Reducer::Reducer(){
  auto init=engine_.evaluate(QString::fromUtf8(SoMReducersSource),"som-shared-reducers.js");
  if(init.isError())throw std::runtime_error(("Shared reducer initialization failed: "+init.toString()).toStdString());
  auto fn=[&](const QString &name){auto val=engine_.evaluate("(function(input){return JSON.stringify(SoMShared."+name+"(JSON.parse(input)));})");if(!val.isCallable())throw std::runtime_error("Cannot bind shared reducer");return val;};
- doc_=fn("reduceEvents");folders_=fn("reduceFolders");folderEvent_=fn("cleanFolderEvent");
+ doc_=fn("reduceEvents");folders_=fn("reduceFolders");folderEvent_=fn("cleanFolderEvent");matches_=engine_.evaluate("(function(input,query){return SoMShared.matchesStudy(JSON.parse(input),query);})");if(!matches_.isCallable())throw std::runtime_error("Cannot bind shared search reducer");
 }
 QJsonValue Reducer::call(const QJSValue &function,const QJsonValue &arg){
  QJsonDocument json=arg.isArray()?QJsonDocument(arg.toArray()):QJsonDocument(arg.toObject());
@@ -54,4 +54,9 @@ QByteArray Reducer::folderBytes(const QJsonObject &event){
  auto ans=folderEvent_.call({QString::fromUtf8(QJsonDocument(event).toJson(QJsonDocument::Compact))});
  if(ans.isError()||!ans.isString())throw std::runtime_error("Invalid canonical folder event");
  return ans.toString().toUtf8();
+}
+
+bool Reducer::matches(const QJsonObject &doc,const QString &query)const{
+ auto ans=matches_.call({QString::fromUtf8(QJsonDocument(doc).toJson(QJsonDocument::Compact)),query});
+ if(ans.isError())return false;return ans.toBool();
 }

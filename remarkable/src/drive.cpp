@@ -3,6 +3,7 @@
 #include "workspace.h"
 #include "reducer.h"
 #include "pdf.h"
+#include "drive-fixture.h"
 #include <QCryptographicHash>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -20,6 +21,10 @@
 #include <stdexcept>
 #include <functional>
 #include <algorithm>
+#ifdef SOM_DRIVE_TEST
+static DriveFixtureTransport fixtureTransport;
+void installDriveFixture(DriveFixtureTransport f){fixtureTransport=std::move(f);}
+#endif
 namespace {
 void check(bool condition,const char *s){if(!condition)throw std::runtime_error(s);}
 QByteArray json(const QJsonObject &o){return QJsonDocument(o).toJson(QJsonDocument::Compact);}
@@ -28,9 +33,13 @@ QString queryEscape(const QString &s){auto t=s;t.replace("\\","\\\\").replace("'
 QUrl url(QString path,std::initializer_list<std::pair<QString,QString>> entries={}){QUrl u(path);QUrlQuery q;for(auto entry:entries)q.addQueryItem(entry.first,entry.second);u.setQuery(q);return u;}
 struct Http {
  QNetworkAccessManager manager;QAtomicInt &cancel;
+ explicit Http(QAtomicInt &c):manager(nullptr),cancel(c){}
  struct Response{int code;QByteArray body;QByteArray location;QByteArray range;};
  Response send(const QUrl &u,const QByteArray &verb,const QByteArray &data={},const QByteArray &token={},const QByteArray &content="application/json",qsizetype cap=2*1024*1024,const QList<QPair<QByteArray,QByteArray>> &headers={}){
   check(!cancel.loadAcquire(),"Cancelled");check(u.scheme()=="https"&&(u.host()=="oauth2.googleapis.com"||u.host()=="www.googleapis.com"),"Untrusted service URL");
+  #ifdef SOM_DRIVE_TEST
+  if(fixtureTransport){auto result=fixtureTransport(u,verb,data,token,headers);check(!cancel.loadAcquire(),"Cancelled");check(result.body.size()<=cap,"Service response too large");return {result.code,result.body,result.location,result.range};}
+#endif
   QNetworkRequest r(u);r.setTransferTimeout(30000);r.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);if(!token.isEmpty())r.setRawHeader("Authorization","Bearer "+token);r.setHeader(QNetworkRequest::ContentTypeHeader,content);for(auto pair:headers)r.setRawHeader(pair.first,pair.second);
   auto *reply=manager.sendCustomRequest(r,verb,data);QEventLoop loop;QTimer timer;timer.setInterval(100);QByteArray bytes;bool oversized=false;
   QObject::connect(&timer,&QTimer::timeout,reply,[&]{if(cancel.loadAcquire())reply->abort();});
@@ -42,6 +51,9 @@ struct Http {
  void download(const QUrl &u,const QString &token,const QString &target,const QString &digest,qint64 expected){
   check(!cancel.loadAcquire()&&u.scheme()=="https"&&u.host()=="www.googleapis.com"&&expected>0&&expected<=PdfDocument::maxBytes,"Invalid PDF transfer");
   QSaveFile out(target);check(out.open(QIODevice::WriteOnly)&&out.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner),"Cannot cache private PDF");
+  #ifdef SOM_DRIVE_TEST
+  if(fixtureTransport){auto r=send(u,"GET",{},token.toUtf8(),{},expected);check(r.code==200&&r.body.size()==expected&&Wire::hash(r.body)==digest&&out.write(r.body)==expected&&!cancel.loadAcquire()&&out.commit(),"Fixture PDF mismatch");return;}
+#endif
   QCryptographicHash sha(QCryptographicHash::Sha256);qint64 received=0;bool bad=false;QNetworkRequest request(u);request.setTransferTimeout(30000);request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);request.setRawHeader("Authorization","Bearer "+token.toUtf8());
   auto *reply=manager.get(request);reply->setReadBufferSize(512*1024);QEventLoop loop;QTimer timer;timer.setInterval(100);
   auto drain=[&]{while(reply->bytesAvailable()>0){auto chunk=reply->read(256*1024);if(chunk.isEmpty())break;received+=chunk.size();if(received>expected||out.write(chunk)!=chunk.size()){bad=true;reply->abort();return;}sha.addData(chunk);}};
@@ -64,7 +76,7 @@ struct Http {
   throw std::runtime_error("Drive upload incomplete");
  }
  QJsonObject get(const QUrl &u,const QString &token){auto r=send(u,"GET",{},token.toUtf8());check(r.code==200,"Drive request failed; reconnect and retry");return object(r.body);}
- QJsonObject form(const QUrl &u,std::initializer_list<std::pair<QString,QString>> fields){QUrlQuery q;for(auto f:fields)q.addQueryItem(f.first,f.second);auto r=send(u,"POST",q.query(QUrl::FullyEncoded).toUtf8(),{},"application/x-www-form-urlencoded");return object(r.body);}
+ QJsonObject form(const QUrl &u,std::initializer_list<std::pair<QString,QString>> fields){QByteArray form;for(auto f:fields){if(!form.isEmpty())form+="&";form+=QUrl::toPercentEncoding(f.first)+"="+QUrl::toPercentEncoding(f.second);}auto r=send(u,"POST",form,{},"application/x-www-form-urlencoded");return object(r.body);}
 };
 QJsonArray list(Http &http,QString token,QString q,QString fields){
  QString page;QJsonArray all;for(int i=0;i<200;i++){auto item=http.get(url("https://www.googleapis.com/drive/v3/files",{{"q",q},{"fields","nextPageToken,files("+fields+")"},{"pageSize","1000"},{"pageToken",page},{"spaces","drive"}}),token);
@@ -89,7 +101,7 @@ bool supported(const QString &p){
  (parts[0]=="p"&&parts.size()==3&&QRegularExpression("^[a-f0-9]{64}\\.pdf$").match(parts[2]).hasMatch());
 }
 void verifyContent(const QString &path,const QString &digest,const QByteArray &bytes){
- check(Wire::hash(bytes)==digest,"Private record hash mismatch");auto parts=path.split('/');
+ check(supported(path)&&Wire::hash(bytes)==digest,"Private record hash mismatch or unsupported path");auto parts=path.split('/');
  if(parts[0]=="m"){check(bytes.size()<=2*1024*1024,"Metadata too large");auto o=object(bytes);check(o["docId"].toString()==parts[1]&&o["id"].toString()+".json"==parts[2],"Metadata identity mismatch");}
  else if(parts[0]=="f"){check(bytes.size()<=4096,"Folder metadata too large");auto o=object(bytes);check(o["folderId"].toString()==parts[2]&&o["id"].toString()+".json"==parts[3],"Folder identity mismatch");}
  else if(parts[0]=="a")check(parts[2]==digest&&bytes.size()<=8*1024*1024,"Invalid image asset");
@@ -116,7 +128,7 @@ struct Catalog {QMap<QString,QJsonObject> docs,folders;};
 Catalog scanCatalog(const QString &dest,Reducer &reducer){
  QMap<QString,QJsonArray> inputs;QJsonArray folders;Catalog catalog;
  QDirIterator it(dest,QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
- while(it.hasNext()){QFile f(it.next());auto e=Wire::parsePhysical(QFileInfo(f).fileName());if(e.size()!=2||!(e[0].startsWith("m/")||e[0].startsWith("f/v1/")))continue;
+ while(it.hasNext()){QFile f(it.next());auto e=Wire::parsePhysical(QFileInfo(f).fileName());if(e.size()!=2||!supported(e[0])||!(e[0].startsWith("m/")||e[0].startsWith("f/v1/")))continue;
   check(f.open(QIODevice::ReadOnly)&&f.size()<=2*1024*1024,"Metadata unavailable");auto b=f.readAll();verifyContent(e[0],e[1],b);auto row=object(b);
   if(e[0].startsWith("m/"))inputs[row["docId"].toString()].append(row);
   else{check(reducer.folderBytes(row)==b,"Folder canonical identity mismatch");folders.append(row);}
@@ -125,7 +137,7 @@ Catalog scanCatalog(const QString &dest,Reducer &reducer){
  for(auto val:reducer.folders(folders)){auto f=val.toObject();catalog.folders[f["id"].toString()]=f;}return catalog;
 }
 bool allowed(const Catalog &catalog,const QString &path,bool download,const QString &pdfRequest={}){
- auto p=path.split('/');if(p[0]=="m"||p[0]=="f")return true;
+ if(!supported(path))return false;auto p=path.split('/');if(p[0]=="m")return catalog.docs.contains(p[1]);if(p[0]=="f")return catalog.folders.contains(p[2]);
  auto d=catalog.docs.value(p[1]);if(d.isEmpty()||d["deleted"].toBool()||d["trashed"].toBool())return false;
  auto folder=d["folderId"].toString();if(!folder.isEmpty()&&!catalog.folders.contains(folder))return false;
  // Locks are compatible-client access gates, not encryption. Like the
@@ -150,29 +162,32 @@ Drive::~Drive(){cancelled_.storeRelease(1);if(worker_){worker_->wait();delete wo
 void Drive::connectDrive(){if(!configured()||connected()||busy())return;start(true);}
 void Drive::downloadPdf(const QString &id){if(!connected()||busy()){status_="Connect the original private Drive to open this PDF.";emit changed();return;}start(false,id);}
 void Drive::sync(){if(connected()&&!busy()&&workspace_->active().isEmpty())start(false);}
-void Drive::disconnectDrive(){cancelled_.storeRelease(1);disconnectPending_=true;if(!busy())finish();}
-void Drive::finish(){if(worker_){worker_->deleteLater();worker_=nullptr;}if(disconnectPending_){account_.clear();rootId_.clear();access_.clear();refresh_.clear();code_.clear();url_.clear();disconnectPending_=false;status_="Disconnected. Account notebooks remain isolated.";workspace_->switchRoot(base_+"/local");}emit changed();}
+void Drive::disconnectDrive(){++generation_;cancelled_.storeRelease(1);disconnectPending_=true;if(!busy())finish();}
+void Drive::finish(){if(worker_){worker_->deleteLater();worker_=nullptr;}if(disconnectPending_){account_.clear();rootId_.clear();access_.clear();refresh_.clear();expiry_=0;code_.clear();url_.clear();disconnectPending_=false;status_="Disconnected. Account notebooks remain isolated.";workspace_->switchRoot(base_+"/local");}emit changed();}
 void Drive::start(bool signIn,const QString &requestedPdf){
- cancelled_.storeRelease(0);status_=signIn?"Preparing sign-in…":"Syncing private notebooks…";code_.clear();url_.clear();
+ const auto generation=++generation_;const auto expiryAt=expiry_;cancelled_.storeRelease(0);status_=signIn?"Preparing sign-in…":"Syncing private notebooks…";code_.clear();url_.clear();
  const QString oldAccount=account_,oldRoot=rootId_,oldAccess=access_,oldRefresh=refresh_,id=clientId_,secret=clientSecret_,base=base_;
  worker_=QThread::create([=,this](){
-  auto post=[this](std::function<void()> f){QMetaObject::invokeMethod(this,[this,f]{if(!cancelled_.loadAcquire())f();},Qt::QueuedConnection);};
+  auto post=[this,generation](std::function<void()> f){QMetaObject::invokeMethod(this,[this,f,generation]{if(generation==generation_&&!cancelled_.loadAcquire())f();},Qt::QueuedConnection);};
   try{
-   Http h{{},cancelled_};QString token=oldAccess,refresh=oldRefresh,acct=oldAccount,folder=oldRoot;
+   Http h(cancelled_);QString token=oldAccess,refresh=oldRefresh,acct=oldAccount,folder=oldRoot;auto tokenExpires=expiryAt;
    if(signIn){
     auto code=h.form(QUrl("https://oauth2.googleapis.com/device/code"),{{"client_id",id},{"scope","openid email profile https://www.googleapis.com/auth/drive.file"}});
     QString dc=code["device_code"].toString(),uc=code["user_code"].toString(),vu=code["verification_url"].toString();check(!dc.isEmpty()&&!uc.isEmpty()&&QUrl(vu).scheme()=="https"&&(QUrl(vu).host()=="www.google.com"||QUrl(vu).host()=="google.com"||QUrl(vu).host()=="accounts.google.com"),"Google device authorization failed");
     post([this,uc,vu]{code_=uc;url_=vu;status_="Open the address on your phone; enter the code.";emit changed();});
     int interval=qBound(5,code["interval"].toInt(5),60);auto expiry=QDateTime::currentMSecsSinceEpoch()+qint64(qBound(30,code["expires_in"].toInt(900),1800))*1000;
     while(QDateTime::currentMSecsSinceEpoch()<expiry&&!cancelled_.loadAcquire()){
+      #ifdef SOM_DRIVE_TEST
+      if(!fixtureTransport)
+#endif
       for(int i=0;i<interval*10&&!cancelled_.loadAcquire();i++)QThread::msleep(100);
       auto result=h.form(QUrl("https://oauth2.googleapis.com/token"),{{"client_id",id},{"client_secret",secret},{"device_code",dc},{"grant_type","urn:ietf:params:oauth:grant-type:device_code"}});
-      token=result["access_token"].toString();if(!token.isEmpty()){refresh=result["refresh_token"].toString();break;}
+      token=result["access_token"].toString();if(!token.isEmpty()){refresh=result["refresh_token"].toString();tokenExpires=QDateTime::currentMSecsSinceEpoch()+qint64(qBound(60,result["expires_in"].toInt(3600),7200))*1000;break;}
       auto error=result["error"].toString();if(error=="slow_down")interval=qMin(60,interval+5);else check(error=="authorization_pending","Sign-in declined or expired");
     }
     check(!token.isEmpty()&&!cancelled_.loadAcquire(),"Sign-in expired");
-   }else if(!refresh.isEmpty()){
-    auto r=h.form(QUrl("https://oauth2.googleapis.com/token"),{{"client_id",id},{"client_secret",secret},{"refresh_token",refresh},{"grant_type","refresh_token"}});token=r["access_token"].toString();check(!token.isEmpty(),"Session expired; sign in again");
+   }else if(!refresh.isEmpty()&&tokenExpires<QDateTime::currentMSecsSinceEpoch()+60000){
+    auto r=h.form(QUrl("https://oauth2.googleapis.com/token"),{{"client_id",id},{"client_secret",secret},{"refresh_token",refresh},{"grant_type","refresh_token"}});token=r["access_token"].toString();check(!token.isEmpty(),"Session expired; sign in again");tokenExpires=QDateTime::currentMSecsSinceEpoch()+qint64(qBound(60,r["expires_in"].toInt(3600),7200))*1000;
    }
    auto actual=account(h,token);check(acct.isEmpty()||actual==acct,"Google account changed; sync stopped");acct=actual;
    folder=root(h,token,folder);
@@ -180,7 +195,7 @@ void Drive::start(bool signIn,const QString &requestedPdf){
    // Bind the local namespace once, only following account/root verification.
    // Editor is disabled during first sign-in (library entry only).
    // Adoption happens after successful metadata retrieval.
-   QDir().mkpath(dest);QMap<QString,QJsonObject> remote;
+   check(QDir().mkpath(dest)&&QFile::setPermissions(dest,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner),"Cannot create private account cache");QMap<QString,QJsonObject> remote;
    auto files=list(h,token,"trashed = false and '"+queryEscape(folder)+"' in parents and name contains 'wk1-'","id,name,size,ownedByMe,shared");
    for(auto v:files){auto f=v.toObject();auto parsed=Wire::parsePhysical(f["name"].toString());if(parsed.size()!=2||!supported(parsed[0]))continue;check(f["ownedByMe"].toBool()&&f["shared"]==false,"A private workspace file is shared or not owned by you");if(remote.contains(parsed[0]))check(remote[parsed[0]]["name"]==f["name"],"Conflicting immutable Drive records");else remote[parsed[0]]=f;}
    Reducer reducer;
@@ -194,7 +209,7 @@ void Drive::start(bool signIn,const QString &requestedPdf){
     const auto fid=QString::fromLatin1(QUrl::toPercentEncoding(f["id"].toString()));auto meta=h.get(url("https://www.googleapis.com/drive/v3/files/"+fid,{{"fields","id,name,size,parents,ownedByMe,shared,trashed"}}),token);
     check(meta["name"]==f["name"]&&meta["parents"].toArray().contains(folder)&&meta["ownedByMe"].toBool()&&meta["shared"]==false&&meta["trashed"]==false,"Private Drive file moved or shared");
     auto link=url("https://www.googleapis.com/drive/v3/files/"+fid,{{"alt","media"}});
-    if(pdf){check(path.split('/').last()==parsed[1]+".pdf","PDF path/hash mismatch");h.download(link,token,target,parsed[1],meta["size"].toString().toLongLong());return;}
+    if(pdf){auto manifest=catalog?catalog->docs.value(path.split('/')[1]):QJsonObject{};check(path.split('/').last()==parsed[1]+".pdf"&&manifest["contentHash"].toString()==parsed[1]&&qint64(manifest["size"].toDouble())==meta["size"].toString().toLongLong(),"PDF path/hash/size mismatch");h.download(link,token,target,parsed[1],meta["size"].toString().toLongLong());return;}
     const qsizetype cap=path.startsWith("m/")?2*1024*1024:path.startsWith("f/")?4096:path.startsWith("a/")?8*1024*1024:64*1024*1024+6;
     auto r=h.send(link,"GET",{},token.toUtf8(),{},cap);check(r.code==200,"Drive download failed");verifyContent(path,parsed[1],r.body);if(catalog)verifyAuthority(*catalog,path,r.body);atomicFile(target,r.body);
    };
@@ -205,14 +220,52 @@ void Drive::start(bool signIn,const QString &requestedPdf){
    if(signIn){
      adopt(base,scope);
      catalog=scanCatalog(dest,reducer);
-     post([this,acct,folder,token,refresh,dest]{account_=acct;rootId_=folder;access_=token;refresh_=refresh;code_.clear();url_.clear();workspace_->switchRoot(dest);status_="Signed in; uploading private notes…";emit changed();});
+     post([this,acct,folder,token,refresh,dest,tokenExpires]{account_=acct;rootId_=folder;access_=token;refresh_=refresh;expiry_=tokenExpires;code_.clear();url_.clear();workspace_->switchRoot(dest);status_="Signed in; uploading private notes…";emit changed();});
    }
    // Assets/originals precede associated metadata. Ink paths follow metadata.
-   QList<QStringList> filesToSend;
+   QList<QStringList> filesToSend;QMap<QString,QList<QStringList>> pendingInk;
    QDirIterator local(dest,QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
    while(local.hasNext()){QString localPath=local.next();auto n=QFileInfo(localPath).fileName();auto parsed=Wire::parsePhysical(n);if(parsed.size()!=2||!supported(parsed[0]))continue;
     if(remote.contains(parsed[0])){check(remote[parsed[0]]["name"].toString()==n,"Conflicting immutable Drive record");continue;}
-    if(allowed(catalog,parsed[0],false))filesToSend.append({localPath,parsed[0],parsed[1],n});
+    if(allowed(catalog,parsed[0],false)){
+     QStringList row{localPath,parsed[0],parsed[1],n};
+     if(parsed[0].startsWith("i/")){auto p=parsed[0].split('/');pendingInk[p.mid(0,3).join('/')+"/"].append(row);}
+     else filesToSend.append(row);
+    }
+   }
+   // The on-device crash-safe journal may contain a file per stroke. Coalesce
+   // pending operations into bounded page batches like the existing clients,
+   // retaining original journals. Verified remote operation IDs make retries
+   // idempotent and prevent another file upload for already-synced strokes.
+   for(auto group=pendingInk.begin();group!=pendingInk.end();++group){
+    check(!cancelled_.loadAcquire(),"Cancelled");
+    const auto prefix=group.key();QMap<QString,QJsonObject> seen;QJsonArray batch;qsizetype estimate=0;
+    auto readInk=[&](const QString &file,const QString &path,const QString &digest){
+     QFile f(file);check(f.open(QIODevice::ReadOnly)&&f.size()<=64*1024*1024+6,"Cannot read ink journal");auto bytes=f.readAll();verifyContent(path,digest,bytes);verifyAuthority(catalog,path,bytes);return Wire::decode(bytes);
+    };
+    for(auto ri=remote.lowerBound(prefix);ri!=remote.end()&&ri.key().startsWith(prefix);++ri){
+     auto name=ri.value()["name"].toString();auto parsed=Wire::parsePhysical(name);auto file=dest+"/"+name;
+     if(!QFile::exists(file))continue;
+     for(auto v:readInk(file,parsed[0],parsed[1])){auto o=v.toObject();auto id=o["id"].toString();if(seen.contains(id))check(Wire::sameOperation(seen[id],o),"Conflicting immutable ink ID");else seen[id]=o;}
+    }
+    auto flush=[&]{
+     if(batch.isEmpty())return;
+     auto bytes=Wire::encode(batch);auto digest=Wire::hash(bytes);auto path=prefix+digest.left(32)+".bin";auto name=Wire::physical(path,digest),file=dest+"/"+name;
+     if(!remote.contains(path)){
+      if(QFile::exists(file)){QFile f(file);check(f.open(QIODevice::ReadOnly)&&f.readAll()==bytes,"Conflicting local ink batch");}
+      else atomicFile(file,bytes);
+      filesToSend.append({file,path,digest,name});
+     }else check(remote[path]["name"].toString()==name,"Ink batch hash collision");
+     batch=QJsonArray();estimate=0;
+    };
+    for(auto row:group.value())for(auto v:readInk(row[0],row[1],row[2])){
+     auto o=v.toObject();auto id=o["id"].toString();
+     if(seen.contains(id)){check(Wire::sameOperation(seen[id],o),"Conflicting immutable ink ID");continue;}seen[id]=o;
+     auto pts=o.value("stroke").toObject().value("points").toArray().size();auto size=qsizetype(512)+pts*24+o.value("targets").toArray().size()*300;
+     if(!batch.isEmpty()&&(batch.size()>=64||estimate+size>4*1024*1024))flush();
+     batch.append(o);estimate+=size;
+    }
+    flush();
    }
    auto priority=[](const QString &p){return p.startsWith("p/")||p.startsWith("a/")?0:p.startsWith("f/")?1:p.startsWith("m/")?2:3;};
    std::sort(filesToSend.begin(),filesToSend.end(),[&](auto a,auto b){return priority(a[1])!=priority(b[1])?priority(a[1])<priority(b[1]):a[1]<b[1];});
@@ -227,7 +280,7 @@ void Drive::start(bool signIn,const QString &requestedPdf){
     auto r=h.send(url("https://www.googleapis.com/upload/drive/v3/files",{{"uploadType","multipart"},{"fields","id,name,size,ownedByMe,shared"}}),"POST",body,token.toUtf8(),"multipart/related; boundary="+boundary);
     check(r.code==200||r.code==201,"Drive upload failed; local copy retained");auto receipt=object(r.body);check(receipt["name"].toString()==name&&receipt["ownedByMe"].toBool()&&receipt["shared"]==false&&receipt["size"].toString().toLongLong()==data.size(),"Drive receipt mismatch");
    }
-   post([this,acct,folder,token,refresh,dest,requestedPdf]{account_=acct;rootId_=folder;access_=token;refresh_=refresh;code_.clear();url_.clear();status_="Private Drive synced";if(workspace_->rootPath()==dest)workspace_->reload();else workspace_->switchRoot(dest);if(!requestedPdf.isEmpty())workspace_->open(requestedPdf);emit changed();});
+   post([this,acct,folder,token,refresh,dest,requestedPdf,tokenExpires]{account_=acct;rootId_=folder;access_=token;refresh_=refresh;expiry_=tokenExpires;code_.clear();url_.clear();status_="Private Drive synced";if(workspace_->rootPath()==dest)workspace_->reload();else workspace_->switchRoot(dest);if(!requestedPdf.isEmpty()){auto d=workspace_->documents();bool opened=false;for(const auto &v:d)if(v.toMap()["id"].toString()==requestedPdf){workspace_->open(requestedPdf);opened=true;break;}if(!opened)status_="PDF unavailable in the current private workspace.";}emit changed();});
 
   }catch(const std::exception &e){QString msg=QString::fromUtf8(e.what());post([this,msg]{status_=msg;code_.clear();url_.clear();if(connected())workspace_->reload();emit changed();});}
  });

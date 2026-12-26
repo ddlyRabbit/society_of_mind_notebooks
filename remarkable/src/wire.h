@@ -10,6 +10,7 @@ QStringList parsePhysical(const QString &);
 QByteArray encode(const QJsonArray &ops);
 QJsonArray decode(const QByteArray &bytes);
 QJsonArray materialize(const QJsonArray &ops);
+bool sameOperation(const QJsonObject &a,const QJsonObject &b);
 bool validId(const QString &value);
 QString uuid();
 }
