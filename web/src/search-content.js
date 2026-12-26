@@ -69,16 +69,9 @@ export async function searchRecognizer(language,signal,{download=false,progress=
   if(download&&state.available&&!state.ready)state=await installRecognitionModel(language,{signal,progress:p=>progress(p.loaded,p.total)});
   if(signal?.aborted||!state.ready)return null;const model=await openReader({signal});
   // The first line also waits for the model to open.
-  return boundedRecognizer({recognize:(group,geometry)=>recognizeHandwriting(group,{...geometry,language,model}),stop:()=>model.stop(),kind:'gemma'},120000);
+  return boundedRecognizer({recognize:(group,geometry)=>recognizeHandwriting(group,{...geometry,language,model}),stop:()=>model.stop(),kind:'gemma'},600000);
  }
- // The computer reader knows English only.
- if(!/^en(?:-|$)/i.test(language))return null;
- let m;try{m=await import('../trocr.mjs');}catch{return null;}
- if(signal?.aborted||!m.canLocalOCR()||(!download&&!await m.modelReady().catch(()=>false))||signal?.aborted)return null;
- const model=await m.startLocalOCR({allowDownload:download,signal,progress});
- if(signal?.aborted){model.stop();return null;}
- const recognize=(group,geometry)=>model.recognize(prepareRecognition(group,geometry));
- return boundedRecognizer({recognize,stop:()=>model.stop(),kind:m.ENGINE});
+ return null;
 }
 export async function recognisePage(visible,objects,geometry,language,recognizer,check){
  if(!recognizer||!visible.length)return [];

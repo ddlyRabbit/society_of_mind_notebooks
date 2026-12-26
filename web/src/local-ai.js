@@ -2,7 +2,7 @@
 // Everything else (the model that writes summaries, and handwriting to text) is this
 // person's choice, for this device alone: the choice is kept here and never synced.
 import {stayAwake} from './stay-awake.js';
-import {TEXT_MODELS,isTextModel,GEMMA_PICTURES} from './text-models.js';
+import {tooSmall} from './text-models.js';
 import {speedLines} from './speed-log.js';
 const KEY='som.localAI.v1',MB=1e6;
 /** The one place that says whether this app has AI models at all. A browser has none. */
@@ -10,7 +10,7 @@ export const hasLocalAI=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===
 export const LOCAL_AI_OFF='Local AI is off on this device.';
 export const localAIOn=(store=globalThis.localStorage)=>{try{return store?.getItem(KEY)!=='off';}catch{return true;}};
 export const sizeText=bytes=>bytes>=1e9?(bytes/1e9).toFixed(1)+' GB':Math.round(bytes/MB)+' MB';
-const modelName=id=>id?.startsWith('gemma')?'Gemma 4':isTextModel(id)?TEXT_MODELS[id].name:'the summary model';
+const modelName=()=>'Gemma 4';
 const native=()=>globalThis.Capacitor?.Plugins,desktop=()=>globalThis.somDesktop?.native===true;
 /** {online, metered}. A computer's connection counts as one that costs nothing extra. */
 async function readNetwork(){
@@ -19,7 +19,7 @@ async function readNetwork(){
  try{const n=await api.network();return {online:n?.online===true,metered:n?.metered!==false};}catch{return {online:true,metered:true};}
 }
 // Where Gemma reads handwriting itself, its reader is one more file of Gemma.
-const loadReader=async()=>{if(globalThis.somDesktop?.handwriting==='gemma'){const {modelReady,downloadReader}=await import('../trocr-assets.mjs');return {DOWNLOAD_SIZE:GEMMA_PICTURES,modelReady,downloadReader};}const m=await import('../trocr.mjs');return desktop()&&m.canLocalOCR()?m:null;};
+const loadReader=async()=>desktop()?import('./gemma-reader.js'):null;
 async function erase(){const api=desktop()?native()?.MeetingInferenceNative:native()?.GemmaNative,call=api?.removeModels||api?.remove;return call?call.call(api,{}):{freed:0,left:0};}
 export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader,removeAll=erase,network=readNetwork,store=globalThis.localStorage,wake=stayAwake,wait=(ms,fn)=>setTimeout(fn,ms)}){
  const listeners=new Set(),stops=new Set();
@@ -81,7 +81,7 @@ export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader
   // A device that was too busy to answer at start-up is asked once more before "cannot" is taken as the answer.
   if(!state.speech.possible||!state.possible)wait(30000,()=>{void refresh().then(()=>speech());});
  }
- return {state,begin,refresh,download,stop,turnOn,turnOff,speech,get checked(){return checked;},get speechBusy(){return Boolean(speechJob&&state.speech.progress);},
+ return {state,begin,refresh,network,download,stop,turnOn,turnOff,speech,get checked(){return checked;},get speechBusy(){return Boolean(speechJob&&state.speech.progress);},
   onChange:f=>{listeners.add(f);return ()=>listeners.delete(f);},whenOff:f=>{stops.add(f);return ()=>stops.delete(f);}};
 }
 let shared;
@@ -89,38 +89,32 @@ export async function localAI(){
  if(!hasLocalAI())return null;
  return shared??=(async()=>{const m=await import('./meeting-ai-pack.js');return createLocalAI({getText:m.probeText,getSpeech:m.speechState,installSpeech:m.installSpeech});})();
 }
-/** What the person can do when this device does not do it. */
-export const elsewhere={summary:'Press Copy transcript and paste it into ChatGPT or Claude, or press Create notes on another device with the same Google Drive.'};
 /** What is happening with transcription, in words. */
 export function speechText(s){
- if(!s.known)return s.progress?'Getting transcription ready…':'Checking transcription…';if(!s.possible)return s.reason;if(s.ready)return 'Transcription is ready on this device.';
+ if(!s.known)return s.progress?'Getting transcription ready…':'Checking transcription…';if(!s.possible)return s.reason;if(s.ready)return 'Transcription is ready.';
  if(s.progress)return 'Getting transcription ready · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%';
  if(s.waiting==='wifi')return 'Transcription downloads on Wi-Fi ('+sizeText(s.bytes)+').';if(s.waiting==='offline')return 'Transcription downloads when you are online ('+sizeText(s.bytes)+').';
  if(s.problem)return 'The transcription download stopped. It tries again by itself.';return 'Getting transcription ready…';
 }
 export const speechCanStart=s=>s.possible&&!s.ready&&!s.progress&&(s.waiting==='wifi'||Boolean(s.problem));
-/** The switch and its lines, beside sign-in. ui: {el,button,modal,actions,close,toast}. */
+/** The switch and its lines, beside sign-in. ui: {el,button,toast}. */
 export function mountLocalAIPanel(host,ai,ui){
- const {el,button,modal,actions,close,toast}=ui,quiet=p=>p.catch(()=>{});
- const askOff=()=>{const s=ai.state,ways=el('ul');
-  const stored=Math.max(0,s.bytes-(s.remaining??s.bytes)),names=[s.textReady?s.name:'',s.readerReady?'the handwriting reader':''].filter(Boolean).join(' and ');
-  ways.append(el('li',s.progress?'The download stops, and what has arrived is deleted.':stored?'This deletes '+(names||'the downloaded models')+' and frees about '+sizeText(stored)+'.':'Nothing is downloaded yet, so there is nothing to delete.'),
-   el('li','Handwriting to text and summaries stop on this device. A summary being written now stops too.'),el('li','Your notes, transcripts and recordings stay. Meetings still record and transcribe.'),el('li','For a summary: '+elsewhere.summary));
-  modal('Turn off local AI on this device?',ways,actions(button('Cancel',()=>{close();draw();}),button('Turn off and delete',async()=>{close();try{const r=await ai.turnOff();toast('Local AI is off.'+(r?.freed>MB?' '+sizeText(r.freed)+' freed.':''));}catch(e){toast(e.message);}},'primary')));};
- const askOn=()=>{const s=ai.state;modal('Turn on local AI on this device?',el('p','This downloads '+(s.name||'the models')+(s.reader?' and the handwriting reader':'')+', '+sizeText(s.bytes)+', once. It writes summaries and turns handwriting into text here. Nothing you write or record is sent anywhere for it.'),el('p','Use Wi-Fi if mobile data costs you money.',{class:'muted'}),
-  actions(button('Cancel',()=>{close();draw();}),button('Turn on and download',async()=>{close();await ai.turnOn();void quiet(ai.download());},'primary')));};
+ const {el,button,toast}=ui,quiet=p=>p.catch(()=>{});
+ // Both can be undone, so neither asks first. A connection that costs money waits for the button.
+ const turnedOff=async()=>{try{const r=await ai.turnOff();toast('Local AI is off.'+(r?.freed>MB?' '+sizeText(r.freed)+' freed.':''));}catch(e){toast(e.message);}};
+ const turnedOn=async()=>{await ai.turnOn();if(!(await ai.network()).metered)void quiet(ai.download());};
  let opened=false;
  function draw(){
   const s=ai.state,speech=s.speech,label=el('strong','Local AI on this device'),row=el('div',undefined,{class:'local-ai-row'}),lines=[];
-  if(s.possible){const box=el('input',undefined,{type:'checkbox',role:'switch','aria-label':'Local AI on this device'});box.checked=s.on;box.disabled=s.removing||!ai.checked;box.onchange=()=>{const on=box.checked;box.checked=s.on;(on?askOn:askOff)();};const wrap=el('label',undefined,{class:'switch'});wrap.append(label,box);row.append(wrap);}else row.append(label);
+  if(s.possible){const box=el('input',undefined,{type:'checkbox',role:'switch','aria-label':'Local AI on this device'});box.checked=s.on;box.disabled=s.removing||!ai.checked;box.onchange=()=>{const on=box.checked;box.checked=s.on;void (on?turnedOn:turnedOff)();};const wrap=el('label',undefined,{class:'switch'});wrap.append(label,box);row.append(wrap);}else row.append(label);
   const line=(text,...more)=>{const p=el('p',text,{class:'muted small'});p.append(...more);lines.push(p);};
   if(!ai.checked)line('Checking…');
-  else if(!s.possible)line('Summaries and handwriting to text do not run on this device. '+s.reason);
+  else if(!s.possible)line((s.reason||tooSmall())+' Copy the transcript into ChatGPT or Claude instead.');
   else if(s.removing)line('Deleting the downloaded models…');
-  else if(!s.on)line('Off. Meetings still record and transcribe. For a summary, copy the transcript into ChatGPT or Claude.');
+  else if(!s.on)line('Off. Meetings still record and transcribe.');
   else if(s.progress)line('Downloading '+s.name+' · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'% ',button('Stop',()=>ai.stop(),'link'));
-  else if(s.ready)line(s.name+' writes summaries and turns handwriting into text here ('+sizeText(s.bytes)+').');
-  else line('Writes summaries and turns handwriting into text here. ',button('Download · '+sizeText(s.remaining||s.bytes),()=>quiet(ai.download()),'primary'));
+  else if(s.ready)line('Gemma 4 writes summaries and turns handwriting into text ('+sizeText(s.bytes)+').');
+  else line('Summaries and handwriting to text. ',button('Download · '+sizeText(s.remaining||s.bytes),()=>quiet(ai.download()),'primary'));
   if(s.problem)line(s.problem+' ',...(!s.on?[button('Delete again',async()=>{try{await ai.turnOff();}catch(e){toast(e.message);}},'link')]:[]));
   if(ai.checked)line(speechText(speech)+' ',...(speechCanStart(speech)?[button(speech.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},'link')]:[]));
   const speed=speedLines();if(ai.checked&&speed.length){const more=el('details',undefined,{class:'muted small'});more.open=opened;more.ontoggle=()=>{opened=more.open;};more.append(el('summary','How fast it runs here'),...speed.map(x=>el('p',x)));lines.push(more);}

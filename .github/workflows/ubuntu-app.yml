@@ -65,7 +65,7 @@ jobs:
           set -euo pipefail
           deb="$(ls dist/Notebooks-*-ubuntu-amd64.deb)"; dpkg-deb -I "$deb"
           names="$(dpkg-deb -c "$deb" | awk '{print $6}')"
-          for f in som-desktop-speech-avx2 som-desktop-qwen-avx2 som-desktop-speech-vulkan som-desktop-qwen-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
+          for f in som-desktop-speech-avx2 som-desktop-text-avx2 som-desktop-speech-vulkan som-desktop-text-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
           ! grep -E '\.(gguf|ggml|onnx|pem|p12|jks|keystore|env)$' <<< "$names"
           if [ -f google-client.json ]; then grep -q '/google-client\.json$' <<< "$names"; else ! grep 'google-client\.json' <<< "$names"; fi
           dpkg-deb -x "$deb" /tmp/unpacked
@@ -180,7 +180,7 @@ jobs:
       - run: |
           cd desktop && npm ci --no-audit --no-fund --ignore-scripts; mkdir -p "$SHOTS"
           sudo apt-get update && sudo apt-get install -y xvfb ../new/*.deb
-          /opt/Notebooks/resources/native-bin/som-desktop-qwen-vulkan --card
+          /opt/Notebooks/resources/native-bin/som-desktop-text-vulkan --card
       - run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs first handwriting local-ai-off
       - uses: actions/upload-artifact@v4
         if: always()

@@ -31,6 +31,7 @@ import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf} from './objects.js';
+import {createAgreement,askForAgreement} from './agreement.js';
 import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
 import {installPencilAdapter} from './native-pencil-adapter.js';
@@ -132,7 +133,7 @@ async function membershipForeground(){
 }
 
 const library=new Library();await library.open();const ink=await InkStore.open();const sync=new SyncEngine(library,ink,{cloudAdapter:cloud,admitSync:()=>!updateRequired()&&releasePolicy.canStart()});const courses=new CourseNotebooks({library,ink,cloudAdapter:cloud,sync});const privatePdfs=new CoursePdfs({library,cloudAdapter:cloud,sync});sync.onDiscovery=async()=>{await reconcileDriveView();await refreshLibrary();};
-let selectedInk=[],inkMove=null,stylusOnly=false,pencilAdapter=null,pencilReady=false,cleanupTask=null,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
+let selectedInk=[],inkMove=null,stylusOnly=false,pencilAdapter=null,pencilReady=false,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
 function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
 let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
 let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool='pen',drawing=null,busy=false,zoom=1,toastTimeout,syncTimer,fitSize={w:0,h:0};
@@ -271,7 +272,7 @@ async function ensureSectionPanel(){
 }
 async function mountSectionPanel(doc,section){
  const controller=new AbortController(),root=el('div'),session={docId:doc.id,sectionId:section.id,type:section.type,signature:sectionSignature(section),controller,root,inkListeners:new Set(),changeListeners:new Set(),cleanup:null},owns=()=>!controller.signal.aborted&&sectionPanels.get(section.id)===session;
- const host=el('div'),grip=el('div','⠿',{class:'block-grip',title:'Drag to move this meeting up or down','aria-label':'Move meeting. Use the up and down arrow keys.',role:'button',tabindex:'0'});const remove=button('×',()=>{const s=sectionsFor(current).find(x=>x.id===section.id);if(s&&window.confirm('Move this meeting and the notes on its pages to Trash?'))return trashPages(s.pageIds,'Meeting moved to Trash.',{withBlock:true});},'block-remove');remove.title='Delete this meeting';remove.setAttribute('aria-label',remove.title);root.append(grip,host,remove);dragBlock(grip,session);
+ const host=el('div'),grip=el('div','⠿',{class:'block-grip',title:'Drag to move this meeting up or down','aria-label':'Move meeting. Use the up and down arrow keys.',role:'button',tabindex:'0'});const remove=button('×',()=>{const s=sectionsFor(current).find(x=>x.id===section.id);if(s&&true)return trashPages(s.pageIds,'Meeting moved to Trash.',{withBlock:true});},'block-remove');remove.title='Delete this meeting';remove.setAttribute('aria-label',remove.title);root.append(grip,host,remove);dragBlock(grip,session);
  sectionPanels.set(section.id,session);placePanel(doc,section,root);
  const initial=await sectionAuthority(doc.id,section.id);if(!owns())return;
  const check=async({write=false}={})=>{if(!owns())throw Error('This notebook was closed.');const now=await sectionAuthority(doc.id,section.id,{write});if(folderScope(now.binding)!==folderScope(initial.binding)||JSON.stringify(now.lockTokens)!==JSON.stringify(initial.lockTokens)||!owns())throw Error('Storage or lock changed. Reopen this notebook.');return now;};
@@ -386,64 +387,52 @@ async function restoreCleanup(){
  const updated=await library.removeCleanupObjects(doc.id,page.id,targets.map(o=>o.id));for(const target of targets)objectEditor.history.record(doc.id,page.id,target,null);objectEditor.clearSelection();
  if(current?.id===doc.id&&currentPage()?.id===page.id){current=updated;await showPage();selectTool('objects');toast('Original handwriting restored.');}await refreshLibrary();scheduleSync();
 }
-function abortCleanup(){cleanupTask?.controller.abort();}
+// Handwriting is read in the background. Without a graphics card a line takes about half a
+// minute, so writing, other pages and other notebooks stay free meanwhile. The button shows
+// how far it is, and stops it. Lines that were changed since are left as ink.
+let reading=null;
+const inkLabel=text=>{const b=$('cleanInk');b.querySelector('span').textContent=text||'Ink to text';b.title=text?'Stop reading':'Turn the handwriting on this page into text';b.classList.toggle('active',Boolean(text));};
+function stopReading(){reading?.controller.abort();}
+const quietPage=async(d,pg,signal)=>{while(!signal.aborted&&(busy||current?.id===d&&currentPage()?.id===pg&&viewRefreshBlocked()))await new Promise(r=>setTimeout(r,300));};
+async function readPage(doc,page,geometry,language){
+ const d=doc.id,pg=page.id,controller=new AbortController(),{signal}=controller,job=reading={docId:d,pageId:pg,controller};let model=null,started=0;inkLabel('Reading…');
+ try{
+  const raw=await ink.getPage(inkDocumentId(doc),pg),latest=await library.get(d);if(!latest||latest.deleted)return;
+  const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;model=await openReader({signal});
+  const result=await buildPageCleanup(visible,{objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:()=>!signal.aborted,onProgress:(n,total)=>{started||=performance.now();inkLabel('Reading '+n+' of '+total);},recognize:(lines,g)=>recognizeHandwriting(lines,{...g,language,model})});
+  if(started)logWork('handwriting',{ms:performance.now()-started,backend:lastTextBackend(),amount:result.attempted});
+  if(signal.aborted||result.cancelled){toast('Stopped. The ink is unchanged.');return;}
+  if(!result.object){toast(result.failed&&result.failed===result.attempted?'The handwriting could not be read.':'No words could be read.');return;}
+  await ensureHandwritingFont();await quietPage(d,pg,signal);if(signal.aborted||!await notebookLock.canRead(d))return;
+  const fresh=new Map((await ink.getPage(inkDocumentId(doc),pg)).map(s=>[s.id,s])),was=new Map(raw.map(s=>[s.id,JSON.stringify(s.points)])),now=await library.get(d);if(!now||now.deleted||!now.pages.some(p=>p.id===pg))return;
+  const added=(now.objects||[]).filter(o=>o.pageId===pg&&!o.paperBackground&&!objects.some(x=>x.id===o.id)),clear=l=>!added.some(o=>l.x<o.x+o.w&&l.x+l.w>o.x&&l.y<o.y+o.h&&l.y+l.h>o.y);
+  const lines=result.object.cleanup.lines.filter(l=>clear(l)&&l.ids.every(id=>fresh.has(id)&&JSON.stringify(fresh.get(id).points)===was.get(id))).map(l=>({...l,color:fresh.get(l.ids[0]).color||'#000000'}));
+  if(!lines.length){toast('The page changed meanwhile, so the ink stays.');return;}
+  await editOrder.together(async()=>{const updated=await objectEditor.addReadLines(doc,page,lines);await ink.erase(inkDocumentId(doc),pg,lines.flatMap(l=>l.ids));if(current?.id===d)current=updated;});
+  if(current?.id===d){if(currentPage()?.id===pg)await showPage();else continuous.invalidate([pg]);}
+  await refreshLibrary();scheduleSync();toast('Turned '+lines.length+' line'+(lines.length===1?'':'s')+' into text'+(current?.id===d?'. Undo brings the ink back.':' in '+doc.title+'.'));
+ }catch(error){toast(signal.aborted?'Stopped. The ink is unchanged.':String(error?.message||error));}
+ finally{model?.stop();if(reading===job){reading=null;inkLabel('');}}
+}
 async function autoCleanup(){
+ if(reading){stopReading();return;}
  if(!canEditWorkspace()){blockedEdit();return;}
- if(!pencilReady||!currentPage()||busy)return;
- const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;
- const check=()=>current?.id===d&&currentPage()?.id===pg;
- let geometry=pageGeometry(page);
- if(doc.type==='pdf'){if(!pdf){toast('Wait for the PDF page to load.');return;}const pdfPage=await pdf.getPage(pageIndex+1);if(!check())return;geometry=pdfPage.getViewport({scale:1});}
+ if(!pencilReady||!currentPage())return;
+ const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage,here=()=>current?.id===d&&currentPage()?.id===pg;let geometry=pageGeometry(page);
+ if(doc.type==='pdf'){if(!pdf){toast('Wait for the PDF page to load.');return;}geometry=(await pdf.getPage(pageIndex+1)).getViewport({scale:1});if(!here())return;}
  if(!strokes.length){toast('There is no handwriting on this page.');return;}
  if(!planTextRegions(strokes,{objects:(doc.objects||[]).filter(o=>o.pageId===pg&&!o.paperBackground)}).length){toast('No words were found on this page.');return;}
- const ways=()=>{const list=el('ol');list.append(el('li','On a computer: open this page in Notebooks with the same Google Drive, then press Ink to text.'),el('li','With ChatGPT or Claude: press Export to save the page as a PDF, add it there and ask for the text.'));return list;};
- if(ai&&ai.state.possible&&!ai.state.on){modal('Handwriting to text',el('p','Local AI is off on this device, so handwriting stays as it is. You can turn it on beside your notebooks, or do it elsewhere.'),ways(),actions(button('Close',close)));return;}
- if(ai?.state.progress){toast('Downloading '+ai.state.name+' · '+Math.floor(ai.state.progress.loaded/ai.state.progress.total*100)+'%. Try again when it is done.');return;}
- const state=await recognitionStatus(language).catch(()=>({available:false}));if(!check())return;
- let local;
- const localModel=async()=>{if(!/^en(?:-|$)/i.test(language))return null;if(local===undefined){try{const m=await import('../trocr.mjs');local=m.canLocalOCR()?m:null;}catch{local=null;}}return local;};
- const promptLocal=async()=>{const m=await localModel();if(!check()||busy)return;
-  if(!m){toast('Automatic local handwriting recognition is unavailable on this device or language. Original ink unchanged.');return;}
-  if(await m.modelReady().catch(()=>false)){await run('browser',false);return;}
-  modal('Handwriting reader',el('p','This needs one download of '+Math.round(m.DOWNLOAD_SIZE/1e6)+' MB. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',()=>{close();return run('browser',true);},'primary')));
- };
- const run=(mode,allowDownload)=>stayAwake(()=>read(mode,allowDownload));
- const read=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
- const controller=new AbortController(),task={docId:d,pageId:pg,controller};cleanupTask=task;let session=null;
- const live=()=>check()&&!controller.signal.aborted;
- try{toast('Reading the handwriting on this page…');
-  const raw=await ink.getPage(inkDocumentId(doc),pg),latest=await library.get(d);if(!live()||latest?.deleted||!latest.pages.some(p=>p.id===pg))return;
-  const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;let started=0;
-  const options={objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>{started||=performance.now();toast('Reading '+n+' of '+total+'…');}};
-  const localRun=async(m,download)=>{session=await m.startLocalOCR({allowDownload:download,signal:controller.signal,progress:(done,total)=>toast('Getting the handwriting reader ready · '+Math.round(done/total*100)+'%')});return buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>session.recognize(prepareRecognition(lines,geometry))});};
-  let result;
-  if(mode==='browser'){const m=await localModel();if(!m)throw Error('Local recognition is unavailable here.');result=await localRun(m,allowDownload);}
-  else {session=await openReader({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
-  if(started)logWork('handwriting',{ms:performance.now()-started,backend:mode==='browser'?'cpu':lastTextBackend(),amount:result.attempted});
-  if(result.cancelled||!live()){toast('Page changed. No handwriting was changed.');return;}
-  if(!result.object){toast(result.failed===result.attempted&&result.failed?'The handwriting could not be read. Nothing was changed.':'No words could be read on this page. Nothing was changed.');}
-  else {
-   const fresh=await ink.getPage(inkDocumentId(doc),pg),present=new Set(fresh.map(s=>s.id)),freshDoc=await library.get(d);
-   if(!live()||freshDoc?.deleted||fresh.length!==raw.length||!raw.every(s=>present.has(s.id))||JSON.stringify((freshDoc?.objects||[]).filter(o=>o.pageId===pg))!==JSON.stringify(objects)||!result.object.cleanup.lines.every(l=>l.ids.every(id=>present.has(id)))){toast('Page changed during recognition. Try again.');return;}
-   await ensureHandwritingFont();if(!live())return;const colors=new Map(fresh.map(s=>[s.id,s.color])),lines=result.object.cleanup.lines.map(l=>({...l,color:colors.get(l.ids[0])||'#000000'}));
-   await editOrder.together(async()=>{const updated=await objectEditor.addReadLines(doc,page,lines);await ink.erase(inkDocumentId(doc),pg,lines.flatMap(l=>l.ids));if(current?.id===d)current=updated;});
-   if(current?.id===d){await showPage();await refreshLibrary();scheduleSync();toast('Turned '+lines.length+' line'+(lines.length===1?'':'s')+' into text. Undo brings the ink back.');}
-  }
- }catch(error){toast(controller.signal.aborted?'Page changed. No handwriting was changed.':String(error?.message||error)+' Nothing was changed.');}
- finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
- };
- // Smaller computers use a reader of their own; the others and phones use Gemma 4, which also writes the notes.
- if(state.engine!=='gemma'){await promptLocal();return;}
- if(!state.available){
-  modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways(),actions(button('Close',close)));return;
- }
+ if(ai&&ai.state.possible&&!ai.state.on){toast('Local AI is off on this device.');return;}
+ const state=await recognitionStatus(language).catch(()=>({available:false}));
+ if(!state.available){toast(state.reason||'Handwriting to text is in the installed apps.');return;}
  if(!state.ready){
-  modal('Read handwriting',el('p','This needs one download of '+sizeText(state.bytes)+': '+(state.part?'the part of Gemma 4 that sees pictures':'Gemma 4, which also writes your meeting notes')+'. Use Wi-Fi if you can. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
-   close();let shown=-1;const watch=ai.onChange(s=>{const p=s.progress,n=p?Math.floor(p.loaded/p.total*100):-1;if(p&&n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}});try{await ai.download();}finally{watch();}
-   const installed=await recognitionStatus(language);if(!ai.state.on)return;if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
-  }),'primary')));return;
+  // One download, asked for once. The page is read by itself when it has arrived.
+  if(!ai.state.progress){const go=await new Promise(done=>{modal('Ink to text needs Gemma 4',actions(button('Cancel',()=>{close();done(false);}),button('Download · '+sizeText(ai.state.remaining||state.bytes),()=>{close();done(true);},'primary')));$('dialog').addEventListener('close',()=>done(false),{once:true});});if(!go)return;}
+  const watch=ai.onChange(s=>{if(!reading)inkLabel(s.progress?'Downloading '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%':'');});
+  try{await ai.download();}finally{watch();if(!reading)inkLabel('');}
+  if(!ai.state.on||reading||!(await recognitionStatus(language)).ready)return;
  }
- await run();
+ await stayAwake(()=>readPage(doc,page,geometry,language));
 }
 $('cleanInk').onclick=safe(autoCleanup);
 $('insertText').onclick=()=>selectTool('objects');
@@ -559,8 +548,11 @@ const DRAWER_KEY='som-drawer',wideEnough=matchMedia('(min-width:900px)'),stillne
 const drawer=(()=>{let v={};try{v=JSON.parse(localStorage.getItem(DRAWER_KEY)||'{}')||{};}catch{}return {open:v.open!==false,width:Number(v.width)>=300?Number(v.width):400,over:false};})();
 const saveDrawer=()=>{try{localStorage.setItem(DRAWER_KEY,JSON.stringify({open:drawer.open,width:drawer.width}));}catch{}};
 // Beside the page on wide screens, where it stays as it was left. Over it on small ones.
+// Until the last notebook has opened, a phone waits with the list, so that it does not
+// slide away under a finger.
+let openingLast=!embedded;
 function showDrawer(){
- const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty'),shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');
+ const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty')&&!openingLast,shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');
  document.body.classList.toggle('drawer-beside',wide&&shown);library.classList.toggle('open',shown);library.style.setProperty('--drawer',Math.min(drawer.width,Math.max(300,Math.min(900,innerWidth*(wide?.5:1))))+'px');$('closeLibrary').hidden=wide||empty;$('libraryToggle').setAttribute('aria-expanded',String(shown));
 }
 /** Lay everything out in its final place at once, then glide there from where it was. */
@@ -577,12 +569,10 @@ $('closeLibrary').onclick=closeDrawer;
 {const edge=$('drawerEdge'),set=w=>{drawer.width=Math.round(Math.max(300,Math.min(900,w)));showDrawer();};
  edge.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();edge.setPointerCapture(e.pointerId);const move=m=>set(m.clientX-$('library').getBoundingClientRect().left),end=()=>{edge.removeEventListener('pointermove',move);edge.removeEventListener('pointerup',end);edge.removeEventListener('pointercancel',end);saveDrawer();};edge.addEventListener('pointermove',move);edge.addEventListener('pointerup',end);edge.addEventListener('pointercancel',end);});
  edge.addEventListener('keydown',e=>{const d={ArrowLeft:-20,ArrowRight:20}[e.key];if(d){e.preventDefault();set(drawer.width+d);saveDrawer();}});edge.addEventListener('dblclick',()=>{set(400);saveDrawer();});}
-// While the last notebook is still opening the list shows by itself. Once the person uses it, it stays.
-$('library').addEventListener('pointerdown',()=>{if(!wideEnough.matches&&document.body.classList.contains('library-empty'))drawer.over=true;},true);
 wideEnough.addEventListener('change',showDrawer);window.addEventListener('resize',showDrawer);showDrawer();
 $('libraryToggle').onclick=()=>{if(!wideEnough.matches){drawer.over=!drawer.over;showDrawer();return;}slideDrawer(()=>{drawer.open=!drawer.open;saveDrawer();});};
 $('main').addEventListener('pointerdown',e=>{if(!e.target.closest('#libraryToggle'))closeDrawer();},true);$('back').onclick=()=>{drawer.over=true;drawer.open=true;showDrawer();};
-async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;if(cleanupTask&&cleanupTask.docId!==id)abortCleanup();pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
+async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
  if(isCoursePdf(d)){
   const available=await privatePdfs.list();
   const course=privatePdf?available.find(c=>c.courseHash===privatePdf.course.courseHash):available.find(c=>c.assets.some(a=>a.docId===d.id));
@@ -623,7 +613,7 @@ function pageDimensions(w,h){if(continuous.enabled)return continuous.fit(w,h,zoo
  }
  const scale=Math.min(aw/w,ah/h)*zoom;return {w:w*scale,h:h*scale};
 }
-async function showPage(authority=null){if(searchHighlight&&(searchHighlight.doc!==current?.id||searchHighlight.page!==currentPage()?.id))clearSearchHighlight();if(authority?.controller?.signal.aborted)return;if((pendingOpen&&authority!==pendingOpen)||(authority&&authority!==pendingOpen))return;if(cleanupTask&&(cleanupTask.docId!==current?.id||cleanupTask.pageId!==currentPage()?.id))abortCleanup();pencilAdapter?.cancel();setPageReady(false);if(!current)return;const version=++renderVersion;try{renderTask?.cancel();renderTask=null;drawing=null;selectedInk=[];inkMove=null;updateHead();const doc=current,pg=currentPage();if(!await notebookLock.canRead(doc.id)){if(current?.id===doc.id)await clearCourseView();return;}const ownsRender=()=>version===renderVersion&&current?.id===doc.id&&currentPage()?.id===pg?.id&&(!pendingOpen||authority===pendingOpen)&&!authority?.controller?.signal.aborted;if(!pg){$('pageFrame').style.width='0px';$('pageFrame').style.height='0px';return;}continuous.prepare(doc,pageIndex,pdf,zoom);let pdfPage,dim=pageGeometry(pg);if(doc.type==='pdf'){if(!pdf)return;pdfPage=await pdf.getPage(pageIndex+1);dim=pdfPage.getViewport({scale:1});}if(!ownsRender())return;continuous.setDimensions(pg.id,{width:dim.width,height:dim.height});fitSize=pageDimensions(dim.width,dim.height);const r=pageRatio(fitSize.w,fitSize.h);const w=Math.max(1,Math.round(fitSize.w*r)),h=Math.max(1,Math.round(fitSize.h*r));if(!continuous.enabled){const enlarged=(fitSize.magnification??zoom)>1;$('pageFrame').style.margin=enlarged?'0 auto':'0';$('pageArea').style.justifyContent=enlarged?'flex-start':'center';}$('pageFrame').style.width=fitSize.w+'px';$('pageFrame').style.height=fitSize.h+'px';for(const c of [paper,$('objectCanvas'),base,canvas]){c.width=w;c.height=h;}if(pdfPage){const vp=pdfPage.getViewport({scale:w/dim.width});const task=pdfPage.render({canvasContext:paper.getContext('2d'),viewport:vp});renderTask=task;try{await task.promise;}catch(e){if(e?.name!=='RenderingCancelledException')throw e;return;}}else drawPaper(paper.getContext('2d'),w,h,pg.template,pg.paper);if(pdfPage)pdfPage.cleanup();if(!ownsRender())return;const rawStrokes=await ink.getPage(inkDocumentId(doc),pg.id);if(!ownsRender())return;await objectEditor.show(doc,pg,rawStrokes);if(!ownsRender())return;if(syncViewPending){const epoch=syncViewEpoch,latest=await library.get(doc.id);if(!ownsRender())return;if(!latest||latest.deleted){await clearCourseView();await refreshLibrary();return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===pg.id));if(epoch===syncViewEpoch)syncViewPending=false;return showPage(authority);}let newestFit=pageDimensions(dim.width,dim.height);if(Math.abs(newestFit.w-fitSize.w)>=.5||Math.abs(newestFit.h-fitSize.h)>=.5){if(!await waitForResizeQuiet(ownsRender))return;newestFit=pageDimensions(dim.width,dim.height);if(Math.abs(newestFit.w-fitSize.w)>=.5||Math.abs(newestFit.h-fitSize.h)>=.5){resizePending=false;return showPage(authority);}}strokes=objectEditor.cleanupProjection.visible;rememberRenderedInk(doc,pg,rawStrokes);syncAssetRefreshKeys.clear();paint();readyGeometry={docId:doc.id,pageId:pg.id,width:dim.width,height:dim.height};if(writingMode?.resetScroll){$('pageArea').scrollLeft=0;$('pageArea').scrollTop=0;writingMode.resetScroll=false;}setPageReady(true);void safe(ensureSectionPanel)();if(!pendingOpen)replayDeferredView();library.setCacheState('resume:'+doc.id,{pageId:pg.id,zoom:writingMode?writingMode.oldZoom:zoom,viewMode:continuous.enabled||writingMode?.wasContinuous?'continuous':'single'}).catch(report);library.setCacheState('resume:library',doc.id).catch(report);}catch(error){if(version===renderVersion)setPageReady(false,'Unable to load this page. Open it again to retry.',false);throw error;}}
+async function showPage(authority=null){if(searchHighlight&&(searchHighlight.doc!==current?.id||searchHighlight.page!==currentPage()?.id))clearSearchHighlight();if(authority?.controller?.signal.aborted)return;if((pendingOpen&&authority!==pendingOpen)||(authority&&authority!==pendingOpen))return;pencilAdapter?.cancel();setPageReady(false);if(!current)return;const version=++renderVersion;try{renderTask?.cancel();renderTask=null;drawing=null;selectedInk=[];inkMove=null;updateHead();const doc=current,pg=currentPage();if(!await notebookLock.canRead(doc.id)){if(current?.id===doc.id)await clearCourseView();return;}const ownsRender=()=>version===renderVersion&&current?.id===doc.id&&currentPage()?.id===pg?.id&&(!pendingOpen||authority===pendingOpen)&&!authority?.controller?.signal.aborted;if(!pg){$('pageFrame').style.width='0px';$('pageFrame').style.height='0px';return;}continuous.prepare(doc,pageIndex,pdf,zoom);let pdfPage,dim=pageGeometry(pg);if(doc.type==='pdf'){if(!pdf)return;pdfPage=await pdf.getPage(pageIndex+1);dim=pdfPage.getViewport({scale:1});}if(!ownsRender())return;continuous.setDimensions(pg.id,{width:dim.width,height:dim.height});fitSize=pageDimensions(dim.width,dim.height);const r=pageRatio(fitSize.w,fitSize.h);const w=Math.max(1,Math.round(fitSize.w*r)),h=Math.max(1,Math.round(fitSize.h*r));if(!continuous.enabled){const enlarged=(fitSize.magnification??zoom)>1;$('pageFrame').style.margin=enlarged?'0 auto':'0';$('pageArea').style.justifyContent=enlarged?'flex-start':'center';}$('pageFrame').style.width=fitSize.w+'px';$('pageFrame').style.height=fitSize.h+'px';for(const c of [paper,$('objectCanvas'),base,canvas]){c.width=w;c.height=h;}if(pdfPage){const vp=pdfPage.getViewport({scale:w/dim.width});const task=pdfPage.render({canvasContext:paper.getContext('2d'),viewport:vp});renderTask=task;try{await task.promise;}catch(e){if(e?.name!=='RenderingCancelledException')throw e;return;}}else drawPaper(paper.getContext('2d'),w,h,pg.template,pg.paper);if(pdfPage)pdfPage.cleanup();if(!ownsRender())return;const rawStrokes=await ink.getPage(inkDocumentId(doc),pg.id);if(!ownsRender())return;await objectEditor.show(doc,pg,rawStrokes);if(!ownsRender())return;if(syncViewPending){const epoch=syncViewEpoch,latest=await library.get(doc.id);if(!ownsRender())return;if(!latest||latest.deleted){await clearCourseView();await refreshLibrary();return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===pg.id));if(epoch===syncViewEpoch)syncViewPending=false;return showPage(authority);}let newestFit=pageDimensions(dim.width,dim.height);if(Math.abs(newestFit.w-fitSize.w)>=.5||Math.abs(newestFit.h-fitSize.h)>=.5){if(!await waitForResizeQuiet(ownsRender))return;newestFit=pageDimensions(dim.width,dim.height);if(Math.abs(newestFit.w-fitSize.w)>=.5||Math.abs(newestFit.h-fitSize.h)>=.5){resizePending=false;return showPage(authority);}}strokes=objectEditor.cleanupProjection.visible;rememberRenderedInk(doc,pg,rawStrokes);syncAssetRefreshKeys.clear();paint();readyGeometry={docId:doc.id,pageId:pg.id,width:dim.width,height:dim.height};if(writingMode?.resetScroll){$('pageArea').scrollLeft=0;$('pageArea').scrollTop=0;writingMode.resetScroll=false;}setPageReady(true);void safe(ensureSectionPanel)();if(!pendingOpen)replayDeferredView();library.setCacheState('resume:'+doc.id,{pageId:pg.id,zoom:writingMode?writingMode.oldZoom:zoom,viewMode:continuous.enabled||writingMode?.wasContinuous?'continuous':'single'}).catch(report);library.setCacheState('resume:library',doc.id).catch(report);}catch(error){if(version===renderVersion)setPageReady(false,'Unable to load this page. Open it again to retry.',false);throw error;}}
 function paint(live){baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,strokes,base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);if(live)preview(live);else drawSelection();}
 let previewFrame=0;
 function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()=>{previewFrame=0;if(drawing!==d)return;ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -743,7 +733,7 @@ canvas.addEventListener('pointermove',e=>{if(allowDOMPointer(e))movePointer(e);}
 canvas.addEventListener('pointerup',e=>{if(allowDOMPointer(e))safe(finishAndReplayResize)(e);});
 canvas.addEventListener('pointercancel',e=>{if(allowDOMPointer(e))safe(finishAndReplayResize)(e,true);});
 canvas.addEventListener('lostpointercapture',e=>{if(allowDOMPointer(e))safe(finishAndReplayResize)(e,true);});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){abortCleanup();pencilAdapter.cancel();}pencilAdapter.refresh();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){pencilAdapter.cancel();}pencilAdapter.refresh();});
 document.addEventListener('close',e=>{if(e.target===$('dialog'))disposeThumbnails();pencilAdapter.refresh();},true);
 canvas.addEventListener('contextmenu',e=>{if(e.pointerType==='pen'||temporaryEraser)e.preventDefault();});
 function nativeToolAction(action){if(!canEditWorkspace()||!pencilReady||current==null||busy||viewRefreshBlocked()||$('dialog').open||objectEditor.dialog.open)return;if(action==='switchEraser'){if(['eraser','partial-eraser'].includes(tool))selectTool(priorTool);else selectTool('eraser');}else if(action==='switchPrevious')selectTool(priorTool);else if(action==='showColorPalette')color.click();else if(['showInkAttributes','showContextualPalette'].includes(action))$('moreTools').click();}
@@ -1089,7 +1079,7 @@ function pagesDialog(options={}){
    if(canEditWorkspace()&&doc.type==='notebook'&&(!doc.course||!p.id.startsWith('section-'))){
     const sameSection=q=>!doc.course||(q&&!q.id.startsWith('section-')&&q.context?.dayId===p.context?.dayId&&q.context?.topicId===p.context?.topicId);
     const up=button('↑',()=>move(p,i-1)),down=button('↓',()=>move(p,i+1));up.disabled=i===0||!sameSection(doc.pages[i-1]);down.disabled=i===doc.pages.length-1||!sameSection(doc.pages[i+1]);up.setAttribute('aria-label','Move page up');down.setAttribute('aria-label','Move page down');
-    const del=button('×',()=>modal('Move page to Trash?',el('p','You can restore this page and all its marks from Trash.'),actions(button('Cancel',reopen),button('Move to Trash',async()=>{if(!canEditWorkspace()||current?.id!==doc.id)throw Error('Document changed or read-only');const selected=currentPage()?.id;if(!await notebookLock.canRead(doc.id))throw Error('Unlock notebook first');current=await library.trashPage(doc.id,p.id);const existing=current.pages.findIndex(x=>x.id===selected);pageIndex=existing>=0?existing:Math.min(i,current.pages.length-1);await refreshLibrary();await showPage();reopen();scheduleSync();},'danger'))));del.disabled=doc.pages.length<=1;del.setAttribute('aria-label','Move page '+(i+1)+' to Trash');controls.append(up,down,del);
+    const del=button('×',async()=>{if(!canEditWorkspace()||current?.id!==doc.id)throw Error('Document changed or read-only');const selected=currentPage()?.id;if(!await notebookLock.canRead(doc.id))throw Error('Unlock notebook first');current=await library.trashPage(doc.id,p.id);const existing=current.pages.findIndex(x=>x.id===selected);pageIndex=existing>=0?existing:Math.min(i,current.pages.length-1);await refreshLibrary();await showPage();reopen();scheduleSync();toast('Moved to Trash.');});del.disabled=doc.pages.length<=1;del.setAttribute('aria-label','Move page '+(i+1)+' to Trash');controls.append(up,down,del);
    }
    row.append(controls);list.append(row);
  }
@@ -1264,10 +1254,13 @@ function adoptLocalWork(){return adopting||=(async()=>{
  return count;
 })().finally(()=>{adopting=null;});}
 async function afterConnect(){const n=await adoptLocalWork();await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
+const openLink=url=>native?.openExternalLink?native.openExternalLink({url}).catch(report):window.open(url,'_blank','noopener');
+const agreement=createAgreement({cloud,ask:open=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open)});
 async function connectStorage(provider){
  if(await activeStorage())return;
  await storageActionUI.run('Connecting '+providerName(provider),async()=>{
   try{await cloud.connect(provider,'selected',{});}catch(error){if(provider!=='google'||!String(error?.message).startsWith('No private workspace is visible.'))throw error;await cloud.connect('google','selected',{allowCreate:true});}
+  const mine=await activeStorage();if(provider==='google'&&mine&&!await agreement.ensure(mine.accountId)){await cloud.disconnect(provider);toast('Not signed in.');return;}
   await afterConnect();
  }).finally(renderStorage);
 }
@@ -1279,11 +1272,12 @@ async function renderStorage(){
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
-  host.append(el('p','Saved in '+active.name),el('p','Meeting recordings are copied there too.',{class:'muted small'}));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
+  host.append(el('p','Saved in '+active.name));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
   const again=()=>add('Sign in again',()=>storageActionUI.run('Connecting '+active.name,()=>cloud.connect(active.provider,'selected',{})).finally(()=>{scheduleSync(true);return renderStorage();}));
   if(active.provider==='google'&&globalThis.somDesktop?.native&&native?.googleStatus&&!(await native.googleStatus()).signedIn){if(mine!==storageRender)return;again();}
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
-  add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});return;
+  add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});
+  if(active.provider==='google')add('Withdraw consent',async()=>{await agreement.withdraw(active.accountId);await disconnectStorage('google');toast('Withdrawn, and signed out. Your notes stay.');}).className='link';return;
  }
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
@@ -1312,7 +1306,7 @@ function languageDialog(){
 function showLanguage(){$('languageOpen').textContent=languageName(primaryLanguage());$('languageOpen').title='Language of transcripts and summaries';}
 $('languageOpen').onclick=languageDialog;showLanguage();
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
-let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,modal,actions,close,toast});ai.whenOff(()=>cleanupTask?.controller.abort());return ai;});
+let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
 const tour=createTour({showTab,showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
 $('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
@@ -1389,7 +1383,7 @@ function scheduleSync(immediate=false){const epoch=++syncEpoch;clearTimeout(sync
  const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(failed||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
  }catch(e){try{await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}catch(refreshError){report(refreshError);}report(e);syncStatus('Sync pending');}},immediate?5:1800);}
 window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncStatus('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){scheduleSync();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)scheduleSync(true);},60000);
-async function clearCourseView(){findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);abortCleanup();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
+async function clearCourseView(){findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();
 async function openCourseContext(context,readOnly=false){
@@ -1431,7 +1425,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

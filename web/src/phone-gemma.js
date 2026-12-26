@@ -1,7 +1,8 @@
 // Gemma 4 E4B on Android and iPhone. One verified download writes meeting notes
-// and reads handwriting; nothing is sent anywhere. The Ubuntu app runs the same
-// model through llama.cpp and keeps its own handwriting reader.
+// and reads handwriting; nothing is sent anywhere. Computers run the same
+// model through llama.cpp.
 import {noteTextBackend} from './speed-log.js';
+import {tooSmall} from './text-models.js';
 import {stayAwake} from './stay-awake.js';
 import {grammarRegex} from './grammar-regex.js';
 export const PHONE_MODEL=Object.freeze({id:'gemma-4-e4b',name:'Gemma 4 E4B',bytes:3659530240});
@@ -9,7 +10,7 @@ const KEYS=['overview','decisions','actions','questions'],SOURCES=['transcript',
 export const onPhone=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===true&&['android','ios'].includes(cap.getPlatform?.());
 const native=cap=>onPhone(cap)?cap.Plugins?.GemmaNative:null;
 const size=text=>new TextEncoder().encode(text).length;
-const REASONS={memory:'That needs a phone with 12 GB of memory.','memory-ios':'That needs an iPhone or iPad with 8 GB of memory.',version:'That needs a newer version of the phone’s system.',processor:'That does not run on this phone’s processor.'};
+const REASONS={memory:tooSmall(12),'memory-ios':tooSmall(8),version:'Summaries and handwriting to text need a newer system version.',processor:'Summaries and handwriting to text do not run on this processor.'};
 export const phoneReason=(code,cap=globalThis.Capacitor)=>REASONS[code==='memory'&&cap?.getPlatform?.()==='ios'?'memory-ios':code]||'Gemma 4 could not be started on this phone.';
 /** The Ubuntu prompts are written as one chat text; the phone runtime wants its parts. */
 export function chatParts(prompt){

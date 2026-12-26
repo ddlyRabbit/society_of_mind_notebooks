@@ -61,13 +61,15 @@ const plain=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim();
 function within(a,b){let d=Array(b.length+1).fill(0);for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(d[j]+1,n[j-1]+1,d[j-1]+(a[i-1]===b[j-1]?0:1));d=n;}return Math.min(...d);}
 async function tab(page,name){const b=page.locator(`.bar-tabs [data-show=${name}]`);if(await b.isVisible())await b.click();}
 /** Handwriting to text, through the button a person presses. */
-async function handwriting(page,{name='Shop list',minutes=30,reading=null}={}){
+async function handwriting(page,{name='Shop list',minutes=30,reading=null,elsewhere=false}={}){
  await notebook(page,name);await write(page,LINES);await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await open(page,name);await page.waitForFunction(INK);await shot(page,'handwriting-before');
- await tab(page,'draw');await page.locator('#cleanInk').click();const download=page.locator('dialog[open]').getByRole('button',{name:'Download',exact:true});
- await Promise.race([download.waitFor({timeout:15000}).then(()=>download.click()).catch(()=>{}),page.waitForFunction(()=>/Reading|Turned/.test(document.querySelector('#toast')?.textContent||''),null,{timeout:15000}).catch(()=>{})]);
- const started=Date.now();let s,last='';
- for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>'');if(toast!==last){last=toast;log('  '+toast);if(/Reading 2 of/.test(toast)){reading?.();reading=null;}}if(s.objects.length)break;if(/could not|unavailable|not enough|unchanged|Nothing was changed|No words/i.test(toast)&&Date.now()-started>5000)throw Error('Handwriting: '+toast);if(Date.now()-started>minutes*60000)throw Error('Handwriting took too long: '+toast);await page.waitForTimeout(1000);}
- await page.waitForTimeout(1500);s=await state(page,name);await shot(page,'handwriting-after');
+ await tab(page,'draw');await page.locator('#cleanInk').click();const download=page.locator('dialog[open]').getByRole('button',{name:/^Download · /}),label=()=>page.locator('#cleanInk').textContent().then(t=>t.trim()).catch(()=>'');
+ await Promise.race([download.waitFor({timeout:15000}).then(()=>download.click()).catch(()=>{}),page.waitForFunction(()=>/Reading/.test(document.querySelector('#cleanInk')?.textContent||''),null,{timeout:15000}).catch(()=>{})]);
+ const started=Date.now();let s,last='',beside=false;
+ for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>''),now=await label()+' | '+toast;if(now!==last){last=now;log('  '+now);if(/Reading 2 of/.test(now)){reading?.();reading=null;
+   // Meanwhile the person looks at another notebook. The page is still read, and changed when it is done.
+   if(elsewhere&&!beside){beside=true;await notebook(page,name+', beside');log('PASS another notebook opens while the page is read');}}}if(s.objects.length)break;if(/could not|unavailable|not enough|unchanged|Nothing was changed|No words/i.test(toast)&&Date.now()-started>5000)throw Error('Handwriting: '+toast);if(Date.now()-started>minutes*60000)throw Error('Handwriting took too long: '+toast);await page.waitForTimeout(1000);}
+ await page.waitForTimeout(1500);if(beside)await open(page,name);s=await state(page,name);await shot(page,'handwriting-after');
  // Every piece must be somewhere on the page as written, and together the pieces must hold every letter.
  const got=s.objects.join('\n').split('\n'),page0=LINES.map(l=>plain(l.text)).join(' '),letters=t=>plain(t).replace(/ /g,'').length,total=letters(page0);
  const errors=got.reduce((n,g)=>n+within(plain(g),page0),0)+Math.abs(total-got.reduce((n,g)=>n+letters(g),0));
@@ -93,21 +95,22 @@ async function aiUntil(page,done,minutes){
 async function speechArrives(page,{minutes=30}={}){log('PASS transcription downloaded by itself and was checked, waited',await aiUntil(page,/Transcription is ready/,minutes),'s');}
 /** The notes and handwriting models, with the button beside sign-in. */
 async function installAI(page,{minutes=60}={}){
- await library(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text here \(/,minutes),'s');
+ await library(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
-/** Off: the person is told what goes, and it goes. gone() looks on the disk. */
+/** Off and on are one press each. gone() looks on the disk. */
 async function localAIOff(page,gone){
- await library(page);await page.locator('#localAIPanel input').click();const dialog=page.locator('#dialog');await dialog.getByRole('button',{name:'Turn off and delete'}).waitFor();const said=await dialog.textContent();assert.match(said,/This deletes .* frees about [\d.]+ GB/);await shot(page,'local-ai-off-question');
- await dialog.getByRole('button',{name:'Turn off and delete'}).click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
+ await library(page);await page.locator('#localAIPanel input').click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);assert.equal(await page.locator('dialog[open]').count(),0,'nothing is asked');await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
 }
 async function localAIOn(page,{minutes=60}={}){
- await library(page);assert.match(await aiText(page),/Off\. Meetings/);await page.locator('#localAIPanel input').click();const dialog=page.locator('#dialog');await dialog.getByRole('button',{name:'Turn on and download'}).click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text here \(/,minutes),'s');
+ await library(page);assert.match(await aiText(page),/Off\. Meetings/);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
+ // On a connection that may cost money it waits for the button.
+ const get=page.locator('#localAIPanel').getByRole('button',{name:/^Download · /});if(await get.isVisible())await get.click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
 /** Everything a meeting needs. Version 1.0.1 had one button for it, in the meeting itself. */
 async function models(page,bar,minutes,writes=true){
  const old=bar.getByRole('button',{name:/Download meeting models/}),started=Date.now();
  for(let last='';!await bar.getByRole('button',{name:'Import audio'}).isVisible();){if(await old.isVisible())await old.click();const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' ').trim(),n=text.slice(0,120);if(broke(text))throw Error('Models: '+text);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
- if(!writes)return;const get=page.locator('.meeting-help').getByRole('button',{name:/^Download · /});if(!await get.isVisible())return;
+ if(!writes)return;const get=page.locator('.meeting-help').getByRole('button',{name:/^Download Gemma 4 · /});if(!await get.isVisible())return;
  log(await get.textContent());await get.click();for(;;){if(!await page.locator('.meeting-help').isVisible())break;const text=await aiText(page);if(broke(text))throw Error('Models: '+text);if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
  log('PASS models downloaded and checked in',Math.round((Date.now()-started)/1000),'s');
 }
@@ -119,7 +122,7 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
  await shot(page,'meeting-ready');await pick(page);started=Date.now();
  const read=()=>meetingState(page,name);
  let s,shown='';last='';for(;;){s=await read();const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary||!writes&&s.sessions.some(x=>x[1]==='complete'))break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(!s.sessions.length&&Date.now()-started>300000)throw Error('The recording never arrived: '+await bar.textContent());const doing=(await bar.textContent().catch(()=>'')).replace(/\s+/g,' ').slice(0,160);if(doing!==shown){shown=doing;log('  '+doing);}if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(2000);}
- if(!writes){for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w);assert.equal(s.summary,null);const help=await page.locator('.meeting-help').first().textContent();assert.match(help,/not the summary|not summarised/);assert.match(help,/On a computer/);assert.match(help,/ChatGPT or Claude/);await shot(page,'meeting-no-summary');log('PASS recording and transcript; the app says how to get the summary:',help);return s;}
+ if(!writes){for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w);assert.equal(s.summary,null);const help=await page.locator('.meeting-help').first().textContent();assert.match(help,/need \d+ GB of memory|Local AI is off/);assert.match(help,/Copy transcript for ChatGPT or Claude/);assert.ok(await page.locator('.meeting-help').first().getByRole('button',{name:'Copy transcript'}).isVisible());await shot(page,'meeting-no-summary');log('PASS recording and transcript; the app says how to get the summary:',help);return s;}
  log('notes in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary),'\n  transcript:',s.transcript.slice(0,900));await page.waitForTimeout(800);await shot(page,'meeting-notes');
  checkNotes(s);log('PASS recording, transcript and notes');return s;
 }
@@ -128,6 +131,8 @@ async function reopened(page){await open(page,'Harbor cafe meetings');await page
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
 async function connectDrive(page){
  await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
+ // Two empty boxes at the first sign-in; ticking both goes on by itself.
+ const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
 }
 /** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in

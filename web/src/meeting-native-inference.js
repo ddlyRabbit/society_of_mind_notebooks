@@ -1,7 +1,7 @@
 // Optional Apple native local inference. Core editor/recording/portable model
 // paths remain independent when this platform bridge is absent or unsupported.
 import {noteSpeechChip,noteTextBackend} from './speed-log.js';
-import {TEXT_MODELS,isTextModel} from './text-models.js';
+import {TEXT_MODEL,TEXT_MODELS,isTextModel} from './text-models.js';
 import {readingRequest,readingText} from './phone-gemma.js';
 import {suggestSpeakers} from './meeting-model.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
@@ -75,48 +75,32 @@ export class NativeSpeech {
  resetSpeakers(){this.tracker={centers:[]};return Promise.resolve({ok:true});}
  stop(error=cancelled()){if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);const pending=this.pending;if(pending){this.api.cancel({requestId:pending.id}).catch(()=>{});pending.finish(error);}this.api.releaseEngine?.().catch(()=>{});this.installed.clear();this.tracker={centers:[]};}
 }
-export async function nativeSummaryAvailable(){const api=bridge();if(!api?.summaryStatus||!api.selectSummary||!api.cancel)return false;try{const r=await timed(api.summaryStatus(),1400);return r?.available===true&&isTextModel(r.modelId)&&r.verified===true;}catch{return false;}}
-/** Model may only select existing evidence IDs, never create transcript text,
- * action owner/date or quotations. Caller supplies separate bounded batches. */
-export async function selectNativeSummary({segments,signal}={}){
- if(signal?.aborted)throw cancelled();const api=bridge();if(!api||!await nativeSummaryAvailable())throw Error('Verified local Qwen3.5 2B unavailable; use local extractive summary.');
- if(!Array.isArray(segments)||!segments.length||segments.length>24)throw Error('Bound the local summary evidence to 24 items.');
- const entries=segments.map(row=>{const id=String(row.id||''),text=String(row.text||''),source=String(row.source||'transcript');if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!text.trim()||new TextEncoder().encode(text).length>900||!['transcript','typed-note','handwritten-note'].includes(source))throw Error('Invalid local summary evidence');return{id,text,source};});
- const allowed=new Set(entries.map(r=>r.id)),evidenceJSON=JSON.stringify(entries);if(allowed.size!==entries.length||new TextEncoder().encode(evidenceJSON).length>10000)throw Error('Local summary evidence exceeds source limit.');
- const requestId=uuid();let rejectAbort,aborted=false;const cancelledPromise=new Promise((_,reject)=>rejectAbort=reject);let timer;const abort=()=>{aborted=true;api.cancel({requestId}).catch(()=>{});rejectAbort(cancelled());};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
- try{if(aborted)throw cancelled();const r=await Promise.race([api.selectSummary({requestId,evidenceJSON}),cancelledPromise,new Promise((_,reject)=>{timer=setTimeout(()=>{api.cancel({requestId}).catch(()=>{});reject(Error('Local summary model timed out.'));},120000)})]);if(aborted||signal?.aborted)throw cancelled();if(!isTextModel(r?.modelId)||r?.verified!==true||!['native-coreml','native-metal-selected','native-gpu','native-cpu'].includes(r?.backend)||!Array.isArray(r.ids)||!r.ids.length||r.ids.length>8||new Set(r.ids).size!==r.ids.length||!r.ids.every(id=>allowed.has(id)))throw Error('Local model did not select valid source evidence.');return {ids:r.ids,engine:'Qwen3.5 2B local',backend:r.backend};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
-}
-
-// Single approved Qwen model, Apple representation. Capability and verified
-// installation are deliberately distinct; the combined pack may request an
-// explicit install, but meeting features become active only after self-test.
-export const APPLE_QWEN_2B_BYTES=TEXT_MODELS['qwen3.5-2b'].bytes;
 const summaryCategories=['overview','decisions','actions','questions'];
 function checkedEvidence(rows){
  if(!Array.isArray(rows)||!rows.length||rows.length>24)throw Error('Bound the local summary evidence to 24 entries.');
  const ids=new Set(),result=rows.map(row=>{const id=String(row?.id||''),text=String(row?.text||''),source=String(row?.source||'transcript');if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||ids.has(id)||!text.trim()||new TextEncoder().encode(text).length>900||!['transcript','typed-note','handwritten-note'].includes(source))throw Error('Invalid local summary evidence');ids.add(id);return{id,text,source};});
  const json=JSON.stringify(result);if(new TextEncoder().encode(json).length>10000)throw Error('Local summary evidence exceeds source limit.');return {ids,json};
 }
-export class AppleQwenSummary extends NativeSpeech{
- constructor({modelId='qwen3.5-2b',...options}={}){super(options);this.modelId=modelId;this.bytes=TEXT_MODELS[modelId].bytes;}
+export class ComputerGemma extends NativeSpeech{
+ constructor({modelId=TEXT_MODEL,...options}={}){super(options);this.modelId=modelId;this.bytes=TEXT_MODELS[modelId].bytes;}
  async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!==this.modelId||r.bytes!==this.bytes)throw Error('Unexpected local text model');return {modelId:r.modelId,bytes:r.bytes,installed:r.installed===true&&r.verified===true&&r.runtimeVerified===true,verified:r.verified===true&&r.runtimeVerified===true,runtimeVerified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
  async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!==this.modelId||r.bytes!==this.bytes||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('The meeting notes model did not pass its check.');return {modelId:r.modelId,bytes:r.bytes,installed:true,verified:true,runtimeVerified:true,backend:r.backend};}
  async selectSources(entries){const {ids,json}=checkedEvidence(entries),r=await this.call('selectSummary',{evidenceJSON:json});const selection=r?.selection;
-  if(r?.modelId!==this.modelId||r.verified!==true||!['native-metal-selected','native-gpu','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('Native Qwen did not return valid source-grounded categories.');
+  if(r?.modelId!==this.modelId||r.verified!==true||!['native-metal-selected','native-gpu','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('The local text model did not return valid source-grounded categories.');
   return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
  }
  async generate({prompt,grammar}){const r=await this.call('generate',{prompt,grammar});if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return r.text;}
  /** One picture of handwriting, on a computer. The same questions as on a phone. */
  async readHandwriting(png,language,options){
-  const {system,user,regex}=readingRequest(language,options),r=await this.call('readPicture',{system,user,png,grammar:'root ::= '+regex.replace('{1,2000}','+')},180000);
+  const {system,user,regex}=readingRequest(language,options),r=await this.call('readPicture',{system,user,png,grammar:'root ::= '+regex.replace('{1,2000}','+')},900000);
   if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return readingText(r.text);
  }
  stop(error=cancelled()){if(this.closed)return;super.stop(error);this.api.releaseSummary?.().catch(()=>{});}
 }
-export async function probeAppleQwenSummary(){
+export async function probeComputerGemma(){
  const api=bridge();if(!api?.summaryCapability||!api.summaryStatus||!api.installSummary||!api.selectSummary||!api.releaseSummary||!api.cancel)return {available:false};
- try{const r=await timed(api.summaryCapability(),10000);if(r?.compiled!==true||!isTextModel(r.modelId)||r.bytes!==TEXT_MODELS[r.modelId].bytes)return {available:false};
+ try{const r=await timed(api.summaryCapability(),10000);if(r?.compiled!==true||!isTextModel(r.modelId)||r.bytes!==TEXT_MODELS[r.modelId].bytes)return {available:false};if(r.reason==='memory')return {available:false,reason:'memory'};
   const candidate=r.runtimeCandidate===true,buildVerified=candidate&&r.runtimeBuildVerified===true&&r.available===true;
-  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:r.modelId,bytes:r.bytes,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new AppleQwenSummary({...options,modelId:r.modelId})}:{})};
+  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:r.modelId,bytes:r.bytes,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new ComputerGemma({...options,modelId:r.modelId})}:{})};
  }catch{return {available:false};}
 }

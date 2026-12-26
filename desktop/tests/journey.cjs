@@ -7,7 +7,7 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
  fs.mkdirSync(profile,{recursive:true});
  // DRIVE names a file with the contents of a stand-in Google Drive; no real account is used.
  const drive=process.env.DRIVE;if(drive)fs.writeFileSync(path.join(profile,'google-client.json'),JSON.stringify({installed:{client_id:'stand-in-for-tests.apps.googleusercontent.com',client_secret:'stand-in-for-tests'}}));
- fs.writeFileSync(path.join(profile,'microphone-allowed'),'1');/* the question before first use of the microphone is the system's own window */const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
+ const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
  const app=await electron.launch({chromiumSandbox:true,timeout:100000,args:exe?args:[path.resolve(__dirname,'..'),...args],...(exe?{executablePath:exe}:{})});
  let failed,keepDrive;try{
   const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});
@@ -23,7 +23,7 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='speech')await J.speechArrives(page);
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const left=fs.readdirSync(path.join(profile,'meeting-models-v1'));J.log('  on the disk:',left.join(' '));assert.ok(!left.some(f=>/gguf|trocr|handwriting|gemma|qwen/i.test(f)));assert.ok(left.some(f=>/whisper/.test(f)));});
    else if(step==='local-ai-on')await J.localAIOn(page);
-   else if(step==='handwriting')await J.handwriting(page);
+   else if(step==='handwriting')await J.handwriting(page,{elsewhere:true});
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);});
    // The microphone hears the sound file, once from its start.

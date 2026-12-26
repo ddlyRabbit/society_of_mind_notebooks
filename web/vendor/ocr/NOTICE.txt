@@ -1,9 +1,0 @@
-Handwriting model: see TROCR-NOTICE.txt.
-
-ONNX Runtime Web v1.22.0, Microsoft (MIT; see ONNX-LICENSE.txt).
-Unmodified official npm distribution:
-https://www.npmjs.com/package/onnxruntime-web/v/1.22.0
-ort.wasm.bundle.min.mjs SHA-256:
-e53392ea5f0e654acf1866c16564b340661ed5d238f692c3c2bd40b940f924a2
-ort-wasm-simd-threaded.mjs SHA-256:
-30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8

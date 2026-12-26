@@ -1,5 +1,5 @@
 // Turns raw speech segments into one readable transcript in the user's language
-// and a short summary. All text generation runs in the local Qwen model.
+// and a short summary. All text generation runs in Gemma 4, on the device.
 import {languageName} from './primary-language.js';
 import {parseLine} from './text-blocks.js';
 export const TRANSCRIPT_BLOCKS='meetingText';

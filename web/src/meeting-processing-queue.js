@@ -156,7 +156,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      await putGenerated(job,TRANSCRIPT_STATE,key,{recordingId:job.recordingId,chunkIndex:clip.index,complete:true,source:window.source,windowAnchor:id,silence:checkpoint.silence,pack:checkpoint.pack,backend:checkpoint.backend,gpuNote:checkpoint.gpuNote});completed++;
     }
    }
-   // Release the speech engine/model before loading the separate Qwen model.
+   // Release the speech engine/model before loading the separate text model.
    speech.stop();speech=null;logWork('transcript',{ms:heardMs,backend:heardOn,amount:heardFor});await guard(job,true);const final=await read(job);
    noteTextBackend('');const writing=clock();
    try{await writeNotes(job,final,session,signal,ai.textAvailable!==false);if(lastTextBackend())logWork('summary',{ms:clock()-writing,backend:lastTextBackend()});}

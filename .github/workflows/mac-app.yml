@@ -44,7 +44,7 @@ jobs:
         run: |
           hdiutil attach -nobrowse -mountpoint /tmp/disk dist/*.dmg; cp -R /tmp/disk/Notebooks.app /Applications/; hdiutil detach /tmp/disk
           codesign --verify --deep --strict /Applications/Notebooks.app
-          for f in som-desktop-speech-metal som-desktop-qwen-metal som-cpu-probe LICENSE-llama.cpp.txt; do find /Applications/Notebooks.app/Contents/Resources/native-bin -name "$f" -o -name "${f#LICENSE-}" | grep . || echo "no $f"; done
+          for f in som-desktop-speech-metal som-desktop-text-metal som-cpu-probe LICENSE-llama.cpp.txt; do find /Applications/Notebooks.app/Contents/Resources/native-bin -name "$f" -o -name "${f#LICENSE-}" | grep . || echo "no $f"; done
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' -c 'Print LSMinimumSystemVersion' /Applications/Notebooks.app/Contents/Info.plist
           otool -l /Applications/Notebooks.app/Contents/Resources/native-bin/som-desktop-speech-metal | grep -A3 LC_BUILD_VERSION
       - uses: actions/upload-artifact@v4

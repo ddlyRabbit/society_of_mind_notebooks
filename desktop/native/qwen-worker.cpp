@@ -2,7 +2,7 @@
 #include "SomQwen.h"
 #include <cstring>
 #include <cstdio>
-// som-desktop-qwen <model> [eyes=<picture part>] [gpu]. With gpu it answers only from the
+// som-desktop-text <model> [eyes=<picture part>] [gpu]. With gpu it answers only from the
 // graphics chip, and exits when there is none with room, so the app can start a CPU one.
 // A request is prompt length, grammar length, prompt, grammar. One about a picture opens
 // with 0 and has the picture's length and bytes too.
