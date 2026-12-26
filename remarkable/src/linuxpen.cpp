@@ -42,7 +42,24 @@ void LinuxPen::discover(){
  }
  status_="No pressure digitizer found. Standard Qt input only.";emit changed();
 }
-void LinuxPen::attachWindow(QQuickWindow *w){window_=w;if(w)connect(w,&QWindow::activeChanged,this,[this]{if(window_&&!foreground(window_)){if(contact_){contact_=false;emit penCancelled();}sampleActive_=false;if(model_)model_->reset();}});}
+void LinuxPen::setProximity(bool value){if(proximity_==value)return;proximity_=value;emit proximityChanged();}
+void LinuxPen::attachWindow(QQuickWindow *w){
+ if(window_)window_->removeEventFilter(this);window_=w;if(!w)return;
+ w->installEventFilter(this);
+ connect(w,&QWindow::activeChanged,this,[this]{if(window_&&!foreground(window_)){if(contact_){contact_=false;emit penCancelled();}sampleActive_=false;suppressTouch_=false;setProximity(false);if(model_)model_->reset();}});
+}
+bool LinuxPen::eventFilter(QObject *object,QEvent *event){
+ if(object!=window_||!available()||!calibrated())return QObject::eventFilter(object,event);
+ // Prevent new palm contacts from reaching scroll/toolbar handlers whenever
+ // the digitizer indicates Marker proximity. Retain each rejected touch
+ // sequence until its end; never swallow a previously accepted release.
+ if(event->type()==QEvent::TouchBegin)suppressTouch_=proximity_||contact_;
+ if(event->type()==QEvent::TouchBegin||event->type()==QEvent::TouchUpdate||event->type()==QEvent::TouchEnd||event->type()==QEvent::TouchCancel){
+  const bool suppress=suppressTouch_;if(event->type()==QEvent::TouchEnd||event->type()==QEvent::TouchCancel)suppressTouch_=false;
+  if(suppress){event->accept();return true;}
+ }
+ return QObject::eventFilter(object,event);
+}
 void LinuxPen::load(){QFile f(config_);if(f.open(QIODevice::ReadOnly)&&f.size()<4096){auto o=QJsonDocument::fromJson(f.readAll()).object();if(o["digitizer"].toString()==deviceKey_)transform_.load(o["affine"].toArray());}}
 void LinuxPen::save(){QDir().mkpath(QFileInfo(config_).absolutePath());QSaveFile f(config_);if(f.open(QIODevice::WriteOnly)&&f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)){auto bytes=QJsonDocument(QJsonObject{{"digitizer",deviceKey_},{"affine",transform_.values()}}).toJson(QJsonDocument::Compact);if(f.write(bytes)==bytes.size()&&f.commit())return;}status_="Calibration works this session; save failed.";}
 void LinuxPen::beginCalibration(){if(!available())return;transform_=PenCalibration();samples_.clear();sampleActive_=false;status_="Tap the four targets with your Marker";emit changed();}
@@ -50,9 +67,11 @@ void LinuxPen::readEvents(){
  if(fd_<0||!model_)return;std::array<input_event,32> buffer{};
  for(int batch=0;batch<32;batch++){
   auto n=::read(fd_,buffer.data(),sizeof(buffer));if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK))break;
-  if(n<=0||n%sizeof(input_event)!=0){if(n<0&&errno==EINTR)continue;notifier_->setEnabled(false);::close(fd_);fd_=-1;status_="Marker input disconnected";contact_=false;sampleActive_=false;emit penCancelled();emit changed();return;}
+  if(n<=0||n%sizeof(input_event)!=0){if(n<0&&errno==EINTR)continue;notifier_->setEnabled(false);::close(fd_);fd_=-1;status_="Marker input disconnected";contact_=false;sampleActive_=false;setProximity(false);emit penCancelled();emit changed();return;}
   for(size_t i=0;i<size_t(n)/sizeof(input_event);i++){
-   auto frame=model_->handle(buffer[i]);if(frame.phase==PenFrame::None)continue;
+   auto frame=model_->handle(buffer[i]);
+   if(buffer[i].type==EV_SYN&&(buffer[i].code==SYN_REPORT||buffer[i].code==SYN_DROPPED))setProximity(foreground(window_)&&model_->inProximity());
+   if(frame.phase==PenFrame::None)continue;
    // Only accept ink while our own full-screen app is active; never record
    // any input from other applications or take over the kernel input node.
    if(!foreground(window_))continue;

@@ -14,9 +14,10 @@ public:
  PenModel(int xMin,int xMax,int yMin,int yMax,int pMin,int pMax);
  PenFrame handle(const input_event &event);
  void reset();
+ bool inProximity()const{return penPresent||eraser||touching;}
 private:
  int minX,maxX,minY,maxY,minP,maxP,x=0,y=0,p=0;
- bool touching=false,previous=false,eraser=false,hasX=false,hasY=false,changed=false,desynced=false;
+ bool penPresent=false,touching=false,previous=false,eraser=false,hasX=false,hasY=false,changed=false,desynced=false;
 };
 class PenCalibration {
 public:

@@ -6,49 +6,128 @@
 #include <algorithm>
 InkCanvas::InkCanvas(QQuickItem *p):QQuickPaintedItem(p){
  setAcceptedMouseButtons(Qt::LeftButton);setAcceptTouchEvents(false);setAntialiasing(true);
- connect(this,&InkCanvas::paperChanged,this,[this]{cacheDirty_=true;update();});connect(this,&InkCanvas::strokesChanged,this,[this]{cacheDirty_=true;update();});
+ connect(this,&InkCanvas::paperChanged,this,[this]{cacheDirty_=true;update();});
 }
-void InkCanvas::setStrokes(const QVariantList &s){strokes_=s;emit strokesChanged();}
-void InkCanvas::setObjects(const QVariantList &s){objects_=s;cacheDirty_=true;emit objectsChanged();update();}
-void InkCanvas::setBackgroundImage(const QImage &s){background_=s;cacheDirty_=true;emit backgroundChanged();update();}
+void InkCanvas::setStrokes(const QVariantList &s){
+ if(strokes_==s)return;
+ // A local append keeps the settled raster; erase/reorder/remote replacement
+ // invalidates it. The durable vector list remains the source of truth.
+ const bool append=s.size()>strokes_.size()&&std::equal(strokes_.cbegin(),strokes_.cend(),s.cbegin());
+ if(!append)cacheDirty_=true;
+ strokes_=s;emit strokesChanged();
+ if(append&&active_==false&&!previewDamage().isEmpty()&&!cacheDirty_)update(previewDamage());else update();
+}
+void InkCanvas::setObjects(const QVariantList &s){if(objects_==s)return;objects_=s;cacheDirty_=true;emit objectsChanged();update();}
+void InkCanvas::setBackgroundImage(const QImage &s){if(background_.cacheKey()==s.cacheKey())return;background_=s;cacheDirty_=true;emit backgroundChanged();update();}
 void InkCanvas::beginStylus(QPointF p,qreal pressure){if(!active_)start(p,pressure,true);}
 void InkCanvas::moveStylus(QPointF p,qreal pressure){if(active_&&tablet_)sample(p,pressure,true);}
 void InkCanvas::endStylus(){if(active_&&tablet_)finish();}
-void InkCanvas::cancelStylus(){active_=false;pending_.clear();erased_.clear();cacheDirty_=true;update();}
-void InkCanvas::drawStroke(QPainter *p,const QVariantMap &s){PagePaint::stroke(*p,QSizeF(width(),height()),s);}
-void InkCanvas::paint(QPainter *p){
- // Retain a raster of settled content. A pen move redraws only that cached
- // page plus the current stroke, not thousands of previous paths.
+void InkCanvas::cancelStylus(){auto dirty=previewDamage();bool erase=activeTool_=="erase",fallback=previewFallback_;active_=false;pending_.clear();erased_.clear();clearPreview();if(erase){cacheDirty_=true;update();}else if(fallback)update();else if(!dirty.isEmpty())update(dirty);}
+QSize InkCanvas::rasterSize()const{
  QSize pixels(qMax(1,int(width())),qMax(1,int(height())));
  if(qint64(pixels.width())*pixels.height()>8000000)pixels.scale(2800,2800,Qt::KeepAspectRatio);
+ return pixels;
+}
+QRect InkCanvas::previewDamage()const{
+ if(previewBounds_.isEmpty()||previewPixels_.isEmpty())return {};
+ qreal sx=width()/previewPixels_.width(),sy=height()/previewPixels_.height();
+ return QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());
+}
+void InkCanvas::clearPreview(){preview_=QImage();previewBounds_=QRect();previewPixels_=QSize();previewFallback_=false;}
+QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &pixels){
+ const auto pos=[&](const QVariantMap &m){return QPointF(m.value("x").toDouble()*pixels.width(),m.value("y").toDouble()*pixels.height());};
+ const auto w=activeWidth_*qMin(pixels.width(),pixels.height());
+ const auto radius=[&](const QVariantMap &m){return qMax(.5,w*qMax(.2,1.5*m.value("pressure").toDouble()))/2;};
+ const bool marker=activeTool_=="highlighter";const QPointF b=pos(point),a=previous?pos(*previous):b;
+ const double rb=marker?w/2:radius(point),ra=marker?w/2:previous?radius(*previous):rb;
+ const double pad=qMax(ra,rb)+2;
+ const QRect dirty=QRectF(a,b).normalized().adjusted(-pad,-pad,pad,pad).toAlignedRect().intersected(QRect(QPoint(0,0),pixels));
+ if(dirty.isEmpty())return {};
+ // Grow the transparent preview in 128px tiles only around the active stroke.
+ // A tap does not allocate a full tablet-sized second page.
+ constexpr int tile=128;
+ auto tiles=QRect(QPoint(dirty.left()/tile*tile,dirty.top()/tile*tile),QPoint(((dirty.right()/tile)+1)*tile-1,((dirty.bottom()/tile)+1)*tile-1)).intersected(QRect(QPoint(0,0),pixels));
+ if(previewPixels_!=pixels){clearPreview();previewPixels_=pixels;}
+ if(!previewBounds_.contains(dirty)){
+  const QRect bounds=previewBounds_.united(tiles);
+  QImage next(bounds.size(),QImage::Format_ARGB32_Premultiplied);
+  if(next.isNull()){previewFallback_=true;return {};}
+  next.fill(Qt::transparent);
+  if(!preview_.isNull()){QPainter copy(&next);copy.drawImage(previewBounds_.topLeft()-bounds.topLeft(),preview_);}
+  preview_=std::move(next);previewBounds_=bounds;
+ }
+ QPainter p(&preview_);p.translate(-previewBounds_.topLeft());p.setRenderHint(QPainter::Antialiasing);
+ if(marker){ // Apply alpha once at composition, not once per overlap.
+  p.setPen(QPen(activeColor_,qMax(.5,w),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+  p.drawLine(a,b==a?b+QPointF(.01,0):b);
+ }else{
+  QPainterPath path;path.setFillRule(Qt::WindingFill);path.addEllipse(b,rb,rb);
+  if(previous){path.addEllipse(a,ra,ra);const auto delta=b-a;const auto len=std::hypot(delta.x(),delta.y());if(len>0){QPointF n(delta.y()/len,-delta.x()/len);path.addPolygon(QPolygonF{a+n*ra,b+n*rb,b-n*rb,a-n*ra});path.closeSubpath();}}
+  p.fillPath(path,activeColor_);
+ }
+ const double sx=width()/pixels.width(),sy=height()/pixels.height();
+ return QRectF(dirty.x()*sx,dirty.y()*sy,dirty.width()*sx,dirty.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());
+}
+void InkCanvas::paint(QPainter *p){
+ const QSize pixels=rasterSize();const QSizeF dim(pixels);
  if(cacheDirty_||settled_.size()!=pixels){
-  settled_=QImage(pixels,QImage::Format_RGB32);settled_.fill(Qt::white);
-  QPainter c(&settled_);c.setRenderHint(QPainter::Antialiasing);QSizeF dim(pixels);
+  settled_=QImage(pixels,QImage::Format_RGB32);settled_.fill(Qt::white);cachedStrokeCount_=0;
+  QPainter c(&settled_);c.setRenderHint(QPainter::Antialiasing);
   if(background_.isNull())PagePaint::paper(c,dim,paper_,paperMeta_);else c.drawImage(QRectF(QPointF(0,0),dim),background_);
   PagePaint::objects(c,dim,objects_);
   for(auto v:strokes_)if(!erased_.contains(v.toMap()["id"].toString()))PagePaint::stroke(c,dim,v.toMap());
-  c.end();cacheDirty_=false;
+  cachedStrokeCount_=strokes_.size();cacheDirty_=false;
+ }else if(cachedStrokeCount_<strokes_.size()){
+  QPainter c(&settled_);c.setRenderHint(QPainter::Antialiasing);
+  for(int i=cachedStrokeCount_;i<strokes_.size();i++)PagePaint::stroke(c,dim,strokes_[i].toMap());
+  cachedStrokeCount_=strokes_.size();
  }
  p->drawImage(boundingRect(),settled_);
- if(active_&&!pending_.isEmpty()&&tool_!="erase")drawStroke(p,{{"tool",tool_},{"color",color_.name()},{"width",tool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_)},{"points",pending_}});
+ if(active_&&!pending_.isEmpty()&&activeTool_!="erase"){
+  // Responsive preview rasterizes only the new segment on sample. All exact
+  // normalized points survive; final persistence/export still uses PagePaint.
+  if(!previewFallback_&&(previewPixels_!=pixels||preview_.isNull())){
+   clearPreview();QVariantMap previous;for(int i=0;i<pending_.size();i++){auto m=pending_[i].toMap();stampPreview(m,i?&previous:nullptr,pixels);if(previewFallback_)break;previous=m;}
+  }
+  if(previewFallback_)PagePaint::stroke(*p,QSizeF(width(),height()),{{"tool",activeTool_},{"color",activeColor_.name()},{"width",activeWidth_},{"points",pending_}});
+  else if(!preview_.isNull()){
+   const qreal sx=width()/pixels.width(),sy=height()/pixels.height();
+   p->save();if(activeTool_=="highlighter")p->setOpacity(.30);
+   p->drawImage(QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy),preview_);p->restore();
+  }
+ }
 }
-void InkCanvas::start(QPointF p,double pressure,bool stylus){if(!editable_||width()<=0||height()<=0)return;active_=true;tablet_=stylus;pending_.clear();erased_.clear();sample(p,pressure,stylus);}
+void InkCanvas::start(QPointF p,double pressure,bool stylus){
+ if(!editable_||width()<=0||height()<=0)return;
+ active_=true;tablet_=stylus;pending_.clear();erased_.clear();clearPreview();activeTool_=tool_;activeColor_=color_;activeWidth_=activeTool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_);sample(p,pressure,stylus);
+}
 void InkCanvas::sample(QPointF p,double pressure,bool stylus){
- if(!active_)return;double x=qBound(0.,p.x()/width(),1.),y=qBound(0.,p.y()/height(),1.);
- if(tool_=="erase"){
+ if(!active_||width()<=0||height()<=0)return;double x=qBound(0.,p.x()/width(),1.),y=qBound(0.,p.y()/height(),1.);
+ if(activeTool_=="erase"){
   const auto distance=[&](QPointF a,QPointF b){QPointF ab=b-a,ap=p-a;double den=QPointF::dotProduct(ab,ab),t=den?qBound(0.,QPointF::dotProduct(ap,ab)/den,1.):0.;auto d=p-(a+t*ab);return std::hypot(d.x(),d.y());};
-  for(auto v:strokes_){auto s=v.toMap();auto id=s["id"].toString();if(erased_.contains(id))continue;auto points=s["points"].toList();QPointF prev;for(int i=0;i<points.size();i++){auto m=points[i].toMap();QPointF cur(m["x"].toDouble()*width(),m["y"].toDouble()*height());if(distance(i?prev:cur,cur)<qMax(10.,width()*.012)){erased_.append(id);cacheDirty_=true;break;}prev=cur;}}
- }else if(pending_.size()<250000){double stored=stylus?(.4+1.2*qBound(0.,pressure,1.))/1.6:1./1.6;pending_.append(QVariantMap{{"x",x},{"y",y},{"pressure",stored}});}
- update();
+  bool changed=false;
+  for(auto v:strokes_){auto s=v.toMap();auto id=s["id"].toString();if(erased_.contains(id))continue;auto points=s["points"].toList();QPointF prev;for(int i=0;i<points.size();i++){auto m=points[i].toMap();QPointF cur(m["x"].toDouble()*width(),m["y"].toDouble()*height());if(distance(i?prev:cur,cur)<qMax(10.,width()*.012)){erased_.append(id);cacheDirty_=true;changed=true;break;}prev=cur;}}
+  if(changed)update();
+ }else if(pending_.size()<250000){
+  const double stored=stylus?(.4+1.2*qBound(0.,pressure,1.))/1.6:1./1.6;
+  QVariantMap point{{"x",x},{"y",y},{"pressure",stored}};
+  const bool hadPrevious=!pending_.isEmpty();QVariantMap previous=hadPrevious?pending_.last().toMap():QVariantMap();
+  pending_.append(point);if(previewFallback_){update();return;}const auto pixels=rasterSize();
+  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_.isNull()&&hadPrevious)){clearPreview();update();return;}
+  const auto dirty=stampPreview(point,hadPrevious?&previous:nullptr,pixels);if(dirty.isEmpty())update();else update(dirty);
+ }
 }
 void InkCanvas::finish(){
- if(!active_)return;active_=false;
- if(tool_=="erase"){if(!erased_.isEmpty())emit erasureFinished(erased_);}
- else if(!pending_.isEmpty())emit strokeFinished({{"tool",tool_},{"color",color_.name()},{"width",tool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_)},{"points",pending_}});
- pending_.clear();erased_.clear();cacheDirty_=true;update();
+ if(!active_)return;active_=false;const auto dirty=previewDamage();const bool fallback=previewFallback_;
+ if(activeTool_=="erase"){if(!erased_.isEmpty())emit erasureFinished(erased_);cacheDirty_=true;}
+ else if(!pending_.isEmpty())emit strokeFinished({{"tool",activeTool_},{"color",activeColor_.name()},{"width",activeWidth_},{"points",pending_}});
+ pending_.clear();erased_.clear();clearPreview();if(activeTool_=="erase"||cacheDirty_||fallback||dirty.isEmpty())update();else update(dirty);
 }
 bool InkCanvas::event(QEvent *e){
  if(e->type()==QEvent::TabletPress||e->type()==QEvent::TabletMove||e->type()==QEvent::TabletRelease){
+  // The raw device and Qt may report the same frames. Never start or
+  // finish the same pen stroke through both paths when evdev is active.
+  if(rawInput_){e->accept();return true;}
   auto *t=static_cast<QTabletEvent*>(e);
   if(e->type()==QEvent::TabletPress)beginStylus(t->position(),t->pressure());else if(e->type()==QEvent::TabletMove)moveStylus(t->position(),t->pressure());else endStylus();
   e->accept();return true;

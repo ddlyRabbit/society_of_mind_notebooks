@@ -23,7 +23,7 @@ e-paper Qt stack, not Electron or a tablet browser.
   typed/image layers, and notebook PDF export with meeting transcript/summary.
   Exports never overwrite originals. Rendering and page ink are bounded for
   older tablet memory. The app does not write stock reMarkable notes.
-* Direct read-only Linux Marker digitizer adapter with four-point on-device calibration, pressure and eraser events, plus normal Qt-pointer fallback. Input is scoped to the foreground app; no keyboard recording or OS-wide input injection. A real-device calibration and palm-rejection test remain necessary.
+* Direct read-only Linux Marker digitizer adapter with four-point on-device calibration, pressure and eraser events, plus normal Qt-pointer fallback. Input is scoped to the foreground app; no keyboard recording or OS-wide input injection. A real-device calibration and palm-rejection test remain necessary. Native Marker frames bypass Qt duplicate tablet events. New touch contacts are suppressed while the Marker is in proximity; page scrolling is disabled during proximity/contact. The live stroke uses an incrementally growing 128px-tiled raster, dirty-rectangle updates and an append-only settled page cache; no full-stroke reconstruction per point. Original pressure samples and canonical final vector renderer are retained, including PDF export. If preview allocation fails, the exact vector renderer is used instead.
 * Meeting sections display combined transcript and the newest summary with
   Key points, Action items and Open questions. Recording and inference take
   place on the connected companion app; no speech models on the e-paper device.
@@ -44,6 +44,10 @@ e-paper Qt stack, not Electron or a tablet browser.
   projection, ordinary PDF reading, and rotated PDF vector annotation export
   preserving the original. The offscreen Qt UI opened both a notebook and a
   real PDF and persisted test ink.
+* Native host ink preview regression uses 1,200 pressure samples and 300
+  full-page CPU paints on a 1404×1872 canvas with 300 settled prior strokes.
+  It checks byte-exact committed rendering, cancellation and marker opacity.
+  It is not a physical pen-to-panel measurement; real tablets are required.
 * The simulated Google provider fixture exercised scoped adoption, account identity and root mismatch, disconnect during upload, lazy PDF download, duplicate-ink batch retry, and preservation of local ink. This is not live authorization.
 * These are host and cross-build checks, **not physical-device results**.
   Verify actual panel update cadence, pen mapping/pressure, palm rejection,
@@ -90,7 +94,12 @@ and verify its software version. The temporary-session helper checks candidate
 hash and version, then restores the stock app on exit. It does not install a
 persistent launcher, flash the device, or change the operating system.
 Developer mode on applicable models carries the manufacturer's stated
-support/security/warranty implications.
+support/security/warranty implications. On Paper Pro, Paper Pro Move and
+Paper Pure, enabling Developer Mode factory-resets the tablet and loses
+unsynced documents. Use a spare/already-prepared device, confirm actual
+model and Settings software version, and check stock UI/sync recovery. The
+reported internal OS version can differ from the published SDK version; the
+temporary helper must be validated on physical hardware before distribution.
 
 ## Tests
 

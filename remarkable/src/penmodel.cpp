@@ -2,7 +2,7 @@
 #include <cmath>
 #include <algorithm>
 PenModel::PenModel(int xMin,int xMax,int yMin,int yMax,int pMin,int pMax):minX(xMin),maxX(xMax),minY(yMin),maxY(yMax),minP(pMin),maxP(pMax){}
-void PenModel::reset(){touching=false;previous=false;eraser=false;hasX=false;hasY=false;changed=false;desynced=false;p=0;}
+void PenModel::reset(){penPresent=false;touching=false;previous=false;eraser=false;hasX=false;hasY=false;changed=false;desynced=false;p=0;}
 PenFrame PenModel::handle(const input_event &ev){
  if(ev.type==EV_SYN&&ev.code==SYN_DROPPED){reset();desynced=true;return {PenFrame::Cancel};}
  // A dropped kernel frame must not synthesize a fresh stroke midway through
@@ -13,6 +13,7 @@ PenFrame PenModel::handle(const input_event &ev){
   else if(ev.code==ABS_Y){y=ev.value;hasY=true;changed=true;}
   else if(ev.code==ABS_PRESSURE){p=ev.value;changed=true;}
  }else if(ev.type==EV_KEY){
+  if(ev.code==BTN_TOOL_PEN){penPresent=ev.value!=0;changed=true;}
   if(ev.code==BTN_TOUCH){touching=ev.value!=0;changed=true;}
   if(ev.code==BTN_TOOL_RUBBER){eraser=ev.value!=0;changed=true;}
   if((ev.code==BTN_TOOL_PEN||ev.code==BTN_TOOL_RUBBER)&&!ev.value){touching=false;changed=true;}

@@ -199,7 +199,7 @@ Window {
     ListView {
      id: pages
      Layout.fillWidth:true;Layout.fillHeight:true
-     clip:true;spacing:12;cacheBuffer:0;interactive:!win.penDown
+     clip:true;spacing:12;cacheBuffer:0;interactive:!win.penDown&&!penInput.inProximity
      model:pageModel
      onContentYChanged:{
       if(moving&&!workspace.isPdf&&count>0&&contentY+height>contentHeight-height*.23){const last=workspace.pages[workspace.pages.length-1];if(last)workspace.grow(last.id)}
@@ -246,7 +246,7 @@ Window {
         width:pageColumn.width;height:width*pageItem.paperHeight/pageItem.paperWidth
         tool:win.tool;color:win.inkColor;paper:pageItem.templateName
         paperWidth:pageItem.paperWidth;paperHeight:pageItem.paperHeight;paperMeta:JSON.parse(pageItem.paperJson)
-        editable:workspace.editable;mouseDrawing:win.desktopProbe
+        editable:workspace.editable;mouseDrawing:win.desktopProbe;rawInput:penInput.available
         function refresh() { strokes=workspace.strokes(pageItem.pageId);objects=workspace.pageObjects(pageItem.pageId) }
         Component.onCompleted:{refresh();if(workspace.isPdf)backgroundImage=workspace.pdfImage(pageItem.pageId,width,height)}
         onStrokeFinished:function(stroke){win.selectedPage=pageItem.pageId;workspace.addStroke(pageItem.pageId,stroke)}
