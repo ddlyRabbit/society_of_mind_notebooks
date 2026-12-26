@@ -27,7 +27,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
    else if(step==='offline'){adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');await sleep(3000);assert.equal(await page.evaluate(()=>Promise.race([fetch('https://huggingface.co',{mode:'no-cors'}).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),8000))])),false);J.log('no internet');}
-   else if(step==='speech')await J.speechArrives(page);
+   else if(step==='speech'){await J.speechArrives(page);const tried=/chip (gpu|cpu) .*/.exec(adb('logcat','-d','-s','NotebooksSpeech'))?.[0];assert.ok(tried,'the app never tried the graphics chip');J.log('PASS both chips were tried:',tried);}
    else if(step==='install'){await J.installAI(page);memory();}
    // The test app lets adb look at its own files.
    else if(step==='local-ai-off'){const kept=()=>adb('shell','run-as',APP,'find','no_backup','-type','f','-size','+1000k').split('\n').filter(Boolean);const before=kept();assert.ok(before.some(f=>/gemma/.test(f)),before.join());await J.localAIOff(page,async()=>{const left=kept();J.log('  on the phone:',left.join(' '));assert.ok(!left.some(f=>/gemma/.test(f)));assert.ok(left.some(f=>/whisper/i.test(f)));});}

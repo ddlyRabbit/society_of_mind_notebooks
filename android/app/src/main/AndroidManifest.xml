@@ -54,6 +54,8 @@
 
         <service android:name=".MeetingRecorderService" android:exported="false"
             android:foregroundServiceType="microphone" android:stopWithTask="false" />
+        <!-- Transcription on the graphics chip, apart from the app so that a driver fault cannot close it. -->
+        <service android:name=".SpeechGpuService" android:exported="false" android:process=":speechgpu" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

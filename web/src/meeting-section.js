@@ -233,8 +233,23 @@ export async function mount(root,ctx){
   // Meetings work without it, so a failure here must not undo the rest.
   if(reader&&!reader.ready)await installReader().catch(report);
  }
+ // A meeting recorded in the web app has sound but no transcript, because a browser has no
+ // models. The first device with the notebook open and transcription ready takes it, once
+ // all of its sound has come from Drive. Two devices doing so write the same records.
+ let adopting=null,adoptAgain=0,arriving='';
+ const fromWeb=s=>s.engine==='browser-mediarecorder'&&s.deviceKey!==installation&&s.syncAudio===true&&!s.audioOmitted&&!s.processing&&!get(DELETED,s.id)&&sortedRecords(records,CHUNKS,s.id).length>0&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length;
+ function adoptWebMeetings(){
+  if(adopting||!ai||!ctx.canWrite()||Date.now()<adoptAgain||!authority.binding)return;const s=sessionList().find(x=>['stopped','interrupted'].includes(x.state)&&fromWeb(x));if(!s)return;
+  adopting=(async()=>{
+   const {audio,cloud}=await audioCloud(s.id),chunks=sortedRecords(records,CHUNKS,s.id);let have=0;
+   for(const c of chunks){if(disposed)return;let bytes=await storage.read(audio.scope,s.id,c.index);if(!bytes){bytes=await cloud.read(s.id,c);if(bytes)await storage.put(audio.scope,s.id,c,bytes);}if(bytes)have++;
+    const now='Getting the recording from Drive · '+have+' of '+chunks.length;if(now!==arriving&&have<chunks.length){arriving=now;render();}if(!bytes)break;}
+   if(have<chunks.length){arriving='The rest of the recording is still on its way to Drive.';adoptAgain=Date.now()+30000;render();return;}
+   arriving='';if(!disposed&&fromWeb(get(RECORDINGS,s.id)||s))await transcribe(s.id,selector.preferred);
+  })().catch(()=>{adoptAgain=Date.now()+60000;arriving='The recording could not be read from Drive yet.';if(!disposed)render();}).finally(()=>{adopting=null;});
+ }
  function scheduleAutomatic(){
-  if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;
+  if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;adoptWebMeetings();
   autoTimer=setTimeout(()=>{autoTimer=null;if(ctx.createProcessingJournal){void (async()=>{for(const session of sessionList().filter(s=>finalizedMeetingEligible(s)&&s.processing?.origin===installation&&['queued','running'].includes(s.processing.state)&&!get(DELETED,s.id)&&!isMeetingProcessing(scope,s.id))){try{await assert(true);const journal=await ctx.createProcessingJournal(session.id);await enqueueMeetingProcessing(journal);}catch(e){report(e);}}})();}},600);
  }
  // Three stages, one line. The fill eases between updates so it never jumps.
@@ -288,6 +303,7 @@ export async function mount(root,ctx){
    const latest=audio.filter(s=>get(SUMMARY,s.id)?.schema>=2).sort((a,b)=>get(SUMMARY,b.id).generatedAt-get(SUMMARY,a.id).generatedAt)[0];if(!retry.length&&latest&&get(SUMMARY,latest.id).schema<SUMMARY_SCHEMA&&!isMeetingProcessing(scope,latest.id)&&aiStatus.ready&&writes()&&ctx.canWrite())row.append(button('Update summary',()=>act(()=>transcribe(latest.id,selector.preferred)),{disabled:busy}));
    if(retry.length&&aiStatus.ready&&ctx.canWrite())row.append(button('Create notes',()=>act(async()=>{for(const s of retry)await transcribe(s.id,selector.preferred);}),{disabled:busy}));
   }
+  if(arriving&&parts.some(fromWeb))row.append(el('span',arriving,'muted'));
   for(const s of parts)if(problem(s)||s.reason)row.append(el('span',problem(s)||s.reason,'muted'));
   return row;
  }

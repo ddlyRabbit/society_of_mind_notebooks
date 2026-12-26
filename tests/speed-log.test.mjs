@@ -7,5 +7,6 @@ test('says which chip did each job and how long it took',()=>{
  assert.deepEqual(speedLines(s),['Last transcript: 48 seconds of sound in 6 seconds, on the graphics chip.','Last summary: 6 minutes, on the processor.','Last handwriting: 1 piece in 1 second, on the graphics chip.']);
  noteSpeechChip({chip:'gpu',chipName:'A card',cpuMs:9000,gpuMs:500});assert.match(speedLines(s).at(-1),/graphics chip \(A card\): 18 times as fast/);
  noteSpeechChip({chip:'cpu',cpuMs:900,gpuMs:1500});assert.match(speedLines(s).at(-1),/uses the processor/);
+ noteSpeechChip({chip:'cpu',cpuMs:900,gpuMs:0,chipWhy:'ended'});assert.match(speedLines(s).at(-1),/driver stopped/);
  assert.equal(chipOf('native-metal-selected'),'gpu');assert.equal(chipOf('native-silence-check'),'');
 });

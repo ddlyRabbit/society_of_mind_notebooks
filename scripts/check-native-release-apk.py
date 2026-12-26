@@ -5,10 +5,10 @@ if len(sys.argv)!=3 or sys.argv[2] not in ('true','false'): raise ValueError('Ex
 expected={
     f'lib/{abi}/{name}.so'
     for abi in ('arm64-v8a','x86_64') for name in ('libsom_native_speech','libsom_native_speech_fast')
-}
+}|{'lib/arm64-v8a/libsom_native_speech_gpu.so'} # the graphics chips of real phones
 with zipfile.ZipFile(sys.argv[1]) as archive:
     entries=archive.namelist()
-    actual={n for n in entries if n.endswith(('/libsom_native_speech.so','/libsom_native_speech_fast.so','/libsom_native_qwen.so'))}
+    actual={n for n in entries if n.endswith(('/libsom_native_speech.so','/libsom_native_speech_fast.so','/libsom_native_speech_gpu.so','/libsom_native_qwen.so'))}
     if actual!=(expected if sys.argv[2]=='true' else set()): raise ValueError('Native meeting runtime packaging mismatch')
     # Gemma's engine is a published library and is in every build.
     if sys.argv[2]=='true' and not all(f'lib/{abi}/liblitertlm_jni.so' in entries for abi in ('arm64-v8a','x86_64')): raise ValueError('Gemma engine missing')

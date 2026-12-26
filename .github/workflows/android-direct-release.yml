@@ -55,6 +55,7 @@ jobs:
           java-version: '21'
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev ninja-build
           npm ci && npx cap sync android && bash scripts/prepare-android-speech.sh
       - uses: gradle/actions/setup-gradle@v4
       - name: Build the app people get
@@ -63,7 +64,7 @@ jobs:
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
           [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          ./gradlew assembleSideload "-PnotebooksVersionName=$VERSION_NAME" -PnotebooksVersionCode=1 -PsomNativeSpeech=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)"
+          ./gradlew assembleSideload "-PnotebooksVersionName=$VERSION_NAME" -PnotebooksVersionCode=1 -PsomNativeSpeech=vulkan "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)"
       - name: Sign it with the release key
         env:
           VERSION_NAME: ${{ inputs.version_name }}
@@ -202,6 +203,7 @@ jobs:
         run: |
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;28.2.13676358' 'cmake;3.22.1'
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev ninja-build
           bash scripts/prepare-android-speech.sh
       - name: Build and test the direct-only APK
         if: steps.signing-config.outputs.ready == 'true'
@@ -214,7 +216,7 @@ jobs:
           set -euo pipefail
           native_args=(-PsomNativeSpeech=off)
           if [[ "${{ inputs.native_meeting }}" == true ]]; then
-            native_args=(-PsomNativeSpeech=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)")
+            native_args=(-PsomNativeSpeech=vulkan "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)")
           fi
           ./gradlew testDebugUnitTest lintSideload assembleSideload "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" "${native_args[@]}"
       - name: Sign APK and generate independent manifest

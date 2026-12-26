@@ -6,6 +6,7 @@ with zipfile.ZipFile(sys.argv[1]) as bundle:
     for abi in ('arm64-v8a','x86_64'):
         for lib in ('libsom_native_speech','libsom_native_speech_fast','liblitertlm_jni'):
             if f'base/lib/{abi}/{lib}.so' not in names: raise SystemExit(f'Missing {abi}/{lib}')
+    if 'base/lib/arm64-v8a/libsom_native_speech_gpu.so' not in names: raise SystemExit('Missing the graphics engine')
     # Play does not allow an app to install other apps or to update itself.
     for word in (b'REQUEST_INSTALL_PACKAGES',b'UpdateFileProvider'):
         if word in manifest: raise SystemExit('The GitHub updater is in the Play bundle: '+word.decode())
