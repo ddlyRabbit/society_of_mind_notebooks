@@ -50,6 +50,7 @@ jobs:
       # Last, because it adds a test hook to the source.
       - run: bash tests/ios-journey.sh
       - name: Notes on an iPhone survive an update
+        timeout-minutes: 12
         run: |
           pick(){ xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "$1"; }
           phone="$(pick 'iPhone')"; pad="$(pick 'iPad')"; echo "SIM=$phone" >> "$GITHUB_ENV"; echo "PAD=$pad" >> "$GITHUB_ENV"
@@ -57,11 +58,13 @@ jobs:
           xcrun simctl install "$phone" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
           SIM="$phone" node tests/ios-journey.cjs seed update kept
       - name: The same on an iPad
+        timeout-minutes: 12
         run: |
           xcrun simctl boot "$PAD"; xcrun simctl bootstatus "$PAD" -b > /dev/null
           xcrun simctl install "$PAD" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
           SIM="$PAD" SHOTS=/tmp/shots/ipad node tests/ios-journey.cjs seed update kept; xcrun simctl shutdown "$PAD"
       - name: Handwriting to text with Gemma 4
+        timeout-minutes: 60
         run: sysctl hw.memsize; node tests/ios-journey.cjs install handwriting
       - name: A recording becomes a transcript and notes
         if: ${{ !cancelled() }}

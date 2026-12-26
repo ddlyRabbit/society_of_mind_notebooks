@@ -53,7 +53,7 @@ class Page{
 /** Questions and answers as files in a folder both sides can reach. */
 function files(dir){
  let n=0;fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
- return async ({js,arg},timeout=7200000)=>{const id=++n,to=path.join(dir,'ask.json'),from=path.join(dir,'answer-'+id+'.json');fs.writeFileSync(to+'.tmp',JSON.stringify({id,js,arg:JSON.stringify(arg)}));fs.renameSync(to+'.tmp',to);
+ return async ({js,arg},timeout=120000)=>{const id=++n,to=path.join(dir,'ask.json'),from=path.join(dir,'answer-'+id+'.json');fs.writeFileSync(to+'.tmp',JSON.stringify({id,js,arg:JSON.stringify(arg)}));fs.renameSync(to+'.tmp',to);
   for(const end=Date.now()+timeout;;){if(fs.existsSync(from)){const r=JSON.parse(fs.readFileSync(from,'utf8'));fs.rmSync(from);if(r.error)throw Error(r.error);return r.value===undefined||r.value===''?undefined:JSON.parse(r.value);}if(Date.now()>end)throw Error('The app did not answer');await sleep(40);}};
 }
 module.exports={Page,files};
