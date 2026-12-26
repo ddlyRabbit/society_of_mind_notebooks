@@ -28,6 +28,9 @@ const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
 import {onPhone} from './phone-gemma.js';
 const handwritingModel=()=>import('../trocr-assets.mjs');
+const AUDIO_SYNC='som-meeting-audio-sync';
+export function audioSyncChosen(store=globalThis.localStorage){try{return store?.getItem(AUDIO_SYNC)==='on';}catch{return false;}}
+export function chooseAudioSync(on,store=globalThis.localStorage){try{if(on)store?.setItem(AUDIO_SYNC,'on');else store?.removeItem(AUDIO_SYNC);}catch{}}
 export async function mount(root,ctx){
  root.replaceChildren(el('p','Checking meeting models…','meeting-loading'));
  installMeetingLifecycle();installMeetingProcessing();const signal=ctx.signal;if(signal?.aborted)return ()=>{};const authority=await ctx.authorize();const scope=await scopeHash(authority);if(ctx.refresh){await ctx.refresh();if(signal?.aborted||await scopeHash(await ctx.authorize())!==scope)return ()=>{};}
@@ -252,10 +255,12 @@ export async function mount(root,ctx){
    if(!aiStatus.ready){
     if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+((aiStatus.requiredBytes+(reader&&!reader.ready?reader.bytes:0))/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
    }else{
-    const sync=['google','microsoft','native'].includes(authority.binding?.provider);
+    // Audio stays on this device unless its owner ticks the box, which only shows with storage connected.
+    const place={google:'Google Drive',microsoft:'OneDrive',native:'your synced folder'}[authority.binding?.provider],sync=Boolean(place)&&audioSyncChosen();
     const more=finished().length>0;bar.append(button(more?'● Resume':'● Record',()=>act(()=>start('in-person',sync)),{disabled:busy||!capture.available,primary:true}));
     if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
     const file=el('input');file.type='file';file.accept='audio/*,.m4a,.wav,.ogg,.webm,.mp3';file.hidden=true;file.onchange=()=>{const chosen=file.files?.[0];file.value='';if(chosen)void act(()=>importAudio(chosen));};
+    if(place){const box=el('input'),label=el('label',null,'meeting-audio-sync');box.type='checkbox';box.checked=sync;box.disabled=busy;box.onchange=()=>{chooseAudioSync(box.checked);render();};label.append(box,' Keep the audio in '+place+' too');bar.append(label);}
     if(reader&&!reader.ready)bar.append(button('Read my handwriting · '+Math.round(reader.bytes/1e6)+' MB, once',()=>act(installReader),{disabled:busy}));
     bar.append(file,button('Import audio',()=>nativeImport.available?void act(importNativeAudio):appleAudioImport?void act(()=>importAudio(null)):file.click(),{disabled:busy}));
    }
