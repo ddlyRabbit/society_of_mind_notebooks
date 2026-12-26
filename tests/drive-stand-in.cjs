@@ -7,11 +7,11 @@ const fs=require('node:fs'),SCOPE='https://www.googleapis.com/auth/drive.file';
 function makeDrive(files){
  const FOLDER='application/vnd.google-apps.folder',uploads=new Map(),calls=[];let n=files.length;
  const text=(status,value,headers={})=>({status,headers:{'content-type':'application/json',...headers},data:value===null?'':JSON.stringify(value)}),missing=()=>text(404,{error:{code:404}});
- const shown=f=>({id:f.id,name:f.name,mimeType:f.mimeType,parents:f.parents,size:f.mimeType===FOLDER?undefined:String(atob(f.data).length),ownedByMe:true,shared:false,trashed:false,modifiedTime:f.modifiedTime});
+ const shown=f=>({id:f.id,name:f.name,mimeType:f.mimeType,parents:f.parents,size:f.mimeType===FOLDER?undefined:String(atob(f.data).length),ownedByMe:true,shared:false,trashed:f.trashed===true,modifiedTime:f.modifiedTime});
  const add=(meta,bytes)=>{const f={id:'file'+(++n),name:meta.name,mimeType:meta.mimeType||'application/octet-stream',parents:meta.parents?.map(p=>p==='root'?'my-drive':p)||['my-drive'],appProperties:meta.appProperties||null,modifiedTime:new Date().toISOString(),data:btoa(bytes)};files.push(f);return f;};
  // Only the searches the app makes; anything else must fail loudly.
  const matches=q=>{let tests=[];for(const part of q.split(' and ').join('\n').replace(/\{ key='([^']+)'\nvalue='([^']+)' \}/g,"{$1=$2}").split('\n').map(s=>s.trim())){let m;
-   if(part==='trashed = false')continue;
+   if(part==='trashed = false')tests.push(f=>!f.trashed);
    else if((m=/^'([^']+)' in parents$/.exec(part))){const id=m[1]==='root'?'my-drive':m[1];tests.push(f=>f.parents.includes(id));}
    else if((m=/^mimeType = '([^']+)'$/.exec(part))){const v=m[1];tests.push(f=>f.mimeType===v);}
    else if((m=/^name contains '([^']+)'$/.exec(part))){const v=m[1];tests.push(f=>f.name.startsWith(v));}
@@ -33,6 +33,7 @@ function makeDrive(files){
    up.bytes+=body;return up.bytes.length<+m[3]?text(308,null,{range:'bytes=0-'+(up.bytes.length-1)}):text(200,shown(add(up.meta,up.bytes)));}
   const f=id&&files.find(f=>f.id===id);if(!f)return missing();
   if(method==='DELETE'){files.splice(files.indexOf(f),1);return text(204,null);}
+  if(method==='PATCH'){if(body!=='{"trashed":true}')throw Error('The stand-in Drive only moves files to Trash');f.trashed=true;return text(200,{id:f.id});}
   if(method!=='GET')throw Error('The stand-in Drive does not know '+method);
   if(u.searchParams.get('alt')==='media')return {status:200,headers:{'content-type':'application/octet-stream'},data:responseType==='arraybuffer'?f.data:atob(f.data)};
   return text(200,shown(f));

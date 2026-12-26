@@ -182,6 +182,19 @@ export async function deleteAgreement(provider){
  return withConnection(provider,async c=>{for(let i=0;i<20;i++){const found=(await privateEntries(c,'accepted/')).filter(f=>/^accepted\/(terms|privacy)-[\w.-]+\.json$/.test(f.path));if(!found.length)return {ok:true};
   for(const f of found){const r=await rawApi(c,`${GOOGLE}/files/${idPart(f.id)}`,{method:'DELETE'},true);if(r.status!==204&&r.status!==404)throw await errorResponse(r);}}throw Error('Try again.');});
 }
+// The small records a notebook file replaces. Only after Drive itself confirms the new file's
+// checksum: earlier notebook files go for good, the older small files go to Drive's Trash.
+export async function removePrivate(provider,{keep,replaced=[],small=[]},options={}){
+ if(assertProvider(provider)!=='google')throw Error('Not available');
+ if(!/^n\/[-\w]{1,80}\/[a-f0-9]{32}\.bin$/.test(keep?.path||'')||!keep.id||replaced.some(f=>!/^n\/[-\w]{1,80}\/[a-f0-9]{32}\.bin$/.test(f.path)||f.id===keep.id)||small.some(f=>!/^(?:m|i|f\/v1)\/[-\w]{1,80}\/[-\w./]+$/.test(f.path)))throw Error('Refused to remove a file that is not a notebook record');
+ return withConnection(provider,async c=>{
+  const root=await verifyPrivateRoot(c),f=await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(keep.id)}`,{fields:'id,name,size,trashed,parents,ownedByMe,shared,sha256Checksum'}));
+  if(f.name!==physicalName(keep.path,keep.hash)||f.trashed||!f.ownedByMe||f.shared||!f.parents?.includes(root)||(f.sha256Checksum?f.sha256Checksum!==keep.hash:await sha256((await readVerifiedEntry(c,keep)).bytes)!==keep.hash))throw Error('The new notebook file could not be confirmed. Nothing was removed.');
+  const jobs=[...replaced.map(x=>[x,{method:'DELETE'}]),...small.map(x=>[x,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'}])];let next=0,failed=null;
+  await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{while(next<jobs.length&&!failed){const [x,init]=jobs[next++],r=await rawApi(c,`${GOOGLE}/files/${idPart(x.id)}?fields=id`,init,true);if(!r.ok&&r.status!==404)failed=await errorResponse(r);}}));
+  if(failed)throw failed;return {removed:jobs.length};
+ },options);
+}
 export async function deletePrivateAudioSession(provider,{scope,id}={},options={}){
  if(!/^[a-f0-9]{64}$/.test(scope||'')||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id||'')||!options.accountId)throw Error('Invalid scoped audio deletion request');
  provider=assertProvider(provider);const expectedEpoch=epoch(provider),prefix='r/'+scope+'/'+id+'/',tombstonePath=prefix+'deleted.json';

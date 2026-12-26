@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download} from '../web/src/cloud.js';
+import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download,removePrivate} from '../web/src/cloud.js';
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
 const bytes=Uint8Array.from([9,6,255,13,10,0]);
 test('PKCE and exact callback state validation',async()=>{let x=await makePkce();assert.equal(x.verifier.length,43);assert.equal(x.challenge.length,43);const uri='co.societyofmind.notebooks://oauth';assert.equal(verifyCallback(uri+'?code=abc&state='+x.state,uri,x.state),'abc');for(let v of [uri+'?code=abc&state=wrong',uri+'?state='+x.state+'&state='+x.state+'&code=1',uri+'?code=abc&state='+x.state+'#token','evil://oauth?code=abc&state='+x.state])assert.throws(()=>verifyCallback(v,uri,x.state));});
@@ -137,4 +137,18 @@ test('pending disconnect and late secure storage results cannot offer or resurre
  releaseOldRead();assert.deepEqual(await late,[]);assert.deepEqual(await listConnections(),[b]);
  let before=calls.length;await assert.rejects(()=>listFiles('google',null,{accountId:'A'}),/account mismatch/);
  await assert.rejects(()=>download('google','source-pdf',{accountId:'A'}),/account mismatch/);assert.equal(calls.length,before);
+});
+test('small records go only after Drive confirms the notebook file that holds them, and only notebook records',async()=>{
+ configureCloudForTests({});const hash=await sha256(bytes),path='n/doc-1/'+hash.slice(0,32)+'.bin',keep={path,hash,id:'new'},small=[{path:'m/doc-1/e1.json',id:'s1'},{path:'i/doc-1/page/'+'a'.repeat(32)+'.bin',id:'s2'},{path:'f/v1/folder/e.json',id:'s3'}],replaced=[{path:'n/doc-1/'+'b'.repeat(32)+'.bin',id:'old'}];
+ const c={provider:'google',mode:'selected',accountId:'g',folderId:'folder',accessToken:'token',expiresAt:Date.now()+10000};let calls=[],file={};
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async()=>({value:JSON.stringify(c)}),setSecret:async()=>({}),deleteSecret:async()=>({})}}};
+ globalThis.fetch=async(url,init={})=>{const u=new URL(url),method=init.method||'GET';if(method!=='GET')calls.push([method,u.pathname.split('/').pop(),init.body||'']);const json=(x,s=200)=>new Response(s===204?null:JSON.stringify(x),{status:s});
+  if(u.pathname==='/drive/v3/files')return json({files:[{id:'folder',name:'Private',ownedByMe:true,shared:false}]});
+  if(u.pathname.endsWith('/files/new'))return u.searchParams.get('alt')==='media'?new Response(bytes):json({id:'new',name:physicalName(path,hash),size:String(bytes.length),mimeType:'application/octet-stream',trashed:false,parents:['folder'],ownedByMe:true,shared:false,sha256Checksum:hash,...file});
+  if(method==='DELETE')return json(null,204);if(method==='PATCH')return u.pathname.endsWith('s2')?json({error:{code:404}},404):json({id:'x'});return json({},500);};
+ const go=x=>removePrivate('google',{keep,replaced,small,...x},{accountId:'g'});
+ await go();assert.deepEqual(calls.map(([m,id])=>m+' '+id).sort(),['DELETE old','PATCH s1','PATCH s2','PATCH s3']);assert(calls.filter(x=>x[0]==='PATCH').every(x=>x[2]==='{"trashed":true}'));
+ for(const wrong of [{sha256Checksum:'0'.repeat(64)},{trashed:true},{shared:true},{parents:['elsewhere']},{name:'other'}]){file=wrong;calls=[];await assert.rejects(go(),/Nothing was removed/);assert.deepEqual(calls,[]);}file={};
+ for(const x of [{small:[{path:'p/doc-1/'+hash+'.pdf',id:'pdf'}]},{small:[{path:'r/scope/id/0001.bin',id:'audio'}]},{small:[{path:'a/doc-1/'+hash,id:'picture'}]},{replaced:[{path:'m/doc-1/e.json',id:'m'}]},{replaced:[{path,id:'new'}]},{keep:{path:'m/doc-1/e.json',hash,id:'x'}}]){calls=[];await assert.rejects(go(x),/Refused/);assert.deepEqual(calls,[]);}
+ await assert.rejects(removePrivate('google',{keep,small},{accountId:'someone-else'}),/account/i);
 });

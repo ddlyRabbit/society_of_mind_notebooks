@@ -8,11 +8,13 @@ A notebook gets a stable random document ID and stable random page IDs; reorderi
 
 Cloud storage is an app-created private folder in Google Drive; the user may explicitly select a dedicated unshared folder through the OS picker instead. The OS picker cannot prove that a user's own folder or its ancestors aren't shared; the UI must describe that limitation and require user confirmation. Never save marks into the folder of an arbitrary imported PDF by default. Folder access and app-folder OAuth have different semantics; see the cloud adapter documentation.
 
-Logical immutable cloud paths:
+Files in the private folder:
 
-* `p/<documentId>/<originalSHA256>.pdf` – verified original PDF copy, uploaded before new document metadata; originals are downloaded lazily when a remote document opens.
-* `m/<documentId>/<eventId>.json` – create, title change, page-add, page-move, page-delete or document-delete metadata event.
-* `i/<documentId>/<pageId>/<chunkHashPrefix>.bin` – immutable compressed operations for one page, as encoded by the ink store. Full SHA-256 is also represented by the physical filename and checked at download. Native storage uses safe flat content-addressed filenames.
+* `n/<documentId>/<hashPrefix>.bin` – one file per notebook (or PDF's annotations): its metadata events and its ink, packed and compressed. `n/folders/…` holds the folder names. See `web/src/notebook-files.js`; the tablet has the same format in `remarkable/src/notestore.cpp`.
+* `p/<documentId>/<originalSHA256>.pdf` – the verified original PDF, uploaded before the notebook file and downloaded when a remote document opens.
+* `a/<documentId>/<sha256>` – pictures. `r/…` – recordings, in pieces.
+
+Inside a notebook file are the same immutable records earlier versions kept as files: `m/<documentId>/<eventId>.json` and `i/<documentId>/<pageId>/<hashPrefix>.bin`. A device never changes a file another may be reading. It writes a new one with everything it has read plus what it adds, Drive confirms the checksum, and only then does it remove the files the new one holds. Two devices saving at once leave two files, and the next sync joins them. Small files from an earlier version are taken in and moved to Drive's Trash. A notebook file over 1 MB keeps its latest changes in one second, small file until they are a quarter of its size.
 
 A local destination binding stores the exact connected provider/account ID or native folder token identity. Binding never silently switches if another account signs into the same provider. New devices discover documents in their connected private app folder, not all files on the drive. Rebinding an existing document to another account is rejected; export a separate copy if desired. Local cache remains available to the device owner after disconnect.
 
@@ -22,7 +24,7 @@ The local metadata and operation journals are durable. Cloud uploads create immu
 
 Each sync inventories all private entries once and compares local state. New metadata and ink entries are downloaded with bounded parallelism and integrity-checked; known entries are skipped. Only pending page operations are uploaded, in chunks of up to 64 operations with a size budget; a cloud PDF whose bytes are not cached is downloaded on demand, not as part of the inventory scan. The UI saves pen strokes immediately and can run sync in the background, with no dependency on cloud connectivity for rendering. A half-published remote document waits for the create event; it does not block all documents. Concurrent file-path conflicts with differing content fail closed. Cloud operations are limited to the account binding captured at the start of the sync; token refresh cannot migrate data between accounts.
 
-This implementation does not yet compact old immutable history. The user's own storage quota applies; deletion uses tombstones, not permanent reclamation. Very large libraries should eventually use a provider-side manifest checkpoint with verified history compaction, but no incremental operation may be removed until durable remote replacement and cross-device conflict safety are implemented and tested.
+A notebook whose files and number of local changes are as they were after its last complete sync is skipped. `node scripts/large-library.mjs 1000 100` measures a large library. The user's own storage quota applies.
 
 ## URL PDF imports
 
