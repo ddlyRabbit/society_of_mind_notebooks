@@ -1,0 +1,36 @@
+// Films one notebook on two devices. Both are the real web app, signed in as the
+// same made-up person, sharing a stand-in Drive. Only the frame around them and
+// the line between them are drawn.
+import {chromium} from 'playwright';import fs from 'node:fs';import path from 'node:path';import {execFileSync} from 'node:child_process';import {start,G} from '../app/check/rig.mjs';
+const OUT=process.env.OUT,U='https://notebooks.societyofmind.co/app/',here=path.dirname(new URL(import.meta.url).pathname),scene=JSON.parse(fs.readFileSync(here+'/scene.json')),FPS=20,sleep=ms=>new Promise(r=>setTimeout(r,ms)),log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);fs.mkdirSync(OUT,{recursive:true});
+const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await chromium.launch(),dir=path.join(process.env.RUNNER_TEMP||'/tmp','film-sync');fs.mkdirSync(dir,{recursive:true});
+const device=async opt=>{const c=await b.newContext({ignoreHTTPSErrors:true,...opt}),p=await c.newPage();p.setDefaultTimeout(30000);p.on('pageerror',e=>log('error',e.message));await p.addInitScript(()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});await p.goto(U);await p.waitForFunction(()=>document.querySelector('#doorGo')?.disabled===false);await p.locator('#doorGo').click();await p.locator('#door').waitFor({state:'detached'});await sleep(1500);return p;};
+const ready=p=>p.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true'),drawer=async(p,open)=>{for(let i=0;i<3&&await p.locator('#newNotebook').isVisible()!==open;i++){const x=p.locator('#closeLibrary');if(!open&&await x.isVisible().catch(()=>false))await x.click();else await p.locator('#libraryToggle').click();await sleep(700);}};
+// The apps look for changes by themselves after every edit and once a minute; the film doesn't wait the minute.
+const look=p=>p.evaluate(()=>window.dispatchEvent(new Event('online')));
+let L,P;try{
+ L=await device({viewport:{width:900,height:620},deviceScaleFactor:2});await drawer(L,true);await L.locator('#newNotebook').click();await sleep(1200);await ready(L);await L.locator('#docName').fill('First night out');await L.locator('#docName').press('Enter');await drawer(L,false);await sleep(4000);
+ P=await device({viewport:{width:360,height:640},deviceScaleFactor:3,isMobile:true,hasTouch:true});await look(P);await sleep(2500);await drawer(P,true);await P.locator('#documents .document',{hasText:'First night out'}).first().click();await ready(P);await drawer(P,false);await sleep(1200);
+ // The studio: two screens and the line between them.
+ const url=async p=>'data:image/jpeg;base64,'+(await p.screenshot({type:'jpeg',quality:92})).toString('base64'),font=n=>'data:font/woff2;base64,'+fs.readFileSync(here+'/../../site/fonts/'+n+'.woff2').toString('base64');
+ const S=await (await b.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1})).newPage();await S.setContent(`<style>@font-face{font-family:F;src:url(${font('familjen-grotesk')});font-weight:400 700}
+ body{margin:0;width:1280px;height:800px;background:#F1DAC3;font:600 24px F;color:#1C1E2A;position:relative;overflow:hidden}img{position:absolute;display:block;background:#fff}
+ #l{left:44px;top:150px;width:828px;height:570px;border-radius:14px;box-shadow:0 0 0 6px #1C1E2A,0 22px 50px #0003}#p{right:52px;top:150px;width:320px;height:569px;border-radius:26px;box-shadow:0 0 0 8px #1C1E2A,0 22px 50px #0003}
+ #d{position:absolute;left:510px;top:34px;width:260px;height:56px;border-radius:28px;background:#4D418D;color:#FFF7EC;display:grid;place-items:center}
+ svg{position:absolute;inset:0}path{fill:none;stroke:#1C1E2A;stroke-width:3;stroke-dasharray:2 10;stroke-linecap:round}circle{fill:#4D418D;stroke:#FFF7EC;stroke-width:3}</style>
+ <svg width="1280" height="800"><path id="pl" d="M458 142 C458 92 480 62 506 62"/><path id="pr" d="M1066 140 C1066 92 850 62 774 62"/><circle id="c" r="11" cx="-40"/></svg><div id="d">Your Google Drive</div><img id="l"><img id="p">`);await S.evaluate(()=>document.fonts.ready);
+ let n=0,l=await url(L),p=await url(P);const paint=async(k=1,dot=null)=>{await S.evaluate(async({l,p,dot})=>{const L=document.querySelector('#l'),P=document.querySelector('#p');if(L.src!==l)L.src=l;if(P.src!==p)P.src=p;await Promise.all([L.decode(),P.decode()]);const c=document.querySelector('#c');if(dot){const e=document.querySelector(dot[0]),q=e.getPointAtLength(e.getTotalLength()*dot[1]);c.setAttribute('cx',q.x);c.setAttribute('cy',q.y);}else c.setAttribute('cx',-40);},{l,p,dot});const j=await S.screenshot({type:'jpeg',quality:94});for(let i=0;i<k;i++)fs.writeFileSync(`${dir}/${String(n++).padStart(5,'0')}.jpg`,j);},mark=m=>log('mark',m,n/FPS);
+ const travel=async(from,to)=>{for(let i=1;i<=9;i++)await paint(1,[from,i/9]);for(let i=1;i<=9;i++)await paint(1,[to,1-i/9]);};
+ await paint(24);mark('phone');
+ // Handwriting on the phone.
+ const ink=scene.live.slice(0,60),box=await P.locator('#inkCanvas').boundingBox();log('phone canvas',box);await P.locator('#pen').click();const top=Math.max(0,150-box.y)/box.height,y0=Math.min(...ink.flatMap(s=>s.points.map(q=>q[1]))),h=Math.max(...ink.flatMap(s=>s.points.map(q=>q[1])))-y0;log('ink height',h);let k=0;
+ for(const s of ink){const at=([x,y])=>[box.x+x*box.width,box.y+(y-y0+top+.03)*box.height];await P.mouse.move(...at(s.points[0]));await P.mouse.down();for(const q of s.points.slice(1)){await P.mouse.move(...at(q));if(++k%16===0){p=await url(P);await paint();}}await P.mouse.up();}
+ await sleep(500);p=await url(P);await paint(8);const files=G.files.size;await look(P);for(let i=0;i<40&&G.files.size===files;i++)await sleep(250);await sleep(1500);log('sent',G.files.size-files);mark('send');await look(L);await sleep(3500);await travel('#pr','#pl');l=await url(L);mark('laptop');await paint(28);
+ // Typing on the laptop.
+ await L.locator('[data-show=insert]').click();await L.locator('#insertText').click();const lb=await L.locator('#inkCanvas').boundingBox();log('laptop canvas',lb);await L.mouse.click(lb.x+lb.width*.09,Math.min(540,lb.y+lb.height*(top+h+.09)));await sleep(500);
+ for(const ch of 'Next time: bring the red torches, and hot chocolate.'){await L.keyboard.type(ch);l=await url(L);await paint();}await L.keyboard.press('Escape');await sleep(700);l=await url(L);await paint(8);
+ const f2=G.files.size;await look(L);for(let i=0;i<40&&G.files.size===f2;i++)await sleep(250);await sleep(1500);log('sent',G.files.size-f2);mark('back');await look(P);await sleep(3500);await travel('#pl','#pr');p=await url(P);mark('phone-has-it');await paint(50);mark('end');
+ fs.copyFileSync(`${dir}/${String(n-1).padStart(5,'0')}.jpg`,OUT+'/film-sync-poster.jpg');
+ execFileSync('ffmpeg',['-loglevel','error','-y','-framerate',String(FPS),'-i',dir+'/%05d.jpg','-vf','format=yuv420p','-c:v','libx264','-preset','slow','-crf','24','-movflags','+faststart','-an',OUT+'/film-sync.mp4']);execFileSync('ffmpeg',['-loglevel','error','-y','-i',`${dir}/${String(n-1).padStart(5,'0')}.jpg`,OUT+'/film-sync-last.png']);log('film',n,fs.statSync(OUT+'/film-sync.mp4').size);
+}catch(e){log('FAILED',e.stack);await L?.screenshot({path:OUT+'/fail-laptop.png'});await P?.screenshot({path:OUT+'/fail-phone.png'});process.exitCode=1;}
+await b.close();stop();process.exit();

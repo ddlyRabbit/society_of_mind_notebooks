@@ -1,0 +1,78 @@
+name: Website screens
+on:
+  push:
+    branches: [website-screens]
+permissions:
+  contents: write
+  actions: read
+env:
+  PAPERS: '2612.30434 2608.06127 2612.16226 2402.01856 2511.14094 2512.19262 1409.4291 2202.11039 2212.12543'
+  RELEASE: notebooks-ubuntu-1.0.1
+  APP_REF: claude/notebooks-release-fixes
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-roboto fonts-noto-core && bash site-src/capture/fonts.sh Roboto
+      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 && npx playwright install --with-deps chromium
+        working-directory: site-src
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" 2>/dev/null
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - run: node site-src/capture/sync.mjs 2>&1 | tee "$RUNNER_TEMP/log-sync.txt"
+        shell: bash
+        env: {OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
+      - if: always()
+        run: OUT="$RUNNER_TEMP/out" bash site-src/capture/save.sh sync
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [link]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm1 libasound2t64 fonts-ubuntu fonts-noto-core && bash site-src/capture/fonts.sh Ubuntu
+      - run: npm install --no-save --no-package-lock playwright@1.55.0
+        working-directory: site-src/capture
+        env: {PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'}
+      - name: Get the packaged app
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -p "*.deb" -D "$RUNNER_TEMP/deb"
+          dpkg-deb -x "$(find "$RUNNER_TEMP/deb" -name '*.deb' | head -1)" "$RUNNER_TEMP/app"
+          exe="$(find "$RUNNER_TEMP/app/opt" -type f \( -name som-notebooks -o -name Notebooks \) | head -1)"; test -x "$exe"; echo "APP=$exe" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"
+      - if: matrix.part == 'meeting'
+        run: |
+          bash site-src/capture/voice.sh "$PWD/site-src/capture/talk.txt"
+          echo "WAV=$RUNNER_TEMP/talk.wav" >> "$GITHUB_ENV"; echo "SECS=$(( $(ffprobe -v error -show_entries format=duration -of csv=p=0 "$RUNNER_TEMP/talk.wav" | cut -d. -f1) + 3 ))" >> "$GITHUB_ENV"; free -g; df -h /
+      - run: xvfb-run -a -s '-screen 0 2700x1800x24' node site-src/capture/desktop.cjs ${{ matrix.part }} 2>&1 | tee "$RUNNER_TEMP/log-${{ matrix.part }}.txt"
+        shell: bash
+      - if: always()
+        run: bash site-src/capture/save.sh ${{ matrix.part }}
+  phone:
+    if: contains(github.event.head_commit.message, '[phone]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: '${{ env.APP_REF }}', path: app}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-roboto fonts-noto-core && bash site-src/capture/fonts.sh Roboto
+      - run: npm install --no-save --no-package-lock playwright@1.55.0 && npx playwright install --with-deps chromium
+        working-directory: site-src/capture
+      - run: node site-src/capture/phone.cjs 2>&1 | tee "$RUNNER_TEMP/log-phone.txt"
+        shell: bash
+        env: {WEB: app/web, OUT: '${{ runner.temp }}/out'}
+      - if: always()
+        run: OUT="$RUNNER_TEMP/out" bash site-src/capture/save.sh phone
