@@ -64,6 +64,11 @@ jobs:
           ! grep -E '\.(gguf|ggml|onnx|pem|p12|jks|keystore|env)$' <<< "$names"
           if [ -f google-client.json ]; then grep -q '/google-client\.json$' <<< "$names"; else ! grep 'google-client\.json' <<< "$names"; fi
           dpkg-deb -x "$deb" /tmp/unpacked
+          # The engines need no newer system than the package asks for.
+          for f in /tmp/unpacked/opt/Notebooks/resources/native-bin/som-desktop-*; do
+            file "$f" | grep -q ELF || continue; need="$(objdump -T "$f" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"; echo "$(basename "$f") $need $(ldd "$f" | awk '/=>/{print $1}' | tr '\n' ' ')"
+            [ "$(printf '%s\nGLIBC_2.38\n' "$need" | sort -V | tail -1)" = GLIBC_2.38 ]
+          done
           # No keys, no test recordings, nobody's folder names.
           ! grep -rIlE 'PRIVATE KEY-----|gh[ps]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{30}' /tmp/unpacked
           ! grep -rlE '/home/(runner|claude|abhinav)[a-z0-9]*/' /tmp/unpacked/opt/Notebooks/resources/native-bin /tmp/unpacked/opt/Notebooks/resources/web /tmp/unpacked/opt/Notebooks/resources/app.asar
