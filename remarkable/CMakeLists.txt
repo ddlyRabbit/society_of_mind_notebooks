@@ -17,7 +17,7 @@ qt_add_library(som_remarkable_core STATIC src/workspace.cpp src/wire.cpp src/red
 target_include_directories(som_remarkable_core PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated" "${PDFIUM_INCLUDE_DIR}")
 target_link_libraries(som_remarkable_core PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network ZLIB::ZLIB "${PDFIUM_LIBRARY}")
 qt_add_executable(som-notebooks main.cpp src/inkcanvas.cpp src/drive.cpp src/linuxpen.cpp)
-qt_add_qml_module(som-notebooks URI SoM.Notebooks VERSION 1.0 QML_FILES qml/Main.qml)
+qt_add_qml_module(som-notebooks URI SoM.Notebooks VERSION 1.0 QML_FILES qml/Main.qml qml/Glyph.qml)
 file(GLOB SOM_FONT_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../web/fonts/*.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/../web/fonts/*.txt")
 qt_add_resources(som-notebooks som_fonts PREFIX "/som-fonts" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../web/fonts" FILES ${SOM_FONT_FILES})
 target_link_libraries(som-notebooks PRIVATE som_remarkable_core Qt6::Quick)

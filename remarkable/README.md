@@ -5,6 +5,18 @@ native Qt Quick port is isolated under `remarkable/`. Desktop, mobile, web,
 and existing release workflows are not changed. It uses the official
 e-paper Qt stack, not Electron or a tablet browser.
 
+## Using the tablet interface
+
+The library shows folders beside documents. On narrow screens, tap the folder
+icon to switch folders. Search covers notebooks and sections across folders.
+Use the sort control to order the results by name, creation date or modification date.
+
+The editor keeps drawing tools in one row. Tap the ink swatch for named colours,
+**+** for text, images and meeting sections, or the page control for navigation,
+paper style and PDF export. Tap the title (the three dots on narrow screens)
+to rename a notebook. The expand icon hides the toolbar. The small arrow in
+the top right restores it. The page stays at full width in both modes.
+
 ## Implemented
 
 * Local notebook library, folders, folder creation/rename/move, folder password
