@@ -11,7 +11,10 @@ async function firstStart(page){
  await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
 }
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
-async function library(page){for(let i=0;;i++){await skipTour(page,1);if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
+async function library(page){for(let i=0;;i++){await skipTour(page,1);
+ // Until the last notebook has opened the list shows by itself, and then it goes.
+ for(let n=0;n<40&&await page.evaluate(()=>document.body.classList.contains('library-empty')&&!!document.querySelector('#documents .document'));n++)await page.waitForTimeout(500);
+ if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
 /** The tour opens by itself with the first notebook. */
 async function skipTour(page,tries=8){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<tries;i++){if(await skip.isVisible()){await skip.click({timeout:3000}).catch(()=>{});return;}if(i+1<tries)await page.waitForTimeout(300);}}

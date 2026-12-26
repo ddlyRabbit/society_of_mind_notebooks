@@ -10,6 +10,7 @@ import {cloudConfig} from './config.js';
 import {stayAwake} from './stay-awake.js';
 import {releasePolicyPublicKey,notebooksWebBuild} from './release-policy-config.js';
 import {mountReleasePolicyBanner} from './release-policy-ui.js';
+import {logWork,lastTextBackend} from './speed-log.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
 import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
@@ -411,12 +412,13 @@ async function autoCleanup(){
  const live=()=>check()&&!controller.signal.aborted;
  try{toast('Reading the handwriting on this page…');
   const raw=await ink.getPage(inkDocumentId(doc),pg),latest=await library.get(d);if(!live()||latest?.deleted||!latest.pages.some(p=>p.id===pg))return;
-  const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;
-  const options={objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>toast('Reading '+n+' of '+total+'…')};
+  const objects=(latest.objects||[]).filter(o=>o.pageId===pg),visible=projectPageCleanup(objects,raw).visible;let started=0;
+  const options={objects:objects.filter(o=>!o.paperBackground),pageWidth:geometry.width,pageHeight:geometry.height,language,check:live,onProgress:(n,total)=>{started||=performance.now();toast('Reading '+n+' of '+total+'…');}};
   const localRun=async(m,download)=>{session=await m.startLocalOCR({allowDownload:download,signal:controller.signal,progress:(done,total)=>toast('Getting the handwriting reader ready · '+Math.round(done/total*100)+'%')});return buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>session.recognize(prepareRecognition(lines,geometry))});};
   let result;
   if(mode==='browser'){const m=await localModel();if(!m)throw Error('Local recognition is unavailable here.');result=await localRun(m,allowDownload);}
   else {session=new PhoneGemma({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
+  if(started)logWork('handwriting',{ms:performance.now()-started,backend:mode==='browser'?'cpu':lastTextBackend(),amount:result.attempted});
   if(result.cancelled||!live()){toast('Page changed. No handwriting was changed.');return;}
   if(!result.object){toast(result.failed===result.attempted&&result.failed?'The handwriting could not be read. Nothing was changed.':'No words could be read on this page. Nothing was changed.');}
   else {
@@ -572,6 +574,8 @@ $('closeLibrary').onclick=closeDrawer;
 {const edge=$('drawerEdge'),set=w=>{drawer.width=Math.round(Math.max(300,Math.min(900,w)));showDrawer();};
  edge.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();edge.setPointerCapture(e.pointerId);const move=m=>set(m.clientX-$('library').getBoundingClientRect().left),end=()=>{edge.removeEventListener('pointermove',move);edge.removeEventListener('pointerup',end);edge.removeEventListener('pointercancel',end);saveDrawer();};edge.addEventListener('pointermove',move);edge.addEventListener('pointerup',end);edge.addEventListener('pointercancel',end);});
  edge.addEventListener('keydown',e=>{const d={ArrowLeft:-20,ArrowRight:20}[e.key];if(d){e.preventDefault();set(drawer.width+d);saveDrawer();}});edge.addEventListener('dblclick',()=>{set(400);saveDrawer();});}
+// While the last notebook is still opening the list shows by itself. Once the person uses it, it stays.
+$('library').addEventListener('pointerdown',()=>{if(!wideEnough.matches&&document.body.classList.contains('library-empty'))drawer.over=true;},true);
 wideEnough.addEventListener('change',showDrawer);window.addEventListener('resize',showDrawer);showDrawer();
 $('libraryToggle').onclick=()=>{if(!wideEnough.matches){drawer.over=!drawer.over;showDrawer();return;}slideDrawer(()=>{drawer.open=!drawer.open;saveDrawer();});};
 $('main').addEventListener('pointerdown',e=>{if(!e.target.closest('#libraryToggle'))closeDrawer();},true);$('back').onclick=()=>{drawer.over=true;drawer.open=true;showDrawer();};

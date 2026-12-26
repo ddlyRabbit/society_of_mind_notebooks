@@ -3,6 +3,7 @@
 // person's choice, for this device alone: the choice is kept here and never synced.
 import {stayAwake} from './stay-awake.js';
 import {TEXT_MODELS,isTextModel} from './text-models.js';
+import {speedLines} from './speed-log.js';
 const KEY='som.localAI.v1',MB=1e6;
 /** The one place that says whether this app has AI models at all. A browser has none. */
 export const hasLocalAI=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===true&&['android','ios','macos','windows','linux'].includes(cap.getPlatform?.());
@@ -107,6 +108,7 @@ export function mountLocalAIPanel(host,ai,ui){
   modal('Turn off local AI on this device?',ways,actions(button('Cancel',()=>{close();draw();}),button('Turn off and delete',async()=>{close();try{const r=await ai.turnOff();toast('Local AI is off.'+(r?.freed>MB?' '+sizeText(r.freed)+' freed.':''));}catch(e){toast(e.message);}},'primary')));};
  const askOn=()=>{const s=ai.state;modal('Turn on local AI on this device?',el('p','This downloads '+(s.name||'the models')+(s.reader?' and the handwriting reader':'')+', '+sizeText(s.bytes)+', once. It writes summaries and turns handwriting into text here. Nothing you write or record is sent anywhere for it.'),el('p','Use Wi-Fi if mobile data costs you money.',{class:'muted'}),
   actions(button('Cancel',()=>{close();draw();}),button('Turn on and download',async()=>{close();await ai.turnOn();void quiet(ai.download());},'primary')));};
+ let opened=false;
  function draw(){
   const s=ai.state,speech=s.speech,label=el('strong','Local AI on this device'),row=el('div',undefined,{class:'local-ai-row'}),lines=[];
   if(s.possible){const box=el('input',undefined,{type:'checkbox',role:'switch','aria-label':'Local AI on this device'});box.checked=s.on;box.disabled=s.removing||!ai.checked;box.onchange=()=>{const on=box.checked;box.checked=s.on;(on?askOn:askOff)();};const wrap=el('label',undefined,{class:'switch'});wrap.append(label,box);row.append(wrap);}else row.append(label);
@@ -120,6 +122,7 @@ export function mountLocalAIPanel(host,ai,ui){
   else line('Writes summaries and turns handwriting into text here. ',button('Download · '+sizeText(s.remaining||s.bytes),()=>quiet(ai.download()),'primary'));
   if(s.problem)line(s.problem+' ',...(!s.on?[button('Delete again',async()=>{try{await ai.turnOff();}catch(e){toast(e.message);}},'link')]:[]));
   if(ai.checked)line(speechText(speech)+' ',...(speechCanStart(speech)?[button(speech.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},'link')]:[]));
+  const speed=speedLines();if(ai.checked&&speed.length){const more=el('details',undefined,{class:'muted small'});more.open=opened;more.ontoggle=()=>{opened=more.open;};more.append(el('summary','How fast it runs here'),...speed.map(x=>el('p',x)));lines.push(more);}
   host.replaceChildren(row,...lines);
  }
  draw();return ai.onChange(draw);

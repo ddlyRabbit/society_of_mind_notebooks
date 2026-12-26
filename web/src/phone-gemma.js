@@ -1,6 +1,7 @@
 // Gemma 4 E4B on Android and iPhone. One verified download writes meeting notes
 // and reads handwriting; nothing is sent anywhere. The Ubuntu app runs the same
 // model through llama.cpp and keeps its own handwriting reader.
+import {noteTextBackend} from './speed-log.js';
 import {stayAwake} from './stay-awake.js';
 import {grammarRegex} from './grammar-regex.js';
 export const PHONE_MODEL=Object.freeze({id:'gemma-4-e4b',name:'Gemma 4 E4B',bytes:3659530240});
@@ -69,7 +70,7 @@ export class PhoneGemma {
  }
  async status(){return this.ready(await this.request('status'));}
  async install(progress){const r=this.ready(await this.request('install',{confirmed:true},4*3600000,progress));if(!r.installed)throw Error('Gemma 4 did not pass its check on this phone.');return r;}
- answer(r){if(r?.modelId!==PHONE_MODEL.id||r.verified!==true||!BACKENDS.includes(r.backend)||typeof r.text!=='string')throw Error('Local text model unavailable');return r.text;}
+ answer(r){if(r?.modelId!==PHONE_MODEL.id||r.verified!==true||!BACKENDS.includes(r.backend)||typeof r.text!=='string')throw Error('Local text model unavailable');noteTextBackend('phone-'+r.backend);return r.text;}
  async generate({prompt,grammar}){return this.answer(await this.request('generate',{...chatParts(prompt),regex:grammarRegex(grammar)}));}
  async selectSources(entries){const rows=checkEvidence(entries),r=await this.request('generate',selectionRequest(rows)),selection=readSelection(this.answer(r),rows);return {modelId:PHONE_MODEL.id,verified:true,backend:'phone-'+r.backend,selection};}
  async readHandwriting(png,language,options){return readingText(this.answer(await this.request('generate',{...readingRequest(language,options),png},120000)));}

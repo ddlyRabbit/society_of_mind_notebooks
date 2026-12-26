@@ -1,4 +1,5 @@
 'use strict';
+const {spawn}=require('node:child_process');
 const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
 const {Workspace}=require('./workspace.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
@@ -63,4 +64,8 @@ async function start(){
  await win.loadURL(URL);win.show();
 }
 if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});start().catch(()=>{app.quit();});}
-app.on('window-all-closed',()=>app.quit());app.on('before-quit',()=>models?.shutdown());
+app.on('window-all-closed',()=>app.quit());
+// Everything is saved by now. If a driver or a download keeps the process from ending, a
+// second start would find it still there and show nothing, so it is ended from outside.
+app.on('will-quit',()=>{if(process.platform==='linux')spawn('/bin/sh',['-c','sleep 8; [ "$(readlink /proc/$0/exe)" = "$1" ] && kill -9 "$0"',String(process.pid),process.execPath],{detached:true,stdio:'ignore'}).unref();});
+app.on('before-quit',()=>models?.shutdown());
