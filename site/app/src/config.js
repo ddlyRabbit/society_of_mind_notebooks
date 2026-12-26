@@ -13,6 +13,6 @@ export const cloudConfig = Object.freeze({
   // Phones whose released app is registered with Google. An iPhone build says for itself
   // whether Info.plist has a real client ID, and shows no button without one.
   googlePhones: Object.freeze(['android', 'ios']),
-  googleFolderName: 'Workspace private files',
+  googleFolderName: 'Society of Mind Notebooks',
   maxCloudFileBytes: 200 * 1024 * 1024,
 });

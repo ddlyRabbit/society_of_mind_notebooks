@@ -2,6 +2,8 @@ import {abortIfNeeded} from './pdf-byte-source.js';
 import * as cloud from './cloud.js';
 import {encodeOps,decodeOps} from './ink.js';
 import {notebookFiles} from './notebook-files.js';
+import {reduceFolders} from './folder-model.js';
+import {driveName as cloudName} from './cloud.js';
 import {isCoursePdfId,isCoursePdf,coursePdfRecord,invalidPrivateWorkspace} from './course-pdfs.js';
 import {sha256,base64Bytes,bytesBase64,readTransfer,writeTransfer} from './library.js';
 
@@ -34,7 +36,7 @@ export class SyncEngine {
   if(binding.provider!=='native'){
    const c=this.cloud,provider=binding.provider,options={accountId:binding.accountId};
    const check=async()=>{if(!sameBinding(binding,await this._connection(provider)))throw new Error('Storage account changed during sync. Nothing further will be uploaded.');};
-   return notebookFiles({list:async prefix=>{await check();return c.listPrivate(provider,prefix,options);},read:async (path,entry,transfer={})=>{await check();abortIfNeeded(transfer.signal);return c.readPrivate(provider,path,{...options,entry,...transfer});},upload:async(path,bytes)=>{await check();return c.uploadPrivate(provider,path,bytes,{...options,knownAbsent:true});},...(provider==='google'&&c.removePrivate?{remove:async change=>{await check();return c.removePrivate(provider,change,options);}}:{})},{scope:provider+':'+binding.accountId,name:(this.library.name||'notebooks')+'-drive-files'});
+   return notebookFiles({list:async prefix=>{await check();return c.listPrivate(provider,prefix,options);},read:async (path,entry,transfer={})=>{await check();abortIfNeeded(transfer.signal);return c.readPrivate(provider,path,{...options,entry,...transfer});},upload:async(path,bytes,{latest=false}={})=>{await check();return c.uploadPrivate(provider,path,bytes,{...options,knownAbsent:true,...(c.arrangePrivate?{place:await this._place(binding,path,latest)}:{})});},...(provider==='google'&&c.removePrivate?{remove:async change=>{await check();return c.removePrivate(provider,change,options);}}:{})},{scope:provider+':'+binding.accountId,name:(this.library.name||'notebooks')+'-drive-files'});
   }
   const bridge=nativeBridge();if(!bridge?.listFolder||!bridge?.readFolder||!bridge?.writeFolder)throw new Error('Native cloud folder access is unavailable');
   const token=binding.folder.token;
@@ -44,6 +46,15 @@ export class SyncEngine {
   const upload=async(path,bytes)=>{const hash=await sha256(bytes),matches=(await list(path)).filter(e=>e.path===path);if(matches.length){if(matches.some(x=>x.hash!==hash))throw new Error('Conflicting immutable private file');const old=await read(path);if(await sha256(old)!==hash)throw new Error('Private file integrity error');return matches[0];}const filename=`somws~${safeNativePath(path)}~${hash}`;if(bridge.createTransfer&&bridge.commitFolderFile){const transfer=await writeTransfer(bridge,filename,bytes);try{await bridge.commitFolderFile({token:transfer,folderToken:token,path:filename});}finally{await bridge.releaseTransfer?.({token:transfer}).catch(()=>{});}}else{await bridge.writeFolder({token,path:filename,base64:bytesBase64(bytes)});}const entry={path,hash,id:filename,size:bytes.length};nativeInventory.push(entry);return entry;};
   return {list,read,upload};
  }
+ // Where a file belongs in Drive and what it is called: notebooks and PDFs under the person's own
+ // folders, the marks on a PDF and everything else in Annotations.
+ async _placer(binding){
+  const docs=new Map((await this.library.list({includeDeleted:true})).map(d=>[d.id,d])),folders=new Map(reduceFolders(await this.library.folderEvents(binding)).filter(f=>f.created&&!f.deleted).map(f=>[f.id,f]));
+  return (path,latest=false)=>{const [kind,id]=path.split('/');if(kind!=='n'&&kind!=='p')return null;const extra=latest?' (latest changes)':'';if(kind==='n'&&id==='folders')return {name:'Folder names'+extra+'.som',folder:'annotations'};const doc=docs.get(id);if(!doc)return kind==='n'?{name:cloudName('Notebook',extra+'.som'),folder:'annotations'}:null;
+   const pdf=doc.type==='pdf',gone=doc.deleted||doc.trashed,f=folders.get(doc.folderId),home=gone?'annotations':f?{id:f.id,name:f.name}:'notebooks';
+   return kind==='p'?{name:cloudName(doc.title.replace(/\.pdf$/i,''),'.pdf'),folder:home}:{name:cloudName(doc.title,extra+'.som'),folder:pdf?'annotations':home};};
+ }
+ async _place(binding,path,latest){return (await (this.placing??=this._placer(binding)))(path,latest);}
  async ensurePdf(id,{signal,onProgress}={}){abortIfNeeded(signal);const doc=await this.library.get(id);if(!doc||doc.type!=='pdf'||doc.deleted||doc.trashed)throw new Error('PDF not found');if(isCoursePdf(doc)){if(!this.coursePdfs)throw Error('Private course PDF access unavailable');await this.coursePdfs.assertAccess(doc);}const cached=await this.library.bytes(id);if(cached){if(isCoursePdf(doc))await this.coursePdfs.assertAccess(doc);return cached;}const binding=await this.library.cacheState(docKey(id));if(!binding)throw new Error('This PDF is not available on this device.');const backend=await this._backend(binding),bytes=await backend.read(pdfPath(doc),undefined,{signal,onProgress});abortIfNeeded(signal);if(!bytes)throw new Error('The private PDF copy is missing from cloud storage.');if(isCoursePdf(doc))await this.coursePdfs.assertAccess(doc);await this.library.putBytes(id,bytes,{signal,onProgress});abortIfNeeded(signal);if(isCoursePdf(doc))await this.coursePdfs.assertAccess(doc);return bytes;}
  async ensureAsset(id,object){const doc=await this.library.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Image not found');const cached=await this.library.asset(id,object.assetHash);if(cached)return cached;const binding=await this.library.cacheState(docKey(id));if(!binding)throw Error('Image is missing locally');const backend=await this._backend(binding),bytes=await backend.read(assetPath(doc,object.assetHash));if(!bytes)throw Error('Image is not available offline yet');await this.library.putAsset(id,object,bytes);return bytes;}
  async listNativeBindings(){const unique=new Map();for(const doc of await this.library.list({includeDeleted:true})){const b=await this.library.cacheState(docKey(doc.id));if(b?.provider==='native'&&b.folder?.token)unique.set(b.accountId,b);}return [...unique.values()].map(b=>({accountId:b.accountId,name:b.folder.name}));}
@@ -52,7 +63,7 @@ export class SyncEngine {
  async syncNativeFolder(folder,confirmed=false){return this._start(await this._nativeBinding(folder,confirmed));}
  async _start(binding){if(!this.admitSync())throw Error('Update required before starting storage sync');const key=`${binding.provider}:${binding.accountId}`;if(this.running.has(key))return this.running.get(key);const run=this._sync(binding).finally(()=>this.running.delete(key));this.running.set(key,run);return run;}
  async _sync(binding){
-  const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0,changes:{documents:[],inkPages:[],assetPages:[]}};
+  this.placing=null;const backend=await this._backend(binding),key=`sync:${binding.provider}:${binding.accountId}:`,stats={uploaded:0,downloaded:0,documents:0,changes:{documents:[],inkPages:[],assetPages:[]}};
   // Only durable incoming changes can invalidate an already rendered page.
   // Uploading local events does not change local content. Keep page identity
   // in the summary instead of waking every open editor after each sync.
@@ -151,6 +162,9 @@ export class SyncEngine {
   }
   if(binding.provider!=='native'&&!sameBinding(binding,await this._connection(binding.provider)))throw Error('Storage account changed during sync');
   await backend.flush?.();
+  if(packs&&this.cloud.arrangePrivate){const placer=await this._placer(binding),place=path=>placer(path,backend.latest(path)),files=backend.standing(),mark=()=>sha256(textEncoder.encode(JSON.stringify(files.map(e=>[e.id,e.name,e.parent,place(e.path)]).sort())));
+   // Only when a file, a title or a folder is not where it was left.
+   if(await this.library.cacheState('arranged:'+key)!==await mark()){await this.cloud.arrangePrivate(binding.provider,files,place,{accountId:binding.accountId});await this.library.setCacheState('arranged:'+key,await mark());}}
   // Notes this device kept about the small files of an older version.
   if(packs)for(const kind of ['m/','i/'])await this.library.dropStatesUnder(key+kind);
   return stats;
