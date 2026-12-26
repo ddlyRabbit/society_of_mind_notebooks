@@ -1,0 +1,34 @@
+{
+ "label": "f-mac26_safari_fit_plain_4",
+ "engine": "fit",
+ "threads": 4,
+ "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+ "conn": {
+  "type": null,
+  "effective": null,
+  "save": null
+ },
+ "dip": "/plain",
+ "fit": [
+  {
+   "ok": false,
+   "why": "no-gpu"
+  },
+  {
+   "ok": false,
+   "why": "no-gpu"
+  },
+  {
+   "ok": false,
+   "why": "no-gpu"
+  },
+  {
+   "ok": false,
+   "why": "no-gpu"
+  }
+ ],
+ "end": true,
+ "isolated": false,
+ "version": "",
+ "peakProcessMB": 175
+}
