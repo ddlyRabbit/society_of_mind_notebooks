@@ -32,7 +32,9 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import okhttp3.Call;
 import okhttp3.CookieJar;
 import okhttp3.HttpUrl;
@@ -53,7 +55,8 @@ public final class GemmaNative extends Plugin {
     static final String URL="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/"+FILE;
     /** Google lists 12 GB phones for this model. Such a phone reports a little over 11. */
     static final long MEMORY=10_000_000_000L,TEST_MEMORY=5_500_000_000L,FREE=2_800_000_000L,SPARE=700L*1024*1024;
-    private static final long IDLE_SECONDS=20;
+    private static final long IDLE_SECONDS=20,GPU_SECONDS=120;
+    private final ScheduledExecutorService watch=Executors.newSingleThreadScheduledExecutor();
     private final Object lock=new Object();
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
     private final OkHttpClient downloader=new OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
@@ -252,21 +255,26 @@ public final class GemmaNative extends Plugin {
     }
 
     /** The model counts as ready only after it has done both jobs correctly here. */
+    /** An emulated phone draws its graphics on the computer's processor. */
+    private static boolean emulated(){return Build.HARDWARE.matches("ranchu|goldfish");}
     private String selfTest(Session s)throws Exception{
         s.stage="fixture-grounded-selection";
         for(int attempt=0;;attempt++){
+            final AtomicBoolean slow=new AtomicBoolean();ScheduledFuture<?> limit=null;
             try{
-                open(s,attempt==0);
+                open(s,attempt==0&&!emulated());
+                // A graphics chip too weak for this would keep the person waiting for minutes each time.
+                if("gpu".equals(engine.backend()))limit=watch.schedule(()->{slow.set(true);engine.cancel();},GPU_SECONDS,TimeUnit.SECONDS);
                 String task=engine.answer("Answer with one word.","\"Aman will test the tablet by Friday.\"\n\nIn meeting notes, is this a FACT, a TASK still to be done, or an OPEN question?","FACT|TASK|OPEN",null);
                 s.check();
                 String read=engine.answer("You copy handwriting into text. Write exactly the words in the picture, on one line.","Copy the handwriting.","[^\\x00-\\x1f<>{}\\[\\]\\\\]{1,160}",sample());
-                s.check();
+                s.check();if(slow.get())throw NativeModelPolicy.failure("slow");
                 if(!"TASK".equals(task.trim())||!read.toLowerCase(Locale.ROOT).contains("green"))throw NativeModelPolicy.failure("fixture");
                 break;
             }catch(Exception|LinkageError e){
                 // A graphics driver that gives wrong or no answers gets one more try on the CPU.
                 boolean gpu="gpu".equals(engine.backend());engine.close();if(s.cancelled||!gpu||attempt>0)throw e;
-            }
+            }finally{if(limit!=null)limit.cancel(false);}
         }
         s.stage="fixture-receipt";String backend=engine.backend();
         byte[] bytes=new JSONObject().put("stamp",stamp()).put("backend",backend).toString().getBytes(StandardCharsets.UTF_8);
@@ -284,6 +292,6 @@ public final class GemmaNative extends Plugin {
         synchronized(lock){destroyed=true;for(Session s:sessions.values()){s.cancelled=true;Call c=s.download;if(c!=null)c.cancel();}sessions.clear();engine.cancel();}
         if(memoryWatch!=null)getContext().unregisterComponentCallbacks(memoryWatch);
         try{worker.execute(()->engine.close());}catch(RejectedExecutionException ignored){}
-        worker.shutdown();
+        worker.shutdown();watch.shutdownNow();
     }
 }

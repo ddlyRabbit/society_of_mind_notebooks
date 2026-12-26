@@ -95,7 +95,9 @@ private actor GemmaRunner {
     func open(gpu: Bool) async throws {
         if engine != nil { return }
         guard os_proc_available_memory() == 0 || os_proc_available_memory() >= Gemma.free else { throw GemmaFailure.memory }
+        #if !targetEnvironment(simulator)
         if gpu { do { try await start(gpu: true); return } catch { engine = nil } }
+        #endif
         try await start(gpu: false)
     }
     private func start(gpu: Bool) async throws {

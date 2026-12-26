@@ -144,15 +144,19 @@ jobs:
       - name: Start the emulator
         run: bash tests/android-emulator.sh start
       - name: Notes from the earlier version survive the update
+        timeout-minutes: 15
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
           adb install -r journey/new.apk && node tests/android-journey.cjs first kept
       - name: Handwriting to text with Gemma 4
+        timeout-minutes: 40
         run: node tests/android-journey.cjs install handwriting
       - name: A recording becomes a transcript and notes
+        timeout-minutes: 60
         if: ${{ !cancelled() }}
         run: node tests/android-journey.cjs meeting restart reopen
       - name: The same without any internet
+        timeout-minutes: 40
         if: ${{ !cancelled() }}
         run: node tests/android-journey.cjs offline restart kept reopen handwriting-again
       - if: always()
