@@ -132,11 +132,13 @@ async function connectDrive(page){
 }
 /** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in
  * tests/fixtures/web-meetings.json and is transcribed here, without a button. */
+// The recording is another invented meeting: some people plan a star party.
+const STARS=['telescope','astronomy club','principal','chocolate'];
 async function webMeetings(page,{minutes=40}={}){
  for(const name of ['Meeting from Chrome','Meeting from Firefox']){
   await library(page);await page.locator('#documents .document',{hasText:name}).first().waitFor({state:'attached',timeout:120000});await open(page,name);await page.locator('.meeting-bar').first().waitFor();const started=Date.now();let s,last='';
   for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions)+' '+(await page.locator('.meeting-bar').first().textContent()).slice(0,160);if(now!==last){last=now;log('  '+now);}if(s.transcript&&s.sessions.some(x=>x[1]==='complete'))break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Not transcribed: '+now);if(Date.now()-started>minutes*60000)throw Error('Still not transcribed: '+now);await page.waitForTimeout(1000);}
-  for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w+' in '+s.transcript);await shot(page,'web-'+(name.split(' ').pop().toLowerCase()));log('PASS',name,'was transcribed here in',Math.round((Date.now()-started)/1000),'s',s.transcript.slice(0,200));
+  for(const w of STARS)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w+' in '+s.transcript);await shot(page,'web-'+(name.split(' ').pop().toLowerCase()));log('PASS',name,'was transcribed here in',Math.round((Date.now()-started)/1000),'s',s.transcript.slice(0,200));
  }
 }
 /** A phone without the notes model: it records and transcribes, says how to get the summary,
