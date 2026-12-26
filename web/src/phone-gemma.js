@@ -8,7 +8,7 @@ const KEYS=['overview','decisions','actions','questions'],SOURCES=['transcript',
 export const onPhone=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===true&&['android','ios'].includes(cap.getPlatform?.());
 const native=cap=>onPhone(cap)?cap.Plugins?.GemmaNative:null;
 const size=text=>new TextEncoder().encode(text).length;
-const REASONS={memory:'This phone does not have enough memory for Gemma 4, which writes the notes and reads handwriting. It needs a phone with 12 GB of memory.','memory-ios':'This iPhone does not have enough memory for Gemma 4, which writes the notes and reads handwriting.',version:'Gemma 4 needs a newer version of the phone’s system.',processor:'Gemma 4 does not run on this phone’s processor.'};
+const REASONS={memory:'That needs a phone with 12 GB of memory.','memory-ios':'That needs an iPhone or iPad with 8 GB of memory.',version:'That needs a newer version of the phone’s system.',processor:'That does not run on this phone’s processor.'};
 export const phoneReason=(code,cap=globalThis.Capacitor)=>REASONS[code==='memory'&&cap?.getPlatform?.()==='ios'?'memory-ios':code]||'Gemma 4 could not be started on this phone.';
 /** The Ubuntu prompts are written as one chat text; the phone runtime wants its parts. */
 export function chatParts(prompt){

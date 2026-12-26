@@ -6,7 +6,7 @@ export const cloudConfig = Object.freeze({
   microsoftAuthority: 'https://login.microsoftonline.com/consumers/oauth2/v2.0',
   // Phones whose released app is registered with Google: 'android' once its signing
   // fingerprint is, 'ios' once Info.plist has a real client ID.
-  googlePhones: Object.freeze([]),
+  googlePhones: Object.freeze(['android']),
   googleFolderName: 'Workspace private files',
   maxCloudFileBytes: 200 * 1024 * 1024,
 });

@@ -96,7 +96,9 @@ public final class AndroidSpeechNative extends Plugin {
         if(!configured()||!AVAILABLE||Build.VERSION.SDK_INT<26)return false;
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
         if(am==null||am.isLowRamDevice())return false;ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);
-        return info.totalMem>=6L*1024*1024*1024;
+        // A 6 GB phone reports a little over 5.5. The model takes about 1 GB; memoryCheck
+        // still asks for free memory each time it is opened.
+        return info.totalMem>=5_500_000_000L;
     }
     private void memoryCheck(){
         ActivityManager am=(ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);

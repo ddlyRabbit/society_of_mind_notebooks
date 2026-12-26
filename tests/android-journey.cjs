@@ -3,7 +3,7 @@
 // Drives the installed test app through its own web view, with adb for the parts
 // that belong to Android. For a disposable emulator only.
 const {_android}=require('../desktop/node_modules/playwright-core'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),assert=require('node:assert/strict');
-process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
+process.env.SHOTS??='/tmp/shots';const Drive=require('./drive-stand-in.cjs'),DRIVE='/tmp/shots/drive.json';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
 const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  let device,page;const errors=[],within=(p,ms,what)=>Promise.race([p,sleep(ms).then(()=>{throw Error(what+' took too long');})]);
@@ -15,7 +15,12 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
  // What is on the screen outside the web view, as Android itself describes it.
  const nodes=()=>{try{adb('shell','uiautomator','dump','/sdcard/window.xml');return [...adb('shell','cat','/sdcard/window.xml').matchAll(/<node [^>]*?\btext="([^"]*)"[^>]*?\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].filter(m=>m[1]);}catch{return [];}},seen=()=>nodes().map(m=>m[1]).join(' | ').slice(0,400);
  const tap=async(text,tries)=>{for(let i=0;i<tries;i++){const m=nodes().filter(m=>text.test(m[1])).at(-1);if(m){adb('shell','input','tap',String((+m[2]+ +m[4])>>1),String((+m[3]+ +m[5])>>1));return true;}await sleep(1500);}return false;};
- let failed;try{await start();
+ // Android's own file picker gives the app the sound file.
+ const pick=async page=>{
+     await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
+     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(/^harbor-cafe-meeting/,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(/^harbor-cafe-meeting/,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
+ };
+ let failed,keepDrive;try{await start();
   for(const step of process.argv.slice(2)){J.log('—',step);
    if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
    else if(step==='first'){await J.firstStart(page);await J.skipTour(page);}
@@ -33,11 +38,13 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     const limit=ms=>adb('shell','settings','put','system','screen_off_timeout',String(ms));
     await J.handwriting(page,{reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
-   else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,async page=>{
-     await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
-     // Android's own file picker.
-     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(/^harbor-cafe-meeting/,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(/^harbor-cafe-meeting/,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
-    });memory();}
+   else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,pick);memory();}
+   // A phone without the memory for Gemma: it records and transcribes, says how to get the
+   // summary, and its meeting goes to the person's own Drive.
+   else if(step==='drive-without-gemma'){
+    keepDrive=await Drive.onPhone(page,DRIVE,{gemma:false});await J.connectDrive(page);await J.meeting(page,pick,{name:'Recorded on the phone',notes:false});await J.synced(page);
+    let files;for(let i=0;;i++){files=await keepDrive();const s=await J.meetingState(page,'Recorded on the phone'),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){J.log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');break;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await sleep(2000);}
+   }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
   }

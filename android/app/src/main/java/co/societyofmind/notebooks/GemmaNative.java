@@ -54,7 +54,7 @@ public final class GemmaNative extends Plugin {
     static final String SHA="0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0";
     static final String URL="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/"+FILE;
     /** Google lists 12 GB phones for this model. Such a phone reports a little over 11. */
-    static final long MEMORY=10_000_000_000L,TEST_MEMORY=5_500_000_000L,FREE=2_800_000_000L,SPARE=700L*1024*1024;
+    static final long MEMORY=10_000_000_000L,TEST_MEMORY=8_500_000_000L,FREE=2_800_000_000L,SPARE=700L*1024*1024;
     private static final long IDLE_SECONDS=20,GPU_SECONDS=120;
     private final ScheduledExecutorService watch=Executors.newSingleThreadScheduledExecutor();
     private final Object lock=new Object();

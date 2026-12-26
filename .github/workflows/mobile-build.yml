@@ -34,6 +34,8 @@ jobs:
       - run: python tests/pdf-text-search.py
       - run: python tests/touch-ui.py
       - run: python tests/updates-ui.py
+      - run: python tests/storage-offer.py
+      - run: python tests/android-release-admission.py
   android:
     runs-on: ubuntu-24.04
     steps:
@@ -155,6 +157,11 @@ jobs:
         timeout-minutes: 60
         if: ${{ !cancelled() }}
         run: node tests/android-journey.cjs meeting restart reopen
+      # A phone without the memory for Gemma, connected to a stand-in Google Drive.
+      - name: Without Gemma, the meeting still gets its transcript and goes to Drive
+        timeout-minutes: 30
+        if: ${{ !cancelled() }}
+        run: node tests/android-journey.cjs restart drive-without-gemma restart
       - name: The same without any internet
         timeout-minutes: 40
         if: ${{ !cancelled() }}
@@ -164,3 +171,33 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: android-journey, path: /tmp/shots}
+  # The meeting that phone put in Drive is opened in the Ubuntu app, which writes its notes.
+  phone-to-computer:
+    needs: android-journey
+    if: ${{ !cancelled() && needs.android-journey.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults: {run: {working-directory: desktop}}
+    env: {PROFILE: /home/runner/computer, SHOTS: /home/runner/shots, DRIVE: /home/runner/drive/drive.json}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: android-journey, path: /home/runner/drive}
+      - run: |
+          test -s "$DRIVE"; mkdir -p "$SHOTS"; npm ci --no-audit --no-fund && node node_modules/electron/install.js
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb glslc spirv-headers libvulkan-dev
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: actions/cache@v4
+        id: native
+        with:
+          path: desktop/native-bin
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+      - if: steps.native.outputs.cache-hit != 'true'
+        run: python3 scripts/build-native.py --private-tester --jobs 4
+      - name: Create notes from the phone's meeting
+        run: xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs first drive create-notes
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: phone-to-computer, path: /home/runner/shots}

@@ -115,12 +115,15 @@ export async function mount(root,ctx){
    await save(RECORDINGS,id,meta);captureJournal=await ctx.createCaptureJournal?.(id);const callbacks=attachCaptureCallbacks(null,id,captureJournal);await beginCapture({scope:recordingAudio.scope,id,docId:ctx.doc.id,sectionId:ctx.section.id,journal:captureJournal,consent:true,mode,preparedOnline,authorize:captureJournal?captureJournal.authorize:()=>audioContext(id,true),store:storage,...callbacks});
   }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});}catch{}throw e;}
  }
+ // An imported recording is copied to the person's own Drive like a new one. An old
+ // sync folder files its audio under a workspace of its own, which imports do not have.
+ const syncsAudio=()=>['google','microsoft'].includes(authority.binding?.provider);
  async function importAudio(file){aiStatus=await getMeetingAIStatus({signal});if(!aiStatus.ready||!selector.preferred)throw Error(aiStatus.reason||'Download Meeting AI first.');auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};if(ctx.isUpdateRequired?.())throw Error('Update required before importing');await assert(true);if(sessionList().some(s=>activeState(s.state)))throw Error('Stop the active recording before importing');
   const controller=new AbortController(),abort=()=>controller.abort(),cancelButton=button('Cancel import',abort);signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();wrap.prepend(cancelButton);
   let decoded,id,meta;
   try{decoded=file?await decodeMeetingImport(file,{signal:controller.signal,authorize:()=>assert(true)}):await selectNativeMeetingImport({scope,signal:controller.signal,authorize:()=>assert(true)});await assert(true);if(controller.signal.aborted)throw new DOMException('Import cancelled','AbortError');
-   id=uid();selected=id;meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:Math.round(decoded.duration*1000),mode:'imported',sources:['imported-recording'],syncAudio:false,engine:'local-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
-   await save(RECORDINGS,id,meta);await storeMeetingImport(decoded,{id,scope,store:storage,signal:controller.signal,authorize:()=>assert(true),onChunk,onProgress:p=>status.textContent='Importing local audio '+Math.round(p*100)+'%'});await save(RECORDINGS,id,{...meta,state:'stopped'});if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported private recording. Original stays unchanged.';
+   id=uid();selected=id;meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:Math.round(decoded.duration*1000),mode:'imported',sources:['imported-recording'],syncAudio:syncsAudio(),engine:'local-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
+   await save(RECORDINGS,id,meta);await storeMeetingImport(decoded,{id,scope,store:storage,signal:controller.signal,authorize:()=>assert(true),onChunk,onProgress:p=>status.textContent='Importing local audio '+Math.round(p*100)+'%'});await save(RECORDINGS,id,{...meta,state:'stopped'});if(meta.syncAudio)void syncAudio(id);if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported private recording. Original stays unchanged.';
   }catch(e){if(id&&meta&&!disposed&&!signal?.aborted)await save(RECORDINGS,id,{...meta,state:'interrupted',reason:'Partial import; completed audio retained. '+normalizeText(e.message,120)});throw e;}finally{await decoded?.close?.();signal?.removeEventListener('abort',abort);cancelButton.remove();}
  }
  async function importNativeAudio(){
@@ -128,14 +131,15 @@ export async function mount(root,ctx){
   const authorize=async()=>{if(ctx.isUpdateRequired?.())throw Error('Update required before importing');await assert(true);};
   aiStatus=await getMeetingAIStatus({signal});if(!aiStatus.ready||!selector.preferred)throw Error(aiStatus.reason||'Download Meeting AI first.');auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};
   await authorize();if(sessionList().some(s=>activeState(s.state)))throw Error('Finish the active recording or local processing before importing');
-  const id=uid(),chosen=await chooseNativeMeetingImport({scope,id,signal,authorize});if(!chosen.selected)return;
-  const meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,mode:'imported',sources:['imported-recording'],syncAudio:false,engine:'native-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
+  const synced=syncsAudio(),id=uid(),chosen=await chooseNativeMeetingImport({scope,id,signal,authorize});if(!chosen.selected)return;
+  const meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,mode:'imported',sources:['imported-recording'],syncAudio:synced,engine:'native-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
   const stop=button('Cancel import',()=>{stop.disabled=true;status.textContent='Stopping import; committed audio will be retained.';void chosen.stop().catch(report);});
   let journalStarted=false;
   try{
    await authorize();await save(RECORDINGS,id,meta);selected=id;wrap.prepend(stop);status.textContent='Opening selected local recording…';
    journalStarted=true;const result=await chosen.run({store:storage,onChunk:onImportedChunk,onProgress:p=>{if(!disposed)status.textContent=p.durationMs?'Importing local audio '+Math.round(p.fraction*100)+'%':'Opening selected local recording…';}});
    await authorize();await save(RECORDINGS,id,{...meta,state:result.state,elapsedMs:Number(result.elapsedMs)||0,reason:normalizeText(result.reason,160)});
+   if(meta.syncAudio)void syncAudio(id);
    if(result.state==='stopped'){if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported private recording. Original stays unchanged.';}
    else status.textContent=normalizeText(result.reason,160)||'Partial import; completed audio retained.';
   }catch(e){
@@ -271,8 +275,10 @@ export async function mount(root,ctx){
    row.append(button('▶ Play',()=>void play(row).catch(report)));
    if(ctx.canWrite()&&ctx.embedded!==true)row.append(button('Delete audio',()=>{if(globalThis.confirm('Delete this meeting’s audio everywhere? The transcript and summary stay.'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy}));
    const retry=audio.filter(s=>!isMeetingProcessing(scope,s.id)&&(!s.processing||s.processing.state==='failed'||s.processing.state==='complete'&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length||s.state==='interrupted'&&s.processing.state!=='complete'&&!s.processing.partialAccepted));
+   // A meeting recorded on a phone that cannot summarise: this device can, from the same transcript.
+   const last=audio.at(-1);if(!retry.length&&last&&writes()&&last.processing?.state==='complete'&&!get(SUMMARY,last.id)&&sortedRecords(records,TRANSCRIPT_BLOCKS,last.id).length&&!isMeetingProcessing(scope,last.id))retry.push(last);
    // A summary written by an earlier version can be written again from the same transcript.
-   const latest=audio.filter(s=>get(SUMMARY,s.id)?.schema>=2).sort((a,b)=>get(SUMMARY,b.id).generatedAt-get(SUMMARY,a.id).generatedAt)[0];if(!retry.length&&latest&&get(SUMMARY,latest.id).schema<SUMMARY_SCHEMA&&!isMeetingProcessing(scope,latest.id)&&aiStatus.ready&&ctx.canWrite())row.append(button('Update summary',()=>act(()=>transcribe(latest.id,selector.preferred)),{disabled:busy}));
+   const latest=audio.filter(s=>get(SUMMARY,s.id)?.schema>=2).sort((a,b)=>get(SUMMARY,b.id).generatedAt-get(SUMMARY,a.id).generatedAt)[0];if(!retry.length&&latest&&get(SUMMARY,latest.id).schema<SUMMARY_SCHEMA&&!isMeetingProcessing(scope,latest.id)&&aiStatus.ready&&writes()&&ctx.canWrite())row.append(button('Update summary',()=>act(()=>transcribe(latest.id,selector.preferred)),{disabled:busy}));
    if(retry.length&&aiStatus.ready&&ctx.canWrite())row.append(button('Create notes',()=>act(async()=>{for(const s of retry)await transcribe(s.id,selector.preferred);}),{disabled:busy}));
   }
   for(const s of parts)if(problem(s)||s.reason)row.append(el('span',problem(s)||s.reason,'muted'));
@@ -282,8 +288,12 @@ export async function mount(root,ctx){
  function transcriptLines(){const out=[];let at=0;for(const x of finished()){for(const b of sortedRecords(records,TRANSCRIPT_BLOCKS,x.id))out.push({atMs:at+b.startMs,text:b.text});at+=x.elapsedMs||0;}return out;}
  async function copyTranscript(){
   const lines=transcriptLines(),info=get(MEETING_INFO,HEADER)||{},read=info.read||{};
-  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Transcript copied. Paste it into Claude, copy the answer, then click Paste summary.';
+  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, with the instructions. Paste it into ChatGPT or Claude, copy the answer, then press Paste summary.';
  }
+  // What to do on a device that can record and transcribe but not summarise.
+ const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{const box=el('div',null,'meeting-help muted'),list=el('ol');
+  box.append(el('p','This device can record and write the transcript, but not the summary. '+(aiStatus.textReason||'')));
+  list.append(el('li','On a computer: open this notebook in Notebooks with the same Google Drive, then press Create notes.'),el('li','With ChatGPT or Claude: press Copy transcript and paste it there. What to do is already in the text. Copy the answer, then press Paste summary here.'));box.append(list);return box;};
  async function pasteSummary(){
   let text=await readClipboard();if(text===null){const box=el('textarea');box.rows=8;box.placeholder='Paste the summary here';box.setAttribute('aria-label','Summary to paste');text=await askPerson('Paste the summary',[box],[['Cancel',()=>null],['Use it',()=>box.value,true]]);if(text===null)return;}
   if(!text.trim()){status.textContent='Nothing is copied yet. Copy the summary first, then click Paste summary.';return;}
@@ -294,16 +304,16 @@ export async function mount(root,ctx){
    return filePasted(text,{generate,progress:p=>{status.textContent='Sorting the summary… '+(p.completed+1)+' of '+p.total;}});
   };
   // The local model is only opened when headings alone cannot settle it.
-  const needsModel=aiStatus.ready&&(/about this meeting/.test(doubt||'')||!/^\W*(key points|action items|open questions)\b/im.test(text));if(needsModel)status.textContent='Reading the summary…';
+  const needsModel=aiStatus.ready&&writes()&&(/about this meeting/.test(doubt||'')||!/^\W*(key points|action items|open questions)\b/im.test(text));if(needsModel)status.textContent='Reading the summary…';
   const lists=needsModel?await withMeetingText({signal},work).catch(e=>{if(signal?.aborted)throw e;return work(null);}):await work(null);if(!lists){status.textContent='';return;}
   if(!lists.keyPoints.length&&!lists.actions.length&&!lists.questions.length){status.textContent='No points were found in that text.';return;}
   await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,...lists});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
  }
  function renderSummary(){
   // The newest summary covers every part of the meeting.
-  const all=finished().map(s=>get(SUMMARY,s.id)).filter(x=>x?.schema>=2).sort((a,b)=>b.generatedAt-a.generatedAt).slice(0,1),paste=finished().length&&ctx.canWrite()?[button('Paste summary',()=>void act(pasteSummary),{disabled:busy})]:[];if(paste[0])paste[0].title='Fill these lists from a summary you copied, for example from Claude';
+  const all=finished().map(s=>get(SUMMARY,s.id)).filter(x=>x?.schema>=2).sort((a,b)=>b.generatedAt-a.generatedAt).slice(0,1),paste=finished().length&&ctx.canWrite()?[button('Paste summary',()=>void act(pasteSummary),{disabled:busy})]:[];if(paste[0])paste[0].title='Fill these lists from a summary you copied, for example from ChatGPT or Claude';
   const d=detail('Summary',true,...paste);
-  if(!all.length){d.append(el('p',sessionList().length?'The summary appears here when your notes are ready.':'Record a meeting to get a summary.','muted'));return d;}
+  if(!all.length){d.append(aiStatus.available&&!writes()?summaryHelp():el('p',sessionList().length?'The summary appears here when your notes are ready.':'Record a meeting to get a summary.','muted'));return d;}
   if(all.some(x=>x.partialAudio))d.append(el('p','Part of this recording is missing.','muted'));
   for(const [title,key,empty] of [['Key points','keyPoints','None.'],['Action items','actions','No action items.'],['Open questions','questions','No open questions.']]){
    const rows=all.flatMap(x=>x[key]||[]);d.append(el('h4',title));
@@ -313,7 +323,7 @@ export async function mount(root,ctx){
   return d;
  }
  function renderTranscript(){
-  const sessions=finished().map(s=>({s,blocks:sortedRecords(records,TRANSCRIPT_BLOCKS,s.id)})).filter(x=>x.blocks.length),copy=sessions.length?[button('Copy transcript',()=>void act(copyTranscript,{rendered:false}))]:[];if(copy[0])copy[0].title='Copy it with a short request, ready to paste into Claude';
+  const sessions=finished().map(s=>({s,blocks:sortedRecords(records,TRANSCRIPT_BLOCKS,s.id)})).filter(x=>x.blocks.length),copy=sessions.length?[button('Copy transcript',()=>void act(copyTranscript,{rendered:false}))]:[];if(copy[0])copy[0].title='Copy it with the instructions, ready to paste into ChatGPT or Claude';
   const d=detail('Transcript',false,...copy);
   if(!sessions.length){d.append(el('p',sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.','muted'));return d;}
   const text=el('div',null,'meeting-transcript'),offset=new Map();let elapsed=0;for(const s of finished()){offset.set(s.id,elapsed);elapsed+=s.elapsedMs||0;}

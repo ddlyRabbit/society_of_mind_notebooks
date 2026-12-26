@@ -30,16 +30,22 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=
   cancelled(signal);const speech=await getSpeech({enabled:true});cancelled(signal);const qwen=await getQwen({signal});cancelled(signal);
   const asrId=speech.preferred,asr=['native-thewhisper-turbo-q5_0','web-thewhisper-turbo-q5_0'].includes(asrId)&&speech.packs[asrId],asrBytes=safeBytes(asr?.bytes),qwenBytes=safeBytes(qwen?.bytes),textId=textModelId(qwen),modelIds=[...(asrId?[asrId]:[]),textId];
   const qwenAvailable=qwen?.available===true&&isTextModel(qwen.modelId)&&providerBuildQualified(qwen)&&qwenBytes>0&&typeof qwen.create==='function';
-  // No independent ASR download once the required Qwen runtime is unavailable.
-  if(!asr||!qwenAvailable)return {ready:false,available:false,requiredBytes:asrBytes&&qwenBytes?asrBytes+qwenBytes:null,installedBytes:0,reason:!asr?(speech?.reason||'The selected multilingual transcription model is not available on this device.'):qwen?.reason||'Qwen3.5 2B local inference is not verified on this device.',modelIds,verifiedModelIds:[],backend:asr?.backend||null,downloadRequired:false,speech,qwen,asrId};
+  // A device that cannot run the notes model still records and transcribes. The
+  // transcript is then summarised on a computer, or in ChatGPT or Claude.
+  if(asr&&asrBytes&&!qwenAvailable){
+   let engine,state;try{engine=speech.create(asrId,{signal});state=await engine.status(asrId,{verify});cancelled(signal);}finally{engine?.stop();}
+   const asrReady=state?.installed===true&&state?.verified===true;
+   return {ready:asrReady,available:true,textAvailable:false,textReason:/^That /.test(qwen?.reason||'')?qwen.reason:'That needs a computer with 5 GB of memory.',requiredBytes:asrBytes,installedBytes:asrReady?asrBytes:0,reason:asrReady?'The local speech model is verified.':'Download the speech model before recording.',modelIds:[asrId],verifiedModelIds:asrReady?[asrId]:[],backend:asr.backend,downloadRequired:!asrReady,speech,qwen,asrId,asrReady,qwenReady:false,asrBytes,qwenBytes:0};
+  }
+  if(!asr||!qwenAvailable)return {ready:false,available:false,requiredBytes:asrBytes&&qwenBytes?asrBytes+qwenBytes:null,installedBytes:0,reason:!asr?(speech?.reason||'This device cannot record meetings. That needs '+(['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())?'6':'5')+' GB of memory.'):qwen?.reason||'Qwen3.5 2B local inference is not verified on this device.',modelIds,verifiedModelIds:[],backend:asr?.backend||null,downloadRequired:false,speech,qwen,asrId};
   let a,q,asrStatus,qwenStatus;
   try{a=speech.create(asrId,{signal});asrStatus=await a.status(asrId,{verify});cancelled(signal);q=qwen.create({signal});qwenStatus=await q.status();cancelled(signal);}
   finally{a?.stop();q?.stop();}
   const asrReady=asrStatus?.installed===true&&asrStatus?.verified===true,qwenReady=qwenStatus?.installed===true&&qwenStatus?.verified===true&&qwenStatus?.modelId===textId;
   const installedBytes=(asrReady?asrBytes:0)+(qwenReady?qwenBytes:0),requiredBytes=asrBytes+qwenBytes,ready=asrReady&&qwenReady;
-  return {ready,available:true,requiredBytes,installedBytes,reason:ready?'Both required local models are verified.':'Download the complete Meeting AI pack before recording.',modelIds,verifiedModelIds:[...(asrReady?[asrId]:[]),...(qwenReady?[textId]:[])],backend:asr.backend+' + '+qwen.backend,downloadRequired:!ready,speech,qwen,asrId,asrReady,qwenReady,asrBytes,qwenBytes};
+  return {ready,available:true,textAvailable:true,requiredBytes,installedBytes,reason:ready?'Both required local models are verified.':'Download the complete Meeting AI pack before recording.',modelIds,verifiedModelIds:[...(asrReady?[asrId]:[]),...(qwenReady?[textId]:[])],backend:asr.backend+' + '+qwen.backend,downloadRequired:!ready,speech,qwen,asrId,asrReady,qwenReady,asrBytes,qwenBytes};
  }
- function publicStatus(s){const {speech,qwen,asrId,asrReady,qwenReady,asrBytes,qwenBytes,...p}=s;return {...p,runtimeBytes:p.available&&(p.backend||'').includes('web')?MEETING_WEB_RUNTIME_BYTES:0,requiredModelIds:[SELECTED_TRANSCRIPTION_FAMILY,textModelId(qwen)]};}
+ function publicStatus(s){const {speech,qwen,asrId,asrReady,qwenReady,asrBytes,qwenBytes,...p}=s;return {...p,runtimeBytes:p.available&&(p.backend||'').includes('web')?MEETING_WEB_RUNTIME_BYTES:0,requiredModelIds:[SELECTED_TRANSCRIPTION_FAMILY,...(p.textAvailable===false?[]:[textModelId(qwen)])]};}
  async function status(options){try{return publicStatus(await inspect(options));}catch(e){if(options?.signal?.aborted)throw e;return {ready:false,available:false,requiredBytes:0,installedBytes:0,reason:'Local Meeting AI status could not be verified: '+String(e.message||e).slice(0,140),modelIds:[REQUIRED_QWEN_MODEL],requiredModelIds:[SELECTED_TRANSCRIPTION_FAMILY,REQUIRED_QWEN_MODEL],verifiedModelIds:[],backend:null,downloadRequired:false};}}
  async function install({signal,onProgress}={}){
   if(installing)throw Error('Meeting AI setup already in progress');installing=true;
@@ -52,12 +58,12 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=
    }
    let completed=s.installedBytes;reportProgress(onProgress,{loaded:completed,total:s.requiredBytes,stage:'Checking local models'});
    if(!s.asrReady){const a=s.speech.create(s.asrId,{signal});try{await a.install(s.asrId,p=>reportProgress(onProgress,{loaded:completed+Math.min(s.asrBytes,safeBytes(p.loaded)),total:s.requiredBytes,stage:'Downloading transcription model'}));cancelled(signal);const v=await a.status(s.asrId,{verify:true});if(v?.installed!==true||v.verified!==true)throw Error('Transcription model verification failed.');completed+=s.asrBytes;}finally{a.stop();}}
-   if(!s.qwenReady){const q=s.qwen.create({signal});try{await q.install(p=>reportProgress(onProgress,{loaded:completed+Math.min(s.qwenBytes,safeBytes(p.loaded)),total:s.requiredBytes,stage:'Downloading '+TEXT_MODELS[s.qwen.modelId].name}));cancelled(signal);const v=await q.status();if(!v?.installed||v.verified!==true||v.modelId!==s.qwen.modelId)throw Error(TEXT_MODELS[s.qwen.modelId].name+' local inference verification failed.');}finally{q.stop();}}
-   cancelled(signal);const final=await inspect({signal,verify:true});if(!final.ready)throw Error('Both Meeting AI models must be verified before creation.');reportProgress(onProgress,{loaded:final.requiredBytes,total:final.requiredBytes,stage:'Required local models verified'});return publicStatus(final);
+   if(s.textAvailable!==false&&!s.qwenReady){const q=s.qwen.create({signal});try{await q.install(p=>reportProgress(onProgress,{loaded:completed+Math.min(s.qwenBytes,safeBytes(p.loaded)),total:s.requiredBytes,stage:'Downloading '+TEXT_MODELS[s.qwen.modelId].name}));cancelled(signal);const v=await q.status();if(!v?.installed||v.verified!==true||v.modelId!==s.qwen.modelId)throw Error(TEXT_MODELS[s.qwen.modelId].name+' local inference verification failed.');}finally{q.stop();}}
+   cancelled(signal);const final=await inspect({signal,verify:true});if(!final.ready)throw Error('The meeting models must be verified before use.');reportProgress(onProgress,{loaded:final.requiredBytes,total:final.requiredBytes,stage:'Required local models verified'});return publicStatus(final);
   }finally{installing=false;}
  }
  async function summarize({rows,signal,check=()=>true,progress=()=>{},checkpoint=()=>{}}={}){
-  const s=await inspect({signal,verify:true});cancelled(signal);if(!s.ready)throw Error(s.reason||'Meeting AI is not verified on this device.');
+  const s=await inspect({signal,verify:true});cancelled(signal);if(!s.ready||s.textAvailable===false)throw Error(s.textReason||s.reason||'Meeting AI is not verified on this device.');
   const q=s.qwen.create({signal});try{
    if(typeof q.selectSources!=='function')throw Error('Verified Qwen3.5 2B selection interface unavailable');
    return await selectQwenEvidence({rows,check:async()=>{cancelled(signal);return check();},progress,checkpoint,selectBatch:async entries=>{const r=await q.selectSources(entries);cancelled(signal);return r;}});
@@ -65,7 +71,7 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=
  }
  /** Open the verified text model once for a whole transcript + summary run. */
  async function withText({signal}={},work){
-  const s=await inspect({signal,verify:true});cancelled(signal);if(!s.ready)throw Error(s.reason||'Meeting AI is not ready on this device.');
+  const s=await inspect({signal,verify:true});cancelled(signal);if(!s.ready||s.textAvailable===false)throw Error(s.textReason||s.reason||'Meeting AI is not ready on this device.');
   let q=s.qwen.create({signal});if(typeof q.generate!=='function'){q.stop();throw Error('This device cannot write meeting notes yet.');}
   try{return await work(async request=>{cancelled(signal);const text=await q.generate(request);cancelled(signal);return text;});}finally{q.stop();}
  }
