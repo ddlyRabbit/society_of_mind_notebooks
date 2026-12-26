@@ -150,8 +150,10 @@ jobs:
       - name: Handwriting to text with Gemma 4
         run: node tests/android-journey.cjs install handwriting
       - name: A recording becomes a transcript and notes
+        if: ${{ !cancelled() }}
         run: node tests/android-journey.cjs meeting restart reopen
       - name: The same without any internet
+        if: ${{ !cancelled() }}
         run: node tests/android-journey.cjs offline restart kept reopen handwriting-again
       - if: always()
         run: bash tests/android-emulator.sh stop

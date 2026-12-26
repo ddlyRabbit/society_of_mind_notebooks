@@ -113,8 +113,10 @@ jobs:
       - name: Handwriting to text, with the real reader
         run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs handwriting
       - name: A recording becomes a transcript and notes, with the real models
+        if: ${{ !cancelled() }}
         run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs meeting reopen
       - name: The same without any internet
+        if: ${{ !cancelled() }}
         run: |
           sudo unshare -n -- sudo -u "$USER" --preserve-env=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO env "PATH=$PATH" HOME="$HOME" bash -c \
             "cd desktop && ! curl -sm 5 https://github.com >/dev/null && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs reopen handwriting-again"
