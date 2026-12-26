@@ -47,7 +47,7 @@ summary is made by copying the transcript into ChatGPT or Claude.
 
 ## Different from the real app
 
-- Google Drive appears once the test copy has its own Google client. See google-iphone.md.
+- Google Drive uses the test copy's own Google client, for the ID `co.societyofmind.notebooks.test`. If Apple says that this ID is taken, the command adds your team's ID to it and Google Drive stays hidden.
 
 ## Not tested yet
 
