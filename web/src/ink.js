@@ -137,10 +137,26 @@ export async function decodeOps(data){
 // Legacy 'pen' uses its original pressure response; newer pen styles share the same
 // normalized geometry and exact binary coordinate format.
 export const nibWidth=(s,p)=>s.width*(s.tool==='ballpoint'?.85+.3*p.pressure:s.tool==='fountain'?.2+1.75*Math.pow(p.pressure,1.15):s.tool==='pencil'?.45+.8*p.pressure:s.tool==='marker'||s.tool==='highlighter'?1:Math.max(.2,p.pressure*1.5));
+// Learn's annotation pen: a round nib at every sample joined by tapered sides,
+// filled once so joins stay solid.
+function fillNib(ctx,pts,radius,width,height){
+ let last=null;ctx.beginPath();
+ for(const p of pts){const x=p.x*width,y=p.y*height,r=radius(p);
+  ctx.moveTo(x+r,y);for(let j=1;j<12;j++){const a=j*Math.PI/6;ctx.lineTo(x+r*Math.cos(a),y+r*Math.sin(a));}ctx.closePath();
+  if(last){const a=Math.atan2(y-last.y,x-last.x),dx=Math.sin(a),dy=-Math.cos(a);ctx.moveTo(last.x+last.r*dx,last.y+last.r*dy);ctx.lineTo(x+r*dx,y+r*dy);ctx.lineTo(x-r*dx,y-r*dy);ctx.lineTo(last.x-last.r*dx,last.y-last.r*dy);ctx.closePath();}
+  last={x,y,r};
+ }ctx.fill();
+}
+// Learn draws a 1.8 pt line whose nib is 0.4 + 1.2 × pressure (mouse and touch:
+// exactly 1). The stored pressure makes the existing 1.5 × pressure pen format
+// produce that same width on every device.
+export const PEN_POINTS=1.8,MARKER_POINTS=14;
+export const penStroke=(e,pageSize)=>({width:PEN_POINTS*1.6/1.5/pageSize,pressure:e.pointerType==='pen'?(.4+1.2*Math.max(0,Math.min(1,e.pressure||0)))/1.6:1/1.6});
 export function renderInk(ctx,strokes,width,height){
  const dim=Math.min(width,height);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';for(const s of strokes){const pts=s.points;if(!pts.length)continue;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.globalAlpha=s.tool==='highlighter'?.30:s.tool==='marker'?.68:s.tool==='pencil'?.72:1;const penWidth=p=>Math.max(.5,nibWidth(s,p)*dim);
  // A continuous path avoids alpha accumulation at translucent marker/highlighter joints.
  if(s.tool==='highlighter'||s.tool==='marker'){ctx.lineWidth=Math.max(.5,s.width*dim);ctx.beginPath();ctx.moveTo(pts[0].x*width,pts[0].y*height);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*width,pts[i].y*height);if(pts.length===1)ctx.lineTo(pts[0].x*width+.001,pts[0].y*height);ctx.stroke();continue;}
+ if(s.tool==='pen'&&s.nonHandwriting!==true){fillNib(ctx,pts,p=>penWidth(p)/2,width,height);continue;}
  if(pts.length===1){ctx.beginPath();ctx.arc(pts[0].x*width,pts[0].y*height,penWidth(pts[0])/2,0,Math.PI*2);ctx.fill();continue;}
  // Pressure-sensitive styles use the original measured samples with no random texture,
  // keeping re-rendering and exported PDF geometry deterministic across devices.

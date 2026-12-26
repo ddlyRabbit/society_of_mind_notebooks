@@ -556,6 +556,18 @@ public class WorkspaceNative extends Plugin {
         for(Map.Entry<String,PreparedExport> entry:preparedExports.entrySet())if(preparedExports.remove(entry.getKey(),entry.getValue()))entry.getValue().discard();
     }
     private boolean validExportScope(String scope){return scope!=null&&scope.matches("[A-Za-z0-9_-]{16,128}");}
+    // Text only, and only when the person taps Paste summary.
+    @PluginMethod public void readClipboard(PluginCall call){
+        getActivity().runOnUiThread(()->{
+            try{
+                android.content.ClipboardManager manager=(android.content.ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                android.content.ClipData data=manager==null?null:manager.getPrimaryClip();
+                CharSequence value=data==null||data.getItemCount()==0?null:data.getItemAt(0).coerceToText(getContext());
+                String text=value==null?"":value.toString();
+                JSObject out=new JSObject();out.put("text",text.length()>200000?text.substring(0,200000):text);call.resolve(out);
+            }catch(Exception e){call.reject("Could not read the clipboard");}
+        });
+    }
     @PluginMethod public void shareTransfer(PluginCall call){call.reject("Update Notebooks to use protected export");}
     @PluginMethod public void prepareTransferExport(PluginCall call){
         String scope=call.getString("scope");long epoch=exportEpoch.get();

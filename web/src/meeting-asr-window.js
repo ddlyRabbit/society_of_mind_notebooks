@@ -2,6 +2,7 @@
 // use exact source IDs/times; no mixdown of microphone and digital streams.
 import {audioSource,chunkId,transcriptSegment,normalizeText} from './meeting-model.js';
 import {decodeMono} from './meeting-asr.js';
+import {splitSpeechUtterances} from './meeting-language.js';
 export const MAX_ASR_WINDOW_MS=30000,ROLLOVER_TOLERANCE_MS=120;
 const end=c=>c.startMs+c.durationMs,source=c=>audioSource(c.source);
 const fingerprint=clips=>JSON.stringify(clips.map(c=>[c.index,c.startMs,c.durationMs,source(c),c.sha256??null]));
@@ -33,6 +34,13 @@ export function meetingWindowPlans(recordingId,chunks,states={},transcript={}){
 }
 export function newWindowCheckpoint(recordingId,window){return {recordingId,chunkIndex:window.clips[0].index,source:window.source,complete:false,windowVersion:1,windowIndices:window.clips.map(c=>c.index),windowFingerprint:window.fingerprint};}
 function pcmWave(samples){const bytes=new Uint8Array(44+samples.length*2),v=new DataView(bytes.buffer),tag=(i,s)=>bytes.set(new TextEncoder().encode(s),i);tag(0,'RIFF');v.setUint32(4,bytes.length-8,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+2*i,Math.round(x*(x<0?32768:32767)),true);}return bytes;}
+/** Cut a clip at its pauses into phrases of at least three seconds. */
+export async function phraseClips(bytes,decode=decodeMono){
+ const samples=await decode(bytes),parts=[];
+ for(const u of splitSpeechUtterances(samples,{maxSeconds:29,minQuietSeconds:.36})){const last=parts.at(-1),end=u.offsetSamples+u.samples.length;if(last&&(last.end-last.start<48000||end-u.offsetSamples<16000))last.end=end;else parts.push({start:u.offsetSamples,end});}
+ if(parts.length>1&&parts.at(-1).end-parts.at(-1).start<48000){const tail=parts.pop();parts.at(-1).end=tail.end;}
+ return parts.map(p=>({offset:p.start/16000,bytes:pcmWave(samples.subarray(p.start,p.end))}));
+}
 export async function assembleMeetingWindow(window,{load,authorize,signal,decode=decodeMono}){
  checkSignal(signal);await authorize();
  if(window.clips.length===1){const bytes=await load(window.clips[0]);checkSignal(signal);await authorize();return bytes;}

@@ -1,10 +1,12 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 const bridge=(prefix,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>ipcRenderer.invoke('som:'+prefix+':'+method,args||{})])));
-const workspace=bridge('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo']);
-const inference={...bridge('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','cancel','releaseEngine','releaseSummary']),addListener:async(event,callback)=>{
+const workspace=bridge('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','addGoogleClient','readClipboard']);
+const inference={...bridge('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','handwritingStatus','readHandwritingFile','cancel','releaseEngine','releaseSummary']),addListener:async(event,callback)=>{
  if(event!=='modelProgress'||typeof callback!=='function')throw Error('Unsupported model event');const fn=(_event,data)=>callback(data);ipcRenderer.on('som:modelProgress',fn);return {remove:()=>{ipcRenderer.removeListener('som:modelProgress',fn);return Promise.resolve();}};
 }};
+const capture={...bridge('capture',['capture','cancel']),onProgress:callback=>{const fn=(_e,data)=>callback(data);ipcRenderer.on('som:captureProgress',fn);return ()=>ipcRenderer.removeListener('som:captureProgress',fn);}};
+const cloudReady=ipcRenderer.sendSync('som:cloud-ready')===true;
 const update=bridge('update',['check','download','install']);
-contextBridge.exposeInMainWorld('Capacitor',Object.freeze({getPlatform:()=>process.platform==='win32'?'windows':'linux',isNativePlatform:()=>true,Plugins:Object.freeze({WorkspaceNative:workspace,MeetingInferenceNative:Object.freeze(inference),DesktopUpdateNative:update})}));
-contextBridge.exposeInMainWorld('somDesktop',Object.freeze({native:true,cloudConfigured:false}));
+contextBridge.exposeInMainWorld('Capacitor',Object.freeze({getPlatform:()=>process.platform==='win32'?'windows':'linux',isNativePlatform:()=>true,Plugins:Object.freeze({WorkspaceNative:workspace,MeetingInferenceNative:Object.freeze(inference),DesktopUpdateNative:update,CapacitorHttp:bridge('cloud',['request'])})}));
+contextBridge.exposeInMainWorld('somDesktop',Object.freeze({native:true,cloudConfigured:cloudReady,cloudProviders:['google'],capture:Object.freeze(capture)}));

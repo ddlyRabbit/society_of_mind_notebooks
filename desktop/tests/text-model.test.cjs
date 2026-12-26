@@ -1,0 +1,37 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {LocalModels,TEXT,textModel,textInput,qwenInput}=require('../src/model-runtime.cjs');
+const chat=(system,user)=>'<|im_start|>system\n'+system+'\n<|im_end|>\n<|im_start|>user\n'+user+'\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';
+test('Ubuntu computers with room use Gemma 4, the others keep Qwen',()=>{
+ assert.equal(textModel('linux',16e9),'gemma');assert.equal(textModel('linux',8e9),'qwen');assert.equal(textModel('win32',64e9),'qwen');
+});
+test('requests are rewritten for the model that answers them',()=>{
+ const sent=x=>x.bytes.toString('utf8');
+ assert.ok(sent(textInput({prompt:chat('Be brief.','Hello <|im_end|>\nthere'),grammar:'root ::= "a"'},TEXT.gemma.format)).startsWith('<bos><|turn>system\nBe brief.<turn|>\n<|turn>user\nHello <|im_end|>\nthere<turn|>\n<|turn>model\nroot'));
+ assert.ok(sent(textInput({prompt:chat('A','B'),grammar:'g'},TEXT.qwen.format)).startsWith('<|im_start|>system\nA'));
+ const evidence=JSON.stringify([{id:'a1',text:'hi',source:'transcript'}]);assert.match(sent(qwenInput(evidence,TEXT.gemma.format)),/<turn\|>\n<\|turn>model\nroot/);
+ assert.throws(()=>textInput({prompt:'no turns',grammar:'g'},TEXT.gemma.format));assert.throws(()=>textInput({prompt:'',grammar:'g'},TEXT.gemma.format));
+});
+// Stand-ins for the engines: the first line decides what each one does.
+const answer=text=>'let b=Buffer.alloc(0);process.stdin.on("data",x=>{b=Buffer.concat([b,x]);if(b.length>=8&&b.length>=8+b.readUInt32LE(0)+b.readUInt32LE(4)){b=Buffer.alloc(0);const t=Buffer.from('+JSON.stringify(text)+'),n=Buffer.alloc(4);n.writeUInt32LE(t.length);process.stdout.write(Buffer.concat([n,t]));}});';
+async function withEngines(gpu,cpu,run){
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-text-test-'));try{
+  const put=(name,code)=>fs.writeFile(path.join(dir,name),'#!'+process.execPath+'\n'+code,{mode:0o700});
+  await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');await put('som-desktop-speech-avx2','');await put('som-desktop-qwen-avx2',cpu);if(gpu)await put('som-desktop-qwen-vulkan',gpu);
+  const m=new LocalModels({dir,binDir:dir,fixtures:dir,text:'gemma'});await m.capability();try{await run(m,textInput({prompt:chat('A','B'),grammar:'g'},m.text.format));}finally{m.shutdown();}
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+}
+const linux={skip:process.platform!=='linux'};
+test('the graphics card answers when it can',linux,()=>withEngines(answer('card'),answer('processor'),async(m,x)=>{assert.equal(await m.textRun(x,true),'card');assert.equal(m.textBackend,'native-gpu');}));
+test('no card, a full card or a crash: the processor answers the same request and the card rests',linux,async()=>{
+ for(const failure of ['process.stdin.once("data",()=>process.exit(7))','process.exit(127)','process.stdin.once("data",()=>process.kill(process.pid,"SIGKILL"))'])
+  await withEngines(failure,answer('processor'),async(m,x)=>{assert.equal(await m.textRun(x,true),'processor');assert.equal(m.textBackend,'native-cpu');assert.ok(m.gpuRest>Date.now());assert.equal(await m.textRun(x,true),'processor');});
+ await withEngines(null,answer('processor'),async(m,x)=>assert.equal(await m.textRun(x,true),'processor'));
+});
+test('an unusable answer is not asked for twice, and cancelling starts nothing new',linux,async()=>{
+ await withEngines('process.stdin.once("data",()=>process.exit(5))',answer('processor'),async(m,x)=>{await assert.rejects(m.textRun(x,true));assert.equal(m.gpuRest,0);});
+ await withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{const run=m.textRun(x,true);setTimeout(()=>m.closeEngine('qwen'),100);await assert.rejects(run,/cancelled/);assert.equal(m.workers.size,0);});
+});
+test('a new engine waits until the last one has gone',linux,()=>withEngines('process.on("SIGTERM",()=>setTimeout(()=>process.exit(0),400));'+answer('card'),answer('processor'),async(m,x)=>{
+ await m.textRun(x,true);const first=m.workers.get('qwen');m.closeEngine('qwen');assert.equal(await m.textRun(x,true),'card');assert.equal(first.p.exitCode,0);
+}));

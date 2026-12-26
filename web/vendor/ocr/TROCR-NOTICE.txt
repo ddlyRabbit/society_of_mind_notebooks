@@ -1,0 +1,15 @@
+TrOCR-small handwritten (handwriting in meeting notes, search and page cleanup)
+Model: microsoft/trocr-small-handwritten (Li et al., "TrOCR: Transformer-based
+Optical Character Recognition with Pre-trained Models", arXiv:2109.10282),
+fine-tuned by Microsoft on the IAM handwriting database.
+ONNX export used: https://huggingface.co/Xenova/trocr-small-handwritten
+pinned revision 02bea33ca09a70e2e2d91140a7e6e1a729606a5b (fp32 files):
+  onnx/encoder_model.onnx        SHA-256 f6a2c3ac23a426c85f8557f2763bf39cce7eeacf3004563762e023050ddc1fd9
+  onnx/decoder_model_merged.onnx SHA-256 49fc7f6f988514911b8a8ba11c6443bcf0e541f585c7c8c3093df5e737d3960e
+  tokenizer.json                 SHA-256 68bcb5468c854362a615f3d2ff6a5e4091a85f4c8198993ed9a30afe0b143737
+Licence: the TrOCR code (microsoft/unilm) is MIT. The trocr-small-handwritten
+model card declares no licence, and IAM is distributed for non-commercial
+research. Review both before commercial distribution.
+Model weights are not distributed with the app; they are downloaded directly
+from the URLs above only after explicit consent and are SHA-256 verified.
+ONNX Runtime Web v1.22.0: see NOTICE.txt and ONNX-LICENSE.txt.

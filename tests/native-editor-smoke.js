@@ -86,7 +86,7 @@ async function nativeEditorSmoke(){
    // Actual Android WebView automatic English route (native ML Kit is already
    // installed above). Observe real original-fetch calls, never mock model bytes.
    phase('android-local-model-ui');
-   const local=await import(new URL('./local-ocr.mjs',document.baseURI).href),{ASSETS}=await import(new URL('./local-ocr-assets.mjs',document.baseURI).href);
+   const local=await import(new URL('./trocr.mjs',document.baseURI).href),{ASSETS}=await import(new URL('./trocr-assets.mjs',document.baseURI).href);
    check(local.canLocalOCR(),'Android WebView does not support the qualified local OCR runtime');
    check(!(await local.modelReady()),'Disposable emulator unexpectedly has the private model cached');
    const savedFetch=window.CapacitorWebFetch;check(typeof savedFetch==='function','Original Capacitor browser fetch missing');

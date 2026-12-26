@@ -3,15 +3,13 @@ on:
   pull_request:
     branches: [main, dot/integrated-store-notebooks]
     paths:
-      - 'web/local-ocr*.mjs'
+      - 'web/trocr*.mjs'
       - 'web/vendor/ocr/**'
       - 'web/src/page-cleanup.js'
       - 'web/src/handwriting.js'
       - 'web/src/app.js'
       - 'web/src/search-*.js'
-      - 'tests/search-real-ocr-browser.py'
-      - 'tests/real-local-ocr-browser.py'
-      - 'tests/local-ocr-robustness.py'
+      - 'tests/trocr-browser.cjs'
       - '.github/workflows/local-ocr-checks.yml'
   workflow_dispatch:
 permissions:
@@ -20,30 +18,32 @@ concurrency:
   group: local-ocr-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  real-local-ocr:
+  trocr-model:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: '3.12'
-      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
-      - name: Download public immutable model fixtures, no user data or signing secrets
+          node-version: '22'
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Download the pinned public model files
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/local-ocr"
-          curl --fail --location --retry 3 --max-time 120 'https://huggingface.co/PleIAs/Pleias-OCR/resolve/62cdc1b3e666d80e03c27183315808670ab22a9c/onnx/rec_hw_latin.onnx' -o "$RUNNER_TEMP/local-ocr/inference.onnx"
-          curl --fail --location --retry 3 --max-time 120 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm' -o "$RUNNER_TEMP/local-ocr/ort-wasm-simd-threaded.wasm"
-          cd "$RUNNER_TEMP/local-ocr"
-          echo 'aac8821e08f16c465e492ca8c74e2a19ef1a99d6713c1f4f8fe90b3303aeb87f  inference.onnx' | sha256sum -c -
-          echo '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4  ort-wasm-simd-threaded.wasm' | sha256sum -c -
-      - name: Real notebook UI OCR, exact source IDs and cached repeat
-        run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/real-local-ocr-browser.py
-      - name: Real model robustness across handwriting and punctuation variations
-        run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/local-ocr-robustness.py
-
-      - name: Real local handwritten search without changing ink
-        run: SOM_OCR_ASSET_DIR="$RUNNER_TEMP/local-ocr" python tests/search-real-ocr-browser.py
+          mkdir -p "$RUNNER_TEMP/trocr" && cd "$RUNNER_TEMP/trocr"
+          base='https://huggingface.co/Xenova/trocr-small-handwritten/resolve/02bea33ca09a70e2e2d91140a7e6e1a729606a5b'
+          get(){ curl --fail --location --retry 3 --max-time 600 "$1" -o "$2"; }
+          get "$base/onnx/encoder_model.onnx" encoder_model.onnx
+          get "$base/onnx/decoder_model_merged.onnx" decoder_model_merged.onnx
+          get "$base/tokenizer.json" tokenizer.json
+          get 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm' ort-wasm-simd-threaded.wasm
+          sha256sum -c - <<'SUMS'
+          f6a2c3ac23a426c85f8557f2763bf39cce7eeacf3004563762e023050ddc1fd9  encoder_model.onnx
+          49fc7f6f988514911b8a8ba11c6443bcf0e541f585c7c8c3093df5e737d3960e  decoder_model_merged.onnx
+          68bcb5468c854362a615f3d2ff6a5e4091a85f4c8198993ed9a30afe0b143737  tokenizer.json
+          71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4  ort-wasm-simd-threaded.wasm
+          SUMS
+      - name: Real model in Chromium
+        run: TROCR_MODEL_FIXTURES="$RUNNER_TEMP/trocr" node tests/trocr-browser.cjs

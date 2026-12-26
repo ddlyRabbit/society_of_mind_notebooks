@@ -5,11 +5,12 @@ import {readFileSync,writeFileSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GGML_BROWSER_ENABLED,GGML_WEBGPU_RELEASE_VERIFIED} from '../web/src/meeting-ggml-model.js';
-import {NEMOTRON_BROWSER_ENABLED} from '../web/src/meeting-diarization-model.js';
+// Optional: the browser speaker model is not part of every branch.
+const {NEMOTRON_BROWSER_ENABLED=false}=await import('../web/src/meeting-diarization-model.js').catch(error=>{if(error.code==='ERR_MODULE_NOT_FOUND')return {};throw error;});
 const root=fileURLToPath(new URL('../web/',import.meta.url));
 const output=join(root,'notebooks-sw-assets.js');
 const fixed=['index.html','style.css','pwa.css','notebooks.webmanifest','notebooks-192.png','notebooks-512.png',
- 'native-pencil-host.js','local-ocr.mjs','local-ocr-assets.mjs','local-ocr-worker.mjs','local-ocr-ctc.mjs'];
+ 'native-pencil-host.js','trocr.mjs','trocr-assets.mjs','trocr-worker.mjs','page-cleanup.mjs'];
 const allowed=/^(?:src\/(?:[\w.-]+\.(?:js|mjs|txt|css)|vendor\/noble-hashes\/(?:sha2\.js|_md\.js|_u64\.js|utils\.js|LICENSE))|fonts\/[\w.-]+\.(?:ttf|txt)|meeting-runtime-notices\/[\w.-]+\.txt|vendor\/(?:pdfjs\/[\w.-]+|ocr\/[\w.-]+|[\w.-]+\.(?:png|mjs|md)))$/;
 const optionalAuthBundles=new Set(['vendor/msal-browser-5.32.0.mjs','vendor/msal-redirect-bridge-5.32.0.mjs']);
 const files=[...fixed,...readdirSync(root,{recursive:true}).filter(p=>allowed.test(p)&&!optionalAuthBundles.has(p)&&statSync(join(root,p)).isFile())].sort();

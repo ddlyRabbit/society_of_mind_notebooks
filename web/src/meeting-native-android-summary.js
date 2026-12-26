@@ -55,6 +55,7 @@ export class AndroidQwenSummary {
  async status(){return this.validateStatus(await this.request('status'));}
  async install(progress){const status=this.validateStatus(await this.request('install',{confirmed:true},3600000,progress));if(!status.installed)throw Error('Native model integrity or grounded self-test did not pass');return status;}
  async selectSources(entries){const rows=validateAndroidQwenEvidence(entries);return validateAndroidQwenSelection(await this.request('selectSources',{entries:rows}),rows);}
+ async generate({prompt,grammar}){const r=await this.request('generate',{prompt,grammar});if(r?.modelId!==MODEL||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable');return r.text;}
  stop(error=Error('Local Qwen cancelled')){
   if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);
   this.pending?.finish(error);Promise.resolve().then(()=>this.api.close({session:this.session})).catch(()=>{});

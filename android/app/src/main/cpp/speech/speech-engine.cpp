@@ -81,7 +81,7 @@ bool gpu_compiled(){
 #endif
 }
 Engine::Engine(const std::string& path,const std::string& vadPath,int threads,bool request_gpu)
- :threads_(std::clamp(threads,1,6)),gpu_(request_gpu&&gpu_compiled()),model_path_(path){
+ :threads_(std::clamp(threads,1,16)),gpu_(request_gpu&&gpu_compiled()),model_path_(path){
  whisper_log_set(quiet_log,nullptr);
  auto params=whisper_vad_default_context_params();params.n_threads=1;params.use_gpu=false;
  vad_=whisper_vad_init_from_file_with_params(vadPath.c_str(),params);

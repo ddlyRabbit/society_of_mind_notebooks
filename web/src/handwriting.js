@@ -1,19 +1,9 @@
+import {ensureFonts} from './fonts.js';
 // Optional on-device transcription; no note content leaves the device for OCR.
 // Original strokes are never changed here. The caller reviews the text and inserts an editable copy.
 export const HANDWRITING_FONT = 'Caveat';
 export const HANDWRITING_FONT_FAMILY = 'Caveat, cursive';
-let fontPromise;
-export function ensureHandwritingFont() {
-  if (!globalThis.document?.fonts || !globalThis.FontFace) return Promise.resolve(false);
-  if (!fontPromise) {
-    fontPromise = Promise.all([
-      new FontFace(HANDWRITING_FONT, 'url("' + new URL('../fonts/Caveat-Regular.ttf',import.meta.url).href + '")', {weight:'400'}).load(),
-      new FontFace(HANDWRITING_FONT, 'url("' + new URL('../fonts/Caveat-Bold.ttf',import.meta.url).href + '")', {weight:'700'}).load()
-    ]).then(faces => { for (const face of faces) document.fonts.add(face); return true; })
-      .catch(() => { fontPromise = null; return false; });
-  }
-  return fontPromise;
-}
+export const ensureHandwritingFont=()=>ensureFonts(['handwriting']);
 const bridgeDefault=()=>globalThis.Capacitor?.Plugins?.HandwritingNative;
 const lang=value=>{ const s=String(value||'en-US'); if(!/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,3}$/.test(s))throw Error('Invalid handwriting language');return s;};
 const MAX_STROKES=1600, MAX_POINTS=100000;

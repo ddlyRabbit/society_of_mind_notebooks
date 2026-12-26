@@ -1,7 +1,7 @@
 import {hasMeetingAudio,createEditableArchive,importEditableArchive,recoverInterruptedArchives} from './editable-archive.js';
 import {shareOutput,exportResultMessage} from './share-output.js';
 import {MAX_ARCHIVE_BYTES} from './stored-zip.js';
-export function createReliabilityUI({library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent,openDoc,getCurrent,scheduleSync,refreshCurrent,canRead=async()=>true,unlock=null,assertDocAccess=async()=>{}}){
+export function createReliabilityUI({hiddenDoc=()=>false,library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent,openDoc,getCurrent,scheduleSync,refreshCurrent,canRead=async()=>true,unlock=null,assertDocAccess=async()=>{}}){
  let task=null;void recoverInterruptedArchives({library,ink}).catch(()=>{});
  // Snapshot scope, then recheck after every async phase and before exposing data.
  async function authority(doc){
@@ -17,7 +17,7 @@ export function createReliabilityUI({library,ink,sync,cloud,embedded,modal,close
  const stop=()=>{task?.abort();task=null;};
  async function progressTask(title,run,done){stop();const controller=new AbortController();task=controller;const p=el('p','Preparing…',{role:'status'});modal(title,p,actions(button('Cancel',()=>{controller.abort();close();})));try{const value=await run(controller.signal,(i,n)=>{if(task===controller)p.textContent=n?'Processed '+i+' of '+n:'Preparing…';});if(!controller.signal.aborted&&task===controller){close();await done(value);}}finally{if(task===controller)task=null;}}
  async function showTrash(){
-  const candidates=await library.list({includeTrashed:true}),body=el('div');let count=0;
+  const candidates=(await library.list({includeTrashed:true})).filter(d=>!hiddenDoc(d)),body=el('div');let count=0;
   body.append(el('p','Recover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.',{class:'muted'}));
   for(const doc of candidates){if(!doc.trashed&&!doc.trashPages?.length&&!doc.trashReferences?.length)continue;try{await authority(doc);}catch{continue;}if(!await canRead(doc.id)){count++;const locked=el('div',undefined,{class:'storage-row'});locked.append(el('strong','Locked item in Trash'),el('p','Unlock this notebook to restore or export it.',{class:'muted'}));if(unlock)locked.append(button('Unlock',async()=>{await unlock(doc.id);await showTrash();}));body.append(locked);continue;}
    const row=el('div',undefined,{class:'storage-row'});row.append(el('strong',doc.title));const add=(scope,id,label)=>{count++;const line=el('div',undefined,{class:'page-row'});line.append(el('span',label),button('Restore',async()=>{const authorize=await guard(doc);await authorize();await library.restoreTrash(doc.id,scope,id);await refreshLibrary();if(getCurrent()?.id===doc.id)await refreshCurrent();scheduleSync();await showTrash();}),button('Remove permanently…',async()=>{const authorize=await guard(doc),confirm=input('');modal('Remove permanently',el('p','Type DELETE PERMANENTLY to remove this item from the app. This cannot be undone here. Immutable private storage history is retained; no original source file is erased.'),confirm,actions(button('Cancel',showTrash),button('Remove permanently',async()=>{await authorize();await library.purgeTrash(doc.id,scope,id,confirm.value);await refreshLibrary();scheduleSync();await showTrash();},'danger')));}));row.append(line);};

@@ -186,12 +186,19 @@ public final class AndroidSummaryNative extends Plugin {
             "id ::= \"\\\"\" ("+options+") \"\\\"\"\n"+
             "ws ::= [ \\t\\n\\r]{0,16}\n";
     }
-    private JSONObject select(JSONArray evidence,Session s)throws Exception{
-        check(s);memoryCheck();final String raw;
+    private static String bounded(String v,int max){
+        if(v==null||v.isEmpty()||v.indexOf('\0')>=0||v.getBytes(StandardCharsets.UTF_8).length>max)throw new IllegalArgumentException("Invalid text request");
+        return v;
+    }
+    private String run(String prompt,String grammar,Session s)throws Exception{
+        check(s);memoryCheck();
         QwenNativeEngine token=new QwenNativeEngine();
         synchronized(lock){try{check(s);s.token=token;}catch(Exception e){token.close();throw e;}}
-        try{raw=token.select(model().getAbsolutePath(),prompt(evidence),grammar(evidence));check(s);}
+        try{String raw=token.select(model().getAbsolutePath(),prompt,grammar);check(s);return raw;}
         finally{s.token=null;token.close();}
+    }
+    private JSONObject select(JSONArray evidence,Session s)throws Exception{
+        final String raw=run(prompt(evidence),grammar(evidence),s);
         JSONTokener parser=new JSONTokener(raw);Object parsed=parser.nextValue();
         if(!(parsed instanceof JSONObject)||parser.nextClean()!=0)throw new IllegalStateException("Invalid local Qwen output");
         JSONObject selection=(JSONObject)parsed;if(selection.length()!=4)throw new IllegalStateException("Invalid schema");
@@ -224,6 +231,11 @@ public final class AndroidSummaryNative extends Plugin {
         final JSONArray evidence;try{evidence=rows(call.getArray("entries"));}catch(Exception e){call.reject("Invalid bounded evidence");return;}
         submit(call,s->{if(!installed(s))throw new IllegalStateException("Install and verify local model first");JSONObject selected=select(evidence,s);
             JSObject result=new JSObject();result.put("modelId",MODEL);result.put("verified",true);result.put("backend",BACKEND);result.put("selection",selected);return result;});
+    }
+    @PluginMethod public void generate(PluginCall call){
+        final String prompt,grammar;try{prompt=bounded(call.getString("prompt"),16000);grammar=bounded(call.getString("grammar"),24000);}catch(Exception e){call.reject("Invalid text request");return;}
+        submit(call,s->{if(!installed(s))throw new IllegalStateException("Install and verify local model first");
+            JSObject result=new JSObject();result.put("modelId",MODEL);result.put("verified",true);result.put("backend",BACKEND);result.put("text",run(prompt,grammar,s));return result;});
     }
     @PluginMethod public void close(PluginCall c){
         String id=c.getString("session");synchronized(lock){if(current!=null&&current.id.equals(id)){Session s=current;cancel(s);if(!busy){worker.execute(()->release(s));current=null;}}}c.resolve();

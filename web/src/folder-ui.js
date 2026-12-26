@@ -91,5 +91,5 @@ export function createFolderUI({library,sync,cloud,embedded,modal,close,el,butto
   }
   return {changed:results.some(r=>r.uploaded||r.downloaded),failed:results.some(r=>r.error)};
  }
- return {clear,refreshFolders,listOptions,folderFor,matches,label,lookup,folderSelect,assignImported,showFolderManager,moveDocuments,syncCatalog,materialize};
+ return {folders:items,clear,refreshFolders,listOptions,folderFor,matches,label,lookup,folderSelect,assignImported,showFolderManager,moveDocuments,syncCatalog,materialize};
 }

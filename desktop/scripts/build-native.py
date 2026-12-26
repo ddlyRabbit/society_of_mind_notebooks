@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Build exact licensed public CPU native engines separately; no model weights."""
+"""Build exact licensed public native engines separately; no model weights.
+
+On Linux the text engine is also built for graphics cards (Vulkan). That needs
+glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers
+libvulkan-dev on Ubuntu. The app uses it when a card has room, else the CPU."""
 import argparse, hashlib, json, os, platform, shutil, subprocess, tarfile, tempfile, urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
@@ -40,10 +44,10 @@ def main():
  BUILD.mkdir(exist_ok=True);OUT.mkdir(exist_ok=True)
  for engine in SOURCES:
   src=source(engine)
-  for variant in ('portable','avx2'):
+  for variant in ('portable','avx2',*(('vulkan',) if engine=='qwen' and platform.system()=='Linux' else ())):
    build=BUILD/(engine+'-'+variant)
-   flags=['-DSOM_DESKTOP_OPTIMIZED='+('ON' if variant=='avx2' else 'OFF')]
-   if variant=='avx2':flags+=['-DGGML_AVX=ON','-DGGML_AVX2=ON','-DGGML_FMA=ON','-DGGML_F16C=ON','-DGGML_BMI2=ON','-DGGML_AVX512=OFF','-DGGML_AVX_VNNI=OFF']
+   flags=['-DSOM_DESKTOP_OPTIMIZED='+('OFF' if variant=='portable' else 'ON'),'-DSOM_DESKTOP_VULKAN='+('ON' if variant=='vulkan' else 'OFF')]
+   if variant!='portable':flags+=['-DGGML_AVX=ON','-DGGML_AVX2=ON','-DGGML_FMA=ON','-DGGML_F16C=ON','-DGGML_BMI2=ON','-DGGML_AVX512=OFF','-DGGML_AVX_VNNI=OFF']
    run(['cmake','-S',NATIVE,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DSOM_ENGINE='+engine,'-D'+('WHISPER_SOURCE' if engine=='speech' else 'LLAMA_SOURCE')+'='+str(src),*flags])
    target='som-desktop-'+engine
    run(['cmake','--build',build,'--config','Release','--parallel',str(max(1,min(8,args.jobs))),'--target',target,'som-cpu-probe'])

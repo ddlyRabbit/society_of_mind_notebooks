@@ -69,3 +69,16 @@ test('concurrent paper background choices converge without old backgrounds obscu
  assert.equal((await b.events(doc.id)).filter(e=>e.kind==='object-add').length,2,'old source events retained, not destroyed');
  a.db.close();b.db.close();
 });
+test('pages sit on whole screen dots, and a computer draws every one of them',async()=>{
+ const {fitContinuous,pageRatio}=await import('../web/src/continuous-pages.js'),whole=v=>assert.ok(Math.abs(v-Math.round(v))<1e-6,String(v)),before=globalThis.window,shell=globalThis.Capacitor;
+ try{
+  for(const dpr of [1,1.25,1.5,2,2.625]){
+   const g=fitContinuous(595.28,841.89,1333,1,dpr);whole(g.w*dpr);whole(g.h*dpr);
+   const pages=[{id:'a'},{id:'b'},{id:'c'}],l=continuousLayout(pages,new Map(),{width:1333,gap:0,dpr,blocks:id=>id==='b'?[{y:.31,height:77}]:[]});
+   for(const r of l.rows){whole(r.top*dpr);whole(r.h*dpr);}
+   assert.ok(Math.abs(l.rows.filter(r=>r.id==='b').reduce((n,r)=>n+r.h,0)-g.h)<1e-6,'slices add up to the page');
+  }
+  globalThis.window={devicePixelRatio:2};globalThis.Capacitor={getPlatform:()=>'linux'};assert.equal(pageRatio(1500,2121),2);assert.equal(pageRatio(1500,2121,true),2);assert.ok(pageRatio(4000,5656)<2,'a zoomed page stays within memory');
+  globalThis.Capacitor={getPlatform:()=>'android'};assert.ok(pageRatio(1280,1810,true)<2);assert.equal(pageRatio(400,566,true),2);
+ }finally{globalThis.window=before;globalThis.Capacitor=shell;}
+});

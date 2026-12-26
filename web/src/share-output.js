@@ -1,10 +1,10 @@
 import {bytesBase64,TRANSFER_CHUNK} from './library.js';
 import {MAX_ARCHIVE_BYTES} from './stored-zip.js';
-export async function shareOutput(bytes,{name,mime='application/pdf',mode='save',signal=new AbortController().signal,progress=()=>{},authorize=async()=>{}}={}){
- const ext=mime==='application/pdf'?'.pdf':mime==='application/zip'?'.somnb':null;
+export async function shareOutput(bytes,{name,mime='application/pdf',mode='save',signal=new AbortController().signal,progress=()=>{},authorize=async()=>{},maxBytes=MAX_ARCHIVE_BYTES}={}){
+ const ext=mime==='application/pdf'?'.pdf':mime==='application/zip'?/\.zip$/i.test(name||'')?'.zip':'.somnb':null;
  if(!ext||!['save','share'].includes(mode))throw Error('Unsupported export type');
  const clean=String(name||'Notebook').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,155);name=clean.toLowerCase().endsWith(ext)?clean:clean+ext;
- const blob=bytes instanceof Blob?bytes:new Blob([bytes],{type:mime});if(blob.size<1||blob.size>MAX_ARCHIVE_BYTES)throw Error('Export exceeds 200 MiB');
+ const blob=bytes instanceof Blob?bytes:new Blob([bytes],{type:mime});if(blob.size<1||blob.size>maxBytes)throw Error('Export exceeds 200 MiB');
  const file=new File([blob],name,{type:mime});const check=async()=>{if(signal?.aborted)throw new DOMException('Aborted','AbortError');await authorize();if(signal?.aborted)throw new DOMException('Aborted','AbortError');};await check();
  let host=null;try{if(location.origin==='https://learn.societyofmind.co'&&window.parent!==window&&window.parent.location.origin===location.origin&&typeof window.parent.tabletExportFile==='function')host=window.parent;}catch{}
  if(host){await check();return await host.tabletExportFile(file,{share:mode==='share',signal,authorize:check});}
