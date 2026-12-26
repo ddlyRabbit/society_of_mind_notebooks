@@ -14,6 +14,7 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
   for(const step of steps){
    J.log('—',step);
    if(step==='drive'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page);}
+   else if(step==='web-meetings')await J.webMeetings(page);
    else if(step==='sync'){await J.synced(page);J.log('files in Drive',(await keepDrive()).length);}
    else if(step==='create-notes'){await J.createNotes(page);await keepDrive();}
    else if(step==='seed')fs.writeFileSync(memo,JSON.stringify(await J.seed(page)));

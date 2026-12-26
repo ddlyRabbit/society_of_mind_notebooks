@@ -50,7 +50,7 @@ export class PhoneGemma {
   this.modelId=PHONE_MODEL.id;this.bytes=PHONE_MODEL.bytes;this.session=crypto.randomUUID();this.signal=signal;this.closed=false;this.pending=null;this.abort=()=>this.stop();
   signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.stop();
  }
- request(method,args={},timeout=300000,progress){
+ request(method,args={},timeout=600000,progress){
   if(this.closed||this.signal?.aborted)return Promise.reject(new DOMException('Local processing cancelled','AbortError'));
   if(this.pending)return Promise.reject(Error('Gemma 4 is busy'));
   return new Promise((resolve,reject)=>{

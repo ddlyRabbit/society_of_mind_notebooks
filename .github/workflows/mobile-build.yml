@@ -35,6 +35,10 @@ jobs:
       - run: python tests/touch-ui.py
       - run: python tests/updates-ui.py
       - run: python tests/storage-offer.py
+      - name: A meeting recorded in the web app is transcribed by an installed app
+        run: |
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/web-meetings-ui.cjs
       - run: python tests/local-ai-browser.py
       - run: python tests/android-release-admission.py
   android:

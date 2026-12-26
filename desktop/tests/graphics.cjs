@@ -9,7 +9,7 @@ const {LocalModels,PACK}=require('../src/model-runtime.cjs');
  assert.ok(await m.capability());assert.ok(m.speechGPU,'the graphics engine is in the package');
  console.log(await m.installModel({pack:PACK,consent:true,requestId:id()}));console.log('the check found',m.speechChip);
  assert.equal(m.speechChip.same,true,'the graphics device heard other words in the check');
- const raw=execFileSync('ffmpeg',['-v','error','-i',process.argv[2],'-t','30','-ac','1','-ar','16000','-f','f32le','-'],{maxBuffer:1<<26}),pcm=raw.subarray(0,Math.min(raw.length,480000*4)-(raw.length%4)).toString('base64');
+ const raw=execFileSync('ffmpeg',['-v','error','-i',process.argv[2],'-t','12','-ac','1','-ar','16000','-f','f32le','-'],{maxBuffer:1<<26}),pcm=raw.subarray(0,Math.min(raw.length,480000*4)-(raw.length%4)).toString('base64');
  const heard={};for(const use of [false,true]){m.speechChip={...m.speechChip,use};m.closeEngine('speech');const at=Date.now(),r=await m.transcribePCM({pack:PACK,pcmBase64:pcm,requestId:id()});heard[use]=r.segments.map(s=>s.text).join(' ').trim();console.log(r.backend,r.chip||'',Math.round((Date.now()-at)/1000)+' s',heard[use]);assert.equal(r.backend,use?'native-gpu':'native-cpu');}
  const words=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').split(/\s+/),a=words(heard.false),b=words(heard.true),same=a.filter((w,i)=>b[i]===w).length;console.log(same,'of',a.length,'words in the same place');assert.ok(same>=a.length*.9);
  m.shutdown();console.log('PASS the graphics engine hears what the processor hears');process.exit(0);

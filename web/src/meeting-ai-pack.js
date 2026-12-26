@@ -21,7 +21,7 @@ export async function probeText({signal}={}){
  cancelled(signal);const platform=globalThis.Capacitor?.getPlatform?.();
  // Phones use Gemma 4 for notes and handwriting alike.
  if(platform==='android'||platform==='ios'){const p=await (await import('./phone-gemma.js')).probePhoneGemma();cancelled(signal);return p;}
- if(['macos','windows','linux'].includes(platform)){try{const adapter=await import('./meeting-native-inference.js');const p=await adapter.probeAppleQwenSummary?.();cancelled(signal);if(p?.available===true&&providerBuildQualified(p)&&isTextModel(p.modelId))return p;return {...unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.'),bytes:p?.bytes||null};}catch(e){cancelled(signal);return unsupportedQwen('Qwen3.5 2B native inference is not yet verified on this device.');}}
+ if(['macos','windows','linux'].includes(platform)){try{const adapter=await import('./meeting-native-inference.js');const p=await adapter.probeAppleQwenSummary?.();cancelled(signal);if(p?.available===true&&providerBuildQualified(p)&&isTextModel(p.modelId))return p;return {...unsupportedQwen('That needs a computer with 5 GB of memory.'),bytes:p?.bytes||null};}catch(e){cancelled(signal);return unsupportedQwen('That needs a computer with 5 GB of memory.');}}
  const provider=await import('./meeting-web-qwen.js');cancelled(signal);return provider.probeWebQwen({signal});
 }
 const chosenText=options=>hasLocalAI()&&!localAIOn()?{...unsupportedQwen(LOCAL_AI_OFF),off:true}:probeText(options);

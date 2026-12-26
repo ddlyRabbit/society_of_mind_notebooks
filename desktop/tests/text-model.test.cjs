@@ -75,3 +75,6 @@ test('a graphics chip that fails in the middle: the processor hears the same cli
  const twice='globalThis.n=(globalThis.n||0)+1;if(globalThis.n>2)process.exit(9);';
  await withSpeech(hears('native-gpu','The meeting is tomorrow.',5,twice),hears('native-cpu','The meeting is tomorrow.',300),async(m,check)=>{assert.equal((await check()).use,true);for(const b of ['native-gpu','native-gpu','native-cpu','native-cpu'])assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,b);assert.ok(m.speechRest>Date.now());});
 });
+test('a graphics card that never answers: the processor takes over',linux,()=>withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{
+ const w=await m.engine('qwen');assert.ok(w.gpu);const run=w.run.bind(w);w.run=(h,b,_ms,raw)=>run(h,b,200,raw);assert.equal(await m.textRun(x,true),'processor');assert.equal(m.textBackend,'native-cpu');assert.ok(m.gpuRest>Date.now());
+}));

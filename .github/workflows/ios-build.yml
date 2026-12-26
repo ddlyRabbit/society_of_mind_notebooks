@@ -73,7 +73,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
-          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen local-ai-off restart reopen
+          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen local-ai-off restart reopen drive-without-ai
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: {name: ios-journey, path: /tmp/shots}
