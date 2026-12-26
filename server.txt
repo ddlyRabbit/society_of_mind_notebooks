@@ -1,0 +1,78 @@
+pass an empty database sets itself up
+pass anyone can read
+pass writing needs a sign-in
+pass refuses a token for another site (401)
+pass refuses a token that ran out (401)
+pass refuses a token from another issuer (401)
+pass refuses a token signed by someone else (401)
+pass refuses a token with no signature (401)
+pass refuses a token with an unknown key (401)
+pass refuses a token changed after signing (401)
+pass refuses a token without an account (401)
+pass refuses a token that is junk (401)
+pass refuses a token that is not text (401)
+pass a real token signs in
+pass the cookie is locked down
+pass no post before the terms
+pass both ticks are needed, for these versions
+pass refuses the name "A"
+pass refuses the name "asha@example.test"
+pass refuses the name "xxxxxxxxxxxxxxxxxxxxxxx
+pass refuses the name "Moderator"
+pass refuses the name "https://x.y"
+pass refuses the name "‮​"
+pass name and terms accepted
+pass each yes is stored with its version and date
+pass a new privacy policy asks once more, for that text
+pass and keeps the older yes
+pass a name belongs to one person
+pass the second sign-in asks nothing
+pass posts
+pass text is kept as text, invisible characters are not
+pass no address and no account number goes out
+pass refuses type
+pass refuses empty title
+pass refuses long title
+pass refuses long text
+pass refuses list as title
+pass refuses another site
+pass refuses a plain form
+pass refuses broken JSON
+pass refuses a huge request
+pass comments
+pass nobody changes someone else’s words
+pass hide, lock and block are the owner’s
+pass authors edit their own
+pass the changes show
+pass search, type and state
+pass newest activity first
+pass the owner is recognised
+pass an unverified address is not the owner
+pass locked means locked
+pass a hidden comment is gone for others
+pass a hidden post is gone for others
+pass a blocked person can’t post
+pass a blocked person can still delete everything
+pass and is still blocked afterwards
+pass too many posts are slowed
+pass too many comments are slowed
+pass more than a page
+pass signing out ends the session itself
+pass deletes an account
+pass nothing of theirs is left
+pass authors delete their own
+pass the database holds no address, no Google number, no token and no usable cookie
+pass a closed account leaves only its record
+pass kept for 180 days
+pass a post its author deletes is gone at once
+pass a post the owner removes is kept out of sight
+pass and not shown
+pass and erased when the time is up
+pass odd addresses are 404
+pass / still answers 200
+pass /pricing still answers 200
+pass /community still answers 200
+pass /terms still answers 200
+pass /privacy-policy still answers 200
+pass /app/ still answers 200
+0 failures
