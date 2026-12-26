@@ -6,7 +6,7 @@ export async function probeBrowserGGML({signal,cap=globalThis.Capacitor}={}){
  if(signal?.aborted||cap?.isNativePlatform?.()===true||!immutableHFURL(GGML_SPEECH_MODEL.url)||!immutableHFURL(GGML_VAD_MODEL.url))return {available:false,reason:'Selected browser meeting processing unavailable'};
  // One exact model, automatically select an actually capable released runtime;
  // static GPU proof absent means no device probe/download or fake readiness.
- let backend=null;if(GGML_WEBGPU_RELEASE_VERIFIED&&GGML_WEBGPU_RUNTIME_FILES['som-selected-webgpu.mjs']&&GGML_WEBGPU_RUNTIME_FILES['som-selected-webgpu.wasm']&&await physicalWebGPU({signal}))backend=WEBGPU_BACKEND;
+ const fit=await (await import('./web-speech-fit.js')).webSpeechFit();if(!fit.ok)return {available:false,reason:fit.reason};let backend=null;if(GGML_WEBGPU_RELEASE_VERIFIED&&GGML_WEBGPU_RUNTIME_FILES['som-web-speech.mjs']&&GGML_WEBGPU_RUNTIME_FILES['som-web-speech.wasm']&&await physicalWebGPU({signal}))backend=WEBGPU_BACKEND;
  else if(GGML_BROWSER_ENABLED&&GGML_RUNTIME_FILES['som-selected-speech.mjs']&&GGML_RUNTIME_FILES['som-selected-speech.wasm'])backend=CPU_BACKEND;
  if(!backend)return {available:false,reason:'Browser meeting processing is not enabled: verified hardware acceleration is unavailable and ordinary-browser CPU inference remains too slow.'};
  if(!globalThis.Worker||!globalThis.WebAssembly||!globalThis.crypto?.subtle||!navigator.storage?.getDirectory||!navigator.locks)return {available:false,reason:'This browser lacks required private local model storage/runtime.'};

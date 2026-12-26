@@ -25,10 +25,11 @@ async function loadGGMLRuntime({runtime,signal,fetchPublic=globalThis.fetch.bind
  const check=()=>{if(signal?.aborted)throw abortError();};check();
  if(![CPU_BACKEND,WEBGPU_BACKEND].includes(backend))throw Error('Unknown exact local speech backend');
  if(backend===WEBGPU_BACKEND&&!await physicalWebGPU({signal}))throw Error('Physical shader-f16 WebGPU is unavailable');
- const stem=backend===WEBGPU_BACKEND?'som-selected-webgpu':'som-selected-speech',js=stem+'.mjs',wasm=stem+'.wasm';let wasmBytes,jsBytes;
+ const stem=backend===WEBGPU_BACKEND?'som-web-speech':'som-selected-speech',js=stem+'.mjs',wasm=stem+'.wasm';let wasmBytes,jsBytes;
  for(const name of [js,wasm]){const spec=runtimeFiles[name];if(!spec||!Number.isSafeInteger(spec.bytes)||!/[a-f0-9]{64}/.test(spec.sha256))throw Error('Exact browser runtime not staged');const response=await fetchPublic(new URL(name,runtime),{credentials:'omit',referrerPolicy:'no-referrer',signal,redirect:'error'});check();if(!response.ok)throw Error('Verified local speech runtime unavailable');const b=new Uint8Array(await response.arrayBuffer());if(b.length!==spec.bytes||await hash(b)!==spec.sha256)throw Error('Selected local runtime integrity failed');if(name===wasm)wasmBytes=b;else jsBytes=b;}
  // Execute exactly the verified executable bytes, not a second URL fetch.
  const jsURL=URL.createObjectURL(new Blob([jsBytes],{type:'text/javascript'}));let create;try{create=(await import(jsURL)).default;}finally{URL.revokeObjectURL(jsURL);}check();const mod=await create({wasmBinary:wasmBytes,noInitialRun:true,print:()=>{},printErr:()=>{},locateFile:name=>{if(name!==wasm)throw Error('Unexpected runtime asset');return new URL(name,runtime).href;}});check();
+ if(mod.ccall)for(const [n,k] of [['som_init',0],['som_transcribe',2],['som_probe',2],['som_close',0],['som_gpu_probe',0]])mod['_'+n]=(...a)=>mod.ccall(n,'number',Array(k).fill('number'),a,{async:true});
  // The separately patched native Dawn runtime independently rejects fallback
  // adapters and missing shader-f16. Do not trust the page probe alone.
  if(backend===WEBGPU_BACKEND&&(typeof mod._som_gpu_probe!=='function'||typeof mod._som_gpu_graph_count!=='function'||await mod._som_gpu_probe()!==1))throw Error('Native WebGPU backend unavailable');

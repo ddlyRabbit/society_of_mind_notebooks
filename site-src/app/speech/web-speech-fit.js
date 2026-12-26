@@ -18,3 +18,18 @@ export async function graphicsSpeed(gpu=globalThis.navigator?.gpu){
   await run(1);const ms=Math.min(await run(ROUNDS),await run(ROUNDS))/ROUNDS;return {ok:true,gflops:Math.round(2*N**3/ms/1e6),ms:+ms.toFixed(2),vendor:adapter.info?.vendor||'',arch:adapter.info?.architecture||''};
  }finally{d.destroy();}
 }
+
+const APP='Use the Notebooks app on this device for meetings.';
+// Chrome and Edge on a computer. Firefox did not finish on its graphics path when
+// we timed it, Safari's could not be timed, and a phone's browser tab has too
+// little memory for the model (about 1.9 GB while it runs).
+const LEAST=100;
+let answer=null;
+export function webSpeechFit(){return answer??=(async()=>{
+ const ua=navigator.userAgentData,computer=ua&&!ua.mobile&&/^(Windows|macOS|Linux|Chrome OS|Chromium OS)$/.test(ua.platform)&&ua.brands.some(b=>b.brand==='Chromium');
+ if(!computer)return {ok:false,reason:'Recording and transcribing in the browser works in Chrome or Edge on a computer. '+APP};
+ if((navigator.deviceMemory||8)<8)return {ok:false,reason:'This computer has too little memory to transcribe in the browser. '+APP};
+ const g=await graphicsSpeed().catch(()=>({ok:false}));
+ if(!g.ok||g.gflops<LEAST)return {ok:false,reason:'This browser can’t use a fast enough graphics chip to transcribe. '+APP,...g};
+ return {...g,ok:true};
+})();}

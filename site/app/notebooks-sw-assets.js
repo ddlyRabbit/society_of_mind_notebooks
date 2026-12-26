@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="d82af0e3527780b56d27";
+const SHELL_VERSION="cc144b7ed4f8a6ee5d78";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -176,6 +176,7 @@ const SHELL_FILES=[
  "src/web-gate.js",
  "src/web-google-drive.js",
  "src/web-microsoft-drive.js",
+ "src/web-speech-fit.js",
  "style.css",
  "trocr-assets.mjs",
  "trocr.mjs",
@@ -189,4 +190,4 @@ const SHELL_FILES=[
  "vendor/pdfjs/pdf.min.mjs",
  "vendor/pdfjs/pdf.worker.min.mjs"
 ];
-const LAZY_SHELL_FILES=[];
+const LAZY_SHELL_FILES=["vendor/meeting-ggml/selftest-en.pcm","vendor/meeting-ggml/som-web-speech.mjs","vendor/meeting-ggml/som-web-speech.wasm"];

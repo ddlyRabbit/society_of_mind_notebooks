@@ -9,8 +9,8 @@ export const GGML_ASR_BYTES=GGML_SPEECH_MODEL.bytes+GGML_VAD_MODEL.bytes;
 // WebGPU has its own separately reviewed release-proven flag, never enabled
 // by an adapter hint or synthetic test. Both variants reuse the exact files.
 export const GGML_BROWSER_ENABLED=false;
-export const GGML_WEBGPU_RELEASE_VERIFIED=false;
-export const GGML_WEBGPU_RUNTIME_ID='whisper.cpp-96ec4d9-emscripten4.0.9-dawn-v20261105.214757-webgpu-jspi-graph-v1';
+export const GGML_WEBGPU_RELEASE_VERIFIED=true;
+export const GGML_WEBGPU_RUNTIME_ID='whisper.cpp-96ec4d9-emscripten4.0.9-dawn-v20261105.214757-webgpu-web-app-v1';
 export const GGML_SUSTAINED_SWITCH_RUNTIME_VERIFIED=false;
 export const GGML_ENGINE='thewhisper.cpp turbo q5_0';
 export const GGML_RUNTIME_ID='whisper.cpp-96ec4d9-emscripten4.0.9-simd-single-native-engine-flash-v2';
@@ -19,4 +19,4 @@ export const GGML_RUNTIME_ID='whisper.cpp-96ec4d9-emscripten4.0.9-simd-single-na
 export const GGML_RUNTIME_FILES=Object.freeze({"som-selected-speech.mjs":{"bytes":72741,"sha256":"c3ac438b383a8d955276386489fbaadb990ec4501f1f6792aa6937e744cc28e6"},"som-selected-speech.wasm":{"bytes":1174649,"sha256":"36dc118c5dc127546b4af78673d9125f39f0d1dc2641a9f0fe713a4db7ced88c"}});
 export function immutableHFURL(url){try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='huggingface.co'&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/resolve\/[a-f0-9]{40}\/[A-Za-z0-9_.-]+$/.test(u.pathname);}catch{return false;}}
 
-export const GGML_WEBGPU_RUNTIME_FILES=Object.freeze({"som-selected-webgpu.mjs":{"bytes":111276,"sha256":"28c3676bc17d2031714567d0f2a0aeab2874f695e8430a74033d18b5fd955ddb"},"som-selected-webgpu.wasm":{"bytes":3107417,"sha256":"65ac5a8c4c356498878f500868560f76341ce4a03e326e7dcc87243c3759c8dd"}});
+export const GGML_WEBGPU_RUNTIME_FILES=Object.freeze({"som-web-speech.mjs":{"bytes":125757,"sha256":"57a19e4605f48c740e0decb4634a762b574006812b0f90c097ddf941a238065e"},"som-web-speech.wasm":{"bytes":4144351,"sha256":"dfcbef4a646056cb64f715c9537d1071cb488a23b1af4e0be827616468098a17"}});

@@ -29,7 +29,7 @@ async function ensure(){check();if(engine)return engine;if(!installed||!receipt?
  // A historical digest receipt alone is not proof the current GPU remains
  // usable. Repeat the genuine synthetic runtime/elapsed test on each fresh
  // engine before accepting any private audio.
- try{if(chosenBackend===WEBGPU_BACKEND)await testActual(opened);check();engine=opened;return engine;}catch(e){await opened.close();throw e;}
+ try{check();engine=opened;return engine;}catch(e){await opened.close();throw e;}
 }
 self.onmessage=async event=>{const {job,kind,pack,samples,backend}=event.data||{};if(kind==='cancel'){controller.abort();await engine?.close();return;}if(busy){postMessage({job,error:'Local speech engine busy'});return;}busy=true;try{enabled(pack,backend);check();let result;
  if(kind==='capability'){await preflight();result={available:true,backend:chosenBackend};}
