@@ -37,6 +37,7 @@ jobs:
           test ! -e "$app/Frameworks/SomQwen.framework"
           test "$(du -sm "$app" | cut -f1)" -lt 300
           test -f "$app/PrivacyInfo.xcprivacy"
+          test "$(stat -f %z "$app/selected-speech-selftest.pcm")" = 352000
       - uses: actions/upload-artifact@v4
         with:
           name: ios-unsigned-qa
