@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>GIDClientID</key>
-    <string>REPLACE_IOS_CLIENT_ID.apps.googleusercontent.com</string>
+    <string>1029426721779-psuilc1k4st0pnc6ri6ogt057752h9oj.apps.googleusercontent.com</string>
     <key>CFBundleURLTypes</key>
     <array>
       <dict><key>CFBundleURLSchemes</key><array><string>co.societyofmind.notebooks</string></array></dict>
-      <dict><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.REPLACE_IOS_CLIENT_ID</string></array></dict>
+      <dict><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.1029426721779-psuilc1k4st0pnc6ri6ogt057752h9oj</string></array></dict>
     </array>
     <key>NSSupportsLiveActivities</key><true/>
     <key>UIBackgroundModes</key><array><string>audio</string></array>
