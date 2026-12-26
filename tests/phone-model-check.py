@@ -39,16 +39,18 @@ engine = lm.Engine(model, backend=lm.Backend.CPU(), vision_backend=lm.Backend.CP
 print(f'opened in {time.time() - start:.0f} s')
 failed, letters, wrong = [], 0, 0
 quiet = lm.ThinkingConfig(enable_thinking=False)
+def ask(system, parts, regex):
+    with engine.create_conversation(messages=[{'role': 'system', 'content': system}], sampler_config=lm.SamplerConfig(top_k=1, top_p=1.0, temperature=0.0, seed=1),
+                                    thinking_config=quiet, max_output_tokens=1024, automatic_tool_calling=False,
+                                    constrained_decoding_config=lm.ConstrainedDecodingConfig(provider=PROVIDER)) as chat:
+        reply = chat.send_message({'role': 'user', 'content': parts}, max_output_tokens=1024, thinking_config=quiet, response_format=lm.ResponseFormat.regex(regex))
+    content = reply['content'] if isinstance(reply, dict) else reply.content if hasattr(reply, 'content') else str(reply)
+    return content if isinstance(content, str) else ''.join(p.get('text', '') if isinstance(p, dict) else getattr(p, 'text', '') for p in content)
 with engine:
     for case in cases:
         parts = ([{'type': 'image', 'blob': picture(case['ink'])}] if 'ink' in case else []) + [{'type': 'text', 'text': case['user']}]
         t = time.time()
-        with engine.create_conversation(messages=[{'role': 'system', 'content': case['system']}], sampler_config=lm.SamplerConfig(top_k=1, top_p=1.0, temperature=0.0, seed=1),
-                                        thinking_config=quiet, max_output_tokens=1024, automatic_tool_calling=False,
-                                        constrained_decoding_config=lm.ConstrainedDecodingConfig(provider=PROVIDER)) as chat:
-            reply = chat.send_message({'role': 'user', 'content': parts}, max_output_tokens=1024, thinking_config=quiet, response_format=lm.ResponseFormat.regex(case['regex']))
-        content = reply['content'] if isinstance(reply, dict) else reply.content if hasattr(reply, 'content') else str(reply)
-        text = content if isinstance(content, str) else ''.join(p.get('text', '') if isinstance(p, dict) else getattr(p, 'text', '') for p in content)
+        text = ask(case['system'], parts, case['regex'])
         want, problems = case['expect'], []
         if 'text' in want:
             n = distance(plain(text), plain(want['text']))
@@ -58,6 +60,8 @@ with engine:
         problems += [f'should not say {w}' for w in want.get('none', []) if w.lower() in text.lower()]
         print(f"\n== {case['name']} · {time.time() - t:.1f} s {'· PROBLEM ' + '; '.join(problems) if problems else ''}\n{text.strip()}", flush=True)
         failed += [f"{case['name']}: {p}" for p in problems]
+        if 'ink' in case and 'E2B' in model: # would asking first keep drawings out?
+            print('kind:', ask('You sort pictures from a notebook page.', parts[:1] + [{'type': 'text', 'text': 'Is this handwriting, meaning letters that spell words, or a drawing? Answer WORDS or DRAWING.'}], 'WORDS|DRAWING'), flush=True)
 rate = wrong / max(1, letters)
 print(f'\nhandwriting: {wrong} of {letters} letters wrong ({rate:.1%}); most memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB')
 if rate > .1: failed.append('too many letters misread')
