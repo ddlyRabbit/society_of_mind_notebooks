@@ -33,7 +33,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     const limit=ms=>adb('shell','settings','put','system','screen_off_timeout',String(ms));
     await J.handwriting(page,{reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
-   else if(step==='meeting'){await J.meeting(page,async page=>{
+   else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,async page=>{
      await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
      // Android's own file picker.
      await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(/^harbor-cafe-meeting/,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(/^harbor-cafe-meeting/,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
