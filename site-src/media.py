@@ -13,8 +13,11 @@ bar=lambda i:(0,0,i.width-30,i.height)
 def pair(folder,name,widths,**k):
     for m in('light','dark'):still(f'{src}/{folder}/{name}-{m}.png',f'{name}-{m}',widths,**k)
 D=[640,1100,1600,2200]
-for n in('desk-notebook','desk-diagram','desk-parts','desk-library','desk-pdf','desk-moon-42'):pair('screens',n,D)
-for n in('desk-insert','desk-page','desk-search','desk-bread'):still(f'{src}/screens/{n}.png',n,D)
+for n in('desk-notebook','desk-diagram','desk-parts','desk-pdf','desk-moon-42'):pair('screens',n,D)
+top=lambda i:(0,0,i.width,1266) # the library, without the storage and settings links under it
+pair('screens','desk-library',D,crop=top)
+for n in('desk-insert','desk-page','desk-bread'):still(f'{src}/screens/{n}.png',n,D)
+still(f'{src}/screens/desk-search.png','desk-search',D,crop=top)
 for n in('phone-library','phone-notebook-top','phone-notebook-b'):pair('phone',n,[360,720,1082])
 still(f'{src}/phone/phone-pdf.png','phone-pdf',[360,720,1082])
 for n in('tablet-notebook-top','tablet-moon-38'):pair('phone',n,[480,960,1440])
@@ -23,6 +26,7 @@ pair('phone','long',[700,1386],crop=lambda i:(0,0,i.width-24,5120))
 for n in('desk-ink-before','desk-ink-after','desk-reader-consent'):still(f'{src}/read/{n}.png',n,D)
 for p in glob.glob(f'{src}/meeting/desk-*.png'):still(p,os.path.basename(p)[:-4],D)
 for p in glob.glob(f'{src}/*/film-*.mp4'):
+    if 'film-scroll' in p or 'film-tablet' in p or 'film-read' in p:continue # recorded, not used on the site
     n=os.path.basename(p)[:-4];shutil.copy(p,flm);subprocess.run(['ffmpeg','-loglevel','error','-y','-i',p,'-c:v','libvpx-vp9','-crf','36','-b:v','0','-row-mt','1','-cpu-used','4','-an',flm+'/'+n+'.webm'],check=True);i=Image.open({'film-phone':p[:-4]+'-first.png','film-meeting':src+'/meeting/desk-summary-light.png'}.get(n,p[:-4]+'-last.png')).convert('RGB');v=Image.open(p[:-4]+'-last.png').size;i=i.resize(v,Image.LANCZOS) if i.size!=v else i;i.save(f'{img}/{n}.webp',quality=82,method=6);M[n]=dict(w=i.width,h=i.height)
 json.dump(M,open(here+'/media.json','w'),indent=0,sort_keys=True)
 print(len(M),sum(os.path.getsize(f) for f in glob.glob(img+'/*'))//1024,'KB images',sum(os.path.getsize(f) for f in glob.glob(flm+'/*'))//1024,'KB films')

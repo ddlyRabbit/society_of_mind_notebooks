@@ -9,7 +9,7 @@ export const body=({pic,win,film,facts:f})=>`
 <li><h3>It picks the lines that matter</h3><p>A language model reads the transcript and your own notes, then chooses the lines behind each key point, action and question. Working from real lines keeps it close to what people said.</p></li>
 <li><h3>You check it</h3><p>Everything is ordinary text on your page. Fix a name, cut a line, or press Resume to add more. You can delete the audio and keep the notes.</p></li></ol></div></section>
 
-<section class="band"><div class="wrap"><div class="head"><h2>Two devices, one of them offline</h2><p class="lede">Each device only ever adds small files to your Drive. It never overwrites the other’s. Try it: take one offline, write on both, then bring it back.</p></div>
+<section class="band"><div class="wrap"><div class="head"><h2>Two devices, one of them offline</h2><p class="lede">${f.driveLater?f.driveLater+' Here is how it works. ':''}Each device only ever adds small files to your Drive. It never overwrites the other’s. Try it: take one offline, write on both, then bring it back.</p></div>
 <div class="lab"><div class="devs">${dev('Laptop')}<div class="drive"><h3>Your Drive</h3><ul></ul></div>${dev('Phone')}</div><p role="status" class="small">Both devices are online.</p></div>
 <p class="small gap">This is a drawing of the idea, not the app itself. In the app, each stroke and edit is its own entry.</p></div></section>
 

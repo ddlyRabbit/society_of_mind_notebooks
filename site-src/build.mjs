@@ -20,11 +20,11 @@ const stateText={testing:'In final testing',out:'Ready to download'};
 function release(key){const r=releases[key];
  if(r.state!=='out')return key==='ios'?'<p class="state">Coming soon</p>':`<p class="state">${stateText.testing}</p><p class="small">The download appears here on release day.</p>`;
  if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
- return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download '+esc(r.version)}</a><p class="small">${esc(r.size)}</p>`;}
+ return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
 const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
-const facts=releases.facts;delete releases.facts;
+const facts=releases.facts;delete releases.facts;facts.sync=facts.drive.ubuntu||facts.drive.android;facts.driveLater=facts.drive.ubuntu&&facts.drive.android?'':facts.drive.android?'Google Drive sync works on Android today. Ubuntu gets it in a later update.':facts.drive.ubuntu?'Google Drive sync works on Ubuntu today. Android gets it in a later update.':'Google Drive sync comes in a later update.';
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 function layout(p,body){
  const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;

@@ -1,12 +1,12 @@
 {
   "_": "Fill in url, sha256 and size when a release is out, and set state to \"out\". Until then the page shows no download link.",
   "ubuntu": {
-    "state": "testing",
-    "version": "",
-    "file": "",
-    "url": "",
-    "sha256": "",
-    "size": ""
+    "state": "out",
+    "version": "1.0.1",
+    "file": "Notebooks-1.0.1-ubuntu-amd64.deb",
+    "url": "https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-ubuntu-1.0.1/Notebooks-1.0.1-ubuntu-amd64.deb",
+    "sha256": "9ecb625040b1b5e5146773c7989de553a2cd0b3527821db5aa4e67a9d025e715",
+    "size": "115 MB"
   },
   "android": {
     "state": "testing",
@@ -25,11 +25,15 @@
     "size": ""
   },
   "facts": {
-    "_": "Set these to match the released apps. meetingAudio: \"auto\" when recordings save to a connected Drive by themselves, \"choice\" when that is off until switched on.",
+    "_": "Set these to match the released apps. meetingAudio: \"auto\" when recordings save to a connected Drive by themselves, \"choice\" when that is off until switched on. drive: true for each platform whose released app can sign in to Google Drive.",
     "androidMeetings": false,
     "androidMemoryGB": 12,
     "androidModelGB": "3.7",
     "androidTested": false,
-    "meetingAudio": "auto"
+    "meetingAudio": "auto",
+    "drive": {
+      "ubuntu": false,
+      "android": false
+    }
   }
 }

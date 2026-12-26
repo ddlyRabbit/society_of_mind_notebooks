@@ -1,10 +1,10 @@
 export const meta={title:'Notebooks: one long notebook that stays yours',description:'Write by hand, type, mark up PDFs and turn meetings into notes. Notebooks works offline and keeps everything on your own device.',
  ld:{'@context':'https://schema.org','@type':'SoftwareApplication',name:'Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:'Ubuntu, Android',url:'https://notebooks.societyofmind.co/',publisher:{'@type':'Organization',name:'Society of Mind',url:'https://societyofmind.co'}}};
-export const body=({facts,pic,win,film,meeting,money,anyOut})=>`
+export const body=({facts,releases,pic,win,film,meeting,money,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs, and record meetings that turn into notes. It works offline, and it all lives on your own device.</p>
-<div class="row"><a class="btn" href="/features">See what it does</a><a class="btn line" href="/download">${anyOut?'Download':'Ubuntu and Android'}</a></div></div>
+<div class="row"><a class="btn" href="/features">See what it does</a><a class="btn line" href="/download">${releases.android.state==='out'?'Download':anyOut?'Download for Ubuntu':'Ubuntu and Android'}</a></div></div>
 <div class="art"></div></div>
 <div class="pens" role="group" aria-label="Try the pen on this page"><button type="button" data-pen="pen" data-c="ink" class="dot c-ink" aria-label="Dark pen" hidden></button><button type="button" data-pen="pen" data-c="plum" class="dot c-plum" aria-label="Purple pen" hidden></button><button type="button" data-pen="marker" data-c="mark" class="dot c-mark" aria-label="Yellow marker" hidden></button><button type="button" data-pen="undo" hidden>Undo</button><button type="button" data-pen="clear" hidden>Clear</button><button type="button" id="write" aria-pressed="false">Pick up the pen</button></div>
 </section>
@@ -35,11 +35,11 @@ ${meeting?`${film('film-meeting','The app recording a meeting, then writing its 
 <figure>${win('desk-search','The word mirror typed in search, with one notebook found and the matching text shown','(max-width:760px) 90vw, 580px')}<figcaption><h3>Find the word, not the file</h3><p>Search looks inside typed notes, tables and PDFs. The index stays on your device.</p></figcaption></figure>
 </div></div></section>
 
-<section class="band night"><div class="wrap"><div class="head"><h2>We don’t have your notes</h2><p class="lede">There is no Society of Mind server for them. Notes live on your device, and in your own Google Drive if you choose to connect it.</p></div>
-<div class="map"><div class="box"><h3>Your device</h3><ul><li>Handwriting</li><li>Typed notes</li><li>PDFs</li><li>Recordings</li><li>Transcripts</li><li>Search index</li><li>AI models</li></ul></div><div class="lane" aria-hidden="true"></div><div class="box"><h3>Your Google Drive</h3><p>Optional. It keeps your devices in step. The app can see only the files it made or you opened with it.</p></div></div>
+<section class="band night"><div class="wrap"><div class="head"><h2>We don’t have your notes</h2><p class="lede">There is no Society of Mind server for them. ${facts.sync?'Notes live on your device, and in your own Google Drive if you choose to connect it.':'Notes live on your device. A later update adds sync through your own Google Drive, if you want it.'}</p></div>
+<div class="map"><div class="box"><h3>Your device</h3><ul><li>Handwriting</li><li>Typed notes</li><li>PDFs</li><li>Recordings</li><li>Transcripts</li><li>Search index</li><li>AI models</li></ul></div><div class="lane" aria-hidden="true"></div><div class="box"><h3>Your Google Drive</h3><p>${facts.sync?'Optional.':'Coming later, and optional.'} It keeps your devices in step. The app ${facts.sync?'can':'will'} see only the files it made or you opened with it.</p></div></div>
 <div class="row gap"><a class="btn" href="/privacy">What leaves your device, and when</a></div></div></section>
 
-<section class="band"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">Ubuntu and Android come first, then iPhone and iPad. Windows and Mac follow later.</p></div>
+<section class="band"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${releases.android.state==='out'?'On Ubuntu and Android today, with iPhone and iPad next.':anyOut?'On Ubuntu today. Android is next, then iPhone and iPad.':'Ubuntu and Android come first, then iPhone and iPad.'} Windows and Mac follow later.</p></div>
 <div class="trio">${win('desk-notebook','The notebook on an Ubuntu computer','(max-width:760px) 90vw, 700px')}<div class="hand tab">${pic('tablet-notebook-top','The same notebook on a tablet','(max-width:760px) 60vw, 330px')}</div>${film('film-phone','The same notebook being scrolled on a phone','hand')}</div></div></section>
 
 <section class="band tint"><div class="wrap close"><h2>Three months free. Then ${money('$0.99','₹49')} a month, or ${money('$29.99','₹1,500')} once.</h2><p class="lede">If you stop paying, your notes still open and still export.</p><div class="row"><a class="btn" href="/pricing">See pricing</a><a class="btn line" href="/download">Downloads</a></div></div></section>`;
