@@ -1,0 +1,28 @@
+info webkit 27.2
+pass desktop only the sign-in screen shows
+pass desktop no notebook store and no app before sign-in
+pass desktop Drive not touched before sign-in
+pass desktop sign-in screen accessibility 
+pass desktop sign-in screen fits
+pass desktop closing Google’s window keeps the app shut
+pass desktop the first sign-in shows two empty boxes
+pass desktop one box is not enough
+pass desktop signed in
+pass desktop asks only for its own files
+pass desktop library says where notes are saved
+pass desktop opens with nothing in the way
+pass desktop notes reach Drive: 5 files
+pass desktop stores belong to this account workspace-library-v1~16cce48d03a38a7c24b698e4 workspace-ink-v1~16cce48d03a38a7c24b698e4
+pass desktop the Google pass is never saved
+pass desktop the logo shows in the library
+pass desktop a pasted link is in the library: moon / Asha moon notes
+pass desktop always over https
+pass desktop reload asks again, by name
+pass desktop second time skips the account list
+pass desktop notebook is back
+pass desktop sign out returns to the sign-in screen
+pass desktop nothing of theirs is left on screen
+pass desktop the next person sees none of it
+pass desktop nothing copied across
+pass desktop one press moves a notebook to Trash
+pass desktop deleting for good asks once: Delete for good?
