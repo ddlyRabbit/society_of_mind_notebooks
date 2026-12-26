@@ -1,22 +1,22 @@
-13:20:38 seeded {
-  bike: '88d92e32-c2a9-418c-adad-aad4e864904b',
-  books: '9a681e99-e92b-4dc1-8564-d54897948f90',
-  star: '25b8ebbb-b662-47a6-a0be-ef4a07ae3770',
-  bread: '8241bf37-3cb2-4c7f-8a2b-42e224dd6121',
-  read: 'ea0cb2de-6ffb-414d-8e49-6095a73ad675',
-  telescope: '33f14ef2-75f4-4852-bbc1-176df1f98adb',
-  pdf: '54ce7305-12aa-4eba-b865-445c65932d92'
+13:23:52 seeded {
+  bike: 'adc7ef32-b6b0-4083-b474-5cbfa54ef8e1',
+  books: 'd653c436-b646-4a70-9754-1746af5b1716',
+  star: '5006589d-612c-4aee-a39a-c8d915304eb8',
+  bread: '06cacd03-ba93-4022-97e6-1326274bcff1',
+  read: 'cb1e1b03-dd06-41df-bbd8-b05f06f7885e',
+  telescope: 'bda58f02-4079-419b-b743-44a2159ae2b2',
+  pdf: '744b88ad-2d9b-4dca-b893-83c4e25c7006'
 }
-13:20:39 paper 2612.30434 http://creativecommons.org/licenses/by/4.0/ Recovering global lunar curvature from terrestrial stereo images with photogrammetry using the Earth as a stereoscope 
-13:20:43 paper 2608.06127 http://creativecommons.org/licenses/by-nc-nd/4.0/ The Local Sky as an Introductory Solar System Astronomy Laboratory Using Smart-Telescopes 
-13:20:46 paper 2612.16226 http://creativecommons.org/licenses/by/4.0/ Small Telescopes, Big Surveys: The Continuing Value of Amateur Variable Star Photometry 
-13:20:50 paper 2402.01856 http://creativecommons.org/licenses/by/4.0/ Watch the Moon, Learn the Moon: Lunar Geology Research at School Level with Telescope and Open Source Data 
-13:20:53 paper 2511.14094 http://creativecommons.org/licenses/by/4.0/ SPECTRUMMATE: A Low-cost Spectrometer for Small Telescopes 
-13:20:57 paper 2512.19262 http://creativecommons.org/licenses/by/4.0/ Observations of the 21 cm HI Line from the Milky Way galaxy using Pyramidal Horn Radio Telescope 
-13:21:01 paper 1409.4291 http://arxiv.org/licenses/nonexclusive-distrib/1.0/ Ideas for Citizen Science in Astronomy 
-13:21:04 paper 2202.11039 http://creativecommons.org/licenses/by/4.0/ Galaxy Rotation Curve Measurements with Low Cost 21 cm Radio Telescope 
-13:21:08 paper 2212.12543 http://creativecommons.org/licenses/by/4.0/ The contribution of the modern amateur astronomer to the science of astronomy 
-13:21:12 chosen {
+13:23:53 paper 2612.30434 http://creativecommons.org/licenses/by/4.0/ Recovering global lunar curvature from terrestrial stereo images with photogrammetry using the Earth as a stereoscope 
+13:23:56 paper 2608.06127 http://creativecommons.org/licenses/by-nc-nd/4.0/ The Local Sky as an Introductory Solar System Astronomy Laboratory Using Smart-Telescopes 
+13:24:00 paper 2612.16226 http://creativecommons.org/licenses/by/4.0/ Small Telescopes, Big Surveys: The Continuing Value of Amateur Variable Star Photometry 
+13:24:03 paper 2402.01856 http://creativecommons.org/licenses/by/4.0/ Watch the Moon, Learn the Moon: Lunar Geology Research at School Level with Telescope and Open Source Data 
+13:24:07 paper 2511.14094 http://creativecommons.org/licenses/by/4.0/ SPECTRUMMATE: A Low-cost Spectrometer for Small Telescopes 
+13:24:11 paper 2512.19262 http://creativecommons.org/licenses/by/4.0/ Observations of the 21 cm HI Line from the Milky Way galaxy using Pyramidal Horn Radio Telescope 
+13:24:14 paper 1409.4291 http://arxiv.org/licenses/nonexclusive-distrib/1.0/ Ideas for Citizen Science in Astronomy 
+13:24:18 paper 2202.11039 http://creativecommons.org/licenses/by/4.0/ Galaxy Rotation Curve Measurements with Low Cost 21 cm Radio Telescope 
+13:24:21 paper 2212.12543 http://creativecommons.org/licenses/by/4.0/ The contribution of the modern amateur astronomer to the science of astronomy 
+13:24:25 chosen {
   id: '2612.30434',
   licence: 'http://creativecommons.org/licenses/by/4.0/',
   title: 'Recovering global lunar curvature from terrestrial stereo images with photogrammetry using the Earth as a stereoscope',
@@ -27,43 +27,53 @@
     'Stark'
   ]
 }
-13:21:14 mark paste 1.7
-13:21:15 shot desk-link-pasted
-13:21:15 mark import 3.5
-13:21:15 status Opening the link…
-13:21:15 status Downloading the PDF · 1%
-13:21:15 status Downloading the PDF · 5%
-13:21:15 status Downloading the PDF · 8%
-13:21:15 status Downloading the PDF · 13%
-13:21:16 status Downloading the PDF · 15%
-13:21:16 status Downloading the PDF · 18%
-13:21:16 status Downloading the PDF · 20%
-13:21:16 status Downloading the PDF · 25%
-13:21:16 status Downloading the PDF · 30%
-13:21:16 status Downloading the PDF · 35%
-13:21:16 status Downloading the PDF · 38%
-13:21:16 status Downloading the PDF · 40%
-13:21:16 status Downloading the PDF · 43%
-13:21:16 status Downloading the PDF · 48%
-13:21:17 status Downloading the PDF · 50%
-13:21:17 status Downloading the PDF · 55%
-13:21:17 status Downloading the PDF · 60%
-13:21:17 status Downloading the PDF · 65%
-13:21:17 status Downloading the PDF · 68%
-13:21:17 status Downloading the PDF · 75%
-13:21:17 status Downloading the PDF · 78%
-13:21:17 status Downloading the PDF · 80%
-13:21:17 status Downloading the PDF · 83%
-13:21:17 status Downloading the PDF · 88%
-13:21:17 status Downloading the PDF · 91%
-13:21:17 status Downloading the PDF · 96%
-13:21:18 status Downloading the PDF · 98%
-13:21:18 status Saving…
-13:21:18 status 
-13:21:19 import ms 3589 
-13:21:19 mark saved 5.65
-13:21:19 shot desk-link-saved
-13:21:19 documents 2612.30434v1
+13:24:28 mark paste 1.7
+13:24:29 shot desk-link-pasted
+13:24:29 mark import 3.5
+13:24:29 status Opening the link…
+13:24:29 status Downloading the PDF · 5%
+13:24:29 status Downloading the PDF · 8%
+13:24:29 status Downloading the PDF · 12%
+13:24:29 status Downloading the PDF · 13%
+13:24:29 status Downloading the PDF · 17%
+13:24:29 status Downloading the PDF · 18%
+13:24:30 status Downloading the PDF · 20%
+13:24:30 status Downloading the PDF · 23%
+13:24:30 status Downloading the PDF · 25%
+13:24:30 status Downloading the PDF · 28%
+13:24:30 status Downloading the PDF · 30%
+13:24:30 status Downloading the PDF · 33%
+13:24:30 status Downloading the PDF · 35%
+13:24:31 status Downloading the PDF · 38%
+13:24:31 status Downloading the PDF · 40%
+13:24:31 status Downloading the PDF · 43%
+13:24:31 status Downloading the PDF · 45%
+13:24:31 status Downloading the PDF · 48%
+13:24:31 status Downloading the PDF · 53%
+13:24:31 status Downloading the PDF · 55%
+13:24:31 status Downloading the PDF · 58%
+13:24:31 status Downloading the PDF · 60%
+13:24:32 status Downloading the PDF · 63%
+13:24:32 status Downloading the PDF · 65%
+13:24:32 status Downloading the PDF · 68%
+13:24:32 status Downloading the PDF · 70%
+13:24:32 status Downloading the PDF · 73%
+13:24:32 status Downloading the PDF · 75%
+13:24:32 status Downloading the PDF · 78%
+13:24:32 status Downloading the PDF · 80%
+13:24:32 status Downloading the PDF · 83%
+13:24:33 status Downloading the PDF · 86%
+13:24:33 status Downloading the PDF · 88%
+13:24:33 status Downloading the PDF · 91%
+13:24:33 status Downloading the PDF · 93%
+13:24:33 status Downloading the PDF · 96%
+13:24:33 status Downloading the PDF · 98%
+13:24:33 status Saving…
+13:24:34 status 
+13:24:34 import ms 5685 
+13:24:34 mark saved 6.85
+13:24:35 shot desk-link-saved
+13:24:35 documents 2612.30434v1
 ×
 Observing the Moon
 ×
@@ -73,10 +83,10 @@ Things to pack
 ×
 School star party
 ×
-13:21:19 mark open 7.15
-13:21:25 shot desk-link-open
-13:21:25 mark write 9.45
-13:21:25 canvas { x: 0, y: 43, width: 1265, height: 1637 }
-13:21:31 mark end 12.85
-13:21:32 shot desk-link-marked
-13:21:44 film film-link 257 836710
+13:24:35 mark open 8.35
+13:24:40 shot desk-link-open
+13:24:40 mark write 10.65
+13:24:40 canvas { x: 0, y: 43, width: 1265, height: 1637 }
+13:25:09 mark end 16.75
+13:25:09 shot desk-link-marked
+13:25:29 film film-link 335 840745
