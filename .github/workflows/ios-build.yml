@@ -3,10 +3,10 @@ name: iPhone build checks
 on:
   push:
     branches: [main]
-    paths: ["ios/**", "native/**", "scripts/**", "package*.json", "capacitor.config.json", ".github/workflows/ios-build.yml"]
+    paths: ["ios/**", "native/**", "web/src/phone-gemma.js", "tests/ios-*", "tests/journey.cjs", "scripts/**", "package*.json", "capacitor.config.json", ".github/workflows/ios-build.yml"]
   pull_request:
     branches: [main, 'dot/**']
-    paths: ["ios/**", "native/**", "scripts/**", "package*.json", "capacitor.config.json", ".github/workflows/ios-build.yml"]
+    paths: ["ios/**", "native/**", "web/src/phone-gemma.js", "tests/ios-*", "tests/journey.cjs", "scripts/**", "package*.json", "capacitor.config.json", ".github/workflows/ios-build.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
@@ -24,11 +24,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci && (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
       # Speech is built here; Gemma's engine comes as a published package.
       - run: bash scripts/prepare-native-whisper-ios.sh
       - run: npx cap sync ios
-      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64 -derivedDataPath /tmp/notebooks-ios build
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
       - name: Both engines are in the app
         run: |
@@ -42,3 +41,27 @@ jobs:
         with:
           name: ios-unsigned-qa
           path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/
+      # Last, because it adds a test hook to the source.
+      - run: bash tests/ios-journey.sh
+      - name: Notes on an iPhone survive an update
+        run: |
+          pick(){ xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "$1"; }
+          phone="$(pick 'iPhone')"; pad="$(pick 'iPad')"; echo "SIM=$phone" >> "$GITHUB_ENV"; echo "PAD=$pad" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
+          SIM="$phone" node tests/ios-journey.cjs seed update kept
+      - name: The same on an iPad
+        run: |
+          xcrun simctl boot "$PAD"; xcrun simctl bootstatus "$PAD" -b > /dev/null
+          xcrun simctl install "$PAD" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
+          SIM="$PAD" SHOTS=/tmp/shots/ipad node tests/ios-journey.cjs seed update kept; xcrun simctl shutdown "$PAD"
+      - name: Handwriting to text with Gemma 4
+        run: sysctl hw.memsize; node tests/ios-journey.cjs install handwriting
+      - name: A recording becomes a transcript and notes
+        if: ${{ !cancelled() }}
+        run: |
+          brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: {name: ios-journey, path: /tmp/shots}

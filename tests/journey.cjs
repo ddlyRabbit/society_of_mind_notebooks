@@ -12,8 +12,10 @@ async function firstStart(page){
 }
 async function library(page){if(!await page.locator('#newNotebook').isVisible())await page.locator('#libraryToggle').click();await page.locator('#newNotebook').waitFor();}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
+/** The tour opens by itself with the first notebook. */
+async function skipTour(page){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<8;i++){if(await skip.isVisible()){await skip.click();return;}await page.waitForTimeout(300);}}
 async function notebook(page,name){
- await library(page);await page.locator('#newNotebook').click();const skip=page.locator('.tour').getByRole('button',{name:'Skip'});await page.waitForTimeout(700);if(await skip.isVisible())await skip.click();
+ await library(page);await page.locator('#newNotebook').click();await skipTour(page);
  await ready(page);await page.locator('#docName').fill(name);await page.locator('#docName').press('Enter');await page.waitForTimeout(400);
 }
 async function open(page,name){await library(page);const row=page.locator('#documents .document',{hasText:name}).first();await row.scrollIntoViewIfNeeded();await row.click();await ready(page);}
