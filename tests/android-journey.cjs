@@ -36,5 +36,5 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
   }
   assert.deepEqual(errors,[]);
  }catch(e){failed=e;try{await device.screenshot({path:'/tmp/shots/failed.png'});memory();}catch{}}
- await device.close();if(failed)throw failed;
+ await device?.close();if(failed)throw failed;
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>process.exit());

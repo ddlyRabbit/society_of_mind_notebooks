@@ -21,4 +21,5 @@ nohup emulator -avd phone -port 5554 -no-window -no-audio -no-boot-anim -no-snap
 for _ in $(seq 1 100); do kill -0 $! 2>/dev/null || { echo 'The emulator stopped:'; cat /tmp/emulator.log; exit 1; }; [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]] && break; sleep 3; done; tail -5 /tmp/emulator.log
 [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
 adb shell settings put global window_animation_scale 0; adb shell wm density 420; adb shell input keyevent 82; adb shell cat /proc/meminfo | head -3; adb shell df -h /data | tail -1
-adb push /tmp/meeting.wav /sdcard/Download/harbor-cafe-meeting.wav
+# Shared storage opens a little after the phone says it has started.
+for i in $(seq 1 20); do adb push /tmp/meeting.wav /sdcard/Download/harbor-cafe-meeting.wav && break; [[ $i -lt 20 ]]; sleep 3; done
