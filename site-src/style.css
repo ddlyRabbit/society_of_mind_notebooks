@@ -117,7 +117,7 @@ table{border-collapse:collapse;width:100%;font-size:16px}th,td{text-align:left;v
 
 .price{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border-radius:28px;overflow:hidden}
 .price>div{padding:clamp(28px,4vw,60px);display:grid;gap:16px;align-content:start}.price .a{background:var(--card)}.price .b{background:var(--night);color:var(--moon)}.price .b h2,.price .b h3{color:var(--moon)}.price .b p{color:var(--nsoft)}.price .b .amount{color:var(--moon)}
-.amount{font:650 clamp(54px,7.4vw,108px)/.92 "Familjen Grotesk",system-ui,sans-serif;letter-spacing:-.045em}.amount small{font-size:.24em;letter-spacing:-.01em;font-weight:550;margin-left:.3em}
+.amount{font:650 clamp(54px,7.4vw,108px)/.92 "Familjen Grotesk",system-ui,sans-serif;letter-spacing:-.045em}.amount small{font-size:max(.24em,18px);letter-spacing:-.01em;font-weight:550;margin-left:.3em}
 .cur{display:inline-flex;gap:4px;background:var(--card);padding:5px;border-radius:14px}.cur label{position:relative}.cur input{position:absolute;opacity:0;inset:0;margin:0;width:100%;height:100%;cursor:pointer}.cur span{display:block;padding:11px 20px;border-radius:10px;font-weight:600;line-height:1.3}.cur input:checked+span{background:var(--btn);color:var(--on)}.cur input:focus-visible+span{outline:3px solid var(--link);outline-offset:2px}
 [data-cur=in] .us,[data-cur=us] .in,.js-off .in{display:none}
 
