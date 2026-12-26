@@ -16,13 +16,13 @@ public final class NativeModelPolicyFixture {
         for(String h:new String[]{null,"","hf.co","aws.cdn.hf.co","eu.aws.cdn.hf.co","evil.hf.co","us.aws.cdn.hf.co.evil.invalid","evil.us.aws.cdn.hf.co","https://us.aws.cdn.hf.co","us.aws.cdn.hf.co:443","us.aws.cdn.hf.co@evil.invalid"})check(!NativeModelPolicy.allowedHost(h),"unexpected broad host accepted");
         code("speech-download-redirect",NativeModelPolicy.failure("redirect-denied"),"speech-download-redirect:redirect-denied");
         code("vad-download-response",NativeModelPolicy.failure("http-403"),"vad-download-response:http-403");
-        code("qwen-download-response",NativeModelPolicy.failure("response-length"),"qwen-download-response:response-length");
-        code("qwen-download-integrity",NativeModelPolicy.failure("digest"),"qwen-download-integrity:digest");
+        code("gemma-download-response",NativeModelPolicy.failure("response-length"),"gemma-download-response:response-length");
+        code("gemma-download-integrity",NativeModelPolicy.failure("digest"),"gemma-download-integrity:digest");
         code("fixture-language-probe",NativeModelPolicy.failure("memory"),"fixture-language-probe:memory");
         code("speech-download-connect",new IOException(SECRET,new UnknownHostException(SECRET)),"speech-download-connect:dns");
         code("speech-download-connect",new SSLHandshakeException(SECRET),"speech-download-connect:tls");
-        code("qwen-download-connect",new ConnectException(SECRET),"qwen-download-connect:connect");
-        code("qwen-download-body",new SocketTimeoutException(SECRET),"qwen-download-body:timeout");
+        code("gemma-download-connect",new ConnectException(SECRET),"gemma-download-connect:connect");
+        code("gemma-download-body",new SocketTimeoutException(SECRET),"gemma-download-body:timeout");
         code("fixture-voice",new UnsatisfiedLinkError(SECRET),"fixture-voice:native-linkage");
         code(SECRET,new IOException(SECRET),"operation:io");
         code("token-like-untrusted-id",NativeModelPolicy.failure(SECRET),"operation:validation");
