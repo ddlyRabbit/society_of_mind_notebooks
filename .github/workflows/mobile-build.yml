@@ -63,6 +63,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew assembleDebug testDebugUnitTest lintDebug bundleRelease assembleRelease assembleSideload lintSideload
         working-directory: android
+      - name: Every lint error, not only the first
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          for f in glob.glob('android/app/build/reports/lint-results-*.xml'):
+              for i in E.parse(f).getroot():
+                  if i.get('severity') in ('Error','Fatal'): print(i.get('id'),[(l.get('file').split('/android/')[-1],l.get('line')) for l in i.findall('location')],i.get('message')[:200])
+          PY
       - run: python tests/manifest-generator.py
       - name: Verify store/direct update channel separation
         shell: bash

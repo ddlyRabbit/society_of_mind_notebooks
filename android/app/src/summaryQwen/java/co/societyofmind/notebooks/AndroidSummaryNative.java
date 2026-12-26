@@ -15,8 +15,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Locale;
@@ -81,11 +79,11 @@ public final class AndroidSummaryNative extends Plugin {
     }
     private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
     private String fingerprint(File file)throws Exception{
-        if(!file.isFile()||Files.isSymbolicLink(file.toPath())||file.length()!=SIZE)throw new IllegalStateException("Model unavailable");
+        if(!file.isFile()||NativeFiles.isSymbolicLink(file)||file.length()!=SIZE)throw new IllegalStateException("Model unavailable");
         return RUNTIME+":"+SHA+":"+file.lastModified();
     }
     private boolean exact(File file,Session s)throws Exception{
-        if(!file.isFile()||file.length()!=SIZE||Files.isSymbolicLink(file.toPath()))return false;
+        if(!file.isFile()||file.length()!=SIZE||NativeFiles.isSymbolicLink(file))return false;
         MessageDigest digest=MessageDigest.getInstance("SHA-256");long n=0;byte[] block=new byte[262144];
         try(InputStream in=new FileInputStream(file)){for(int got;(got=in.read(block))!=-1;){check(s);n+=got;if(n>SIZE)return false;digest.update(block,0,got);}}
         return n==SIZE&&SHA.equals(hex(digest.digest()));
@@ -160,7 +158,7 @@ public final class AndroidSummaryNative extends Plugin {
             }
             s.stage="qwen-download-integrity";if(n!=SIZE||!SHA.equals(hex(digest.digest())))throw NativeModelPolicy.failure("digest");
             s.stage="qwen-download-commit";
-            synchronized(lock){check(s);QwenNativeEngine.release();receipt().delete();Files.move(temp.toPath(),model().toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+            synchronized(lock){check(s);QwenNativeEngine.release();receipt().delete();NativeFiles.replace(temp,model());}
             progress(s,SIZE);
         }finally{temp.delete();}
     }

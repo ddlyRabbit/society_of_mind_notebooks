@@ -5,19 +5,19 @@ from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parent.parent
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(root/'web')))
 threading.Thread(target=server.serve_forever,daemon=True).start()
+from ui_flow import returning,new_notebook,page_ready,open_library,tab,save_pdf,INK
 with sync_playwright() as p:
     binary=os.getenv('CHROMIUM') or ('/tmp/chromium' if os.path.isfile('/tmp/chromium') else None)
     browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required'])
-    context=browser.new_context(viewport={'width':1200,'height':900},accept_downloads=True,permissions=['microphone'])
+    context=returning(browser.new_context(viewport={'width':1200,'height':900},accept_downloads=True,permissions=['microphone']))
     page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script("""window.__tracks=[];window.__micRequests=0;const orig=navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);if(orig)navigator.mediaDevices.getUserMedia=async(...args)=>{window.__micRequests++;let s=await orig(...args);window.__tracks.push(...s.getTracks());return s;};""")
     page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
-    page.get_by_role('button',name='New notebook').click();page.get_by_label('Name').fill('Voice test');page.get_by_role('button',name='Create',exact=True).click();page.locator('#inkCanvas').wait_for()
+    new_notebook(page,'Voice test')
     def open_record():
-        if page.locator('#recordAudio').is_visible(): page.locator('#recordAudio').click()
-        else:
-            page.locator('#moreTools').click()
-            page.get_by_role('button',name='Record voice note',exact=True).click()
+        # The new toolbar has no voice notes; notes that already hold one must keep
+        # working, so the recorder is opened the way the app itself still can.
+        page.evaluate("document.querySelector('#recordAudio').click()")
         page.locator('.object-dialog').wait_for()
     open_record()
     assert page.evaluate('window.__micRequests===0')
@@ -38,11 +38,8 @@ with sync_playwright() as p:
     open_record();page.locator('.object-dialog').get_by_role('button',name='Record',exact=True).click();page.wait_for_function("document.querySelector('.voice-status').textContent.startsWith('Recording')")
     page.locator('.object-dialog').get_by_role('button',name='Cancel').click();page.wait_for_timeout(200)
     assert page.evaluate('window.__tracks.every(t=>t.readyState==="ended")');assert len(page.evaluate(objects))==1
-    page.reload();page.locator('#inkCanvas').wait_for();assert len(page.evaluate(objects))==1
-    page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
-    page.get_by_role('button',name='Save PDF',exact=True).wait_for(timeout=120000)
-    with page.expect_download() as dl:page.get_by_role('button',name='Save PDF',exact=True).click()
-    assert open(dl.value.path(),'rb').read(5)==b'%PDF-'
+    page.reload();page_ready(page);assert len(page.evaluate(objects))==1
+    save_pdf(page)
     assert not errors,errors
     print('PASS: fake-mic explicit Record, private audio, actual playback metadata, cancel stops tracks, reopen and PDF placeholder export')
     browser.close()

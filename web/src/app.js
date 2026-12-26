@@ -1257,7 +1257,9 @@ async function connectStorage(provider){
 }
 let storageRender=0;
 async function renderStorage(){
- const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}const active=await activeStorage();if(mine!==storageRender)return;
+ const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}
+ // The drawer must still open when the device's secure storage cannot be read.
+ const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
