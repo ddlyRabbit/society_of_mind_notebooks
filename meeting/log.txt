@@ -1,62 +1,74 @@
-16:52:36 seeded {
-  bike: '11135cd9-355c-4b93-bd76-ece48f5c3692',
-  books: '3c976194-8f80-4e3d-9dd0-830a119ea37d',
-  star: '92fc35aa-5dbd-4820-a567-e9b56f528ec6',
-  bread: '6411cf4b-8eb6-4a96-b2be-02e2feed43d4',
-  read: '5d84275c-3f38-4bc2-a01c-9696ba575b9e',
-  telescope: '834c9e4f-7edd-44cc-852c-b0b6010abc70',
-  lake: 'bcee1265-45f9-478a-8268-97ac81b2299e',
-  pdf: '28d8ad07-0884-43f2-af8d-938c2fcff2db'
+17:11:10 seeded {
+  bike: 'c901b069-75b4-4f75-822b-bc7b536004fe',
+  books: 'ee378b97-2fe3-4910-80d0-237dcd2922d1',
+  star: '5bfeac8c-f3bf-4c35-9fd1-804e363fc55a',
+  bread: '58aad6f9-ff0b-4f4f-86bf-33549ad911a9',
+  read: '4211b46f-cfdd-4cc9-8904-cceb17510fc9',
+  telescope: '13f6c7d6-7578-424e-969d-571e740c25f9',
+  lake: 'ee5f0c3f-dbde-488e-9f16-e8d7d1a9ab4d',
+  pdf: '249d3787-62b2-400a-8bd3-367de8a404fa'
 }
-16:52:42 models Download meeting models · 5.1 GB, once
-16:56:18 models ready
-16:56:22 canvas { x: 0, y: 70, width: 1265, height: 1789 }
-16:56:22 mark add 0
-16:56:24 shot meet-0
-16:56:29 shot meet-1
-16:56:29 top 221.5
-16:56:33 shot meet-2
-16:56:34 mark record 6.75
-16:56:44 shot meet-3
-16:57:32 stopped
-16:57:32 mark stop 12.583333333333334
-17:05:46 mark summary 242.16666666666666
-17:05:46 summary s 494.16
-17:05:47 shot meet-4
-17:05:50 shot meet-5
-17:05:50 end 721.921875
-17:05:53 shot meet-6
-17:05:53 mark end 249.16666666666666
-17:06:34 film film-meeting 2990 1101955
-17:06:34 SUMMARY Summary
+17:11:16 models Download meeting models · 5.1 GB, once
+17:14:36 models ready
+17:14:40 canvas { x: 0, y: 70, width: 1265, height: 1789 }
+17:14:40 mark add 0
+17:14:42 shot meet-0
+17:14:47 shot meet-1
+17:14:47 top 393.5
+17:14:52 shot meet-2
+17:14:53 mark record 6.75
+17:15:03 shot meet-3
+17:15:52 stopped
+17:15:52 mark stop 12.583333333333334
+17:25:36 mark summary 280.0833333333333
+17:25:36 summary s 583.381
+17:25:36 shot meet-4
+17:25:40 shot meet-5
+17:25:40 end 745.171875
+17:25:44 shot meet-6
+17:25:44 mark end 287.0833333333333
+17:26:21 film film-meeting 3445 1258462
+17:26:21 SUMMARY Summary
 Paste summary
 Key points
 The star party is on Saturday, January 16th at the school field, starting at 7:30.
 Three telescopes will be used in total.
-Groups of 10 children will rotate through the telescopes for 10 minutes each.
+Approximately 60 children are expected.
+Groups will be 10 children with 10 minutes at each telescope.
 The parents group is paying for hot chocolate up to 3,000 rupees.
-The school needs to confirm the 23rd.
-The user can bring two telescopes and the red torches.
+The school needs to confirm the 23rd as a rain date.
 Action items
 Ask the astronomy club for the third telescope by Wednesday.
-The principal tomorrow morning (Write).
+Write to the principal tomorrow morning.
+Open questions
+What do we?
+Will the car park lights be off?
+Blocker: The school has not confirmed the 23rd.
+17:26:29 shot copy-0
+17:26:29 mark copy 0
+17:26:32 shot copy-1
+17:26:32 clipboard Summarise this meeting in English, using only what was said. Reply with exactly these three headings and short bullet points under each:
+
+Key points
+Action items (start with a verb; add who and by whe
+17:26:34 mark paste 2.5625
+17:26:36 shot copy-2
+17:26:46 shot copy-3
+17:26:46 mark answer 9
+17:26:49 mark back 10.5625
+17:26:53 shot copy-4
+17:26:53 pasted Summary
+Paste summary
+Key points
+The star party is Saturday 16 January at the school field, from 7:30 PM
+Three telescopes in total, two are ready
+About 60 children, in groups of 10, ten minutes at each telescope
+The parents group pays for hot chocolate, up to 3,000 rupees
+Action items
+Ask the astronomy club for the third telescope by Wednesday
+Write to the principal tomorrow morning
 Open questions
 Will the car park lights be off?
-What is the rain date?
-17:06:34 summary 1 removed from School star party
-17:06:42 shot copy-0
-17:06:42 mark copy 0
-17:06:45 shot copy-1
-17:06:45 clipboard no Failed to execute 'readText' on 'Clipboard': Read permission denied.
-17:06:46 mark paste 2.5625
-17:06:48 shot copy-2
-17:06:56 shot copy-3
-17:06:56 mark answer 9
-17:06:59 mark back 10.5625
-17:07:12 shot copy-4
-17:07:12 pasted Summary
-Paste summary
-
-The summary appears here when your notes are ready.
-17:07:14 mark end 15.4375
-17:07:18 film film-copy 247 256858
+Blocker: the school has not confirmed the 23rd as a rain date
+17:26:55 mark end 15.4375
+17:26:58 film film-copy 247 288576
