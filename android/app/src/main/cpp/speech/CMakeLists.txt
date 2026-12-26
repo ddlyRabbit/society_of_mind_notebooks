@@ -3,6 +3,7 @@ project(som_native_speech LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+option(SOM_SPEECH_FAST "Kernels for the newer processors that the app checks for before loading them" OFF)
 option(SOM_SPEECH_VULKAN "Experimental native Vulkan speech; verify on physical device" OFF)
 if(NOT DEFINED SOM_WHISPER_SOURCE OR NOT EXISTS "${SOM_WHISPER_SOURCE}/include/whisper.h")
   message(FATAL_ERROR "Run scripts/prepare-android-speech.sh and set SOM_WHISPER_SOURCE to its verified source")
@@ -19,13 +20,22 @@ set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE) # No build-time fetches beyond prepared source.
 if(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
-  # Armv8-A baseline NEON without unsupported newer instructions on older phones.
-  set(GGML_CPU_ARM_ARCH "armv8-a" CACHE STRING "" FORCE)
+  if(SOM_SPEECH_FAST)
+    # Every phone with the memory for meeting notes has these; it is still checked.
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+  else()
+    # Armv8-A baseline NEON without unsupported newer instructions on older phones.
+    set(GGML_CPU_ARM_ARCH "armv8-a" CACHE STRING "" FORCE)
+  endif()
 elseif(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "x86_64")
-  # Emulator QA uses a portable baseline, not the host's AVX2 capability.
   foreach(flag AVX AVX2 AVX_VNNI AVX512 AVX512_VBMI AVX512_VNNI AVX512_BF16 FMA F16C BMI2)
     set(GGML_${flag} OFF CACHE BOOL "" FORCE)
   endforeach()
+  if(SOM_SPEECH_FAST)
+    foreach(flag AVX AVX2 FMA F16C BMI2)
+      set(GGML_${flag} ON CACHE BOOL "" FORCE)
+    endforeach()
+  endif()
 endif()
 set(GGML_VULKAN ${SOM_SPEECH_VULKAN} CACHE BOOL "" FORCE)
 add_subdirectory("${SOM_WHISPER_SOURCE}" "${CMAKE_BINARY_DIR}/whisper" EXCLUDE_FROM_ALL)
@@ -39,6 +49,20 @@ if(ANDROID)
   target_link_libraries(som_native_speech PRIVATE som_speech_core dl)
   # 16 KB alignment for modern Android. NDK r28+ handles dependent ELF objects.
   target_link_options(som_native_speech PRIVATE "-Wl,-z,max-page-size=16384")
+  if(SOM_SPEECH_FAST)
+    set_target_properties(som_native_speech PROPERTIES OUTPUT_NAME som_native_speech_fast)
+  else()
+    # The same source once more, next to the ordinary library.
+    include(ExternalProject)
+    ExternalProject_Add(speech_fast SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" BINARY_DIR "${CMAKE_BINARY_DIR}/fast"
+      CMAKE_ARGS -DSOM_SPEECH_FAST=ON "-DSOM_WHISPER_SOURCE=${SOM_WHISPER_SOURCE}" -DSOM_SPEECH_VULKAN=OFF
+        "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DANDROID_ABI=${ANDROID_ABI}" "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
+        "-DANDROID_NDK=${ANDROID_NDK}" "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}" "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${CMAKE_LIBRARY_OUTPUT_DIRECTORY}"
+      BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target som_native_speech
+      BUILD_ALWAYS ON INSTALL_COMMAND "")
+    add_dependencies(som_native_speech speech_fast)
+  endif()
 else()
   add_executable(som_speech_fixture speech-fixture.cpp)
   target_link_libraries(som_speech_fixture PRIVATE som_speech_core)

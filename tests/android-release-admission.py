@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
     assert check('false').returncode==0 and check('true').returncode!=0
     with zipfile.ZipFile(apk,'w') as z:
         for abi in ['arm64-v8a','x86_64']:
-            for name in ['libsom_native_speech.so','liblitertlm_jni.so']:z.writestr(f'lib/{abi}/{name}','synthetic bytes; not a native library')
+            for name in ['libsom_native_speech.so','libsom_native_speech_fast.so','liblitertlm_jni.so']:z.writestr(f'lib/{abi}/{name}','synthetic bytes; not a native library')
     assert check('true').returncode==0 and check('false').returncode!=0
     with zipfile.ZipFile(apk,'w') as z:z.writestr('lib/x86_64/libsom_native_speech.so','incomplete')
     assert check('true').returncode!=0

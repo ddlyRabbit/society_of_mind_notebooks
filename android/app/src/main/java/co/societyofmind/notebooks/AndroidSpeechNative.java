@@ -46,7 +46,25 @@ public final class AndroidSpeechNative extends Plugin {
     private static final String FIXTURE_SHA="9e3ba78f28ec20314c34147a7c44b42355e5d4062f6e1289961d7524edcffaa5";
     private static final String PROBE_FIXTURE_SHA="6d5a840a89e77ee59a4a01e26e0808c8090e8db3d228d4e1bd297d5d5fe67dea";
     private static final boolean AVAILABLE;
-    static { boolean loaded=false;try{System.loadLibrary("som_native_speech");loaded=true;}catch(LinkageError ignored){}AVAILABLE=loaded; }
+    static {
+        boolean loaded=false;
+        try(java.util.Scanner cpu=new java.util.Scanner(new java.io.File("/proc/cpuinfo"),"US-ASCII").useDelimiter("\\A")){
+            if(cpu.hasNext()&&fastProcessor(cpu.next())){System.loadLibrary("som_native_speech_fast");loaded=true;}
+        }catch(java.io.IOException|RuntimeException|LinkageError ignored){}
+        if(!loaded)try{System.loadLibrary("som_native_speech");loaded=true;}catch(LinkageError ignored){}
+        AVAILABLE=loaded;
+    }
+    /** Whether every core has what the faster build of the same engine uses. */
+    static boolean fastProcessor(String cpuinfo){
+        int cores=0;
+        for(String line:cpuinfo.split("\n")){
+            int colon=line.indexOf(':');if(colon<0)continue;String name=line.substring(0,colon).trim();
+            if(!name.equals("Features")&&!name.equals("flags"))continue;
+            java.util.List<String> has=java.util.Arrays.asList(line.substring(colon+1).trim().split("\\s+"));cores++;
+            if(!has.containsAll(name.equals("flags")?java.util.Arrays.asList("avx","avx2","fma","f16c","bmi2"):java.util.Arrays.asList("asimddp","asimdhp","fphp")))return false;
+        }
+        return cores>0;
+    }
     private static native boolean gpuCompiled();
     private static native String nnapiProbe(boolean smoke);
     private static native long openEngine(String path,String vad,int threads,boolean gpu);
