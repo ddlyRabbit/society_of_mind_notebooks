@@ -20,7 +20,7 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    }
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='meeting')await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO));
-   else if(step==='reopen'){await J.open(page,'Harbor cafe meetings');assert.match(await page.locator('body').textContent(),/bank/i);J.log('PASS the meeting is still here');}
+   else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
    assert.deepEqual(await page.evaluate(()=>globalThis.journeyErrors||[]),[]);
   }

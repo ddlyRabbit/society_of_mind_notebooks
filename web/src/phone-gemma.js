@@ -1,6 +1,7 @@
 // Gemma 4 E4B on Android and iPhone. One verified download writes meeting notes
 // and reads handwriting; nothing is sent anywhere. The Ubuntu app runs the same
 // model through llama.cpp and keeps its own handwriting reader.
+import {stayAwake} from './stay-awake.js';
 import {grammarRegex} from './grammar-regex.js';
 export const PHONE_MODEL=Object.freeze({id:'gemma-4-e4b',name:'Gemma 4 E4B',bytes:3659530240});
 const KEYS=['overview','decisions','actions','questions'],SOURCES=['transcript','typed-note','handwritten-note'],BACKENDS=['gpu','cpu'];
@@ -93,5 +94,5 @@ export async function phoneReadingStatus({cap=globalThis.Capacitor,signal}={}){
 }
 export async function installPhoneGemma({cap=globalThis.Capacitor,signal,progress}={}){
  const p=await probePhoneGemma({cap});if(!p.available)throw Error(p.reason);
- const model=p.create({signal});try{return await model.install(progress);}finally{model.stop();}
+ const model=p.create({signal});try{return await stayAwake(()=>model.install(progress),cap);}finally{model.stop();}
 }

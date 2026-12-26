@@ -5,6 +5,8 @@ import {installAccountUI} from './account.js';
 import './native-device.js';
 import {createUpdatesUI} from './updates.js';
 import {createReleasePolicyGate,prepareWebRelease} from './release-policy.js';
+import {cloudConfig} from './config.js';
+import {stayAwake} from './stay-awake.js';
 import {releasePolicyPublicKey,notebooksWebBuild} from './release-policy-config.js';
 import {mountReleasePolicyBanner} from './release-policy-ui.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
@@ -399,7 +401,8 @@ async function autoCleanup(){
   if(await m.modelReady().catch(()=>false)){await run('browser',false);return;}
   modal('Handwriting reader',el('p','This needs one download of '+Math.round(m.DOWNLOAD_SIZE/1e6)+' MB. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',()=>{close();return run('browser',true);},'primary')));
  };
- const run=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
+ const run=(mode,allowDownload)=>stayAwake(()=>read(mode,allowDownload));
+ const read=async(mode='native',allowDownload=false)=>{if(!check()||busy)return;busy=true;$('cleanInk').disabled=true;pencilAdapter?.refresh();
  const controller=new AbortController(),task={docId:d,pageId:pg,controller};cleanupTask=task;let session=null;
  const live=()=>check()&&!controller.signal.aborted;
  try{toast('Reading the handwriting on this page…');
@@ -588,7 +591,7 @@ if(d.type==='pdf'&&!reusable){
  if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;
 }
 if(d.type==='pdf'&&privatePdf?.page!=null){if(privatePdf.page<1||privatePdf.page>pdf.numPages)throw Error('PDF page outside document');pageIndex=privatePdf.page-1;}
-if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');closeDrawer();updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
+if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');if(!initial)closeDrawer();updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
 function updateHead(){if(!current)return;
  const context=currentPage()?.context;
  $('courseContext').hidden=!context&&!currentPrivatePdf;$('courseContext').replaceChildren();
@@ -1269,9 +1272,11 @@ async function renderStorage(){
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
   add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});return;
  }
- const desktop=globalThis.somDesktop?.native===true,ready=!desktop||globalThis.somDesktop.cloudConfigured===true,google=ready&&(!browserOnly||webDrive?.available),microsoft=ready&&!desktop&&(!browserOnly||webOneDrive?.available);
- host.append(el('p',google||microsoft?'Sync your notebooks':desktop?'To sign in with Google Drive, add the client file from Google Cloud once.':'Saved on this device'));
- if(desktop&&!ready&&native?.addGoogleClient)add('Add Google file',async()=>{if((await native.addGoogleClient()).ok)location.reload();});
+ // An account is offered only where this build can really sign in to it. A Google client file
+ // already kept with the app still counts; how to add one is in docs/cloud.md.
+ const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
+ const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));
+ host.append(el('p',google||microsoft?'Sync your notebooks':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
 }

@@ -28,7 +28,7 @@ Required shape (illustrative placeholders, **not** an actual approval):
   "nativeMeeting": true,
   "runtime": {
     "speech": "cpu",
-    "qwen": "cpu",
+    "text": "gemma-4-e4b",
     "whisperUrl": "<exact current immutable HF pin from Gradle>",
     "receiptSha256": {
       "android-arm64-physical": "<verified physical-device inference evidence digest>",

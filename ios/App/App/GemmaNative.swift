@@ -202,7 +202,7 @@ private final class GemmaDownload: NSObject, URLSessionDataDelegate {
 @objc(GemmaNative)
 public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "GemmaNative", jsName = "GemmaNative"
-    public let pluginMethods: [CAPPluginMethod] = ["probe", "status", "install", "generate", "close"].map { .init(name: $0, returnType: CAPPluginReturnPromise) }
+    public let pluginMethods: [CAPPluginMethod] = ["probe", "status", "install", "generate", "close", "keepAwake"].map { .init(name: $0, returnType: CAPPluginReturnPromise) }
     private let runner = GemmaRunner(), lock = NSLock()
     private var sessions: [String: GemmaSession] = [:], work = 0, tail: Task<Void, Never>?, memoryWatch: NSObjectProtocol?
 
@@ -244,6 +244,11 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     }
     private func isIdle(ignoringSessions: Bool) -> Bool { lock.lock(); defer { lock.unlock() }; return work == 0 && (ignoringSessions || sessions.isEmpty) }
 
+    /// The screen stays on while the page asks for it, and only while this app is in front.
+    @objc public func keepAwake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") == true
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = on; call.resolve() }
+    }
     @objc public func probe(_ call: CAPPluginCall) {
         var r: [String: Any] = ["modelId": Gemma.id, "bytes": Gemma.bytes, "available": Gemma.unsupported == nil]
         if let reason = Gemma.unsupported { r["reason"] = reason }; call.resolve(r)

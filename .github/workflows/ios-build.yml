@@ -57,12 +57,15 @@ jobs:
           xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null
           xcrun simctl install "$phone" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
           SIM="$phone" node tests/ios-journey.cjs seed update kept
+      # One simulator at a time: the server has little memory, and two make each very slow.
       - name: The same on an iPad
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: |
+          xcrun simctl shutdown "$SIM"
           xcrun simctl boot "$PAD"; xcrun simctl bootstatus "$PAD" -b > /dev/null
           xcrun simctl install "$PAD" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
-          SIM="$PAD" SHOTS=/tmp/shots/ipad node tests/ios-journey.cjs seed update kept; xcrun simctl shutdown "$PAD"
+          SIM="$PAD" SHOTS=/tmp/shots/ipad node tests/ios-journey.cjs seed update kept
+          xcrun simctl shutdown "$PAD"; xcrun simctl boot "$SIM"; xcrun simctl bootstatus "$SIM" -b > /dev/null
       - name: Handwriting to text with Gemma 4
         timeout-minutes: 60
         run: sysctl hw.memsize; node tests/ios-journey.cjs install handwriting

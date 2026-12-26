@@ -17,8 +17,8 @@ condition denies loading rather than risking the recording.
   bounded verified private temporary file then atomic move. Re-check integrity
   before first model load; no meeting data, credentials or identifier sent to
   the model host. Model cache is device-wide public weights, not account data.
-* C++ Whisper execution (native CPU kernels, Armv8-A/NEON baseline on Android
-  ARM64) is independent of WebAssembly. One context per active session;
+* C++ Whisper execution (native CPU kernels; Armv8.2 dot-product and half-precision
+  kernels when every core has them, otherwise Armv8-A/NEON baseline on Android ARM64) is independent of WebAssembly. One context per active session;
   serial bounded 25-second PCM16 clips; no network access in inference; no
   decoder token/recording text in native logs. Thread cap 6; source audio and
   transcripts remain local. Same existing speaker suggestion logic is

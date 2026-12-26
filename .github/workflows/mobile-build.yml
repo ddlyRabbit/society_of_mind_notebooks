@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           for apk in android/app/build/outputs/apk/*/*.apk; do
             names="$(unzip -Z1 "$apk")"; echo "$apk $(stat -c %s "$apk")"
-            for abi in arm64-v8a x86_64; do grep -qx "lib/$abi/libsom_native_speech.so" <<< "$names"; grep -q "lib/$abi/liblitertlm_jni.so" <<< "$names"; done
+            for abi in arm64-v8a x86_64; do grep -qx "lib/$abi/libsom_native_speech.so" <<< "$names"; grep -qx "lib/$abi/libsom_native_speech_fast.so" <<< "$names"; grep -q "lib/$abi/liblitertlm_jni.so" <<< "$names"; done
             ! grep -iE '\.(gguf|ggml|litertlm)$|ggml-silero|digitalink|digital_ink|\.onnx$' <<< "$names"
           done
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 android/app/build/outputs/apk/sideload/*.apk | tail -1

@@ -15,6 +15,10 @@ on:
         description: Put the tested package on the releases page
         type: boolean
         default: false
+      released:
+        description: Only test this released version on a small computer, such as 1.0.1
+        type: string
+        default: ''
       notes:
         description: What is new, in plain words
         type: string
@@ -27,6 +31,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: ${{ !inputs.released }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: ${{ inputs.publish && github.ref == 'refs/heads/main' && 'notebooks-android-direct-release' || '' }}
@@ -130,8 +135,41 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: ubuntu-journey, path: /home/runner/shots}
+  # A released package, as people download it, on a computer with little memory.
+  small-computer:
+    if: ${{ inputs.released }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: {memory: [5, 8]}
+    env:
+      SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks
+      PROFILE: /home/runner/notebooks-journey
+      SHOTS: /home/runner/shots
+      AUDIO: /home/runner/meeting.wav
+      VERSION: ${{ inputs.released }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
+          sudo apt-get update && sudo apt-get install -y xvfb espeak-ng ffmpeg
+          bash tests/make-meeting-audio.sh "$AUDIO"; mkdir -p "$SHOTS"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/notebooks-ubuntu-$VERSION"
+          curl -fsSLO "$url/Notebooks-$VERSION-ubuntu-amd64.deb"; curl -fsSL "$url/SHA256SUMS" | sha256sum -c -
+          sudo apt-get install -y "./Notebooks-$VERSION-ubuntu-amd64.deb"
+      - name: Handwriting, a recording through the microphone, and an imported one
+        run: bash tests/small-computer.sh ${{ matrix.memory }} online first handwriting record meeting reopen
+      - name: The same without any internet
+        run: bash tests/small-computer.sh ${{ matrix.memory }} offline reopen handwriting-again record-again
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'ubuntu-small-${{ matrix.memory }}', path: /home/runner/shots}
   publish:
-    if: inputs.publish && github.ref == 'refs/heads/main'
+    if: inputs.publish && !inputs.released && github.ref == 'refs/heads/main'
     needs: [build, journey]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -145,7 +183,7 @@ jobs:
           cd new; sha256sum -c SHA256SUMS
           deb="$(ls Notebooks-*-ubuntu-amd64.deb)"; version="$(dpkg-deb -f "$deb" Version)"; tag="notebooks-ubuntu-$version"
           printf '%s\n' "$NOTES" > ../notes.md
-          gh release create "$tag" "$deb" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Ubuntu $version" --notes-file ../notes.md --draft
+          gh release create "$tag" "$deb" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Ubuntu $version" --notes-file ../notes.md --draft --latest=false
           mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$deb" "../back/$deb"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           cd ..; curl -fsSL --retry 5 -o public.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deb"; cmp public.deb "new/$deb"

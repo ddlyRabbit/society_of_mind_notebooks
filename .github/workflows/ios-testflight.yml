@@ -1,0 +1,58 @@
+# Sends the iPhone and iPad app to TestFlight. It needs the owner's Apple account:
+# four secrets in the "notebooks-ios-release" environment, described in docs/ios-release.md.
+name: iPhone app to TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: 'Version people see, such as 1.0.1', required: true, type: string}
+      build: {description: 'A whole number, higher each time', required: true, type: number}
+permissions:
+  contents: read
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: notebooks-ios-release
+    env:
+      VERSION: ${{ inputs.version }}
+      BUILD: ${{ inputs.build }}
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+    steps:
+      - name: Everything needed is here
+        run: |
+          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ && -n "$KEY_ID" && -n "$ISSUER" ]] || { echo '::error::The Apple secrets are not set up yet. See docs/ios-release.md.'; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[1-9][0-9]*$ ]]
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ios/App/NativeWhisper-SPM/whisper.xcframework
+            ios/App/NativeWhisper-SPM/.source-receipt
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh') }}
+      - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: npx cap sync ios
+      - name: Build, sign and send
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077; key="$RUNNER_TEMP/AuthKey.p8"; printf '%s\n' "$KEY" > "$key"; trap 'rm -f "$key"' EXIT
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM" MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" "${auth[@]}" archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>$TEAM</string><key>signingStyle</key><string>automatic</string><key>testFlightInternalTestingOnly</key><false/></dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out" "${auth[@]}"

@@ -29,7 +29,7 @@ The Microsoft adapter targets personal Microsoft accounts. Work/school account s
 **Google** ([Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [Android authorization](https://developers.google.com/android/reference/com/google/android/gms/auth/api/identity/AuthorizationClient), [iOS API access](https://developers.google.com/identity/sign-in/ios/api-access))
 
 1. Create a Google Cloud project, enable Google Drive API, configure verified OAuth brand/support/privacy details and consent screen.
-2. Register the Android client with the final package identifier and appropriate debug/release signing SHA-1 fingerprints. Use Google Play Services AuthorizationClient, not a deprecated installed-app Android custom-scheme redirect. Google's SDK uses the native account selection/consent flow.
+2. Add `'android'` to `googlePhones` in `web/src/config.js` once this is done; until then the app does not offer Google Drive. Register the Android client with the final package identifier and appropriate debug/release signing SHA-1 fingerprints. Use Google Play Services AuthorizationClient, not a deprecated installed-app Android custom-scheme redirect. Google's SDK uses the native account selection/consent flow.
 3. Register the iOS client with the final bundle identifier. Set the public `GIDClientID` and corresponding reversed-client-ID URL scheme in Info.plist; use Google Sign-In SDK and its refresh flow.
 4. Register the required scopes. `drive.file` is least privilege; broad `drive` is restricted and requires Google OAuth verification before public production use. The OS picker remains the independent narrow-import option. Review Google branding and restricted-data obligations.
 5. Test limited and full consent separately on both physical platforms, revoke and reauthorize, check token refresh after expiry, and validate permissions after selecting a shared source.
@@ -38,7 +38,7 @@ The Microsoft adapter targets personal Microsoft accounts. Work/school account s
 
 1. In the same Google Cloud project as Learn (so both apps see the same private folder), enable the Google Drive API and add the `drive.file` scope to the consent screen. While the consent screen is in testing, add each tester's account.
 2. Create an OAuth client of type **Desktop app** and download its JSON file.
-3. Either choose that file once with **Add Google file** in the app, or save it as `desktop/google-client.json` (ignored by git) before packaging so every install has it.
+3. Save it as `desktop/google-client.json` (ignored by git) before packaging so every install has it. To try it with one install, save it as `google-client.json` in the app's own folder under `~/.config` and start the app again. Without a file the app does not mention Google.
 
 Sign-in opens the system browser and returns to a one-time address on this computer, with PKCE and a random state. The refresh token is encrypted with the system keyring; without a keyring it lasts only until the app closes. The app's network access is limited to the Drive API. `desktop/tests/google-drive.test.cjs` covers this against a local stand-in, not Google itself.
 

@@ -1,6 +1,7 @@
 // One explicitly installed device-scoped Meeting AI pack. Capability is not
 // readiness: selected speech AND exact Qwen3.5 2B must both be verified.
 // A digest-only or untested native Qwen candidate is never treated as ready.
+import {stayAwake} from './stay-awake.js';
 import {meetingSpeechSelector,SELECTED_TRANSCRIPTION_FAMILY} from './meeting-speech-selector.js';
 import {TEXT_MODELS,isTextModel} from './text-models.js';
 import {selectQwenEvidence} from './meeting-qwen-grounding.js';
@@ -72,6 +73,6 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=
 }
 const manager=createMeetingAIManager();
 export const getMeetingAIStatus=options=>manager.status(options);
-export const installMeetingAI=options=>manager.install(options);
+export const installMeetingAI=options=>stayAwake(()=>manager.install(options));
 export const withMeetingText=(options,work)=>manager.withText(options,work);
 export const summarizeMeetingAI=options=>manager.summarize(options);

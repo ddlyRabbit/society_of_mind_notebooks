@@ -12,10 +12,13 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
   for(let i=0;;i++)try{[device]=await _android.devices();device.setDefaultTimeout(30000);page=await within(device.webView({pkg:APP}).then(v=>v.page()),40000,'Reaching the app');break;}catch(e){J.log('  '+e.message.split('\n')[0]);await device?.close().catch(()=>{});if(i>5)throw e;await sleep(1500);}
   page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached',timeout:60000});await sleep(1500);};
  const memory=()=>{const m=/TOTAL PSS:\s*(\d+)/.exec(adb('shell','dumpsys','meminfo',APP));J.log('  memory in use',m?Math.round(m[1]/1024)+' MB':'?');};
+ // What is on the screen outside the web view, as Android itself describes it.
+ const nodes=()=>{try{adb('shell','uiautomator','dump','/sdcard/window.xml');return [...adb('shell','cat','/sdcard/window.xml').matchAll(/<node [^>]*?\btext="([^"]*)"[^>]*?\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].filter(m=>m[1]);}catch{return [];}},seen=()=>nodes().map(m=>m[1]).join(' | ').slice(0,400);
+ const tap=async(text,tries)=>{for(let i=0;i<tries;i++){const m=nodes().filter(m=>text.test(m[1])).at(-1);if(m){adb('shell','input','tap',String((+m[2]+ +m[4])>>1),String((+m[3]+ +m[5])>>1));return true;}await sleep(1500);}return false;};
  let failed;try{await start();
   for(const step of process.argv.slice(2)){J.log('—',step);
    if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
-   else if(step==='first')await J.firstStart(page);
+   else if(step==='first'){await J.firstStart(page);await J.skipTour(page);}
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
    else if(step==='offline'){adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');await sleep(3000);assert.equal(await page.evaluate(()=>Promise.race([fetch('https://huggingface.co',{mode:'no-cors'}).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),8000))])),false);J.log('no internet');}
@@ -24,14 +27,18 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     const r=await page.evaluate(async()=>{const m=await import('./src/phone-gemma.js');const p=await m.probePhoneGemma();if(!p.available)throw Error(p.reason);return m.installPhoneGemma({progress:p=>globalThis.journeyProgress(Math.floor(p.loaded/p.total*100))});},null,{timeout:0});
     J.log('PASS Gemma 4 downloaded, checked and tried on both jobs',JSON.stringify(r),Math.round((Date.now()-t)/1000)+' s');memory();
    }
-   else if(step==='handwriting'){await J.handwriting(page);memory();}
+   else if(step==='handwriting'){
+    // Nobody touches the screen while a page is read. With a 30 second limit the phone
+    // would turn it off, and that stops the reading.
+    const limit=ms=>adb('shell','settings','put','system','screen_off_timeout',String(ms));
+    await J.handwriting(page,{reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
-   else if(step==='meeting'){await J.meeting(page,async page=>{
+   else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,async page=>{
      await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
      // Android's own file picker.
-     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});const file={text:/harbor-cafe-meeting/};if(!await device.wait(file,{timeout:4000}).then(()=>true,()=>false)){adb('shell','input','tap','70','170');await sleep(1200);await device.tap({text:'Downloads'});await sleep(1500);}await device.tap(file);await sleep(2000);
+     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(/^harbor-cafe-meeting/,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(/^harbor-cafe-meeting/,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
     });memory();}
-   else if(step==='reopen'){await J.open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();assert.match(await page.locator('body').textContent(),/bank/i);J.log('PASS the meeting is still here');}
+   else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
   }
   assert.deepEqual(errors,[]);
