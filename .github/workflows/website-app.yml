@@ -33,8 +33,8 @@ jobs:
         working-directory: site-src
       - name: Point the names at this machine
         run: |
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" 2>/dev/null
-          if [ "$RUNNER_OS" = macOS ]; then exit 0; fi
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
+          if [ "$RUNNER_OS" = macOS ]; then sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$RUNNER_TEMP/c.pem"; exit 0; fi
           echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
       - uses: actions/download-artifact@v4
