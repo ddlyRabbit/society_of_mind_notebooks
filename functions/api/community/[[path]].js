@@ -5,6 +5,7 @@
 // same person is the same person next time. The e-mail address is looked at once,
 // to recognise the owner of the site, and never stored or sent to a page.
 import {CLIENT_ID, TERMS} from '../../../site-src/community/settings.js';
+import {SCHEMA} from '../../../site-src/community/schema.js';
 
 const HOUR = 3600e3, DAY = 24 * HOUR, STAY = 30 * DAY, PAGE = 30;
 const KINDS = ['question', 'issue', 'feedback'];
@@ -64,7 +65,14 @@ function displayName(v, owner) {
   return s;
 }
 
+/** A new database is empty. Make its tables on the first visit, then answer. */
 export async function onRequest(context) {
+  const again = context.request.clone(); let r = await answer(context);
+  if (r === EMPTY) { await context.env.DB.batch(SCHEMA.map(x => context.env.DB.prepare(x))); r = await answer({request: again, env: context.env}); }
+  return r === EMPTY ? json({error: 'The community isn’t open yet.'}, 503) : r;
+}
+const EMPTY = Symbol('empty');
+async function answer(context) {
   const {request, env} = context, url = new URL(request.url), db = env.DB, method = request.method;
   try {
     if (!db) refuse(503, 'The community isn’t open yet.');
@@ -222,7 +230,7 @@ export async function onRequest(context) {
   } catch (e) {
     if (e instanceof Refusal) return json({error: e.message}, e.status);
     if (/UNIQUE constraint failed: users\.name/.test(String(e?.message))) return json({error: 'That name is taken.'}, 409);
-    if (/no such table/.test(String(e?.message))) return json({error: 'The community isn’t open yet.'}, 503);
+    if (/no such table/.test(String(e?.message))) return EMPTY;
     console.error('community', e?.stack || e); return json({error: 'That didn’t work. Try again.'}, 500);
   }
 }
