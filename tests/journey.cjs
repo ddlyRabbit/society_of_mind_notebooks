@@ -1,0 +1,79 @@
+'use strict';
+// One person's day in the app, on the real installed app. The same steps run on
+// Ubuntu (desktop/tests/journey.cjs) and on Android (tests/android-journey.cjs).
+// Every name and note in here is invented.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const LINES=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/handwriting-lines.json'),'utf8'));
+const INK=()=>{const c=document.querySelector('#baseInkCanvas');return document.querySelector('#pageFrame')?.dataset.pageReady==='true'&&c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);};
+const log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);
+async function shot(page,name){if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.png')}).catch(e=>log('no picture',name,String(e).slice(0,80)));}
+async function firstStart(page){
+ await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
+}
+async function library(page){if(!await page.locator('#newNotebook').isVisible())await page.locator('#libraryToggle').click();await page.locator('#newNotebook').waitFor();}
+async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
+async function notebook(page,name){
+ await library(page);await page.locator('#newNotebook').click();const skip=page.locator('.tour').getByRole('button',{name:'Skip'});await page.waitForTimeout(700);if(await skip.isVisible())await skip.click();
+ await ready(page);await page.locator('#docName').fill(name);await page.locator('#docName').press('Enter');await page.waitForTimeout(400);
+}
+async function open(page,name){await library(page);const row=page.locator('#documents .document',{hasText:name}).first();await row.scrollIntoViewIfNeeded();await row.click();await ready(page);}
+/** Ink on the open page, saved the way the pen saves it. */
+async function write(page,lines,color='#1b2a6b'){
+ await page.evaluate(async({lines,color})=>{
+  const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),name=document.querySelector('#docName').value,doc=(await l.list()).find(d=>d.title===name),ink=await InkStore.open();
+  for(const line of lines)for(const s of line.strokes)await ink.addStroke(doc.id,doc.pages[0].id,{tool:'pen',color,width:.0035,points:s.map(([x,y])=>({x,y,pressure:.5}))});
+ },{lines,color});
+}
+const state=(page,name)=>page.evaluate(async name=>{
+ const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title===name);if(!doc)return null;const ink=await InkStore.open();
+ return {objects:doc.objects.map(o=>o.text||o.kind),strokes:(await ink.getPage(doc.id,doc.pages[0].id)).length,pages:doc.pages.length};
+},name);
+/** Notes made in an earlier version, to be found again in the new one. */
+async function seed(page){
+ await firstStart(page);await notebook(page,'Harbor cafe');await write(page,LINES.slice(0,2));
+ await page.evaluate(async()=>{
+  const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title==='Harbor cafe'),page=doc.pages[0].id;
+  const add=async o=>l.addObject?l.addObject(doc.id,page,o):l.putObject(doc.id,page,o);
+  await add({kind:'text',x:.1,y:.42,w:.6,h:.05,text:'Typed before the update',color:'#252342',fontSize:.02,fontFamily:'sans',bold:false,italic:false,align:'left'});
+  await add({kind:'text',x:.1,y:.5,w:.6,h:.05,text:'Handwriting turned into text earlier',color:'#1b2a6b',fontSize:.028,fontFamily:'handwriting',bold:false,italic:false,align:'left'});
+ });
+ const s=await state(page,'Harbor cafe');log('seeded',JSON.stringify(s));assert.equal(s.objects.length,2);assert.ok(s.strokes>10);return s;
+}
+async function kept(page,before){
+ await page.locator('#documents .document',{hasText:'Harbor cafe'}).first().waitFor({state:'attached',timeout:60000});const s=await state(page,'Harbor cafe');assert.deepEqual(s,before);
+ await open(page,'Harbor cafe');await page.waitForFunction(INK);await shot(page,'after-update');log('PASS notes from the earlier version are all here',JSON.stringify(s));
+}
+const plain=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim();
+function distance(a,b){const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t;}}return d[b.length];}
+async function tab(page,name){const b=page.locator(`.bar-tabs [data-show=${name}]`);if(await b.isVisible())await b.click();}
+/** Handwriting to text, through the button a person presses. */
+async function handwriting(page,{name='Shop list',minutes=30}={}){
+ await notebook(page,name);await write(page,LINES);await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await open(page,name);await page.waitForFunction(INK);await shot(page,'handwriting-before');
+ await tab(page,'draw');await page.locator('#cleanInk').click();const download=page.locator('dialog[open]').getByRole('button',{name:'Download',exact:true});
+ await Promise.race([download.waitFor({timeout:15000}).then(()=>download.click()).catch(()=>{}),page.waitForFunction(()=>/Reading|Turned/.test(document.querySelector('#toast')?.textContent||''),null,{timeout:15000}).catch(()=>{})]);
+ const started=Date.now();let s,last='';
+ for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>'');if(toast!==last){last=toast;log('  '+toast);}if(s.objects.length)break;if(/could not|unavailable|not enough|unchanged|Nothing was changed|No words/i.test(toast)&&Date.now()-started>5000)throw Error('Handwriting: '+toast);if(Date.now()-started>minutes*60000)throw Error('Handwriting took too long: '+toast);await page.waitForTimeout(1000);}
+ await page.waitForTimeout(1500);s=await state(page,name);await shot(page,'handwriting-after');
+ const got=s.objects.join('\n').split('\n'),want=LINES.map(l=>l.text);let errors=0,total=0;
+ for(const w of want){const best=got.reduce((a,g)=>Math.min(a,distance(plain(g),plain(w))),plain(w).length);errors+=best;total+=plain(w).length;}
+ const rate=errors/total;log('handwriting',JSON.stringify({got,letterErrors:+rate.toFixed(3),seconds:Math.round((Date.now()-started)/1000)}));assert.ok(rate<.1,'Too many letters were misread');return {got,rate};
+}
+/** A recording becomes a transcript and notes. pick(page) gives the app the sound file. */
+async function meeting(page,pick,{minutes=60}={}){
+ await notebook(page,'Harbor cafe meetings');await tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first();await bar.waitFor();await shot(page,'meeting-empty');
+ const get=bar.getByRole('button',{name:/Download meeting models/});let started=Date.now(),last='';
+ if(await get.isVisible()){
+  log(await get.textContent());await get.click();
+  for(;;){const text=(await bar.textContent()).trim();if(/Record|Import/.test(text)&&!/Download/.test(text))break;if(/could not|did not|not enough|stopped|try again/i.test(text))throw Error('Models: '+text);const n=text.slice(0,120);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
+  log('PASS models downloaded and checked in',Math.round((Date.now()-started)/1000),'s');
+ }
+ await shot(page,'meeting-ready');await pick(page);started=Date.now();
+ const read=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title==='Harbor cafe meetings'),r=doc.sections.find(s=>s.type==='meeting').records,all=k=>Object.values(r[k]||{});return {summary:all('meetingSummary').at(-1)||null,transcript:Object.entries(r).filter(([k])=>/Transcript|TranscriptBlocks|meetingText/.test(k)).flatMap(([,v])=>Object.values(v)).map(x=>x.text).filter(Boolean).join(' '),sessions:all('meetingSessions').map(s=>[s.state,s.processing?.state,s.processing?.reason])};});
+ let s;for(;;){s=await read();const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(2000);}
+ log('notes in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary),'\n  transcript:',s.transcript.slice(0,900));await page.waitForTimeout(800);await shot(page,'meeting-notes');
+ const heard=plain(s.transcript),notes=['keyPoints','actions','questions'].map(k=>plain((s.summary[k]||[]).map(x=>x.text).join(' ')));
+ for(const w of ['bank','menu','oven','second shop'])assert.ok(heard.includes(w),'Not heard: '+w);
+ assert.match(notes[1],/bank/);assert.match(notes[1],/menu/);assert.match(notes[0]+notes[2],/shop|may/);assert.match(notes[0]+notes[1]+notes[2],/oven/);
+ log('PASS recording, transcript and notes');return s;
+}
+module.exports={LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

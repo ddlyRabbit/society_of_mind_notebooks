@@ -1,0 +1,98 @@
+name: Ubuntu app
+# Builds the .deb, installs it as a person would, updates the previous build with
+# notes in it, and runs a whole day in the app with the real models.
+on:
+  pull_request:
+    branches: [main, 'dot/**']
+    paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', 'tests/journey.cjs', 'tests/fixtures/**', '.github/workflows/ubuntu-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ubuntu-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults: {run: {working-directory: desktop}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: desktop/package-lock.json}
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js && npm test
+      - uses: actions/cache@v4
+        id: native
+        with:
+          path: desktop/native-bin
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+      - name: Build the speech and notes engines
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev
+          python3 scripts/build-native.py --private-tester --jobs 4
+      - run: npm run pack:linux
+        env: {CSC_IDENTITY_AUTO_DISCOVERY: 'false'}
+      - name: Check the package
+        run: |
+          set -euo pipefail
+          deb="$(ls dist/Notebooks-*-ubuntu-amd64.deb)"; dpkg-deb -I "$deb"
+          names="$(dpkg-deb -c "$deb" | awk '{print $6}')"
+          for f in som-desktop-speech-avx2 som-desktop-qwen-avx2 som-desktop-qwen-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
+          ! grep -E '\.(gguf|ggml|onnx)$|google-client\.json' <<< "$names"
+          (cd dist && sha256sum Notebooks-*.deb | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-deb
+          path: |
+            desktop/dist/Notebooks-*-ubuntu-amd64.deb
+            desktop/dist/SHA256SUMS
+          if-no-files-found: error
+  journey:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks
+      PROFILE: /home/runner/notebooks-journey
+      SHOTS: /home/runner/shots
+      AUDIO: /home/runner/meeting.wav
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          cd desktop && npm ci --no-audit --no-fund --ignore-scripts
+          sudo apt-get update && sudo apt-get install -y xvfb espeak-ng ffmpeg
+          bash ../tests/make-meeting-audio.sh "$AUDIO"; mkdir -p "$SHOTS"
+      - uses: actions/download-artifact@v4
+        with: {name: ubuntu-deb, path: new}
+      # The build made before this branch; its notes must open in the new one.
+      - name: Install the earlier build and make notes in it
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17888722218/zip" > earlier.zip || { echo "::warning::The earlier build is no longer stored; notes are made in this build"; cp new/*.deb earlier.deb; }
+          test -f earlier.deb || { unzip -oq earlier.zip -d earlier; cp earlier/*.deb earlier.deb; }
+          sudo apt-get install -y ./earlier.deb
+          cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs seed
+      - name: Update to this build; the notes are still there
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --reinstall --allow-downgrades ./new/*.deb
+          cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept
+          xvfb-run -a -s '-screen 0 1360x900x24' node tests/editor-smoke.cjs
+      - name: Handwriting to text, with the real reader
+        run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs handwriting
+      - name: A recording becomes a transcript and notes, with the real models
+        run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs meeting reopen
+      - name: The same without any internet
+        run: |
+          sudo unshare -n -- sudo -u "$USER" --preserve-env=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO env "PATH=$PATH" HOME="$HOME" bash -c \
+            "cd desktop && ! curl -sm 5 https://github.com >/dev/null && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs reopen handwriting-again"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ubuntu-journey, path: /home/runner/shots}

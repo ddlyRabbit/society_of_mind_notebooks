@@ -14,6 +14,8 @@ with sync_playwright() as p:
  send('touchStart',[(1,x-30,y),(2,x+30,y)]);send('touchMove',[(1,x-70,y),(2,x+70,y)]);send('touchEnd',[]);page.wait_for_timeout(500)
  assert page.locator('#inkCanvas').bounding_box()['width']>r['width']*1.7
  assert not page.evaluate(INK)
+ # On its side a phone is low: the list of notebooks must still show and open one.
+ page.set_viewport_size({'width':844,'height':390});open_library(page);row=page.locator('#documents .document').first;row.scroll_into_view_if_needed();assert row.bounding_box()['height']>30;row.click();page_ready(page)
  assert not errs,errs
- print('PASS: two physical browser touch contacts zoom without depositing unwanted ink')
+ print('PASS: two physical browser touch contacts zoom without depositing unwanted ink; a phone on its side still lists and opens notebooks')
  browser.close()
