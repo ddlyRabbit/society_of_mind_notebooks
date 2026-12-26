@@ -13,7 +13,7 @@ async function firstStart(page){
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
  // Until the last notebook has opened the list shows by itself, and then it goes.
- for(let n=0;n<40&&await page.evaluate(()=>document.body.classList.contains('library-empty')&&!!document.querySelector('#documents .document'));n++)await page.waitForTimeout(500);
+ for(let n=0;n<40&&await page.evaluate(()=>innerWidth<1200&&document.body.classList.contains('library-empty')&&!!document.querySelector('#documents .document'));n++)await page.waitForTimeout(500);
  if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
 /** The tour opens by itself with the first notebook. */
@@ -82,10 +82,12 @@ function checkNotes(s){
  assert.match(notes[1],/bank/);assert.match(notes[1],/menu/);assert.match(notes[0]+notes[2],/shop|may/);assert.match(notes[0]+notes[1]+notes[2],/oven/);
 }
 /** What the app says about its models, beside sign-in. */
+/** Which chip was tried is told under "How fast it runs here", and is no failure. */
+const broke=text=>/could not|did not|not enough|failed/i.test(text.split('How fast it runs here')[0]);
 const aiText=page=>page.evaluate(()=>(document.querySelector('#localAIPanel')?.textContent||'').replace(/\s+/g,' ').trim());
 /** Waits until the panel says done, and prints what it says on the way. */
 async function aiUntil(page,done,minutes){
- const started=Date.now();for(let last='';;){const text=await aiText(page),n=text.replace(/(\d)\d?%/g,(m,d)=>m.length>2?d+'0%':'under 10%');if(n!==last){last=n;log('  '+text.slice(0,200));}if(done.test(text)){return Math.round((Date.now()-started)/1000);}if(/could not|did not|not enough|failed/i.test(text))throw Error('Models: '+text);if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
+ const started=Date.now();for(let last='';;){const text=await aiText(page),n=text.replace(/(\d)\d?%/g,(m,d)=>m.length>2?d+'0%':'under 10%');if(n!==last){last=n;log('  '+text.slice(0,200));}if(done.test(text)){return Math.round((Date.now()-started)/1000);}if(broke(text))throw Error('Models: '+text);if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
 }
 /** Transcription downloads by itself after the first start; nobody presses anything. */
 async function speechArrives(page,{minutes=30}={}){log('PASS transcription downloaded by itself and was checked, waited',await aiUntil(page,/Transcription is ready/,minutes),'s');}
@@ -104,9 +106,9 @@ async function localAIOn(page,{minutes=60}={}){
 /** Everything a meeting needs. Version 1.0.1 had one button for it, in the meeting itself. */
 async function models(page,bar,minutes,writes=true){
  const old=bar.getByRole('button',{name:/Download meeting models/}),started=Date.now();
- for(let last='';!await bar.getByRole('button',{name:'Import audio'}).isVisible();){if(await old.isVisible())await old.click();const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' ').trim(),n=text.slice(0,120);if(/could not|did not|not enough|failed/i.test(text))throw Error('Models: '+text);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
+ for(let last='';!await bar.getByRole('button',{name:'Import audio'}).isVisible();){if(await old.isVisible())await old.click();const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' ').trim(),n=text.slice(0,120);if(broke(text))throw Error('Models: '+text);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
  if(!writes)return;const get=page.locator('.meeting-help').getByRole('button',{name:/^Download · /});if(!await get.isVisible())return;
- log(await get.textContent());await get.click();for(;;){if(!await page.locator('.meeting-help').isVisible())break;const text=await aiText(page);if(/could not|did not|not enough|failed/i.test(text))throw Error('Models: '+text);if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
+ log(await get.textContent());await get.click();for(;;){if(!await page.locator('.meeting-help').isVisible())break;const text=await aiText(page);if(broke(text))throw Error('Models: '+text);if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
  log('PASS models downloaded and checked in',Math.round((Date.now()-started)/1000),'s');
 }
 /** A recording becomes a transcript and notes. pick(page) gives the app the sound file.
@@ -128,10 +130,19 @@ async function connectDrive(page){
  await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
 }
+/** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in
+ * tests/fixtures/web-meetings.json and is transcribed here, without a button. */
+async function webMeetings(page,{minutes=40}={}){
+ for(const name of ['Meeting from Chrome','Meeting from Firefox']){
+  await library(page);await page.locator('#documents .document',{hasText:name}).first().waitFor({state:'attached',timeout:120000});await open(page,name);await page.locator('.meeting-bar').first().waitFor();const started=Date.now();let s,last='';
+  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions)+' '+(await page.locator('.meeting-bar').first().textContent()).slice(0,160);if(now!==last){last=now;log('  '+now);}if(s.transcript&&s.sessions.some(x=>x[1]==='complete'))break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Not transcribed: '+now);if(Date.now()-started>minutes*60000)throw Error('Still not transcribed: '+now);await page.waitForTimeout(1000);}
+  for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w+' in '+s.transcript);await shot(page,'web-'+(name.split(' ').pop().toLowerCase()));log('PASS',name,'was transcribed here in',Math.round((Date.now()-started)/1000),'s',s.transcript.slice(0,200));
+ }
+}
 /** A phone without the notes model: it records and transcribes, says how to get the summary,
  * and the notebook and every piece of its sound reach the person's own Drive. */
 async function driveWithoutAI(page,pick,keepDrive){
- const name='Recorded on the phone';await connectDrive(page);await meeting(page,pick,{name,notes:false});await synced(page);
+ const name='Recorded on the phone';if(!/Saved in Google Drive/.test(await page.locator('#storagePanel').textContent()))await connectDrive(page);await meeting(page,pick,{name,notes:false});await synced(page);
  for(let i=0;;i++){const files=await keepDrive(),s=await meetingState(page,name),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');return;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await page.waitForTimeout(2000);}
 }
 /** Asks for a sync and waits until there is nothing left to send. */
@@ -147,4 +158,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,driveWithoutAI,synced,createNotes,reopened,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

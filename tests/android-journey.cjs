@@ -2,7 +2,7 @@
 // node tests/android-journey.cjs seed-older|first|kept|install|handwriting|meeting|offline|restart|reopen …
 // Drives the installed test app through its own web view, with adb for the parts
 // that belong to Android. For a disposable emulator only.
-const {_android}=require('../desktop/node_modules/playwright-core'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),assert=require('node:assert/strict');
+const {_android}=require('../desktop/node_modules/playwright-core'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 process.env.SHOTS??='/tmp/shots';const Drive=require('./drive-stand-in.cjs'),DRIVE='/tmp/shots/drive.json';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
 const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
@@ -43,7 +43,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    // A phone without Gemma, because it was turned off: it records and transcribes, says how to get the
    // summary, and its meeting goes to the person's own Drive.
    else if(step==='drive-without-ai'){
-    keepDrive=await Drive.onPhone(page,DRIVE);await J.driveWithoutAI(page,pick,keepDrive);
+    fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),DRIVE);keepDrive=await Drive.onPhone(page,DRIVE);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,pick,keepDrive);
    }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);

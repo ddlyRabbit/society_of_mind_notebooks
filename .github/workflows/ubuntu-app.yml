@@ -154,6 +154,12 @@ jobs:
           keep=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO
           printf '%s\n' 'cd desktop' 'if curl -sm 5 https://github.com >/dev/null; then echo still online; exit 1; fi' "xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs reopen handwriting-again" > /tmp/offline.sh
           sudo --preserve-env=$keep unshare -n -- sh -c "ip link set lo up; exec sudo -u '$USER' --preserve-env=$keep env 'PATH=$PATH' 'HOME=$HOME' bash -e /tmp/offline.sh"
+      - name: Meetings recorded in the web app, from Drive
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          cp tests/fixtures/web-meetings.json /home/runner/web-drive.json
+          cd desktop && DRIVE=/home/runner/web-drive.json xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs drive web-meetings
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: ubuntu-journey, path: /home/runner/shots}
