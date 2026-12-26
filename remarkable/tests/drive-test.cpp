@@ -101,6 +101,7 @@ void remotePdf(Mock &m,const QByteArray &bytes){
 int main(int argc,char **argv){
  QCoreApplication app(argc,argv);if(argc!=2)return 2;
  try{
+  {QTemporaryDir bare;Workspace w(bare.path()+"/local");Drive drive(&w,bare.path());require(drive.configured()&&!drive.connected(),"built-in sign-in file unused");}
   QTemporaryDir t;const auto base=t.path();write(base+"/device-oauth.json",json({{"client_id","test-client"},{"client_secret","test-secret"}}));
   QFile sample(QString::fromLocal8Bit(argv[1]));require(sample.open(QIODevice::ReadOnly),"sample PDF");auto pdf=sample.readAll();Mock mock;remotePdf(mock,pdf);
   installDriveFixture([&](auto u,auto v,auto b,auto token,auto hdr){return mock.reply(u,v,b,token,hdr);});

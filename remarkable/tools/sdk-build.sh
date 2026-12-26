@@ -23,9 +23,10 @@ PYSDK
 set +u
 source "${envs[0]}"
 set -u
-cmake -S "$source_dir" -B "$out" -DCMAKE_BUILD_TYPE=Release
+cmake -S "$source_dir" -B "$out" -DCMAKE_BUILD_TYPE=Release -DSOM_DRIVE_CLIENT="${SOM_DRIVE_CLIENT:-}"
 cmake --build "$out" --parallel "${JOBS:-2}"
 file "$out/som-notebooks"
+if [[ -n "${SOM_DRIVE_CLIENT:-}" ]]; then python3 "$source_dir/tools/drive-client.py" --inside "$out/som-notebooks" "$SOM_DRIVE_CLIENT"; fi
 # Bind the resulting executable to the independently verified SDK identity,
 # so packaging an ARM64 (or ARMHF) binary under a different model name fails.
 python3 - "$source_dir/tools/targets.json" "$model" "$out" <<'PYBUILD'

@@ -156,7 +156,9 @@ void verifyAuthority(const Catalog &catalog,const QString &path,const QByteArray
 
 }
 Drive::Drive(Workspace *w,const QString &base,QObject *parent):QObject(parent),workspace_(w),base_(base){
- QFile config(base+"/device-oauth.json");if(config.open(QIODevice::ReadOnly)){auto d=QJsonDocument::fromJson(config.readAll()).object();auto c=d["installed"].isObject()?d["installed"].toObject():d;clientId_=c["client_id"].toString();clientSecret_=c["client_secret"].toString();}
+ // A file on the tablet wins. Released apps carry their own inside.
+ QFile config(base+"/device-oauth.json");if(!config.exists())config.setFileName(":/drive/device-oauth.json");
+ if(config.open(QIODevice::ReadOnly)){auto d=QJsonDocument::fromJson(config.readAll()).object();auto c=d["installed"].isObject()?d["installed"].toObject():d;clientId_=c["client_id"].toString();clientSecret_=c["client_secret"].toString();}
  if(configured()){
   const auto saved=DriveSession::load(base_,clientId_);
   if(saved.valid()){

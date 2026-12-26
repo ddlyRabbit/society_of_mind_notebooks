@@ -217,7 +217,8 @@ bash remarkable/tools/test-host-sdk.sh /tmp/som-rm2-sdk /tmp/som-host-tests
 bash remarkable/tools/test-host-ui.sh /tmp/som-rm2-sdk /tmp/som-host-tests
 ```
 
-OAuth configuration goes in the application data directory
-`remarkable/device-oauth.json`, never in the repository. Device client ID
-and public-client secret are supplied by the owner, and no user passwords
-or access/refresh tokens are bundled.
+Builds from `main` carry the Google client from the Actions secret
+GOOGLE_TABLET_CLIENT_JSON (type "TVs and Limited Input devices", in the same
+Google project as the other Notebooks apps). A `remarkable/device-oauth.json`
+in the application data directory on the tablet is used instead when present.
+Neither belongs in the repository. No user passwords or tokens are bundled.

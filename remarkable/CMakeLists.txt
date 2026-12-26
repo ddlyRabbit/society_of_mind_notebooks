@@ -22,6 +22,12 @@ qt_add_qml_module(som-notebooks URI SoM.Notebooks VERSION 1.0 QML_FILES qml/Main
 file(GLOB SOM_FONT_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../web/fonts/*.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/../web/fonts/*.txt")
 qt_add_resources(som-notebooks som_fonts PREFIX "/som-fonts" BASE "${CMAKE_CURRENT_SOURCE_DIR}/../web/fonts" FILES ${SOM_FONT_FILES})
 target_link_libraries(som-notebooks PRIVATE som_remarkable_core Qt6::Quick OpenSSL::Crypto)
+# Google's sign-in file for released builds. It never lives in this repository.
+set(SOM_DRIVE_CLIENT "" CACHE FILEPATH "device-oauth.json to build into the app")
+if(SOM_DRIVE_CLIENT)
+  configure_file("${SOM_DRIVE_CLIENT}" "${CMAKE_CURRENT_BINARY_DIR}/drive-client/device-oauth.json" COPYONLY)
+  qt_add_resources(som-notebooks som_drive PREFIX "/drive" BASE "${CMAKE_CURRENT_BINARY_DIR}/drive-client" FILES "${CMAKE_CURRENT_BINARY_DIR}/drive-client/device-oauth.json" OPTIONS --no-compress)
+endif()
 install(TARGETS som-notebooks RUNTIME DESTINATION bin)
 include(CTest)
 if(BUILD_TESTING)

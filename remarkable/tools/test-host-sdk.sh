@@ -36,7 +36,13 @@ for test in wire reducers workspace pdf-test pen-test; do
   [[ "$test" == "reducers" ]] && binary=reducer-test
   g++ "${flags[@]}" "$root/tests/$test.cpp" "${core[@]}" "${libs[@]}" -o "$out/$binary"
 done
-g++ -DSOM_DRIVE_TEST "${flags[@]}" "$root/tests/drive-test.cpp" "$root/src/drive.cpp" "$root/src/drivesession.cpp" -lcrypto "$out/moc_drive.cpp" "${core[@]}" "${libs[@]}" -o "$out/drive-test"
+# A made-up sign-in file, built in the way a release carries the real one.
+mkdir -p "$out/drive-client"
+CLIENT='{"installed":{"client_id":"1-bundled.apps.googleusercontent.com","client_secret":"made-up-secret-for-tests"}}' python3 "$root/tools/drive-client.py" "$out/drive-client/device-oauth.json"
+printf '<RCC><qresource prefix="/drive"><file>device-oauth.json</file></qresource></RCC>' > "$out/drive-client/client.qrc"
+"$host/usr/libexec/rcc" --no-compress --name som_drive "$out/drive-client/client.qrc" -o "$out/drive-client.cpp"
+g++ -DSOM_DRIVE_TEST "${flags[@]}" "$out/drive-client.cpp" "$root/tests/drive-test.cpp" "$root/src/drive.cpp" "$root/src/drivesession.cpp" -lcrypto "$out/moc_drive.cpp" "${core[@]}" "${libs[@]}" -o "$out/drive-test"
+python3 "$root/tools/drive-client.py" --inside "$out/drive-test" "$out/drive-client/device-oauth.json"
 "$loader" --library-path "$lib" "$out/pen-test"
 node "$root/tests/interoperability.mjs" generate "$out/shared.wink"
 "$loader" --library-path "$lib" "$out/wire-test" "$out/shared.wink" "$out/roundtrip.wink"

@@ -31,6 +31,26 @@ jobs:
         run: |
           installer=$(python3 remarkable/tools/fetch-sdk.py "${{ matrix.model }}" "$RUNNER_TEMP/sdk-download")
           python3 remarkable/tools/install-sdk.py "${{ matrix.model }}" "$installer" "$RUNNER_TEMP/remarkable-sdk"
+      # Google's sign-in file for released tablets. It is kept out of the public code.
+      - name: Add Google Drive sign-in
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          CLIENT: ${{ secrets.GOOGLE_TABLET_CLIENT_JSON }}
+          RELEASE: ${{ vars.REMARKABLE_RELEASE_ENABLED }}
+        run: |
+          if [ -n "$CLIENT" ]; then
+            python3 remarkable/tools/drive-client.py "$RUNNER_TEMP/device-oauth.json"
+            echo "SOM_DRIVE_CLIENT=$RUNNER_TEMP/device-oauth.json" >> "$GITHUB_ENV"
+          elif [ "$RELEASE" = true ]; then echo '::error::Set GOOGLE_TABLET_CLIENT_JSON before releasing'; exit 1
+          else echo '::warning::Google Drive sign-in is not set up. This build leaves it off'; fi
+      # Before a merge, one model that is never published tries the same path with a made-up file.
+      - name: Try the sign-in build with a made-up file
+        if: github.ref != 'refs/heads/main' && matrix.model == 'tatsu'
+        env:
+          CLIENT: '{"installed":{"client_id":"1-madeup.apps.googleusercontent.com","client_secret":"made-up-secret-for-tests"}}'
+        run: |
+          python3 remarkable/tools/drive-client.py "$RUNNER_TEMP/device-oauth.json"
+          echo "SOM_DRIVE_CLIENT=$RUNNER_TEMP/device-oauth.json" >> "$GITHUB_ENV"
       - name: Cross-compile model
         run: bash remarkable/tools/sdk-build.sh "${{ matrix.model }}" "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/build"
       - name: Run host-native interoperability tests
