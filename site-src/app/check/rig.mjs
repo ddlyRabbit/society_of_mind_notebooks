@@ -37,5 +37,5 @@ export async function start({cert,key}){
   const f=G.files.get(u.pathname.split('/').at(-1));if(f&&f.owner===id){if(q.method==='DELETE'){G.files.delete(f.id);r.writeHead(204,cors).end();return;}if(u.searchParams.get('alt')==='media'){r.writeHead(200,{...cors,'content-type':'application/octet-stream','content-length':f.body.length}).end(f.body);return;}return js(r,pub(f));}
   G.odd.push(id+' asked for '+q.method+' '+u.pathname);js(r,{},404);
  }
- await new Promise(ok=>s.listen(443,ok));return ()=>{s.closeAllConnections();s.close();site.close();};
+ await new Promise(ok=>s.listen(8443,ok));return ()=>{s.closeAllConnections();s.close();site.close();};
 }

@@ -21,8 +21,8 @@ jobs:
       - name: Point the names at this machine
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:huggingface.co" 2>/dev/null
-          echo "127.0.0.1 notebooks.societyofmind.co accounts.google.com www.googleapis.com huggingface.co" | sudo tee -a /etc/hosts
-          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com huggingface.co" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
       - run: node site-src/app/check/web.mjs ${{ matrix.engine }}
         env: {OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
       - if: always()
