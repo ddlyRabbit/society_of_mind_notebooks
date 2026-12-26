@@ -1,4 +1,4 @@
-import {cleanPaper,cleanPageMeta,applyPageMeta,withoutBackground,NOTE_SIZE} from './paper.js';
+import {cleanPaper,cleanPageMeta,applyPageMeta,withoutBackground,NOTE_SIZE,DEFAULT_SPACING} from './paper.js';
 import {VerifiedPdfByteSource,validatePdfRangeMeta,abortIfNeeded} from './pdf-byte-source.js';
 import {lockEvent,reduceNotebookLock} from './notebook-lock.js';
 import {validTrashEvent,reduceTrash,trashTarget} from './trash-model.js';
@@ -266,6 +266,17 @@ export class Library {
   const pg=page(template,uuid(),null,paper),sectionV1=sectionPlaceholder||initialSectionType!=='handwritten'?cleanSectionOperation({v:1,op:'create',id:DEFAULT_SECTION,title:sectionTitle,type:initialSectionType,pageId:pg.id,placeholder:sectionPlaceholder}):null;
   return this._write('create',uuid(),{type:'notebook',title,provider,pages:[pg],...(sectionV1?{sectionV1}:{})});
  }
+ /** A new notebook with its pages' contents, in one transaction. pages: [[object,…],…] */
+ async createFilledNotebook(title,pages,{template='blank',paper=null,source=null,assets=new Map()}={}){
+  const id=uuid(),made=(pages.length?pages:[[]]).map(()=>page(template,uuid(),null,paper)),objects=pages.flatMap((list,i)=>list.map(o=>cleanObject({...o,id:uuid(),pageId:made[i].id}))),media=[];
+  for(const [hash,data] of assets){const o=objects.find(x=>x.assetHash===hash);if(!o)continue;const bytes=validateAsset(asBytes(data),o);if(await sha256(bytes)!==hash)throw Error('Media hash mismatch');media.push({id:'asset:'+id+':'+hash,bytes});}
+  if(objects.some(o=>o.assetHash&&!assets.has(o.assetHash)))throw Error('Media bytes required');
+  return this._run(['events','docs','bytes','state'],'readwrite',async t=>{
+   const events=t.objectStore('events'),state=t.objectStore('state');let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);const all=[],add=async(kind,payload)=>{const e={id:uuid(),docId:id,kind,payload,clock:clock++};await req(events.add(safeEvent(e)));all.push(e);};
+   await add('create',{type:'notebook',title:safeTitle(title),provider:null,pages:made,...(source?{source}:{})});for(const object of objects)await add('object-add',{object});
+   for(const row of media)await req(t.objectStore('bytes').put(row));await req(state.put(clock,'clock'));const doc=reduceEvents(all);await req(t.objectStore('docs').put(doc));return doc;
+  });
+ }
  // Atomic, account/lock-scoped metadata edits. Compare ordinary operation
  // revisions inside IndexedDB rather than trusting a stale editor projection.
  async _sectionMutation(id,authority,make){
@@ -334,14 +345,14 @@ export class Library {
   const key='folder-events-v1:'+folderScope(binding);
   return this._run(['state'],'readwrite',async t=>{const st=t.objectStore('state'),rows=mergeFolderEvents(await req(st.get(key))||[],incoming);await req(st.put(rows,key));return rows;});
  }
- async changeFolder(binding,op,{id=uuid(),name}={}){
+ async changeFolder(binding,op,{id=uuid(),name,lock}={}){
   const key='folder-events-v1:'+folderScope(binding);
   return this._run(['state'],'readwrite',async t=>{
    const st=t.objectStore('state'),rows=await req(st.get(key))||[],current=reduceFolders(rows).find(f=>f.id===id);
    if(op==='create'&&current?.created&&!current.deleted)return current;
    if(current?.deleted||op!=='create'&&!current?.created)throw Error('Folder no longer available.');
    const clock=rows.reduce((n,e)=>Math.max(n,e.clock+1),Math.max(Date.now(),(await req(st.get('clock'))||0)+1));
-   const ev=cleanFolderEvent({v:1,id:uuid(),folderId:id,clock,op,...(op==='delete'?{}:{name:cleanFolderName(name)})});
+   const ev=cleanFolderEvent({v:1,id:uuid(),folderId:id,clock,op,...(op==='delete'?{}:op==='lock'?{lock}:{name:cleanFolderName(name)})});
    await req(st.put(mergeFolderEvents(rows,[ev]),key));await req(st.put(clock,'clock'));return reduceFolders([...rows,ev]).find(f=>f.id===id);
   });
  }
@@ -396,7 +407,7 @@ export class Library {
  // immutable asset write are atomic; concurrent choices retain non-selected
  // source objects in history but only the current background is presented.
  async setPaperBackground(id,pageId,paper,asset=null,template=null){
-  let base=withoutBackground(paper)||{...NOTE_SIZE,color:'#fffdf8',margin:NOTE_SIZE.width/16,spacing:NOTE_SIZE.width/24},value=null,bytes=null;
+  let base=withoutBackground(paper)||{...NOTE_SIZE,color:'#fffdf8',margin:NOTE_SIZE.width/16,spacing:DEFAULT_SPACING},value=null,bytes=null;
   if(asset){bytes=validateAsset(asBytes(asset.bytes),asset.object);if(await sha256(bytes)!==asset.object.assetHash)throw Error('Paper image hash mismatch');value=cleanObject({...asset.object,id:uuid(),pageId,kind:'image',x:0,y:0,w:1,h:1,paperBackground:true});base=cleanPaper({...base,backgroundId:value.id});}
   const meta=cleanPageMeta({id:pageId,paper:base,...(template?{template}:{})});
   return this._run(['events','docs','bytes','state'],'readwrite',async t=>{
@@ -404,6 +415,16 @@ export class Library {
    const prior=await req(events.index('doc').getAll(id));let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
    if(value){const add={id:uuid(),docId:id,kind:'object-add',payload:{object:value},clock:clock++};await req(events.add(add));prior.push(add);await req(t.objectStore('bytes').put({id:'asset:'+id+':'+value.assetHash,bytes}));}
    const patch={id:uuid(),docId:id,kind:'patch',payload:{pageMeta:meta},clock};await req(events.add(patch));prior.push(patch);await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return updated;
+  });
+ }
+ /** Change the paper of several pages in one step. */
+ async setPagesPaper(id,changes){
+  const metas=changes.map(c=>cleanPageMeta({id:c.id,paper:c.paper}));
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));if(!doc||doc.deleted||doc.trashed||doc.type!=='notebook')throw Error('Notebook not found');
+   const prior=await req(events.index('doc').getAll(id));let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
+   for(const pageMeta of metas){if(!doc.pages.some(p=>p.id===pageMeta.id))continue;const patch={id:uuid(),docId:id,kind:'patch',payload:{pageMeta},clock:clock++};await req(events.add(patch));prior.push(patch);}
+   await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return updated;
   });
  }
  async setPageMeta(id,pageId,changes){const doc=await this.get(id),target=doc?.pages?.find(p=>p.id===pageId);if(!doc||doc.deleted||doc.trashed||!target)throw Error('Page not found');const meta=cleanPageMeta({...changes,id:pageId});if(doc.type!=='notebook'&&('paper'in meta||'template'in meta))throw Error('PDF paper cannot be changed');const next=applyPageMeta({...target},meta,{notebook:doc.type==='notebook'});if(JSON.stringify(next)===JSON.stringify(target))return doc;return this._write('patch',id,{pageMeta:meta});}
@@ -479,7 +500,7 @@ export class Library {
    await req(events.add(lockEvent(e)));await req(state.put(clock,'clock'));const updated=reduceEvents(await req(events.index('doc').getAll(id)));await req(docs.put(updated));return updated;
   });
  }
- async trashChange(id,scope,itemId,action,{confirmation}={}){
+ async trashChange(id,scope,itemId,action,{confirmation,withBlock=false}={}){
   if(/^pdf-[a-f0-9]{40}$/.test(id)&&scope==='document')throw Error('Remove the private course in Learn instead; shared PDF annotations are preserved.');
   const key=trashTarget(scope,itemId);
   return this._run(['events','docs','state'],'readwrite',async t=>{
@@ -489,7 +510,7 @@ export class Library {
    if(!item)throw Error('Trash item not found.');
    if(scope==='page'&&(doc.type!=='notebook'||doc.course&&itemId.startsWith('section-')))throw Error('This page cannot be moved to Trash.');
    if(action==='trash'&&scope==='page'&&doc.pages.length<=1&&!tokens.length)throw Error('A notebook needs at least one visible page.');
-   if(action==='trash'&&scope==='page'&&!tokens.length){const section=sectionForPage(doc,itemId);if(section?.pageIds.length===1&&Object.values(section.records).some(x=>Object.keys(x).length))throw Error('Keep one page for this section’s structured records.');}
+   if(action==='trash'&&scope==='page'&&!tokens.length&&!withBlock){const section=sectionForPage(doc,itemId);if(section?.pageIds.length===1&&Object.values(section.records).some(x=>Object.keys(x).length))throw Error('Keep one page for this section’s structured records.');}
    if(action==='trash'&&tokens.length||action==='restore'&&!tokens.length)return doc;
    if(action==='purge'&&(confirmation!=='DELETE PERMANENTLY'||!tokens.length))throw Error('Move the item to Trash and confirm permanent removal first.');
    if(!['trash','restore','purge'].includes(action))throw Error('Invalid Trash action.');
@@ -500,7 +521,8 @@ export class Library {
   });
  }
  async trashDocument(id){return this.trashChange(id,'document',null,'trash');}
- async trashPage(id,pageId){return this.trashChange(id,'page',pageId,'trash');}
+ // withBlock: the user confirmed removing a meeting together with its pages.
+ async trashPage(id,pageId,{withBlock=false}={}){return this.trashChange(id,'page',pageId,'trash',{withBlock});}
  async trashReference(id,referenceId){return this.trashChange(id,'reference',referenceId,'trash');}
  async restoreTrash(id,scope='document',itemId=null){return this.trashChange(id,scope,itemId,'restore');}
  async purgeTrash(id,scope='document',itemId=null,confirmation){return this.trashChange(id,scope,itemId,'purge',{confirmation});}

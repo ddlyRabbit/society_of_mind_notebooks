@@ -1,0 +1,116 @@
+name: Windows and Ubuntu Notebooks private desktop candidate
+on:
+  push:
+    branches: [dot/desktop-private-build-retry-20261226]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-private-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  private-build:
+    if: github.ref == 'refs/heads/dot/desktop-private-build-retry-20261226'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: ubuntu
+          - os: windows-2025
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Electron dependencies (private workspace)
+        run: npm ci --no-audit --no-fund
+      - name: Verify pinned Electron runtime installed
+        run: node node_modules/electron/install.js
+      - name: Native security and storage tests
+        run: npm test
+      - name: Install the shader compiler and Vulkan headers
+        if: matrix.platform == 'ubuntu'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev
+      - name: Build exact pinned native engines (portable, AVX2 and, on Ubuntu, Vulkan)
+        run: python scripts/build-native.py --private-tester --jobs 4
+      - name: Package private Ubuntu deb (no release or system install)
+        if: matrix.platform == 'ubuntu'
+        run: npm run pack:linux
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Package private Windows NSIS exe (no production signer)
+        if: matrix.platform == 'windows'
+        run: npm run pack:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify actual Ubuntu package and editor from private extraction
+        if: matrix.platform == 'ubuntu'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(find dist -maxdepth 1 -name 'Notebooks-*-ubuntu-amd64.deb' -print -quit)"
+          test -f "$deb"
+          dpkg-deb -f "$deb" Package Version Architecture | tee dist/package-proof.txt
+          grep -x 'Package: som-notebooks' dist/package-proof.txt
+          grep -x 'Version: 1.0.0' dist/package-proof.txt
+          grep -x 'Architecture: amd64' dist/package-proof.txt
+          temp="$RUNNER_TEMP/notebooks-deb-extracted"; mkdir -p "$temp"
+          dpkg-deb -x "$deb" "$temp"
+          exe="$(find "$temp/opt" -type f \( -name 'som-notebooks' -o -name 'Notebooks' \) | head -1)"
+          test -x "$exe"
+          test -n "$(find "$temp" -name 'som-desktop-speech-avx2' -print -quit)"
+          test -n "$(find "$temp" -name 'som-desktop-qwen-avx2' -print -quit)"
+          test -n "$(find "$temp" -name 'som-desktop-qwen-vulkan' -print -quit)"
+          ! find "$temp" -type f \( -name '*.gguf' -o -name '*.ggml' -o -name 'ggml-silero-v6.2.0.bin' -o -name 'model.onnx_data' \) | grep .
+          sha256sum "$deb" | tee dist/SHA256SUMS
+          stat -c 'bytes=%s' "$deb" | tee dist/size.txt
+          SOM_DESKTOP_EXECUTABLE="$exe" xvfb-run -a node tests/editor-smoke.cjs | tee dist/editor-proof.txt
+          grep -q '"ACTUAL_DESKTOP_EDITOR":true' dist/editor-proof.txt
+      - name: Verify actual Windows installer and editor from unpacked app
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem dist -File -Filter 'Notebooks-*-windows-x64.exe' | Select-Object -First 1
+          if (!$installer) { throw 'Installer missing' }
+          $app = Get-ChildItem dist/win-unpacked -File -Filter 'Notebooks.exe' | Select-Object -First 1
+          if (!$app) {$app = Get-ChildItem dist/win-unpacked -File -Filter 'som-notebooks.exe' | Select-Object -First 1}
+          if (!$app) { throw 'Unpacked app missing' }
+          $sig = Get-AuthenticodeSignature $installer.FullName
+          if ($sig.Status -ne 'NotSigned') { throw 'Private tester must not claim verified publisher' }
+          "Installer Authenticode: $($sig.Status)" | Set-Content dist/package-proof.txt
+          "File bytes: $($installer.Length)" | Add-Content dist/package-proof.txt
+          (Get-FileHash -Algorithm SHA256 $installer.FullName).Hash.ToLower() | Set-Content dist/SHA256SUMS
+          $m = Get-ChildItem dist/win-unpacked -Recurse -File | Where-Object {$_.Name -match '\.gguf$|\.ggml$|^ggml-silero-v6\.2\.0\.bin$|^model\.onnx_data$'}
+          if ($m) { throw 'Unexpected bundled model weights' }
+          if (!(Get-ChildItem dist/win-unpacked -Recurse -File -Filter som-desktop-speech-avx2.exe)) {throw 'Missing speech binary'}
+          if (!(Get-ChildItem dist/win-unpacked -Recurse -File -Filter som-desktop-qwen-avx2.exe)) {throw 'Missing Qwen binary'}
+          $env:SOM_DESKTOP_EXECUTABLE = $app.FullName
+          node tests/editor-smoke.cjs | Tee-Object -FilePath dist/editor-proof.txt
+          if ($LASTEXITCODE -ne 0 -or !(Select-String -Path dist/editor-proof.txt -SimpleMatch '"ACTUAL_DESKTOP_EDITOR":true')) { throw 'Actual desktop editor proof failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Notebooks-PRIVATE-DESKTOP-${{ matrix.platform }}
+          path: |
+            desktop/dist/Notebooks-*-ubuntu-amd64.deb
+            desktop/dist/Notebooks-*-windows-x64.exe
+            desktop/dist/SHA256SUMS
+            desktop/dist/package-proof.txt
+            desktop/dist/size.txt
+            desktop/dist/editor-proof.txt
+          if-no-files-found: error
+          retention-days: 3

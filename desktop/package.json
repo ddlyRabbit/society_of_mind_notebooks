@@ -1,0 +1,114 @@
+{
+  "name": "som-notebooks",
+  "version": "1.0.1",
+  "private": true,
+  "description": "A private notebook for handwriting, PDFs and meetings",
+  "author": {
+    "name": "Society of Mind",
+    "email": "ddlyRabbit@users.noreply.github.com"
+  },
+  "homepage": "https://societyofmind.co/",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "pack:linux": "electron-builder --linux deb --x64 --publish never",
+    "pack:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "co.societyofmind.notebooks",
+    "productName": "Notebooks",
+    "asar": true,
+    "asarUnpack": [],
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "src/**/*.cjs",
+      "src/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web",
+        "to": "web",
+        "filter": [
+          "**/*",
+          "!notebooks-sw*",
+          "!**/*.map",
+          "!vendor/meeting-ggml/**",
+          "!vendor/meeting-ggml-gpu/**",
+          "!vendor/meeting-qwen/**",
+          "!vendor/meeting-asr/**",
+          "!vendor/msal*",
+          "!microsoft-auth-redirect*"
+        ]
+      },
+      {
+        "from": "native-bin",
+        "to": "native-bin"
+      },
+      {
+        "from": ".",
+        "to": ".",
+        "filter": [
+          "google-client.json"
+        ]
+      },
+      {
+        "from": "../android/app/src/main/speechNotices",
+        "to": "fixtures"
+      },
+      {
+        "from": "notices",
+        "to": "native-model-notices"
+      }
+    ],
+    "linux": {
+      "target": [
+        "deb"
+      ],
+      "category": "Education",
+      "maintainer": "Society of Mind <ddlyRabbit@users.noreply.github.com>",
+      "icon": "src/icon.png",
+      "artifactName": "Notebooks-${version}-ubuntu-amd64.deb"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0t64 | libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0t64 | libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libc6 (>= 2.38)",
+        "libstdc++6 (>= 13.2)",
+        "libgomp1",
+        "libvulkan1"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "src/icon.png",
+      "artifactName": "Notebooks-${version}-windows-x64.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": null
+  }
+}

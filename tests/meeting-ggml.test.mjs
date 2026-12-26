@@ -14,3 +14,11 @@ test('transient OPFS File fingerprints are not receipt authority; post-selftest 
 test('post-selftest mutation with unchanged stamp cannot create a receipt',async()=>{const f=fixture();await assert.rejects(f.store.install({selftest:async()=>{f.root.map.get('thewhisper.ggml').data[0]^=1;return {selftest:true};}}),/bytes changed during self-test/);assert.equal(f.root.map.has('verified.json'),false);assert.equal((await f.store.status()).verified,false);});
 
 test('changing verified runtime reuses identical local model files without a second download or inherited receipt',async()=>{const first=fixture({runtimeId:'cpu-exact'});await first.store.install({selftest:async()=>({selftest:true})});assert.equal(first.requests.length,2);const gpu=fixture({root:first.root,runtimeId:'webgpu-exact'});assert.equal((await gpu.store.status()).verified,false);let selftests=0;const result=await gpu.store.install({selftest:async()=>{selftests++;return {selftest:true};}});assert.equal(result.verified,true);assert.equal(selftests,1);assert.equal(gpu.requests.length,0);assert.equal((await first.store.status()).verified,false);});
+
+test('guarded browser speaker attempt with missing genuine token count keeps identical whole without alternative decode',async()=>{
+ const samples=new Float32Array(6*16000),probabilities=Array.from({length:Math.ceil(samples.length/512)},(_,i)=>i*32>=2400&&i*32<3000?.1:.9);
+ const whole={segments:[{text:'Original context',start:0,end:6}],silence:false,probabilities,qualityAvailable:true,languageCode:'en',languageConfidence:.95,meanTokenPosterior:.9,noSpeechProbability:.1,repeatedTrigramRatio:0};
+ let calls=0;const engine={decode:async()=>{calls++;if(calls>1)throw Error('Must not alternate decode without genuine token count');return whole;},probe:async()=>{throw Error('Must not probe failed speaker plan');}};
+ const speakerActivity=[{slot:0,startMs:0,endMs:2400},{slot:1,startMs:3000,endMs:6000}];
+ const out=await recognizeGGML(engine,samples,{speakerChangeVerified:true,speakerActivity,sustainedSwitchVerified:true});assert.equal(calls,1);assert.deepEqual(out.segments,whole.segments);
+});

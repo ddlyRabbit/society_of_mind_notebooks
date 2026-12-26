@@ -1,0 +1,73 @@
+// How typed notes store headings, lists and tables. Everything is plain text, so
+// it syncs, searches, exports and reaches the meeting summary like any note:
+//   "# Heading"  "## Subheading"  "### Smaller"  "- bullet"  "1. numbered"  "- [ ] to do"
+// Two spaces per level indent a list. A table keeps one row per line with cells
+// separated by tabs; a line break inside a cell is U+2028.
+// Inside a line, **words** are bold and <u>words</u> underlined, as in Markdown
+// notes. A mark typed as ordinary text is stored with a backslash before it.
+const INLINE=/\\(\*\*|<\/?u>)|\*\*|<u>|<\/u>/g;
+export const hasInline=t=>t.includes('**')||/<\/?u>/.test(t);
+/** One line of stored text → [{text,bold,underline}]. */
+export function parseInline(line){
+ const runs=[];let bold=false,underline=false,at=0;if(!hasInline(line))return [{text:line,bold,underline}];
+ const push=text=>{if(!text)return;const last=runs.at(-1);if(last&&last.bold===bold&&last.underline===underline)last.text+=text;else runs.push({text,bold,underline});};
+ for(const m of line.matchAll(INLINE)){
+  push(line.slice(at,m.index));at=m.index+m[0].length;const rest=line.slice(at);
+  if(m[1])push(m[1]);
+  else if(m[0]==='**'){if(bold)bold=false;else if(/(?<!\\)\*\*/.test(rest))bold=true;else push('**');}
+  else if(m[0]==='<u>'){if(!underline&&/(?<!\\)<\/u>/.test(rest))underline=true;else push('<u>');}
+  else if(underline)underline=false;else push('</u>');
+ }
+ push(line.slice(at));return runs.length?runs:[{text:'',bold:false,underline:false}];
+}
+export const plainInlineText=t=>t.replace(/\*\*|<\/?u>/g,m=>'\\'+m);
+const joinRuns=runs=>runs.reduce((out,r)=>{const last=out.at(-1);if(!r.text)return out;if(last&&!!last.bold===!!r.bold&&!!last.underline===!!r.underline)last.text+=r.text;else out.push({...r});return out;},[]);
+export const writeInline=runs=>joinRuns(runs).map(r=>{let t=plainInlineText(r.text);if(r.bold)t='**'+t+'**';return r.underline?'<u>'+t+'</u>':t;}).join('');
+/** Stored text without its bold and underline marks, for search, contents and summaries. */
+export const stripInline=text=>hasInline(text)?text.split('\n').map(l=>parseInline(l).map(r=>r.text).join('')).join('\n'):text;
+export const MAX_COLUMNS=12,LIST_INDENT=1.55,MAX_DEPTH=3;
+const BREAK='\u2028';
+export function parseLine(line){
+ const h=/^(#{1,3}) (.*)$/s.exec(line);if(h)return {level:h[1].length,text:h[2]};
+ const m=/^((?: {2}){0,3})(?:-(?: \[([ xX])\])?|(\d{1,4})\.) (.*)$/s.exec(line);if(!m)return {level:0,text:line};
+ const base={level:0,text:m[4],depth:m[1].length/2};
+ return m[3]!==undefined?{...base,list:'number',n:Number(m[3])}:m[2]!==undefined?{...base,list:'todo',done:m[2]!==' '}:{...base,list:'bullet'};
+}
+export function formatLine({level=0,list,depth=0,done=false,n=1,text}){
+ return level?'#'.repeat(level)+' '+text:list?'  '.repeat(depth)+(list==='number'?n+'.':list==='todo'?'- ['+(done?'x':' ')+']':'-')+' '+text:text;
+}
+/** Give numbered lines their number. A run starts from its first line's own n. */
+export function numberLines(lines){
+ const at=[];return lines.map(l=>{
+  if(!l.list){at.length=0;return l;}const d=l.depth||0;at.length=Math.min(at.length,d+1);
+  if(l.list!=='number'){at.length=Math.min(at.length,d);return l;}
+  const first=at[d]===undefined;at[d]=first?l.n||1:at[d]+1;return {...l,n:at[d],first};
+ });
+}
+/** Outline numbers for headings in order: 1, 1.1, 1.1.1. A skipped level is closed up. */
+export function outlineNumbers(levels){
+ const open=[],count=[];return levels.map(level=>{while(open.length&&open.at(-1)>level)open.pop();if(open.at(-1)!==level)open.push(level);count.length=Math.min(count.length,open.length);const d=open.length-1;count[d]=(count[d]||0)+1;return count.slice(0,d+1).join('.');});
+}
+export function toggleTodo(text,index){return text.split('\n').map((line,i)=>{if(i!==index)return line;const p=parseLine(line);return p.list==='todo'?formatLine({...p,done:!p.done}):line;}).join('\n');}
+export function cleanTable(raw){
+ const w=raw?.widths;if(!Array.isArray(w)||!w.length||w.length>MAX_COLUMNS||w.some(x=>typeof x!=='number'||!Number.isFinite(x)||x<.02||x>1)||Math.abs(w.reduce((a,b)=>a+b,0)-1)>.001)throw Error('Invalid table');
+ return {widths:[...w]};
+}
+export const readCells=(text,columns)=>text.split('\n').map(row=>{const cells=row.split('\t').map(c=>c.replaceAll(BREAK,'\n'));while(cells.length<columns)cells.push('');return cells.slice(0,columns);});
+export const writeCells=rows=>rows.map(r=>r.map(c=>String(c).replace(/\u00a0/g,' ').replace(/\n+$/,'').replace(/\t/g,' ').replace(/\r?\n/g,BREAK)).join('\t')).join('\n');
+/** A block of cells for other apps: tab-separated text and an HTML table. */
+export function copyCells(rows){
+ const quote=c=>/[\t\n"]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c,safe=c=>c.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+ return {text:rows.map(r=>r.map(quote).join('\t')).join('\n'),html:'<table>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+safe(c)+'</td>').join('')+'</tr>').join('')+'</table>'};
+}
+/** Tab-separated text (as spreadsheets copy it) back to rows of cells. */
+export function pasteCells(text){
+ const rows=[[]];let cell='',quoted=false;const t=text.replace(/\r\n?/g,'\n').replace(/\n$/,'');
+ for(let i=0;i<t.length;i++){const c=t[i];if(quoted){if(c==='"'&&t[i+1]==='"'){cell+='"';i++;}else if(c==='"')quoted=false;else cell+=c;}else if(c==='"'&&!cell)quoted=true;else if(c==='\t'||c==='\n'){rows.at(-1).push(cell);cell='';if(c==='\n')rows.push([]);}else cell+=c;}
+ rows.at(-1).push(cell);return rows;
+}
+/** Widths after adding (after column i) or removing column i. Always sums to 1. */
+export function changeColumns(widths,i,add){
+ const next=[...widths];if(add)next.splice(i+1,0,1/widths.length);else next.splice(i,1);
+ const total=next.reduce((a,b)=>a+b,0);return next.map(w=>w/total);
+}

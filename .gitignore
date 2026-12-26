@@ -19,3 +19,31 @@ ios/App/App/capacitor.config.json
 ios/App/App.xcodeproj/xcuserdata/
 ios/**/DerivedData/
 ios/**/xcuserdata/
+
+# Generated, byte-verified optional local speech runtime and isolated test assets.
+web/vendor/meeting-asr/
+.meeting-deps/
+# Generated from pinned native source; never commit toolchain-dependent binaries.
+ios/App/NativeWhisper-SPM/whisper.xcframework/
+ios/App/NativeWhisper-SPM/.source-receipt
+ios/App/NativeWhisper-SPM/.whisper-staging/
+
+/macos/.build/
+/macos/Sources/NotebooksMac/Generated*.swift
+/macos/dist/
+/ios/App/NativeQwen-SPM/SomQwen.xcframework/
+/ios/App/NativeQwen-SPM/.source-receipt
+/ios/App/NativeQwen-SPM/.staging/
+
+/web/vendor/meeting-qwen/
+
+# Generated exact optional browser GGML runtime; weights never in repository.
+/web/vendor/meeting-ggml/
+/ios/App/NativeDiarization-SPM/onnxruntime.xcframework/
+/ios/App/NativeDiarization-SPM/Sources/
+/ios/App/NativeDiarization-SPM/.staging/
+/ios/App/NativeDiarization-SPM/.source-receipt
+/ios/App/App/diar-quiet-selftest.f32
+/ios/App/App/diar-speech-selftest.f32
+
+__pycache__/

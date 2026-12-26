@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 def releaseVersionCode = (findProperty('notebooksVersionCode') ?: '1').toString()
 def releaseVersionName = (findProperty('notebooksVersionName') ?: '1.0.0').toString()
@@ -8,7 +9,52 @@ if (!(releaseVersionCode ==~ /[1-9][0-9]{0,9}/) || releaseVersionCode.toLong() >
 }
 
 
+// Native on-device speech stays opt-in until physical QA passes. No network
+// fetch or native build is performed by normal store/direct/CI builds.
+// The exact public licensed derivative is pinned. A native test/release must
+// still explicitly supply this exact URL; default remains disabled.
+def approvedTheWhisperNativeUrl = 'https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml'
+def theWhisperNativeUrl = (findProperty('somTheWhisperNativeUrl') ?: '').toString()
+if (theWhisperNativeUrl && theWhisperNativeUrl != approvedTheWhisperNativeUrl)
+    throw new GradleException('TheWhisper native URL must be the exact authorized immutable HF derivative')
+def nativeSpeech = (findProperty('somNativeSpeech') ?: 'off').toString()
+if (!(nativeSpeech in ['off','cpu','vulkan'])) throw new GradleException('Invalid native speech backend')
+def nativeSpeechSource = rootProject.file('speech-deps/whisper.cpp-96ec4d9823e9d0211944172da35f9f29134af990')
+if (nativeSpeech != 'off' && !new File(nativeSpeechSource,'include/whisper.h').isFile())
+    throw new GradleException('Run scripts/prepare-android-speech.sh first')
+def speechVulkanArgs = []
+if (nativeSpeech == 'vulkan') {
+    def vkHeaders = findProperty('somSpeechVulkanHeaders')
+    def vkGlslc = findProperty('somSpeechVulkanGlslc')
+    def vkSpirv = findProperty('somSpeechSpirvConfig')
+    if (!vkHeaders || !file("${vkHeaders}/vulkan/vulkan.hpp").isFile() ||
+        !vkGlslc || !file(vkGlslc).isFile() || !vkSpirv || !file(vkSpirv).isDirectory())
+        throw new GradleException('Experimental Vulkan requires explicit host glslc, Vulkan C++ headers and SPIRV-Headers package config paths')
+    speechVulkanArgs = ["-DVulkan_INCLUDE_DIR=${file(vkHeaders).absolutePath}",
+                        "-DVulkan_GLSLC_EXECUTABLE=${file(vkGlslc).absolutePath}",
+                        "-DSPIRV-Headers_DIR=${file(vkSpirv).absolutePath}"]
+}
 android {
+    if (nativeSpeech != 'off') {
+        ndkVersion "28.2.13676358"
+        externalNativeBuild {
+            cmake {
+                path file('src/main/cpp/speech/CMakeLists.txt')
+                version '3.22.1'
+            }
+        }
+        defaultConfig {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DSOM_WHISPER_SOURCE=${nativeSpeechSource.absolutePath}",
+                              "-DSOM_SPEECH_VULKAN=${nativeSpeech == 'vulkan' ? 'ON' : 'OFF'}",
+                              '-DCMAKE_BUILD_TYPE=Release'
+                    arguments(*speechVulkanArgs)
+                    abiFilters 'arm64-v8a', 'x86_64'
+                }
+            }
+        }
+    }
     namespace = "co.societyofmind.notebooks"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -17,6 +63,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode releaseVersionCode.toInteger()
         versionName releaseVersionName
+        buildConfigField "String", "SOM_THEWHISPER_NATIVE_URL", "\""+theWhisperNativeUrl+"\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -25,8 +72,22 @@ android {
         }
     }
     buildFeatures { buildConfig true }
+    signingConfigs {
+        if (System.getenv('SOM_PLAY_SIGNING_ENABLED') == '1') {
+            def required = ['SOM_PLAY_UPLOAD_KEYSTORE','SOM_PLAY_UPLOAD_STORE_PASSWORD','SOM_PLAY_UPLOAD_KEY_ALIAS','SOM_PLAY_UPLOAD_KEY_PASSWORD']
+            if (required.any { !System.getenv(it) }) throw new GradleException('Play upload signing configuration incomplete')
+            if (!file(System.getenv('SOM_PLAY_UPLOAD_KEYSTORE')).isFile()) throw new GradleException('Play upload keystore unavailable')
+            playUpload {
+                storeFile file(System.getenv('SOM_PLAY_UPLOAD_KEYSTORE'))
+                storePassword System.getenv('SOM_PLAY_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('SOM_PLAY_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('SOM_PLAY_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('SOM_PLAY_SIGNING_ENABLED') == '1') signingConfig signingConfigs.playUpload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -34,10 +95,12 @@ android {
         // and direct download code must never enter the Play AAB.
         sideload {
             initWith release
+            signingConfig null // Direct APK uses its existing independent verified signer.
             matchingFallbacks = ['release']
         }
     }
     sourceSets {
+        if (nativeSpeech != 'off') main.assets.srcDir 'src/main/speechNotices'
         debug.java.srcDir 'src/storeUpdate/java'
         release.java.srcDir 'src/storeUpdate/java'
     }
@@ -49,7 +112,14 @@ repositories {
     }
 }
 
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21 } }
+
 dependencies {
+
+    implementation "com.android.billingclient:billing:8.3.0"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.biometric:biometric:1.1.0"
+    implementation "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
@@ -57,7 +127,8 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.documentfile:documentfile:1.1.0"
     implementation "com.google.android.gms:play-services-auth:21.4.0"
-    implementation "com.google.mlkit:digital-ink-recognition:19.0.0"
+    // Gemma 4 for meeting notes and handwriting. Pinned with the model file it was tested with.
+    implementation "com.google.ai.edge.litertlm:litertlm-android:0.21.0"
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
     debugImplementation "com.google.android.play:app-update:2.1.0"
     releaseImplementation "com.google.android.play:app-update:2.1.0"

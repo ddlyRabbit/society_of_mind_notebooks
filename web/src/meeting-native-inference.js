@@ -1,5 +1,6 @@
 // Optional Apple native local inference. Core editor/recording/portable model
 // paths remain independent when this platform bridge is absent or unsupported.
+import {TEXT_MODELS,isTextModel} from './text-models.js';
 import {suggestSpeakers} from './meeting-model.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
@@ -12,7 +13,7 @@ export const NATIVE_APPLE_SPEECH_PACKS=Object.freeze({
  'native-whisper-small-q5_1':Object.freeze({label:'Native Whisper Small (local, higher quality)',languages:'Multilingual; automatic detection per utterance',model:'Whisper Small multilingual q5_1',bytes:190085487,notice:'Larger optional model. Native local inference; Metal selection is reported only by the engine. Verify all draft text.'}),
  'native-whisper-turbo-q5_0':Object.freeze({label:'Native Whisper Large V3 Turbo (local)',languages:'Multilingual; automatic detection per utterance',model:'Whisper Large V3 Turbo multilingual q5_0',bytes:574041195,notice:'Optional 574 MB download; capability requires Metal and at least 6 GB reported RAM. Device throughput and quality vary; verify all draft text.'})
 });
-const bridge=()=>{const platform=globalThis.Capacitor?.getPlatform?.();return ['ios','macos'].includes(platform)?globalThis.Capacitor?.Plugins?.MeetingInferenceNative:null;};
+const bridge=()=>{const platform=globalThis.Capacitor?.getPlatform?.();return ['ios','macos','windows','linux'].includes(platform)?globalThis.Capacitor?.Plugins?.MeetingInferenceNative:null;};
 const timed=async(p,ms)=>{let timer;try{return await Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Native capability check timed out')),ms)})]);}finally{clearTimeout(timer);}};
 export async function probeAppleNativeSpeech(){const api=bridge();if(!api?.probe||!api.modelStatus||!api.installModel||!api.transcribePCM||!api.cancel)return {available:false,packs:{}};try{const status=await timed(api.probe(),1400);if(status?.speechAvailable!==true||!Array.isArray(status.packs))return {available:false,packs:{}};const proof=status.runtimeCandidate===true&&status.vadVersion==='6.2.0'&&status.vadModelSHA256===NATIVE_APPLE_SPEECH_PACKS[APPLE_SELECTED_SPEECH].vadSHA256;const packs=Object.fromEntries(status.packs.filter(id=>Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,id)&&(id!==APPLE_SELECTED_SPEECH||proof)).map(id=>[id,NATIVE_APPLE_SPEECH_PACKS[id]]));return {available:Object.keys(packs).length>0,packs,metalCapable:status.metalCapable===true,runtime:status.runtime,runtimeCandidate:proof,runtimeBuildVerified:proof&&status.runtimeBuildVerified===true,vadVerified:false,vadVersion:status.vadVersion,vadModelSHA256:status.vadModelSHA256};}catch{return {available:false,packs:{}};}}
 export async function nativeSpeechPacks(){return (await probeAppleNativeSpeech()).packs;}
@@ -20,9 +21,9 @@ export const nativeApplePackSize=id=>NATIVE_APPLE_SPEECH_PACKS[id]?.bytes??0;
 const cancelled=()=>new DOMException('Local processing cancelled','AbortError');
 function validPack(pack){if(!Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,pack))throw Error('Unsupported Apple native speech model');return pack;}
 const uuid=()=>crypto.randomUUID();
-const pcmBase64=samples=>{const bytes=new Uint8Array(samples.length*4),view=new DataView(bytes.buffer);for(let i=0;i<samples.length;i++){if(!Number.isFinite(samples[i])||Math.abs(samples[i])>1.001)throw Error('Invalid PCM audio');view.setFloat32(i*4,samples[i],true);}let binary='';for(let i=0;i<bytes.length;i+=0x4000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x4000));return btoa(binary);};
+const pcmBase64=samples=>{const bytes=new Uint8Array(samples.length*4),view=new DataView(bytes.buffer);for(let i=0;i<samples.length;i++){/* Decoded loud speech can pass full scale a little; clip it as any player would. */if(!Number.isFinite(samples[i])||Math.abs(samples[i])>8)throw Error('Invalid PCM audio');view.setFloat32(i*4,Math.max(-1,Math.min(1,samples[i])),true);}let binary='';for(let i=0;i<bytes.length;i+=0x4000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x4000));return btoa(binary);};
 export class NativeSpeech {
- constructor({signal,decoder}={}){this.api=bridge();if(!this.api)throw Error('Apple native local speech unavailable');this.signal=signal;this.decoder=decoder;this.closed=false;this.pending=null;this.installed=new Set();this.tracker={centers:[]};this.abort=()=>this.stop(cancelled());signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.abort();}
+ constructor({signal,decoder}={}){this.api=bridge();if(!this.api)throw Error('Desktop or Apple native local speech unavailable');this.signal=signal;this.decoder=decoder;this.closed=false;this.pending=null;this.installed=new Set();this.tracker={centers:[]};this.abort=()=>this.stop(cancelled());signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.abort();}
  call(method,args={},timeout=180000,progress){if(this.closed||this.signal?.aborted)return Promise.reject(cancelled());if(this.pending)return Promise.reject(Error('Native engine busy'));
   const id=uuid();return new Promise((resolve,reject)=>{const task={id,resolve,reject,listener:null,timer:null,completed:false};this.pending=task;
    const finish=(error,value)=>{if(task.completed)return;task.completed=true;clearTimeout(task.timer);task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;if(error)reject(error);else resolve(value);};task.finish=finish;
@@ -72,7 +73,7 @@ export class NativeSpeech {
  resetSpeakers(){this.tracker={centers:[]};return Promise.resolve({ok:true});}
  stop(error=cancelled()){if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);const pending=this.pending;if(pending){this.api.cancel({requestId:pending.id}).catch(()=>{});pending.finish(error);}this.api.releaseEngine?.().catch(()=>{});this.installed.clear();this.tracker={centers:[]};}
 }
-export async function nativeSummaryAvailable(){const api=bridge();if(!api?.summaryStatus||!api.selectSummary||!api.cancel)return false;try{const r=await timed(api.summaryStatus(),1400);return r?.available===true&&r.modelId==='qwen3.5-2b'&&r.verified===true;}catch{return false;}}
+export async function nativeSummaryAvailable(){const api=bridge();if(!api?.summaryStatus||!api.selectSummary||!api.cancel)return false;try{const r=await timed(api.summaryStatus(),1400);return r?.available===true&&isTextModel(r.modelId)&&r.verified===true;}catch{return false;}}
 /** Model may only select existing evidence IDs, never create transcript text,
  * action owner/date or quotations. Caller supplies separate bounded batches. */
 export async function selectNativeSummary({segments,signal}={}){
@@ -81,13 +82,13 @@ export async function selectNativeSummary({segments,signal}={}){
  const entries=segments.map(row=>{const id=String(row.id||''),text=String(row.text||''),source=String(row.source||'transcript');if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||!text.trim()||new TextEncoder().encode(text).length>900||!['transcript','typed-note','handwritten-note'].includes(source))throw Error('Invalid local summary evidence');return{id,text,source};});
  const allowed=new Set(entries.map(r=>r.id)),evidenceJSON=JSON.stringify(entries);if(allowed.size!==entries.length||new TextEncoder().encode(evidenceJSON).length>10000)throw Error('Local summary evidence exceeds source limit.');
  const requestId=uuid();let rejectAbort,aborted=false;const cancelledPromise=new Promise((_,reject)=>rejectAbort=reject);let timer;const abort=()=>{aborted=true;api.cancel({requestId}).catch(()=>{});rejectAbort(cancelled());};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
- try{if(aborted)throw cancelled();const r=await Promise.race([api.selectSummary({requestId,evidenceJSON}),cancelledPromise,new Promise((_,reject)=>{timer=setTimeout(()=>{api.cancel({requestId}).catch(()=>{});reject(Error('Local summary model timed out.'));},120000)})]);if(aborted||signal?.aborted)throw cancelled();if(r?.modelId!=='qwen3.5-2b'||r?.verified!==true||!['native-coreml','native-metal-selected','native-cpu'].includes(r?.backend)||!Array.isArray(r.ids)||!r.ids.length||r.ids.length>8||new Set(r.ids).size!==r.ids.length||!r.ids.every(id=>allowed.has(id)))throw Error('Local model did not select valid source evidence.');return {ids:r.ids,engine:'Qwen3.5 2B local',backend:r.backend};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+ try{if(aborted)throw cancelled();const r=await Promise.race([api.selectSummary({requestId,evidenceJSON}),cancelledPromise,new Promise((_,reject)=>{timer=setTimeout(()=>{api.cancel({requestId}).catch(()=>{});reject(Error('Local summary model timed out.'));},120000)})]);if(aborted||signal?.aborted)throw cancelled();if(!isTextModel(r?.modelId)||r?.verified!==true||!['native-coreml','native-metal-selected','native-gpu','native-cpu'].includes(r?.backend)||!Array.isArray(r.ids)||!r.ids.length||r.ids.length>8||new Set(r.ids).size!==r.ids.length||!r.ids.every(id=>allowed.has(id)))throw Error('Local model did not select valid source evidence.');return {ids:r.ids,engine:'Qwen3.5 2B local',backend:r.backend};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 
 // Single approved Qwen model, Apple representation. Capability and verified
 // installation are deliberately distinct; the combined pack may request an
 // explicit install, but meeting features become active only after self-test.
-export const APPLE_QWEN_2B_BYTES=1396198496;
+export const APPLE_QWEN_2B_BYTES=TEXT_MODELS['qwen3.5-2b'].bytes;
 const summaryCategories=['overview','decisions','actions','questions'];
 function checkedEvidence(rows){
  if(!Array.isArray(rows)||!rows.length||rows.length>24)throw Error('Bound the local summary evidence to 24 entries.');
@@ -95,18 +96,20 @@ function checkedEvidence(rows){
  const json=JSON.stringify(result);if(new TextEncoder().encode(json).length>10000)throw Error('Local summary evidence exceeds source limit.');return {ids,json};
 }
 export class AppleQwenSummary extends NativeSpeech{
- async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)throw Error('Unexpected native Qwen status');return {modelId:r.modelId,bytes:r.bytes,installed:r.installed===true&&r.verified===true&&r.runtimeVerified===true,verified:r.verified===true&&r.runtimeVerified===true,runtimeVerified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
- async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('Native Qwen download or grounded inference self-test did not pass.');return {modelId:r.modelId,bytes:r.bytes,installed:true,verified:true,runtimeVerified:true,backend:r.backend};}
+ constructor({modelId='qwen3.5-2b',...options}={}){super(options);this.modelId=modelId;this.bytes=TEXT_MODELS[modelId].bytes;}
+ async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!==this.modelId||r.bytes!==this.bytes)throw Error('Unexpected local text model');return {modelId:r.modelId,bytes:r.bytes,installed:r.installed===true&&r.verified===true&&r.runtimeVerified===true,verified:r.verified===true&&r.runtimeVerified===true,runtimeVerified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
+ async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!==this.modelId||r.bytes!==this.bytes||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('The meeting notes model did not pass its check.');return {modelId:r.modelId,bytes:r.bytes,installed:true,verified:true,runtimeVerified:true,backend:r.backend};}
  async selectSources(entries){const {ids,json}=checkedEvidence(entries),r=await this.call('selectSummary',{evidenceJSON:json});const selection=r?.selection;
-  if(r?.modelId!=='qwen3.5-2b'||r.verified!==true||!['native-metal-selected','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('Native Qwen did not return valid source-grounded categories.');
+  if(r?.modelId!==this.modelId||r.verified!==true||!['native-metal-selected','native-gpu','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('Native Qwen did not return valid source-grounded categories.');
   return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
  }
+ async generate({prompt,grammar}){const r=await this.call('generate',{prompt,grammar});if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');return r.text;}
  stop(error=cancelled()){if(this.closed)return;super.stop(error);this.api.releaseSummary?.().catch(()=>{});}
 }
 export async function probeAppleQwenSummary(){
  const api=bridge();if(!api?.summaryCapability||!api.summaryStatus||!api.installSummary||!api.selectSummary||!api.releaseSummary||!api.cancel)return {available:false};
- try{const r=await timed(api.summaryCapability(),1400);if(r?.compiled!==true||r.modelId!=='qwen3.5-2b'||r.bytes!==APPLE_QWEN_2B_BYTES)return {available:false};
+ try{const r=await timed(api.summaryCapability(),1400);if(r?.compiled!==true||!isTextModel(r.modelId)||r.bytes!==TEXT_MODELS[r.modelId].bytes)return {available:false};
   const candidate=r.runtimeCandidate===true,buildVerified=candidate&&r.runtimeBuildVerified===true&&r.available===true;
-  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:'qwen3.5-2b',bytes:APPLE_QWEN_2B_BYTES,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new AppleQwenSummary(options)}:{})};
+  return {available:buildVerified,runtimeCandidate:candidate,runtimeBuildVerified:buildVerified,runtimeVerified:false,modelId:r.modelId,bytes:r.bytes,backend:r.metalCapable?'native-metal-capable':'native-cpu',...(buildVerified?{create:options=>new AppleQwenSummary({...options,modelId:r.modelId})}:{})};
  }catch{return {available:false};}
 }

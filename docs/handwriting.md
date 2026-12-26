@@ -1,14 +1,15 @@
-# Handwriting cleanup and local OCR
+# Handwriting to text
 
-- Notebooks passes only the selected stroke geometry to Android's on-device Google Digital Ink Recognition SDK. The app does not send PDF pages, typed text, images, provider access tokens or recognition results to the SDK's remote services. The optional language model is installed only after the user chooses to download it; Google documents approximately 20 MB per language and SDK diagnostics/metrics that need disclosure.
-- iOS uses Apple's on-device Vision text recognition on a bounded bitmap of selected strokes only (not the PDF underlying the ink). It is image OCR, not a digital-ink recognizer; complex cursive, equations, tables, diagrams and irregular multi-column layouts may be inaccurate. Native availability/language support is checked at runtime. No handwriting OCR is claimed in a browser; manual transcription is offered.
-- Model results are suggestions, not silent edits. Users should select a few lines at a time, correct the suggested transcription, and insert it as editable text. Original vector ink remains unchanged unless the user deliberately erases it. Old stroke records have no point timestamps; Android uses ML Kit's timestamp-free input overload and preserves stroke order. Recently moved/partially erased strokes may have an order different from how they were originally written.
-- The handwritten font is Caveat, bundled regular and bold weights from the installed font distribution with its original SIL Open Font License 1.1 text. No web font service is used.
+- **Android and iPhone:** Gemma 4 E4B, the model that also writes meeting notes. The page is split into lines (`web/page-cleanup.mjs`), each line's ink alone is drawn as a small picture, and the model copies it. PDF pages, typed text and photos are never part of the picture. `web/src/phone-gemma.js` holds the request, `GemmaNative.java` + `GemmaEngine.kt` and `GemmaNative.swift` run it through Google's LiteRT-LM on the graphics processor, or on the CPU where that fails.
+- **Ubuntu and browsers:** TrOCR, unchanged (`web/trocr.mjs`). English only.
+- A drawing, an equation or a line that cannot be read stays ink. Converted lines keep the pen's colour and place, and Undo brings the ink back.
+- Text converted by an earlier version is ordinary text in the notebook. It does not depend on any reader.
 
-Primary platform references:
-- [Android Digital Ink Recognition](https://developers.google.com/ml-kit/vision/digital-ink-recognition/android)
-- [ML Kit privacy and terms](https://developers.google.com/ml-kit/terms)
-- [Google Play data disclosure for ML Kit](https://developers.google.com/ml-kit/android-data-disclosure)
-- [Apple Vision local text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images)
+## What a phone needs
+The file is 3,659,530,240 bytes; about 4.5 GB must be free. Google's own app offers this model on phones with 12 GB of memory, so Android phones below that get a clear message instead of a download. iPhones from 8 GB are let in, but the model only starts while 3.9 GB are free for the app; Google measured 3.4 GB in use on an iPhone 17 Pro.
 
-JS tests exercise geometry, size guards, explicit model install, unsupported/empty results and non-mutation of the original strokes. Native compilation, first model installation, recognition accuracy, offline real-device operation with S Pen/Apple Pencil and store disclosure review are release gates, not yet verified. Include handwritten samples (print, cursive and mixed writing), no-recognition cases, repeated model downloads and airplane mode after installation.
+## Checks
+- `tests/phone-gemma.test.mjs`, `tests/handwriting.test.mjs`: what is sent, what is accepted, refusals. No model.
+- `tests/phone-model-check.py`: the real file, on a Linux computer, asked what the app asks.
+- `tests/android-journey.cjs`: the installed app on an emulator, download included, then offline.
+- Not covered by any of these: speed, heat and memory on real phones, and real people's handwriting.

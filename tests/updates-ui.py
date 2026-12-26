@@ -6,19 +6,20 @@ from playwright.sync_api import sync_playwright
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(Path(__file__).resolve().parent.parent/'web')))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_address[1]}/'
+from ui_flow import returning
 with sync_playwright() as p:
     binary=os.getenv('CHROMIUM') or ('/tmp/chromium' if os.path.isfile('/tmp/chromium') else None)
     browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox'])
     # Browser version does not install code.
-    page=browser.new_page()
+    page=returning(browser.new_context()).new_page()
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-    page.goto(base);page.get_by_role('button',name='App updates').click()
+    page.goto(base);page.get_by_role('button',name='Updates',exact=True).click()
     page.get_by_text('This is the browser version.',exact=False).wait_for()
     assert page.get_by_role('button',name='Install update').count()==0
     page.close()
     # Android direct update: simulated native download, one failed attempt, then
     # permission handoff and installer. Never install without an explicit click.
-    page=browser.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
+    page=returning(browser.new_context()).new_page();page.on('pageerror',lambda error:errors.append(str(error)))
     page.add_init_script("""
       localStorage.setItem('notebooks-update-checked-at',String(Date.now()));
       window.updateCalls=[];let tries=0,installs=0;
@@ -28,7 +29,7 @@ with sync_playwright() as p:
         install:async()=>{updateCalls.push('install');return {channel:'direct',status:installs++?'installerOpened':'permissionRequired'}}
       }}};
     """)
-    page.goto(base);page.get_by_role('button',name='App updates').click()
+    page.goto(base);page.get_by_role('button',name='Updates',exact=True).click()
     page.get_by_role('button',name='Download update').wait_for()
     assert page.locator('.update-notes').text_content()=='<b>Plain text release notes</b>'
     assert page.locator('.update-notes b').count()==0
@@ -47,7 +48,7 @@ with sync_playwright() as p:
     page.close()
     # Play and iOS are store-managed; no direct APK button.
     for platform in ('android','ios'):
-        page=browser.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
+        page=returning(browser.new_context()).new_page();page.on('pageerror',lambda error:errors.append(str(error)))
         page.add_init_script("""
           localStorage.setItem('notebooks-update-checked-at',String(Date.now()));
           window.storeCalls=[];
@@ -56,7 +57,7 @@ with sync_playwright() as p:
             WorkspaceNative:{addListener:async()=>{},takeIncomingShare:async()=>({}),updateInfo:async()=>({channel:'appstore',status:'store'}),openAppStore:async()=>{storeCalls.push('ios');return {channel:'appstore',status:'storeOpened'}}}
           }};
         """ % repr(platform))
-        page.goto(base);page.get_by_role('button',name='App updates').click()
+        page.goto(base);page.get_by_role('button',name='Updates',exact=True).click()
         page.get_by_role('button',name='Open Google Play' if platform=='android' else 'Open App Store').click()
         page.get_by_text('The store will handle availability',exact=False).wait_for()
         assert page.get_by_role('button',name='Download update').count()==0

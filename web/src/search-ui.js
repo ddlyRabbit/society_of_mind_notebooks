@@ -9,7 +9,7 @@ const yieldIdle=()=>new Promise(ok=>globalThis.requestIdleCallback?requestIdleCa
 const sourceNames={title:'Name or folder',typed:'Typed note',handwriting:'Handwriting',pdf:'PDF text'};
 export class SearchUI{
  constructor(options){
-  Object.assign(this,options);this.client=new SearchClient();this.generation=0;this.session=null;this.scopes=new Set();this.indexedKnown=new Set();this.dirty=new Set();this.disabled=false;this.dialog.addEventListener('close',()=>{if(this.session&&!this.dialog.open)this.close();});
+  Object.assign(this,options);this.client=new SearchClient();this.generation=0;this.session=null;this.scopes=new Set();this.indexedKnown=new Set();this.dirty=new Set();this.disabled=false;this.dialog.addEventListener('close',()=>{if(this.session&&!this.session.inline&&!this.dialog.open)this.close();});
   this.ink.onChange=change=>{if(this.dirty.size>5000)this.dirty.clear();this.dirty.add(pageKey(change.doc,change.page));if(this.session)this.refresh();};
  }
  async scopeFor(doc,connections){
@@ -29,7 +29,7 @@ export class SearchUI{
  }
  allowed(rows){return rows.map(({scope,docId,pages})=>({scope,docId,pages}));}
  decorate(doc){const shown=this.getDocs().find(d=>d.id===doc.id);return Array.isArray(shown?.searchAliases)?{...doc,searchAliases:shown.searchAliases}:doc;}
- active(session){return this.session===session&&!session.controller.signal.aborted&&this.dialog.open&&session.results?.isConnected;}
+ active(session){return this.session===session&&!session.controller.signal.aborted&&(session.inline||this.dialog.open)&&session.results?.isConnected;}
  close({purge=false}={}){
   const s=this.session;this.session=null;this.generation++;
   if(s){clearTimeout(s.resultTimer);s.controller.abort();s.recognizer?.stop();s.pendingRecognizer?.stop();s.results?.replaceChildren();}
@@ -43,7 +43,7 @@ export class SearchUI{
  invalidateDoc(docId){if(this.session){this.session.results.replaceChildren();this.session.seen.delete(docId);this.session.needsRefresh=true;}void this.client.send('clearDoc',{docId}).catch(()=>{});}
  // Lock policy is owned by the shared notebook authority. Relock cancels
  // recognition and navigation synchronously, then forgets derived text.
- lockChanged(docId){const active=this.session&&this.session.results?.isConnected;this.close();if(active)this.closeModal();this.onLock?.(docId);this.indexedKnown.delete(docId);void this.client.send('clearDoc',{docId}).catch(()=>{});}
+ lockChanged(docId){const active=this.session&&!this.session.inline&&this.session.results?.isConnected;this.close();if(active)this.closeModal();this.onLock?.(docId);this.indexedKnown.delete(docId);void this.client.send('clearDoc',{docId}).catch(()=>{});}
 
  async indexRow(session,allowed,pageId,kind,rev,entries){
   if(!this.active(session))return false;
@@ -84,7 +84,7 @@ export class SearchUI{
    const {doc,page}=valid,n=page?doc.pages.findIndex(p=>p.id===page.id)+1:null;
    const b=this.button('',async()=>{
     if(!this.active(session))return;const verified=await this.validHit(session,hit,rows);if(!verified||!this.active(session)){session.resultStatus.textContent='This result changed. Search again.';return;}
-    this.close();this.closeModal();await this.navigate(verified.doc.id,verified.page?.id,hit.boxes,hit.scope);
+    const inline=session.inline;this.close();if(!inline)this.closeModal();await this.navigate(verified.doc.id,verified.page?.id,hit.boxes,hit.scope);
    },'search-result content-search-result');
    b.append(this.el('strong',doc.title+(n?' · Page '+n:'')),this.el('small',sourceNames[hit.kind],{class:'search-source'}),this.el('span',hit.snippet));
    if(session.scope.value&&hit.kind==='pdf'&&n)b.setAttribute('aria-label','Page '+n+' · '+hit.snippet);
@@ -202,6 +202,13 @@ export class SearchUI{
    if(!session.scanning&&session.needsRefresh){session.needsRefresh=false;void this.scan(session);}
   }finally{clearTimeout(timer);session.controller.signal.removeEventListener('abort',cancel);if(session.probe===controller)session.probe=null;}
  }
+ /** Results inside notes and PDFs, listed under the library's own search box. */
+ async openInline(query,host){
+  const old=this.session;if(old?.inline&&this.active(old)){this.scheduleResults(old,0);return;}
+  this.close();const session={inline:true,controller:new AbortController(),queryGeneration:0,language:this.getLanguage(),scanning:false,needsRefresh:false,forceInk:false,seen:new Map(),inkPending:new Set(),query,scope:{value:''},status:this.el('p'),enable:this.el('span')};this.session=session;
+  session.resultStatus=this.el('p','Looking inside…',{class:'small muted','aria-live':'polite'});session.results=this.el('div',undefined,{class:'content-search-results'});host.hidden=false;host.replaceChildren(session.resultStatus,session.results);
+  this.scheduleResults(session,0);const indexing=this.scan(session);void this.discoverOptionalRecognizer(session,session.enable);await indexing;
+ }
  async open(docId=null){
   this.close();const session={controller:new AbortController(),queryGeneration:0,language:this.getLanguage(),scanning:false,needsRefresh:false,forceInk:false,seen:new Map(),inkPending:new Set()};this.session=session;
   session.query=this.el('input',undefined,{type:'search',placeholder:'Search words and phrases','aria-label':'Search term'});
@@ -220,7 +227,7 @@ export class SearchUI{
    }catch(e){if(this.active(session))session.status.textContent='Handwriting model unavailable: '+e.message;}finally{enable.disabled=false;}
   });
   session.enable=enable;
-  this.modal(docId?'Find in PDF':'Search notebook and PDF content',this.el('p','Search stays on this device. Typed notes, PDF text and confidently recognized handwriting are indexed without changing your original ink. Optional on-device recognition can download a language model (up to 47 MB). Scanned PDFs may have no searchable text.',{class:'muted'}),session.scope,session.query,this.button('Search',()=>this.renderResults(session),'primary'),enable,session.status,session.resultStatus,session.results);
+  this.modal(docId?'Find in PDF':'Search notebook and PDF content',this.el('p','Search stays on this device. Typed notes, PDF text and confidently recognized handwriting are indexed without changing your original ink. Optional on-device recognition needs one model download. Scanned PDFs may have no searchable text.',{class:'muted'}),session.scope,session.query,this.button('Search',()=>this.renderResults(session),'primary'),enable,session.status,session.resultStatus,session.results);
   session.query.addEventListener('input',()=>this.scheduleResults(session));session.scope.addEventListener('change',()=>{session.needsRefresh=true;if(!session.scanning){session.needsRefresh=false;void this.scan(session);}this.scheduleResults(session,0);});session.query.focus();
   if(this.active(session)){this.scheduleResults(session,0);const indexing=this.scan(session);void this.discoverOptionalRecognizer(session,enable);await indexing;}
  }

@@ -1,11 +1,13 @@
 // Physical paper geometry is stored in PDF points. Missing metadata keeps old A4 layout exactly.
 export const NOTE_SIZE=Object.freeze({width:595.28,height:841.89});
+// Distance between ruled lines, squares or dots, in points.
+export const MIN_SPACING=5.85,MAX_SPACING=16.9,DEFAULT_SPACING=NOTE_SIZE.width/48;
 export const PAPER_SIZES=[['A4',595.28,841.89],['A5',419.53,595.28],['A3',841.89,1190.55],['Letter',612,792],['Legal',612,1008],['Square',612,612]];
 const hex=/^#[a-fA-F0-9]{6}$/;
 const bounded=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 export function cleanPaper(value){
  if(value==null)return null;
- if(typeof value!=='object'||Array.isArray(value)||!bounded(value.width,144,1440)||!bounded(value.height,144,1440)||!bounded(value.spacing,6,72)||!bounded(value.margin,0,Math.min(value.width,value.height)/4)||!hex.test(value.color))throw Error('Invalid custom paper geometry or color');
+ if(typeof value!=='object'||Array.isArray(value)||!bounded(value.width,144,1440)||!bounded(value.height,144,1440)||!bounded(value.spacing,5,72)||!bounded(value.margin,0,Math.min(value.width,value.height)/4)||!hex.test(value.color))throw Error('Invalid custom paper geometry or color');
  const backgroundId=value.backgroundId;if(backgroundId!=null&&(typeof backgroundId!=='string'||!/^[-\w]{1,90}$/.test(backgroundId)))throw Error('Invalid paper background');
  const name=String(value.name||'').trim().slice(0,80);if(/[\x00-\x1f\x7f]/.test(name))throw Error('Invalid paper preset name');
  return {width:Math.round(value.width*100)/100,height:Math.round(value.height*100)/100,spacing:Math.round(value.spacing*100)/100,margin:Math.round(value.margin*100)/100,color:value.color.toLowerCase(),...(name?{name}:{}),...(backgroundId?{backgroundId}:{})};
@@ -29,15 +31,26 @@ export function applyPageMeta(page,meta,{notebook=true}={}){
  if(notebook){if('paper'in meta){if(meta.paper)page.paper=meta.paper;else delete page.paper;}if(meta.template)page.template=meta.template;}
  return page;
 }
+// w and h are real screen dots. Straight lines fill whole dots, so they are crisp
+// at any size, and sit lightly over the paper colour.
 export function drawPaper(ctx,w,h,template,paper=null){
   ctx.save();
   ctx.fillStyle=paper?.color||(template==='blackboard'?'#27322f':'#fffdf8');ctx.fillRect(0,0,w,h);
-  ctx.strokeStyle='#d9dce6';ctx.fillStyle='#b9bac8';ctx.lineWidth=Math.max(.5,w/800);const step=paper?w/paper.width*paper.spacing:w/24,margin=paper?w/paper.width*paper.margin:w/16;
-  const line=(x,y,X,Y)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke();};
-  if(['ruled','grid','cornell'].includes(template))for(let y=margin;y<h-margin;y+=step)line(margin,y,w-margin,y);
-  if(template==='grid')for(let x=margin;x<w-margin;x+=step)line(x,margin,x,h-margin);
-  if(template==='dot')for(let y=margin;y<h-margin;y+=step)for(let x=margin;x<w-margin;x+=step){ctx.beginPath();ctx.arc(x,y,Math.max(.8,w/750),0,2*Math.PI);ctx.fill();}
-  if(template==='cornell'){ctx.strokeStyle='#9fa8bf';ctx.lineWidth=Math.max(1,w/450);line(w*.29,margin,w*.29,h*.8);line(margin,h*.8,w-margin,h*.8);line(margin,margin*1.8,w-margin,margin*1.8);}
+  ctx.globalAlpha=.65;let colour='#e2edf6',thick=Math.max(1,Math.round(w/1600));const step=paper?w/paper.width*paper.spacing:w/24,margin=paper?w/paper.width*paper.margin:w/16,mark=paper?w/paper.width*Math.min(MAX_SPACING,paper.spacing):w/48;
+  const line=(x,y,X,Y)=>{
+    ctx.fillStyle=ctx.strokeStyle=colour;const near=Math.round(Math.min(x,X)),top=Math.round(Math.min(y,Y));
+    if(y===Y)ctx.fillRect(near,Math.round(y-thick/2),Math.round(Math.max(x,X))-near,thick);
+    else if(x===X)ctx.fillRect(Math.round(x-thick/2),top,thick,Math.round(Math.max(y,Y))-top);
+    else{ctx.lineWidth=thick;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke();}
+  };
+  // Lines run edge to edge with a whole number of rows per page, so pages join
+  // without a visible break in continuous scrolling.
+  const rowStep=h/Math.max(1,Math.round(h/mark)),colStep=w/Math.max(1,Math.round(w/mark));
+  if(template==='cornell')for(let y=margin;y<h-margin;y+=step)line(margin,y,w-margin,y);
+  if(['ruled','grid'].includes(template))for(let y=rowStep/2;y<h;y+=rowStep)line(0,y,w,y);
+  if(template==='grid')for(let x=colStep/2;x<w;x+=colStep)line(x,0,x,h);
+  if(template==='dot'){ctx.fillStyle='#c6dbec';for(let y=rowStep/2;y<h;y+=rowStep)for(let x=colStep/2;x<w;x+=colStep){ctx.beginPath();ctx.arc(Math.round(x),Math.round(y),Math.max(.8,w/750),0,2*Math.PI);ctx.fill();}}
+  if(template==='cornell'){colour='#9fa8bf';thick=Math.max(1,Math.round(w/900));line(w*.29,margin,w*.29,h*.8);line(margin,h*.8,w-margin,h*.8);line(margin,margin*1.8,w-margin,margin*1.8);}
   if(template==='isometric'){
     ctx.beginPath();ctx.rect(margin,margin,w-2*margin,h-2*margin);ctx.clip();const rise=step*Math.sqrt(3)/2;
     for(let y=margin;y<h+margin;y+=rise)line(margin,y,w-margin,y);

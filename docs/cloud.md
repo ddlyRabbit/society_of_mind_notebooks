@@ -34,6 +34,14 @@ The Microsoft adapter targets personal Microsoft accounts. Work/school account s
 4. Register the required scopes. `drive.file` is least privilege; broad `drive` is restricted and requires Google OAuth verification before public production use. The OS picker remains the independent narrow-import option. Review Google branding and restricted-data obligations.
 5. Test limited and full consent separately on both physical platforms, revoke and reauthorize, check token refresh after expiry, and validate permissions after selecting a shared source.
 
+**Google on Ubuntu** (`desktop/src/google-drive.cjs`)
+
+1. In the same Google Cloud project as Learn (so both apps see the same private folder), enable the Google Drive API and add the `drive.file` scope to the consent screen. While the consent screen is in testing, add each tester's account.
+2. Create an OAuth client of type **Desktop app** and download its JSON file.
+3. Either choose that file once with **Add Google file** in the app, or save it as `desktop/google-client.json` (ignored by git) before packaging so every install has it.
+
+Sign-in opens the system browser and returns to a one-time address on this computer, with PKCE and a random state. The refresh token is encrypted with the system keyring; without a keyring it lasts only until the app closes. The app's network access is limited to the Drive API. `desktop/tests/google-drive.test.cjs` covers this against a local stand-in, not Google itself.
+
 **Microsoft** ([App folder](https://learn.microsoft.com/en-us/graph/onedrive-sharepoint-appfolder), [Upload session](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession), [Permissions](https://learn.microsoft.com/en-us/graph/permissions-reference))
 
 1. Register a Microsoft Entra public mobile application for personal Microsoft accounts; configure the mobile redirect URI to exactly match the app's custom scheme and native handler. Enable public client flow; do not generate or embed a client secret.

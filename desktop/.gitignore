@@ -1,0 +1,8 @@
+google-client.json
+node_modules/
+.npm-cache/
+native-build/
+native-bin/
+dist/
+__pycache__/
+*.pyc

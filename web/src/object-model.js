@@ -1,3 +1,5 @@
+import {cleanTable} from './text-blocks.js';
+import {isFont} from './fonts.js';
 import {AUDIO_TYPES,MAX_AUDIO_BYTES,MAX_AUDIO_MS,isAudioBytes} from './audio.js';
 // Page-scoped editable object manifests; image bytes are content-addressed separately.
 const ID=/^[-\w]{1,90}$/;
@@ -23,8 +25,8 @@ export function cleanObject(o){
  const base={id:o.id,pageId:o.pageId,kind:o.kind,...objectGeometry(o)};
  if(o.kind==='text'){
    const {text,color,fontSize,fontFamily,bold,italic,align}=o;
-   if(typeof text!=='string'||text.length>16000||!HEX.test(color)||!finite(fontSize)||fontSize<.008||fontSize>.2||!['sans','serif','mono','handwriting'].includes(fontFamily)||typeof bold!=='boolean'||typeof italic!=='boolean'||!['left','center','right'].includes(align))throw Error('Invalid typed note');
-   return {...base,text,color,fontSize,fontFamily,bold,italic,align,...(o.cleanup?{cleanup:cleanCleanup(o.cleanup)}:{})};
+   if(typeof text!=='string'||text.length>16000||!HEX.test(color)||!finite(fontSize)||fontSize<.008||fontSize>.2||!isFont(fontFamily)||typeof bold!=='boolean'||typeof italic!=='boolean'||!['left','center','right'].includes(align))throw Error('Invalid typed note');
+   return {...base,text,color,fontSize,fontFamily,bold,italic,align,...(o.cleanup?{cleanup:cleanCleanup(o.cleanup)}:{}),...(o.table?{table:cleanTable(o.table),...captionOf(o)}:{})};
  }
  if(o.kind==='audio'){
    if(!HASH.test(o.assetHash)||!AUDIO_TYPES.includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_AUDIO_BYTES||!Number.isSafeInteger(o.durationMs)||o.durationMs<1||o.durationMs>MAX_AUDIO_MS+5000||typeof o.name!=='string'||o.name.length>180)throw Error('Invalid voice recording manifest');
@@ -32,9 +34,12 @@ export function cleanObject(o){
  }
  if(!HASH.test(o.assetHash)||!['image/png','image/jpeg'].includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_IMAGE_BYTES||!Number.isSafeInteger(o.pixelWidth)||!Number.isSafeInteger(o.pixelHeight)||o.pixelWidth<1||o.pixelHeight<1||o.pixelWidth*o.pixelHeight>MAX_IMAGE_PIXELS)throw Error('Invalid image manifest');
  if(typeof o.name!=='string'||o.name.length>180)throw Error('Invalid image name');
- return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name,...(o.paperBackground===true&&o.x===0&&o.y===0&&o.w===1&&o.h===1?{paperBackground:true}:{})};
+ return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,pixelWidth:o.pixelWidth,pixelHeight:o.pixelHeight,name:o.name,...(o.paperBackground===true&&o.x===0&&o.y===0&&o.w===1&&o.h===1?{paperBackground:true}:captionOf(o))};
 }
-const patchKeys=new Set(['x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align']);
+export const MAX_CAPTION=300;
+// A caption belongs to a table or picture. An empty one is not stored.
+function captionOf(o){if(o.caption===undefined||o.caption==='')return {};if(typeof o.caption!=='string'||o.caption.length>MAX_CAPTION||/[\r\n\t]/.test(o.caption))throw Error('Invalid caption');return {caption:o.caption};}
+const patchKeys=new Set(['caption','x','y','w','h','text','color','fontSize','fontFamily','bold','italic','align','table']);
 export function cleanObjectPatch(patch){
  if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Invalid object change');
  const cleaned={};
@@ -44,10 +49,11 @@ export function cleanObjectPatch(patch){
    if(key==='text'&&(typeof value!=='string'||value.length>16000))throw Error('Invalid typed note');
    if(key==='color'&&!HEX.test(value))throw Error('Invalid text color');
    if(key==='fontSize'&&(!finite(value)||value<.008||value>.2))throw Error('Invalid font size');
-   if(key==='fontFamily'&&!['sans','serif','mono','handwriting'].includes(value))throw Error('Invalid typeface');
+   if(key==='fontFamily'&&!isFont(value))throw Error('Invalid typeface');
    if(['bold','italic'].includes(key)&&typeof value!=='boolean')throw Error('Invalid text style');
    if(key==='align'&&!['left','center','right'].includes(value))throw Error('Invalid text alignment');
-   cleaned[key]=value;
+   if(key==='caption')captionOf({caption:value});
+   cleaned[key]=key==='table'?cleanTable(value):value;
  }
  if(['x','y','w','h'].some(k=>k in cleaned))objectGeometry(cleaned);
  return cleaned;
@@ -70,7 +76,7 @@ export function reduceObjects(events,pages){
      const old=objects.get(q.id),p=cleanObjectPatch(q.patch);
      // Geometry is written as one normalized box. Concurrent style edits merge
      // field-wise while text edits use deterministic last-writer-wins ordering.
-     if(old.kind!=='text'&&Object.keys(p).some(k=>!['x','y','w','h'].includes(k)))throw Error('Invalid media edit');
+     if(old.kind!=='text'&&Object.keys(p).some(k=>!['x','y','w','h',...(old.kind==='image'?['caption']:[])].includes(k)))throw Error('Invalid media edit');
      objects.set(q.id,cleanObject({...old,...p}));
    }
  }

@@ -28,10 +28,10 @@ export async function meetingSpeechSelector({enabled=true,cap=globalThis.Capacit
    if(info?.available){const ids=Array.isArray(info.packs)?info.packs:[m.ANDROID_NATIVE_SPEECH_PACK];for(const id of ids){const entry=m.ANDROID_NATIVE_SPEECH_PACKS?.[id]??(id===m.ANDROID_NATIVE_SPEECH_PACK?{label:'Native multilingual Small',bytes:m.ANDROID_NATIVE_SPEECH_BYTES}:null);if(!entry||familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||entry.modelBytes!==THEWHISPER_NATIVE_TARGET.bytes||entry.sha256!==THEWHISPER_NATIVE_TARGET.sha256||!nativeVadCandidate(info)||entry.bytes!==THEWHISPER_NATIVE_TARGET.bytes+THEWHISPER_NATIVE_VAD.bytes)continue;packs[id]={label:'TheWhisper Turbo (on-device)',languages:'Automatic multilingual',bytes:entry.bytes,backend:'native-android',notice:'Configured local Android candidate. Installation verifies exact model and actual device inference; Vulkan remains disabled until physical device testing.'};factories.set(id,options=>new m.NativeAndroidSpeech({...options,decodeMono,cap,experimentalVulkan:false}));}}
   }
  }
- if(enabled&&cap?.isNativePlatform?.()===true&&['ios','macos'].includes(cap?.getPlatform?.())){
+ if(enabled&&cap?.isNativePlatform?.()===true&&['ios','macos','windows','linux'].includes(cap?.getPlatform?.())){
   const m=await within(import('./meeting-native-inference.js'),1500);
   if(m){const info=await within(m.probeAppleNativeSpeech(),1500);
-   if(info?.available)for(const [id,value] of Object.entries(info.packs||{})){if(familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||value.modelBytes!==THEWHISPER_NATIVE_TARGET.bytes||value.sha256!==THEWHISPER_NATIVE_TARGET.sha256||!nativeVadCandidate(info)||value.bytes!==THEWHISPER_NATIVE_TARGET.bytes+THEWHISPER_NATIVE_VAD.bytes)continue;packs[id]={...value,backend:'native-apple'};factories.set(id,options=>new m.NativeSpeech({...options,decoder:decodeMono}));}
+   if(info?.available)for(const [id,value] of Object.entries(info.packs||{})){if(familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||value.modelBytes!==THEWHISPER_NATIVE_TARGET.bytes||value.sha256!==THEWHISPER_NATIVE_TARGET.sha256||!nativeVadCandidate(info)||value.bytes!==THEWHISPER_NATIVE_TARGET.bytes+THEWHISPER_NATIVE_VAD.bytes)continue;packs[id]={...value,backend:['windows','linux'].includes(cap?.getPlatform?.())?'native-desktop':'native-apple'};factories.set(id,options=>new m.NativeSpeech({...options,decoder:decodeMono}));}
   }
  }
  const preferred=[THEWHISPER_NATIVE_TARGET.id,GGML_BROWSER_PACK].find(id=>Object.hasOwn(packs,id));

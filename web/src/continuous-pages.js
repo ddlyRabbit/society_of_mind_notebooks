@@ -5,14 +5,32 @@ import {renderInk} from './ink.js';
 
 // Geometry lives in CSS pixels, ink/object coordinates remain normalized to
 // the original page. Offscreen pages have no DOM canvas and consume no raster.
-export function fitContinuous(width,height,available,zoom=1){
- const w=Math.max(100,Math.min(900,available))*zoom;
- return {w,h:w*height/width};
+// Given the screen's dots per CSS pixel, sizes and places land on whole dots:
+// a page half a dot off is blurred by the browser.
+const onDot=(v,dpr)=>dpr?Math.round(v*dpr)/dpr:v;
+export function fitContinuous(width,height,available,zoom=1,dpr=0){
+ const w=onDot(Math.max(100,Math.min(1500,available))*zoom,dpr);
+ return {w,h:onDot(w*height/width,dpr)};
 }
-export function continuousLayout(pages,dimensions,{width,zoom=1,gap=18}){
- let top=0,maxWidth=0;const rows=pages.map((p,i)=>{
-  const dim=dimensions.get(p.id)||pageGeometry(p),g=fitContinuous(dim.width,dim.height,width,zoom),row={id:p.id,index:i,top,...g};top+=g.h+gap;maxWidth=Math.max(maxWidth,g.w);return row;
- });
+// Computers draw every dot of the screen. Phones and tablets have less memory.
+const roomy=()=>!['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())&&(globalThis.navigator?.deviceMemory||8)>=8;
+/** Screen dots per CSS pixel for a page of this size. */
+export function pageRatio(w,h,preview=false){
+ const big=roomy(),side=big?8000:preview?2600:3200,area=big?20e6:preview?3e6:12e6;
+ return Math.min(window.devicePixelRatio||1,3,side/Math.max(w,h),Math.sqrt(area/(w*h)));
+}
+// A row is a page, or a slice of one: a block placed part-way down a page splits
+// it on screen only. blocks(id) lists {y,height} from the top of that page.
+export function continuousLayout(pages,dimensions,{width,zoom=1,gap=18,blocks=()=>[],dpr=0}){
+ let top=0,maxWidth=0;const rows=[];
+ for(const [index,p] of pages.entries()){
+  const dim=dimensions.get(p.id)||pageGeometry(p),g=fitContinuous(dim.width,dim.height,width,zoom,dpr),list=[...blocks(p.id)].sort((a,b)=>a.y-b.y),starts=[0,...new Set(list.map(b=>b.y).filter(y=>y>0&&y<1))];
+  for(const [n,start] of starts.entries()){
+   const end=starts[n+1]??1,above=list.filter(b=>n?b.y===start:b.y<=0),inset=above.reduce((sum,b)=>sum+b.height,0);
+   const h=onDot(g.h*end,dpr)-onDot(g.h*start,dpr);rows.push({id:p.id,key:start?p.id+'@'+start:p.id,index,start,end,top:onDot(top+inset,dpr),inset,above,w:g.w,h,fullH:g.h});top=onDot(top+inset,dpr)+h;
+  }
+  top+=gap;maxWidth=Math.max(maxWidth,g.w);
+ }
  return {rows,height:Math.max(0,top-gap),width:maxWidth,gap};
 }
 function firstAfter(rows,y){
@@ -27,18 +45,18 @@ export function viewportRows(rows,scrollTop,height,limit=8){
 }
 export function scrollAnchor(rows,scrollTop){
  if(!rows.length)return null;const row=rows[firstAfter(rows,scrollTop)];
- return {id:row.id,relative:Math.max(-1,Math.min(1,(scrollTop-row.top)/row.h))};
+ return {id:row.key??row.id,relative:Math.max(-1,Math.min(1,(scrollTop-row.top)/row.h))};
 }
-export function anchorPosition(rows,anchor){const row=rows.find(r=>r.id===anchor?.id);return row?Math.max(0,row.top+row.h*anchor.relative):null;}
+export function anchorPosition(rows,anchor){const row=rows.find(r=>(r.key??r.id)===anchor?.id);return row?Math.max(0,row.top+row.h*anchor.relative):null;}
 const node=(tag,klass)=>{const x=document.createElement(tag);if(klass)x.className=klass;return x;};
 const idle=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,alive=()=>true,maxPixels=750_000,maxSide=1400,onDimensions=()=>{},onTask=()=>{},releasePage=()=>false}){
+export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,alive=()=>true,maxPixels=750_000,maxSide=1400,size=null,onDimensions=()=>{},onTask=()=>{},releasePage=()=>false}){
  const page=doc.pages[index];if(!page||!alive())return false;
  let dim=pageGeometry(page),pdfPage=null;
  try{if(doc.type==='pdf'){if(!pdf)return false;pdfPage=await pdf.getPage(index+1);if(!alive())return false;dim=pdfPage.getViewport({scale:1});}
  onDimensions(page.id,{width:dim.width,height:dim.height});if(!alive())return false;
- const targetW=Math.max(1,canvas.clientWidth||canvas.width||120),targetH=targetW*dim.height/dim.width;
- const ratio=Math.min(window.devicePixelRatio||1,2,maxSide/Math.max(targetW,targetH),Math.sqrt(maxPixels/(targetW*targetH)));
+ const targetW=size?.w||Math.max(1,canvas.clientWidth||canvas.width||120),targetH=size?.h||targetW*dim.height/dim.width;
+ const ratio=size?pageRatio(targetW,targetH,true):Math.min(window.devicePixelRatio||1,2,maxSide/Math.max(targetW,targetH),Math.sqrt(maxPixels/(targetW*targetH)));
  canvas.width=Math.max(1,Math.round(targetW*ratio));canvas.height=Math.max(1,Math.round(targetH*ratio));const ctx=canvas.getContext('2d');
  if(pdfPage){const task=pdfPage.render({canvasContext:ctx,viewport:pdfPage.getViewport({scale:canvas.width/dim.width})});onTask(task);try{await task.promise;}catch(e){if(e?.name==='RenderingCancelledException'||!alive())return false;throw e;}finally{onTask(null);}}
  else drawPaper(ctx,canvas.width,canvas.height,page.template,page.paper);
@@ -54,8 +72,9 @@ export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,
 // activated. Scrolling makes the focused page writable, never rebinds an
 // accepted pointer mid-stroke. A tap on another page explicitly activates it.
 export class ContinuousPages{
- constructor({area,frame,onSelect,canSelect,hasActiveInput=()=>false,readInk,readAsset,report}){
-  Object.assign(this,{area,frame,onSelect,canSelect,hasActiveInput,readInk,readAsset,report});
+ constructor({area,frame,onSelect,canSelect,hasActiveInput=()=>false,readInk,readAsset,report,onPointer=()=>false,onLayout=()=>{}}){
+  Object.assign(this,{area,frame,onSelect,canSelect,hasActiveInput,readInk,readAsset,report,onPointer,onLayout});this.activeKey=null;this.insets=new Map();
+  this.insetSize=new ResizeObserver(entries=>{for(const e of entries)this.measureInset(e.target);});
   this.enabled=false;this.root=node('div','continuous-pages');this.rows=[];this.dimensions=new Map();this.views=new Map();this.doc=null;this.activeId=null;this.zoom=1;this.version=0;this.layoutWidth=0;this.maxViews=8;this.queue=[];this.workers=0;this.raf=0;this.timer=0;this.pending=null;this.fromScroll=null;this.geometryPending=new Map();
   area.addEventListener('scroll',()=>{if(!this.enabled)return;this.schedule();clearTimeout(this.timer);this.timer=setTimeout(()=>this.maybeSelect(),100);},{passive:true});
  }
@@ -66,21 +85,49 @@ export class ContinuousPages{
   else{this.clear();this.root.remove();this.area.append(this.frame);this.frame.style.removeProperty('position');this.frame.style.removeProperty('top');this.frame.style.removeProperty('left');this.frame.style.removeProperty('transform');this.area.scrollTop=0;this.area.scrollLeft=0;}
  }
  clear(){
-  ++this.version;clearTimeout(this.timer);cancelAnimationFrame(this.raf);this.raf=0;
-  for(const id of [...this.views.keys()])this.drop(id);
-  this.queue=[];this.doc=null;this.pdf=null;this.rows=[];this.activeId=null;this.pending=null;this.fromScroll=null;this.dimensions.clear();this.geometryPending.clear();this.root.style.height='0px';this.root.style.width='0px';this.frame.style.top='0px';
+  this.clearInsets();  ++this.version;clearTimeout(this.timer);cancelAnimationFrame(this.raf);this.raf=0;
+  for(const key of [...this.views.keys()])this.dropView(key);
+  this.activeKey=null;this.queue=[];this.doc=null;this.pdf=null;this.rows=[];this.activeId=null;this.pending=null;this.fromScroll=null;this.dimensions.clear();this.geometryPending.clear();this.root.style.height='0px';this.root.style.width='0px';this.frame.style.top='0px';
  }
- fit(w,h,zoom=this.zoom){return fitContinuous(w,h,this.area.clientWidth-30,zoom);}
+ // Blocks that belong to the notebook flow (contents, meetings) sit at a height
+ // on a page and push everything below them down as they grow.
+ setInset(key,pageId,element,y=0){
+  const old=this.insets.get(key);if(old?.element===element&&old.pageId===pageId&&old.y===y)return;if(old&&old.element!==element){this.insetSize.unobserve(old.element);old.element.remove();}
+  if(!element){this.insets.delete(key);this.relayout();return;}
+  element.classList.add('page-inset');this.insets.set(key,{pageId,y,element,height:old?.element===element?old.height:0});if(old?.element!==element){this.root.append(element);this.insetSize.observe(element);}this.relayout();
+ }
+ clearInsets(){for(const v of this.insets.values()){this.insetSize.unobserve(v.element);v.element.remove();}this.insets.clear();}
+ measureInset(element){for(const v of this.insets.values())if(v.element===element){const height=element.offsetHeight;if(height===v.height)return;const row=this.rows.find(r=>r.above.includes(v));v.height=height;this.relayout(row&&row.top>this.area.scrollTop?null:undefined);return;}}
+ tail(){return [...this.insets.values()].filter(v=>v.pageId==='@end');}
+ /** Page, slice and normalized page position under a screen point. */
+ locate(clientX,clientY){
+  const r=this.root.getBoundingClientRect(),x=clientX-r.left,y=clientY-r.top,row=this.rows.find(v=>y>=v.top&&y<=v.top+v.h);if(!row)return null;
+  const left=(this.layoutWidth-row.w)/2,px=(x-left)/row.w;if(px<0||px>1)return null;return {id:row.id,key:row.key,x:px,y:Math.max(row.start,Math.min(row.end,row.start+(y-row.top)/row.fullH))};
+ }
+ rowAt(id,y=0){return this.rows.find(r=>r.id===id&&y>=r.start&&y<r.end)||this.rows.findLast(r=>r.id===id);}
+ /** Pixels from the top of the notebook to a height on a page. */
+ topOf(id,y=0){const row=this.rowAt(id,y);return row?row.top+(y-row.start)*row.fullH:null;}
+ /** A normalized page box in notebook pixels. */
+ boxOf(id,b){const row=this.rowAt(id,b.y);return row?{left:(this.layoutWidth-row.w)/2+b.x*row.w,top:row.top+(b.y-row.start)*row.fullH,width:b.w*row.w,height:b.h*row.fullH}:null;}
+ /** Where a block would go if dropped at this distance from the top. */
+ spotAt(y){
+  const last=this.rows.at(-1);if(!last)return null;if(y>=last.top+last.h)return {pageId:'@end',y:0,top:last.top+last.h};
+  const row=this.rows.find(r=>y<r.top+r.h)||last,at=Math.max(row.top,y),n=row.start+(at-row.top)/row.fullH;
+  // Within a hair of a page edge means the edge, never a sliver of page.
+  if((n-0)*row.fullH<6)return {pageId:row.id,y:0,top:row.start?at:row.top-row.inset};if((1-n)*row.fullH<6){const next=this.rows.find(r=>r.index===row.index+1);return next?{pageId:next.id,y:0,top:next.top-next.inset}:{pageId:'@end',y:0,top:last.top+last.h};}
+  return {pageId:row.id,y:Math.round(n*1e4)/1e4,top:at};
+ }
+ fit(w,h,zoom=this.zoom){return fitContinuous(w,h,this.area.clientWidth,zoom,window.devicePixelRatio||1);}
  prepare(doc,index,pdf,zoom){
   if(!this.enabled)return;
   const old=this.doc,oldActive=this.activeId,id=doc.pages[index]?.id||null,changed=old?.id!==doc.id||this.pdf!==pdf;
   const anchor=changed?null:scrollAnchor(this.rows,this.area.scrollTop);
-  if(changed){this.clear();this.area.scrollTop=0;this.area.scrollLeft=0;}
+  if(changed){if(old)this.clear();this.area.scrollTop=0;this.area.scrollLeft=0;}
   this.doc=doc;this.pdf=pdf;this.zoom=zoom;this.activeId=id;if(id)this.drop(id);
   if(old&&!changed){
    const oldPages=new Map(old.pages.map(p=>[p.id,p]));for(const p of doc.pages){const prior=oldPages.get(p.id);if(JSON.stringify(prior?.paper)!==JSON.stringify(p.paper)||prior?.template!==p.template){this.dimensions.delete(p.id);this.drop(p.id);}}
    // Page metadata/objects can change without a new active raster.
-   if(old.objects!==doc.objects){const byPage=objects=>{const m=new Map();for(const o of objects||[]){if(!m.has(o.pageId))m.set(o.pageId,[]);m.get(o.pageId).push(o);}return m;};const a=byPage(old.objects),b=byPage(doc.objects);for(const pid of this.views.keys())if(JSON.stringify(a.get(pid))!==JSON.stringify(b.get(pid)))this.drop(pid);}
+   if(old.objects!==doc.objects){const byPage=objects=>{const m=new Map();for(const o of objects||[]){if(!m.has(o.pageId))m.set(o.pageId,[]);m.get(o.pageId).push(o);}return m;};const a=byPage(old.objects),b=byPage(doc.objects);for(const pid of new Set([...this.views.values()].map(v=>v.id)))if(JSON.stringify(a.get(pid))!==JSON.stringify(b.get(pid)))this.drop(pid);}
   }
   this.relayout(anchor);
   const fromScroll=this.fromScroll===id;this.fromScroll=null;
@@ -88,65 +135,97 @@ export class ContinuousPages{
   this.schedule();
  }
  relayout(anchor=scrollAnchor(this.rows,this.area.scrollTop)){
-  if(!this.doc)return;const width=Math.max(100,this.area.clientWidth-30);
-  const layout=continuousLayout(this.doc.pages,this.dimensions,{width,zoom:this.zoom});
-  this.rows=layout.rows;this.layoutWidth=Math.max(width,layout.width);this.root.style.width=this.layoutWidth+'px';this.root.style.height=layout.height+'px';
-  this.position(this.frame,this.rows.find(r=>r.id===this.activeId));
+  if(!this.doc)return;const width=Math.max(100,this.area.clientWidth);
+  const byPage=new Map();for(const v of this.insets.values()){if(!byPage.has(v.pageId))byPage.set(v.pageId,[]);byPage.get(v.pageId).push(v);}
+  const layout=continuousLayout(this.doc.pages,this.dimensions,{width,zoom:this.zoom,gap:this.doc.type==='notebook'?0:14,blocks:id=>byPage.get(id)||[],dpr:window.devicePixelRatio||1});
+  this.rows=layout.rows;this.layoutWidth=Math.max(width,layout.width);this.root.style.width=this.layoutWidth+'px';
+  const put=(v,top,w)=>Object.assign(v.element.style,{top:top+'px',left:this.leftOf(w)+'px',width:w+'px'});
+  for(const row of layout.rows){let top=row.top-row.inset;for(const v of row.above){put(v,top,row.w);top+=v.height;}}
+  let end=layout.height;for(const v of this.tail()){put(v,end,layout.rows[0]?.w||width);end+=v.height;}this.root.style.height=end+'px';
+  if(!this.rows.some(r=>r.key===this.activeKey&&r.id===this.activeId))this.activeKey=this.sliceInView(this.activeId);
+  this.placeFrame();
   if(anchor){const top=anchorPosition(this.rows,anchor);if(top!==null&&Math.abs(top-this.area.scrollTop)>1)this.area.scrollTop=top;}
-  for(const [id,v] of this.views){const row=this.rows.find(r=>r.id===id);if(!row)this.drop(id);else{this.position(v.element,row);v.element.setAttribute('aria-label','Open page '+(row.index+1)+' for writing');v.element.querySelector('span').textContent='Page '+(row.index+1)+' · Tap to write';}}
+  for(const [key,v] of [...this.views]){const row=this.rows.find(r=>r.key===key);if(!row||key===this.activeKey)this.dropView(key);else this.placeView(v,row);}
+  clearTimeout(this.sharpenTimer);this.sharpenTimer=setTimeout(()=>this.sharpen(),160);
+  this.schedule();this.onLayout();
  }
+ sliceInView(id){const y=this.area.scrollTop,h=this.area.clientHeight;let best=null,most=-1;for(const r of this.rows)if(r.id===id){const seen=Math.max(0,Math.min(r.top+r.h,y+h)-Math.max(r.top,y));if(seen>most){most=seen;best=r.key;}}return best;}
+ leftOf(w){return onDot((this.layoutWidth-w)/2,window.devicePixelRatio||1);}
+ // The writing surface is always the whole page; only the active slice of it is
+ // visible and touchable. The other slices are previews of the same page.
+ placeFrame(){
+  const row=this.rows.find(r=>r.key===this.activeKey);if(!row)return;
+  this.position(this.frame,{...row,top:row.top-onDot(row.start*row.fullH,window.devicePixelRatio||1),h:row.fullH});
+  this.frame.style.setProperty('--slice',row.start>0||row.end<1?'inset('+row.start*100+'% 0 '+(1-row.end)*100+'% 0)':'none');
+ }
+ placeView(v,row){this.position(v.element,row);Object.assign(v.canvas.style,{position:'absolute',left:'0',top:-onDot(row.start*row.fullH,window.devicePixelRatio||1)+'px',width:'100%',height:row.fullH+'px'});v.element.setAttribute('aria-label','Open page '+(row.index+1)+' for writing');}
+ showSlice(key){const row=this.rows.find(r=>r.key===key);if(!row||row.id!==this.activeId||key===this.activeKey)return;this.activeKey=key;this.dropView(key);this.placeFrame();this.schedule();}
  setDimensions(id,dim,{fromPreview=false}={}){
   if(!this.enabled||!this.doc?.pages.some(p=>p.id===id)||!(dim.width>0&&dim.height>0))return;
   if(fromPreview&&this.hasActiveInput()){this.geometryPending.set(id,dim);return;}
   const old=this.dimensions.get(id)||pageGeometry(this.doc.pages.find(p=>p.id===id));
   this.dimensions.set(id,dim);if(Math.abs(old.width/old.height-dim.width/dim.height)>.001)this.relayout();
  }
- position(element,row){if(!row)return;Object.assign(element.style,{position:'absolute',top:row.top+'px',left:((this.layoutWidth-row.w)/2)+'px',width:row.w+'px',height:row.h+'px',margin:'0'});}
- scrollTo(id){const row=this.rows.find(r=>r.id===id);if(row)this.area.scrollTop=row.top;this.schedule();}
+ position(element,row){if(!row)return;Object.assign(element.style,{position:'absolute',top:row.top+'px',left:this.leftOf(row.w)+'px',width:row.w+'px',height:row.h+'px',margin:'0'});}
+ scrollTo(id){const row=this.rows.find(r=>r.id===id);if(row)this.area.scrollTop=row.index===0?0:row.top-row.inset;this.schedule();}
  schedule(){if(!this.raf)this.raf=requestAnimationFrame(()=>{this.raf=0;this.refresh();});}
  refresh(){
-  if(!this.enabled||!this.doc)return;const visible=viewportRows(this.rows,this.area.scrollTop,this.area.clientHeight,this.maxViews),want=new Set(visible.filter(r=>r.id!==this.activeId).map(r=>r.id));
-  for(const id of [...this.views.keys()])if(!want.has(id))this.drop(id);
+  if(!this.enabled||!this.doc)return;const visible=viewportRows(this.rows,this.area.scrollTop,this.area.clientHeight,this.maxViews),want=new Set(visible.filter(r=>r.key!==this.activeKey).map(r=>r.key));
+  for(const key of [...this.views.keys()])if(!want.has(key))this.dropView(key);
   // Work is limited to two concurrent previews. Prioritize closest pages in view.
   const middle=this.area.scrollTop+this.area.clientHeight/2;
   for(const row of [...visible].sort((a,b)=>Math.abs(a.top+a.h/2-middle)-Math.abs(b.top+b.h/2-middle))){
-   if(row.id===this.activeId||this.views.has(row.id))continue;
-   const element=node('button','continuous-preview');element.type='button';element.setAttribute('aria-label','Open page '+(row.index+1)+' for writing');element.dataset.pageId=row.id;
-   const canvas=node('canvas');canvas.setAttribute('aria-hidden','true');const label=node('span','continuous-page-label');label.textContent='Page '+(row.index+1)+' · Tap to write';element.append(canvas,label);this.position(element,row);this.root.append(element);
-   const view={element,canvas,task:null,doc:this.doc,version:this.version};this.views.set(row.id,view);
-   element.addEventListener('click',()=>this.request(row.id,false));
-   this.queue.push({id:row.id,view});
+   if(row.key===this.activeKey||this.views.has(row.key))continue;
+   const element=node('button','continuous-preview');element.type='button';element.dataset.pageId=row.id;
+   const canvas=node('canvas');canvas.setAttribute('aria-hidden','true');element.append(canvas);
+   const view={id:row.id,element,canvas,task:null,doc:this.doc,version:this.version};this.placeView(view,row);this.root.append(element);this.views.set(row.key,view);
+   element.addEventListener('pointerdown',e=>{if(this.onPointer(row.id,e,row.key))e.preventDefault();});
+   element.addEventListener('click',e=>{if(e.detail===0)this.request(row.id,true,row.key);});
+   this.queue.push({key:row.key,view});
   }
   this.pump();
  }
- drop(id){const view=this.views.get(id);if(!view)return;this.views.delete(id);view.task?.cancel();view.element.remove();view.canvas.width=1;view.canvas.height=1;}
+ /** Drop every preview of a page. */
+ drop(id){for(const [key,v] of [...this.views])if(v.id===id)this.dropView(key);}
+ dropView(key){const view=this.views.get(key);if(!view)return;this.views.delete(key);view.task?.cancel();view.element.remove();view.canvas.width=1;view.canvas.height=1;}
  invalidate(ids){if(!this.enabled)return;for(const id of ids||[])this.drop(id);this.schedule();}
  async pump(){
   while(this.workers<2&&this.queue.length){
-   const {id,view}=this.queue.shift();if(this.views.get(id)!==view)continue;
-   this.workers++;void this.render(view,id).finally(()=>{this.workers--;this.pump();});
+   const {key,view}=this.queue.shift();if(this.views.get(key)!==view)continue;
+   this.workers++;void this.render(view,key).finally(()=>{this.workers--;this.pump();});
   }
  }
- async render(view,id){
-  const alive=()=>this.enabled&&this.version===view.version&&this.views.get(id)===view&&this.doc?.id===view.doc.id;
-  const index=view.doc.pages.findIndex(p=>p.id===id);if(index<0)return;
-  try{await idle();if(!alive())return;const drawn=await renderPagePreview({doc:view.doc,index,pdf:this.pdf,canvas:view.canvas,alive,readInk:this.readInk,readAsset:this.readAsset,onDimensions:(id,d)=>this.setDimensions(id,d,{fromPreview:true}),onTask:t=>view.task=t,releasePage:id=>id!==this.activeId});if(drawn&&alive())view.element.classList.add('rendered');}
-  catch(e){if(alive()){view.element.classList.add('failed');view.element.querySelector('span').textContent='Page '+(index+1)+' · Tap to load';}}
+ /** Draw pages again whose size on screen, or the screen itself, has changed. */
+ sharpen(){
+  for(const [key,view] of this.views){
+   const row=this.rows.find(r=>r.key===key);if(!row||view.redraw||!view.element.classList.contains('rendered'))continue;
+   if(view.canvas.width!==Math.round(row.w*pageRatio(row.w,row.fullH,true))){view.redraw=true;this.queue.push({key,view});}
+  }
+  this.pump();
+ }
+ async render(view,key){
+  const id=view.id,alive=()=>this.enabled&&this.version===view.version&&this.views.get(key)===view&&this.doc?.id===view.doc.id;
+  const index=view.doc.pages.findIndex(p=>p.id===id),row=this.rows.find(r=>r.key===key);if(index<0||!row)return;
+  // A page already on screen stays until its sharper copy is ready.
+  const canvas=view.redraw?document.createElement('canvas'):view.canvas;view.redraw=false;
+  try{await idle();if(!alive())return;const drawn=await renderPagePreview({doc:view.doc,index,pdf:this.pdf,canvas,size:{w:row.w,h:row.fullH},alive,readInk:this.readInk,readAsset:this.readAsset,onDimensions:(id,d)=>this.setDimensions(id,d,{fromPreview:true}),onTask:t=>view.task=t,releasePage:id=>id!==this.activeId});if(drawn&&alive()){if(canvas!==view.canvas){canvas.className=view.canvas.className;canvas.style.cssText=view.canvas.style.cssText;view.canvas.replaceWith(canvas);view.canvas.width=1;view.canvas=canvas;}view.element.classList.add('rendered');}}
+  catch(e){if(alive()){view.element.classList.add('failed');}}
  }
  maybeSelect(){
   if(!this.enabled||!this.doc||!this.rows.length)return;
-  const y=this.area.scrollTop,h=this.area.clientHeight,active=this.rows.find(r=>r.id===this.activeId),visible=active?Math.max(0,Math.min(active.top+active.h,y+h)-Math.max(active.top,y)):0;
+  const y=this.area.scrollTop,h=this.area.clientHeight,active=this.rows.find(r=>r.key===this.activeKey),visible=active?Math.max(0,Math.min(active.top+active.h,y+h)-Math.max(active.top,y)):0;
   if(active&&visible>=Math.min(h,active.h)*.18)return;
-  const row=this.rows[firstAfter(this.rows,y+h/2)];if(row&&row.id!==this.activeId)this.request(row.id,true);
+  const row=this.rows[firstAfter(this.rows,y+h/2)];if(row&&row.key!==this.activeKey)this.request(row.id,true,row.key);
  }
- request(id,fromScroll){
+ request(id,fromScroll,key=null){
+  if(this.enabled&&this.activeId===id&&key&&key!==this.activeKey){if(!this.hasActiveInput())this.showSlice(key);return Promise.resolve();}
   if(!this.enabled||this.activeId===id||!this.doc?.pages.some(p=>p.id===id))return;
-  if(!this.canSelect()){this.pending={id,fromScroll};return;}
-  this.pending=null;this.fromScroll=fromScroll?id:null;Promise.resolve(this.onSelect(id)).catch(this.report);
+  if(!this.canSelect()){this.pending={id,fromScroll,key};return;}
+  this.pending=null;if(key)this.activeKey=key;this.fromScroll=fromScroll?id:null;return Promise.resolve(this.onSelect(id)).catch(this.report);
  }
  replay(){
   if(!this.enabled||!this.canSelect())return;
   if(this.geometryPending.size){for(const [id,dim] of this.geometryPending)this.setDimensions(id,dim);this.geometryPending.clear();}
-  if(this.pending){const p=this.pending;this.pending=null;if(p.fromScroll)this.maybeSelect();else this.request(p.id,false);}
+  if(this.pending){const p=this.pending;this.pending=null;if(p.fromScroll)this.maybeSelect();else this.request(p.id,false,p.key);}
  }
 }

@@ -1,0 +1,151 @@
+name: Ubuntu app
+# Builds the .deb, installs it as a person would, updates the previous build with
+# notes in it, and runs a whole day in the app with the real models.
+# From main, with "publish" ticked, the package that passed all of it goes on GitHub.
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', '.github/workflows/ubuntu-app.yml']
+  pull_request:
+    branches: [main, 'dot/**']
+    paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', 'tests/journey.cjs', 'tests/fixtures/**', '.github/workflows/ubuntu-app.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Put the tested package on the releases page
+        type: boolean
+        default: false
+      notes:
+        description: What is new, in plain words
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ubuntu-app-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.publish && github.ref == 'refs/heads/main' && 'notebooks-android-direct-release' || '' }}
+    defaults: {run: {working-directory: desktop}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: desktop/package-lock.json}
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js && npm test
+      - uses: actions/cache@v4
+        id: native
+        with:
+          path: desktop/native-bin
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+      - name: Build the speech and notes engines
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev
+          python3 scripts/build-native.py --private-tester --jobs 4
+      # Google's sign-in file for installed apps. It is kept out of the public code.
+      - name: Add Google Drive sign-in, when it is set up
+        if: inputs.publish && github.ref == 'refs/heads/main'
+        env: {CLIENT: '${{ secrets.GOOGLE_DESKTOP_CLIENT_JSON }}'}
+        run: |
+          if [ -n "$CLIENT" ]; then printf '%s' "$CLIENT" > google-client.json; node -e "const {cleanClient}=require('./src/google-drive.cjs');cleanClient(require('fs').readFileSync('google-client.json','utf8'))"; else echo '::warning::Google Drive sign-in is not set up; this package leaves it off'; fi
+      - run: npm run pack:linux
+        env: {CSC_IDENTITY_AUTO_DISCOVERY: 'false'}
+      - name: Check the package
+        run: |
+          set -euo pipefail
+          deb="$(ls dist/Notebooks-*-ubuntu-amd64.deb)"; dpkg-deb -I "$deb"
+          names="$(dpkg-deb -c "$deb" | awk '{print $6}')"
+          for f in som-desktop-speech-avx2 som-desktop-qwen-avx2 som-desktop-qwen-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
+          ! grep -E '\.(gguf|ggml|onnx|pem|p12|jks|keystore|env)$' <<< "$names"
+          if [ -f google-client.json ]; then grep -q '/google-client\.json$' <<< "$names"; else ! grep 'google-client\.json' <<< "$names"; fi
+          dpkg-deb -x "$deb" /tmp/unpacked
+          # The engines need no newer system than the package asks for.
+          for f in /tmp/unpacked/opt/Notebooks/resources/native-bin/som-desktop-*; do
+            file "$f" | grep -q ELF || continue; need="$(objdump -T "$f" | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"; echo "$(basename "$f") $need $(ldd "$f" | awk '/=>/{print $1}' | tr '\n' ' ')"
+            [ "$(printf '%s\nGLIBC_2.38\n' "$need" | sort -V | tail -1)" = GLIBC_2.38 ]
+          done
+          # No keys, no test recordings, nobody's folder names.
+          ! grep -rIlE 'PRIVATE KEY-----|gh[ps]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{30}' /tmp/unpacked
+          ! grep -rlE '/home/(runner|claude|abhinav)[a-z0-9]*/' /tmp/unpacked/opt/Notebooks/resources/native-bin /tmp/unpacked/opt/Notebooks/resources/web /tmp/unpacked/opt/Notebooks/resources/app.asar
+          (cd dist && sha256sum Notebooks-*.deb | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-deb
+          path: |
+            desktop/dist/Notebooks-*-ubuntu-amd64.deb
+            desktop/dist/SHA256SUMS
+          if-no-files-found: error
+  journey:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks
+      PROFILE: /home/runner/notebooks-journey
+      SHOTS: /home/runner/shots
+      AUDIO: /home/runner/meeting.wav
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: |
+          cd desktop && npm ci --no-audit --no-fund --ignore-scripts
+          sudo apt-get update && sudo apt-get install -y xvfb espeak-ng ffmpeg
+          bash ../tests/make-meeting-audio.sh "$AUDIO"; mkdir -p "$SHOTS"
+      - uses: actions/download-artifact@v4
+        with: {name: ubuntu-deb, path: new}
+      # The build made before this branch; its notes must open in the new one.
+      - name: Install the earlier build and make notes in it
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17888722218/zip" > earlier.zip || { echo "::warning::The earlier build is no longer stored; notes are made in this build"; cp new/*.deb earlier.deb; }
+          test -f earlier.deb || { unzip -oq earlier.zip -d earlier; cp earlier/*.deb earlier.deb; }
+          sudo apt-get install -y ./earlier.deb
+          cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs seed
+      - name: Update to this build; the notes are still there
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --reinstall --allow-downgrades ./new/*.deb
+          cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept
+          xvfb-run -a -s '-screen 0 1360x900x24' node tests/editor-smoke.cjs
+      - name: Handwriting to text, with the real reader
+        run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs handwriting
+      - name: A recording becomes a transcript and notes, with the real models
+        if: ${{ !cancelled() }}
+        run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs meeting reopen
+      - name: The same without any internet
+        if: ${{ !cancelled() }}
+        run: |
+          # A network of its own with nothing in it but the computer itself.
+          keep=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO
+          printf '%s\n' 'cd desktop' 'if curl -sm 5 https://github.com >/dev/null; then echo still online; exit 1; fi' "xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs reopen handwriting-again" > /tmp/offline.sh
+          sudo --preserve-env=$keep unshare -n -- sh -c "ip link set lo up; exec sudo -u '$USER' --preserve-env=$keep env 'PATH=$PATH' 'HOME=$HOME' bash -e /tmp/offline.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ubuntu-journey, path: /home/runner/shots}
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: [build, journey]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write}
+    env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: ubuntu-deb, path: new}
+      - run: |
+          set -euo pipefail
+          cd new; sha256sum -c SHA256SUMS
+          deb="$(ls Notebooks-*-ubuntu-amd64.deb)"; version="$(dpkg-deb -f "$deb" Version)"; tag="notebooks-ubuntu-$version"
+          printf '%s\n' "$NOTES" > ../notes.md
+          gh release create "$tag" "$deb" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Ubuntu $version" --notes-file ../notes.md --draft
+          mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$deb" "../back/$deb"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          cd ..; curl -fsSL --retry 5 -o public.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deb"; cmp public.deb "new/$deb"

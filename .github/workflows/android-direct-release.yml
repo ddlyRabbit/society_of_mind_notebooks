@@ -15,6 +15,11 @@ on:
         description: Public plain-text release notes
         required: false
         type: string
+      native_meeting:
+        description: Include reviewed native Meeting AI runtime (CPU only; requires exact device/QA evidence)
+        required: true
+        type: boolean
+        default: false
       publish:
         description: Explicitly publish a signed direct APK and manifest to GitHub Releases
         required: true
@@ -32,6 +37,8 @@ jobs:
   signed-release:
     if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-24.04
+    environment: notebooks-android-direct-release
+    timeout-minutes: 100
     permissions:
       contents: write
     steps:
@@ -48,10 +55,21 @@ jobs:
           set -euo pipefail
           if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" || ! "$RELEASE_CERT" =~ ^[A-Fa-f0-9]{64}$ ]]; then
             echo 'No stable release keystore and fingerprint configured. Nothing will be signed or published.'
-            echo 'ready=false' >> "$GITHUB_OUTPUT"
-            exit 0
+            exit 1
           fi
           echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.signing-config.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - name: Verify protected environment review admission
+        env:
+          ANDROID_QA_ADMISSION_JSON: ${{ vars.ANDROID_QA_ADMISSION_JSON }}
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          NATIVE_MEETING: ${{ inputs.native_meeting }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: python scripts/verify-android-release-admission.py
       - name: Validate release version and public notes
         if: steps.signing-config.outputs.ready == 'true'
         env:
@@ -73,23 +91,25 @@ jobs:
           PY
           tag="notebooks-android-$VERSION_NAME"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length')" = 0
-          releases="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq 'length')"
-          if [[ "$releases" != 0 ]]; then
-            previous="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')"
-            [[ "$previous" =~ ^notebooks-android-[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Android channel only, even when a newer Mac release exists.
+          previous="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft==false and .prerelease==false) | .tag_name' | python scripts/previous-android-release.py "$VERSION_NAME")"
+          if [[ -n "$previous" ]]; then
+            echo "PREVIOUS_ANDROID_TAG=$previous" >> "$GITHUB_ENV"
             gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern notebooks-update.json --output "$RUNNER_TEMP/previous-notebooks-update.json"
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-${previous#notebooks-android-}.apk" --output "$RUNNER_TEMP/previous-notebooks.apk"
             python - <<'PY'
           import json,os
           with open(os.path.join(os.environ['RUNNER_TEMP'],'previous-notebooks-update.json')) as f:
               previous=json.load(f)
           assert previous['schema']==1 and previous['packageName']=='co.societyofmind.notebooks'
           assert type(previous['versionCode']) is int and int(os.environ['VERSION_CODE'])>previous['versionCode'], 'Version must increase'
+          import hashlib,pathlib
+          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'previous-notebooks.apk'
+          assert apk.stat().st_size==previous['size']
+          with apk.open('rb') as f:
+              assert hashlib.file_digest(f,'sha256').hexdigest()==previous['sha256']
           PY
           fi
-      - uses: actions/checkout@v4
-        if: steps.signing-config.outputs.ready == 'true'
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v4
         if: steps.signing-config.outputs.ready == 'true'
         with:
@@ -115,6 +135,12 @@ jobs:
         if: steps.signing-config.outputs.ready == 'true'
       - uses: gradle/actions/setup-gradle@v4
         if: steps.signing-config.outputs.ready == 'true'
+      - name: Prepare exact reviewed native runtime
+        if: inputs.native_meeting
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;28.2.13676358' 'cmake;3.22.1'
+          bash scripts/prepare-android-speech.sh
       - name: Build and test the direct-only APK
         if: steps.signing-config.outputs.ready == 'true'
         working-directory: android
@@ -124,7 +150,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew testDebugUnitTest lintSideload assembleSideload "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE"
+          native_args=(-PsomNativeSpeech=off)
+          if [[ "${{ inputs.native_meeting }}" == true ]]; then
+            native_args=(-PsomNativeSpeech=cpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)")
+          fi
+          ./gradlew testDebugUnitTest lintSideload assembleSideload "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" "${native_args[@]}"
       - name: Sign APK and generate independent manifest
         if: steps.signing-config.outputs.ready == 'true'
         env:
@@ -152,7 +182,25 @@ jobs:
           apk_name="Notebooks-$VERSION_NAME.apk"
           "$build_tools/apksigner" sign --ks "$scratch/release.keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out/$apk_name" "$scratch/aligned.apk"
           base_url="https://github.com/$GITHUB_REPOSITORY/releases/download/notebooks-android-$VERSION_NAME"
+          "$build_tools/zipalign" -c -P 16 4 "$out/$apk_name"
+          python scripts/check-native-release-apk.py "$out/$apk_name" "${{ inputs.native_meeting }}"
           python scripts/make-update-manifest.py "$out/$apk_name" --manifest-url "$base_url/notebooks-update.json" --apk-url "$base_url/$apk_name" --signer-sha256 "$RELEASE_CERT" --notes "$NOTES" --apksigner "$build_tools/apksigner" --aapt "$build_tools/aapt" > "$out/notebooks-update.json"
+          python -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["versionName"]==sys.argv[2] and x["versionCode"]==int(sys.argv[3])' "$out/notebooks-update.json" "$VERSION_NAME" "${{ inputs.version_code }}"
+      - name: Actual signed Android 36 install or in-place upgrade, identity and UI
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          APK="$RUNNER_TEMP/notebooks-release/Notebooks-$VERSION_NAME.apk" PREVIOUS_APK="$RUNNER_TEMP/previous-notebooks.apk" bash scripts/check-signed-android-release.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-android-release-validation
+          path: |
+            ${{ runner.temp }}/signed-emulator.log
+            ${{ runner.temp }}/notebooks-signed-ui.xml
+            ${{ runner.temp }}/notebooks-signed-ui.png
       - name: Stage verified assets, then publish the stable release
         if: steps.signing-config.outputs.ready == 'true'
         env:
@@ -165,7 +213,7 @@ jobs:
           tag="notebooks-android-$VERSION_NAME"
           out="$RUNNER_TEMP/notebooks-release"
           printf '%s' "$NOTES" > "$out/release-notes.txt"
-          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft
+          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft --latest=false
           received="$(mktemp -d)"
           trap 'rm -rf "$received"' EXIT
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-$VERSION_NAME.apk" --pattern notebooks-update.json --dir "$received"

@@ -130,6 +130,17 @@ export function sectionsFor(doc){
  const copy={...doc,pages:[...(doc.pages||[])],trashPages:doc.trashPages||[]};
  return reduceSections(copy,[]).sections;
 }
+/** A meeting's notes: its own pages and, once it has been dragged somewhere, what
+ * sits below it down to the next meeting. Returns [{id,from,to}] with heights on each page. */
+export function meetingNotes(doc,section,{maxPages=6}={}){
+ const at=s=>{const p=s.records?.blockLayout?.position,i=doc.pages.findIndex(x=>x.id===(p?.pageId??s.pageIds[0]));return p?.pageId==='@end'?doc.pages.length:i<0?doc.pages.findIndex(x=>x.id===s.pageIds[0]):i+(p?.y>0&&p.y<1?p.y:0);};
+ const moved=!!section.records?.blockLayout?.position,start=at(section),own=new Set(section.pageIds),later=sectionsFor(doc).filter(s=>s.type==='meeting'&&s.id!==section.id&&s.pageIds.length).map(at).filter(n=>n>start),stop=Math.min(doc.pages.length,...later),out=[];
+ for(const [i,p] of doc.pages.entries()){
+  const from=Math.max(0,start-i),to=Math.min(1,stop-i),below=moved&&from<1&&to>0&&i<Math.floor(start)+maxPages;
+  if(below)out.push({id:p.id,from,to});else if(own.has(p.id)&&!later.some(n=>n<=i))out.push({id:p.id,from:0,to:1});
+ }
+ return out;
+}
 export function sectionForPage(doc,pageId){return sectionsFor(doc).find(s=>s.pageIds.includes(pageId));}
 export function recordCurrent(doc,sectionId,collection,recordId){return sectionsFor(doc).find(s=>s.id===sectionId)?.records?.[collection]?.[recordId]??null;}
 export function recordMatches(actual,expected){return expected===undefined||JSON.stringify(cleanRecord(actual))===JSON.stringify(cleanRecord(expected));}
@@ -142,7 +153,7 @@ export function sectionSearchStrings(section){
   else if(Array.isArray(v))for(const x of v)scan(x,key,depth+1);
   else if(v&&typeof v==='object')for(const [k,x] of Object.entries(v))scan(x,k,depth+1);
  };
- for(const collection of Object.values(section.records||{}))for(const record of Object.values(collection))scan(record,'');
+ for(const [name,collection] of Object.entries(section.records||{}))if(name!=='meetingTranscript'&&name!=='meetingTranscriptState')for(const record of Object.values(collection))scan(record,'');
  return out;
 }
 

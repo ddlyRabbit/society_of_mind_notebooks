@@ -1,0 +1,36 @@
+// Title and participants of a meeting. Type with keyboard or touch, or write
+// with a pen: pen strokes are kept as ink and also read into text on-device.
+import {renderInk} from './ink.js';
+import {searchRecognizer} from './search-content.js';
+export const MEETING_INFO='meetingInfo',HEADER='header';
+const FIELDS=[['title','Title','Meeting title'],['participants','Participants','Who is here?']],RATIO=14; // field is RATIO times wider than tall
+const pack=points=>points.map(p=>[p.x,p.y,p.pressure].map(n=>Math.round(n*1e4)).join(',')).join(';');
+const unpack=text=>String(text).split(';').map(t=>{const [x,y,p]=t.split(',').map(n=>Number(n)/1e4);return {x,y,pressure:p};}).filter(p=>[p.x,p.y,p.pressure].every(Number.isFinite));
+const strokeOf=points=>({tool:'pen',color:'#202020',width:.045,points});
+/** Typed text wins; otherwise what was read from the handwriting. */
+export function meetingInfo(records){const h=records?.[MEETING_INFO]?.[HEADER]||{};return {title:(h.title||h.read?.title||'').trim(),participants:(h.participants||h.read?.participants||'').trim()};}
+export function mountMeetingHeader({get,save,canWrite,signal,report}){
+ const host=document.createElement('div');host.className='meeting-fields';const draws=[];
+ const change=async(field,patch)=>{const old=get()||{};await save({...old,...patch(old)});};
+ for(const [key,label,hint] of FIELDS){
+  const row=document.createElement('label'),name=document.createElement('span'),pad=document.createElement('div'),input=document.createElement('input'),canvas=document.createElement('canvas'),clear=document.createElement('button');
+  row.className='meeting-field';name.textContent=label;pad.className='meeting-pad';input.maxLength=300;input.disabled=!canWrite();input.setAttribute('aria-label',label);canvas.setAttribute('aria-hidden','true');clear.type='button';clear.textContent='×';clear.title='Erase handwriting';clear.setAttribute('aria-label','Erase handwritten '+label.toLowerCase());
+  pad.append(input,canvas,clear);row.append(name,pad);host.append(row);
+  let live=null,timer=0;const ink=()=>get()?.ink?.[key]||[];
+  const draw=()=>{const w=pad.clientWidth,h=pad.clientHeight,r=Math.min(3,devicePixelRatio||1);if(!w)return;if(canvas.width!==Math.round(w*r)){canvas.width=Math.round(w*r);canvas.height=Math.round(h*r);}const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);renderInk(c,[...ink().map(t=>strokeOf(unpack(t))),...(live?[strokeOf(live)]:[])],canvas.width,canvas.height);const has=ink().length>0||!!live;clear.hidden=!has||!canWrite();input.placeholder=has?'':hint;};
+  const sync=()=>{if(document.activeElement!==input)input.value=get()?.[key]||'';draw();};draws.push(sync);
+  input.onchange=()=>void change(key,()=>({[key]:input.value.trim()})).catch(report);input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')input.blur();};
+  const read=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const strokes=ink().map(t=>strokeOf(unpack(t)));if(!strokes.length||signal?.aborted)return;let engine=null;try{engine=await searchRecognizer('en-US',signal);const r=await engine?.recognize(strokes,{pageWidth:100*RATIO,pageHeight:100});const text=String(r?.text||'').trim();if(text&&!signal?.aborted)await change(key,old=>({read:{...(old.read||{}),[key]:text}}));}catch{/* The ink itself is saved; reading it is optional. */}finally{engine?.stop?.();}},1500);};
+  clear.onclick=e=>{e.preventDefault();clearTimeout(timer);void change(key,old=>({ink:{...(old.ink||{}),[key]:[]},read:{...(old.read||{}),[key]:''}})).then(draw).catch(report);};
+  // A pen that moves is writing; a pen or finger that taps wants the keyboard.
+  pad.addEventListener('pointerdown',e=>{
+   if(e.pointerType!=='pen'||e.button!==0||!canWrite()||e.target===clear)return;const id=e.pointerId,at=m=>{const r=pad.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(m.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(m.clientY-r.top)/r.height)),pressure:(.4+1.2*Math.min(1,m.pressure||.5))/1.6};};
+   e.preventDefault();pad.setPointerCapture(id);const start={x:e.clientX,y:e.clientY};live=[at(e)];let moved=false;
+   const move=m=>{if(m.pointerId!==id)return;for(const x of m.getCoalescedEvents?.()||[m])live.push(at(x));if(Math.hypot(m.clientX-start.x,m.clientY-start.y)>4)moved=true;if(moved)draw();},
+   end=m=>{if(m.pointerId!==id)return;pad.removeEventListener('pointermove',move);pad.removeEventListener('pointerup',end);pad.removeEventListener('pointercancel',end);const points=live;live=null;if(!moved){draw();if(m.type==='pointerup')input.focus();return;}void change(key,old=>({ink:{...(old.ink||{}),[key]:[...(old.ink?.[key]||[]),pack(points)].slice(-400)}})).then(()=>{draw();read();}).catch(report);};
+   pad.addEventListener('pointermove',move);pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);
+  });
+  const size=new ResizeObserver(draw);size.observe(pad);signal?.addEventListener('abort',()=>{size.disconnect();clearTimeout(timer);},{once:true});
+ }
+ return {element:host,sync:()=>draws.forEach(f=>f())};
+}

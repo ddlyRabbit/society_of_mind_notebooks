@@ -2,16 +2,16 @@ name: Mobile build checks
 on:
   push:
     branches: [main]
-    paths: ["android/**", "ios/**", "capacitor.config.json"]
+    paths: ["android/**", "ios/**", "native/**", "web/**", "scripts/**", "tests/**", "package*.json", "capacitor.config.json", ".github/workflows/mobile-build.yml"]
   pull_request:
-    branches: [main]
-    paths: ["android/**", "ios/**", "capacitor.config.json"]
+    branches: [main, 'dot/**']
+    paths: ["android/**", "ios/**", "native/**", "web/**", "scripts/**", "tests/**", "package*.json", "capacitor.config.json", ".github/workflows/mobile-build.yml"]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: mobile-checks-${{ github.ref }}
-  cancel-in-progress: true
+  group: mobile-build-checks-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   web-tests:
     runs-on: ubuntu-latest
@@ -55,12 +55,30 @@ jobs:
             sdkmanager_path="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
             test -n "$sdkmanager_path"
           fi
-          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npx cap sync android
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug bundleRelease assembleRelease assembleSideload lintSideload
+      # The app people get: meetings, notes and handwriting included. Speech is
+      # built here; Gemma's engine is a published library. Models are never built in.
+      - name: Prepare the on-device speech engine
+        run: bash scripts/prepare-android-speech.sh
+      - name: Build and test every Android variant
         working-directory: android
+        run: >-
+          ./gradlew assembleDebug testDebugUnitTest lintDebug assembleSideload lintSideload bundleRelease assembleRelease
+          -PsomNativeSpeech=cpu -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
+      - name: Every lint error, not only the first
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as E
+          for f in glob.glob('android/app/build/reports/lint-results-*.xml'):
+              for i in E.parse(f).getroot():
+                  if i.get('severity') in ('Error','Fatal'): print(i.get('id'),[(l.get('file').split('/android/')[-1],l.get('line')) for l in i.findall('location')],i.get('message')[:200])
+          PY
       - run: python tests/manifest-generator.py
       - name: Verify store/direct update channel separation
         shell: bash
@@ -77,6 +95,26 @@ jobs:
             exit 1
           fi
           grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' <<< "$direct_permissions"
+      - name: Both engines are in every variant, no model files, no old handwriting model
+        run: |
+          set -euo pipefail
+          for apk in android/app/build/outputs/apk/*/*.apk; do
+            names="$(unzip -Z1 "$apk")"; echo "$apk $(stat -c %s "$apk")"
+            for abi in arm64-v8a x86_64; do grep -qx "lib/$abi/libsom_native_speech.so" <<< "$names"; grep -q "lib/$abi/liblitertlm_jni.so" <<< "$names"; done
+            ! grep -iE '\.(gguf|ggml|litertlm)$|ggml-silero|digitalink|digital_ink|\.onnx$' <<< "$names"
+          done
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 android/app/build/outputs/apk/sideload/*.apk | tail -1
+      # The version before this branch, signed with the same test key, so that the
+      # update over it can be tried.
+      - name: Build the earlier version
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin main && git worktree add -q /tmp/earlier FETCH_HEAD
+          cd /tmp/earlier && npm ci --no-audit --no-fund && npx cap sync android && cd android && ./gradlew -q assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/journey" && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/journey/earlier.apk"
+          cp "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/journey/new.apk"
+      - uses: actions/upload-artifact@v4
+        with: {name: android-journey-apks, path: journey}
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-qa
@@ -87,19 +125,42 @@ jobs:
         with:
           name: android-unsigned-direct-qa
           path: android/app/build/outputs/apk/sideload/*.apk
-  ios:
-    runs-on: macos-26
+  # The whole app on an Android 16 emulator: update over the earlier version with
+  # notes in it, then handwriting and a recording with the real models, offline too.
+  android-journey:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx cap sync ios
-      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
-      - run: xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: android-journey-apks, path: journey}
+      - run: |
+          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
+          sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+          bash tests/make-meeting-audio.sh /tmp/meeting.wav; mkdir -p /tmp/shots; free -g; nproc
+      - name: Start the emulator
+        run: bash tests/android-emulator.sh start
+      - name: Notes from the earlier version survive the update
+        timeout-minutes: 15
+        run: |
+          adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
+          adb install -r journey/new.apk && node tests/android-journey.cjs first kept
+      - name: Handwriting to text with Gemma 4
+        timeout-minutes: 40
+        run: node tests/android-journey.cjs install handwriting
+      - name: A recording becomes a transcript and notes
+        timeout-minutes: 60
+        if: ${{ !cancelled() }}
+        run: node tests/android-journey.cjs meeting restart reopen
+      - name: The same without any internet
+        timeout-minutes: 40
+        if: ${{ !cancelled() }}
+        run: node tests/android-journey.cjs offline restart kept reopen handwriting-again
+      - if: always()
+        run: bash tests/android-emulator.sh stop
       - uses: actions/upload-artifact@v4
-        with:
-          name: ios-unsigned-qa
-          path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/
+        if: always()
+        with: {name: android-journey, path: /tmp/shots}

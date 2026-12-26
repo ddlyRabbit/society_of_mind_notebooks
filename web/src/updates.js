@@ -2,6 +2,8 @@
 // direct Android native build. Never put a GitHub or cloud credential here.
 export function createUpdateClient(cap=globalThis.Capacitor) {
  const platform=cap?.getPlatform?.()||'web';
+ const desktop=['windows','linux'].includes(platform)?cap?.Plugins?.DesktopUpdateNative:null;
+ if(desktop)return {platform,check:()=>desktop.check(),download:()=>desktop.download(),install:()=>desktop.install()};
  const android=platform==='android'?cap?.Plugins?.UpdateNative:null;
  const ios=['ios','macos'].includes(platform)?cap?.Plugins?.WorkspaceNative:null;
  if(android) return {
@@ -20,8 +22,8 @@ export function updateMessage(s) {
   case 'unconfigured':return s.channel==='appstore'?'App Store listing not registered yet.':'Direct updates are unavailable for this installation.';
   case 'current':return 'You are up to date.';
   case 'noRelease':return 'No stable Android release has been published yet.';
-  case 'available':return s.channel==='play'?'An update is available through Google Play.':'A new release is available to download. Its APK will be checked before installation.';
-  case 'ready':return 'The downloaded APK matches this app and its signing certificate. Install when ready.';
+  case 'available':return s.channel==='play'?'An update is available through Google Play.':'A new release is available to download. Its installer will be verified before installation.';
+  case 'ready':return 'The downloaded installer matches this app and its verified release. Install when ready.';
   case 'permissionRequired':return 'Android needs permission to install updates from Notebooks. Return here after allowing it, then tap Install update again.';
   case 'installerOpened':return 'Confirm the update in the system installer. You can cancel and keep using Notebooks.';
   case 'storeOpened':return 'The store will handle availability, download and installation.';
@@ -66,7 +68,7 @@ export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,repo
    }catch(error){if(action==='check'){state=null;badge(null);}lastError=error?.message||'The update operation failed.';}
   });
   operation=task;
-  render({check:'Checking for updates…',download:'Downloading and verifying the APK…',install:'Opening the system update installer…',store:'Opening the store…'}[action],false);
+  render({check:'Checking for updates…',download:'Downloading and verifying the installer…',install:'Opening the system update installer…',store:'Opening the store…'}[action],false);
   try{await task;}finally{if(operation===task)operation=null;}
   if(active&&runEpoch===epoch)render();
   return state;
@@ -74,14 +76,14 @@ export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,repo
  async function open(){active=true;epoch++;render();if(operation){await operation;if(active)render();return;}if(!state)await perform('check');}
  dialog.addEventListener('close',()=>{active=false;epoch++;});
  function checkForeground() {
-  if(client.platform!=='android'||active||operation||document.visibilityState!=='visible')return;
+  if(!['android','windows','linux'].includes(client.platform)||active||operation||document.visibilityState!=='visible')return;
   let last=0;try{last=Number(localStorage.getItem(key)||0);}catch{}
   if(Date.now()-last<24*60*60*1000)return;
   // One bounded, silent foreground check; no APK download or install.
   try{localStorage.setItem(key,String(Date.now()));}catch{}
   perform('check').catch(report);
  }
- return {open,startForegroundChecks(){if(client.platform==='android'){
+ return {open,startForegroundChecks(){if(['android','windows','linux'].includes(client.platform)){
    document.addEventListener('visibilitychange',checkForeground);
    setTimeout(checkForeground,1500);
   }}};

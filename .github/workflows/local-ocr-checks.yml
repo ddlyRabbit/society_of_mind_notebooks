@@ -1,0 +1,49 @@
+name: Real private handwriting model checks
+on:
+  pull_request:
+    branches: [main, dot/integrated-store-notebooks]
+    paths:
+      - 'web/trocr*.mjs'
+      - 'web/vendor/ocr/**'
+      - 'web/src/page-cleanup.js'
+      - 'web/src/handwriting.js'
+      - 'web/src/app.js'
+      - 'web/src/search-*.js'
+      - 'tests/trocr-browser.cjs'
+      - '.github/workflows/local-ocr-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-ocr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  trocr-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Download the pinned public model files
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/trocr" && cd "$RUNNER_TEMP/trocr"
+          base='https://huggingface.co/Xenova/trocr-small-handwritten/resolve/02bea33ca09a70e2e2d91140a7e6e1a729606a5b'
+          get(){ curl --fail --location --retry 3 --max-time 600 "$1" -o "$2"; }
+          get "$base/onnx/encoder_model.onnx" encoder_model.onnx
+          get "$base/onnx/decoder_model_merged.onnx" decoder_model_merged.onnx
+          get "$base/tokenizer.json" tokenizer.json
+          get 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort-wasm-simd-threaded.wasm' ort-wasm-simd-threaded.wasm
+          sha256sum -c - <<'SUMS'
+          f6a2c3ac23a426c85f8557f2763bf39cce7eeacf3004563762e023050ddc1fd9  encoder_model.onnx
+          49fc7f6f988514911b8a8ba11c6443bcf0e541f585c7c8c3093df5e737d3960e  decoder_model_merged.onnx
+          68bcb5468c854362a615f3d2ff6a5e4091a85f4c8198993ed9a30afe0b143737  tokenizer.json
+          71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4  ort-wasm-simd-threaded.wasm
+          SUMS
+      - name: Real model in Chromium
+        run: TROCR_MODEL_FIXTURES="$RUNNER_TEMP/trocr" node tests/trocr-browser.cjs

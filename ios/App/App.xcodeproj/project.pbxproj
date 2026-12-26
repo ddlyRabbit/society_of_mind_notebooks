@@ -7,10 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-        BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBB0000000000000002 /* HandwritingNative.swift */; };
+        FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */; };
+        FAAAAAAA0000000000000003 /* NativeWhisper in Frameworks */ = {isa = PBXBuildFile; productRef = FAAAAAAA0000000000000005 /* NativeWhisper */; };
+        FBBBBBBB0000000000000003 /* LiteRTLM in Frameworks */ = {isa = PBXBuildFile; productRef = FBBBBBBB0000000000000005 /* LiteRTLM */; };
+        EEEEEEEE0000000000000001 /* MeetingNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEEEEEE0000000000000002 /* MeetingNative.swift */; };
+        AAAAAAAA0000000000000071 /* AccountNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000072 /* AccountNative.swift */; };
+        DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDDDDDDD0000000000000010 /* MembershipNative.swift */; };
+        CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */; };
+        BBBBBBBB0000000000000001 /* GemmaNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBBBBBB0000000000000002 /* GemmaNative.swift */; };
         AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000002 /* WorkspaceNative.swift */; };
         AAAAAAAA0000000000000003 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = AAAAAAAA0000000000000005 /* GoogleSignIn */; };
         AAAAAAAA0000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */; };
+        AAAAAAAA00000000000000F1 /* selected-speech-selftest.pcm in Resources */ = {isa = PBXBuildFile; fileRef = AAAAAAAA00000000000000F2 /* selected-speech-selftest.pcm */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -20,12 +28,23 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+        C1AA00000000000000000003 /* MeetingLiveAttributes.swift in App Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000001; };
+        C1AA00000000000000000004 /* MeetingLiveSurface.swift in App Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000002; };
+        C1AA00000000000000000005 /* MeetingStatusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000006; };
+        C1AA00000000000000000015 /* MeetingLiveAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000001; };
+        C1AA00000000000000000011 /* MeetingStatus.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000007; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-        BBBBBBBB0000000000000002 /* HandwritingNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingNative.swift; sourceTree = "<group>"; };
+        FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingInferenceNative.swift; sourceTree = "<group>"; };
+        EEEEEEEE0000000000000002 /* MeetingNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingNative.swift; sourceTree = "<group>"; };
+        AAAAAAAA0000000000000072 /* AccountNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountNative.swift; sourceTree = "<group>"; };
+        DDDDDDDD0000000000000010 /* MembershipNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MembershipNative.swift; sourceTree = "<group>"; };
+        CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebooksPencilBridge.swift; sourceTree = "<group>"; };
+        BBBBBBBB0000000000000002 /* GemmaNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GemmaNative.swift; sourceTree = "<group>"; };
         AAAAAAAA0000000000000002 /* WorkspaceNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceNative.swift; sourceTree = "<group>"; };
         AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+        AAAAAAAA00000000000000F2 /* selected-speech-selftest.pcm */ = {isa = PBXFileReference; lastKnownFileType = file; path = selected-speech-selftest.pcm; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -37,8 +56,19 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+        C1AA00000000000000000001 /* MeetingLiveAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLiveAttributes.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000002 /* MeetingLiveSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLiveSurface.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000006 /* MeetingStatusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingStatusWidget.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        C1AA00000000000000000007 /* MeetingStatus.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = MeetingStatus.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXContainerItemProxy section */
+        C1AA00000000000000000012 = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = C1AA0000000000000000000C; remoteInfo = MeetingStatus; };
+/* End PBXContainerItemProxy section */
+/* Begin PBXCopyFilesBuildPhase section */
+        C1AA00000000000000000010 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (C1AA00000000000000000011,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXCopyFilesBuildPhase section */
 /* Begin PBXFrameworksBuildPhase section */
 		504EC3011FED79650016851F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -46,9 +76,12 @@
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
                 AAAAAAAA0000000000000003 /* GoogleSignIn in Frameworks */,
+                FAAAAAAA0000000000000003 /* NativeWhisper in Frameworks */,
+                FBBBBBBB0000000000000003 /* LiteRTLM in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+        C1AA0000000000000000000A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -57,6 +90,7 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+                C1AA00000000000000000008 /* MeetingStatus */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -65,6 +99,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+                C1AA00000000000000000007 /* MeetingStatus.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,8 +109,16 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
                 AAAAAAAA0000000000000002 /* WorkspaceNative.swift */,
-                BBBBBBBB0000000000000002 /* HandwritingNative.swift */,
+                AAAAAAAA0000000000000072 /* AccountNative.swift */,
+                BBBBBBBB0000000000000002 /* GemmaNative.swift */,
+                EEEEEEEE0000000000000002 /* MeetingNative.swift */,
+                C1AA00000000000000000001 /* MeetingLiveAttributes.swift */,
+                C1AA00000000000000000002 /* MeetingLiveSurface.swift */,
+                FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */,
+                DDDDDDDD0000000000000010 /* MembershipNative.swift */,
+                CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */,
                 AAAAAAAA0000000000000007 /* PrivacyInfo.xcprivacy */,
+                AAAAAAAA00000000000000F2 /* selected-speech-selftest.pcm */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -88,6 +131,7 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+        C1AA00000000000000000008 = {isa = PBXGroup; children = (C1AA00000000000000000006,C1AA00000000000000000014,); path = MeetingStatus; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -98,20 +142,25 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+                C1AA00000000000000000010 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+                C1AA00000000000000000013,
 			);
 			name = App;
 			packageProductDependencies = (
 				4D22ABE82AF431CB00220026 /* CapApp-SPM */,
+                FAAAAAAA0000000000000005 /* NativeWhisper */,
+                FBBBBBBB0000000000000005 /* LiteRTLM */,
                 AAAAAAAA0000000000000005 /* GoogleSignIn */,
 			);
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
 		};
+        C1AA0000000000000000000C /* MeetingStatus */ = {isa = PBXNativeTarget; buildConfigurationList = C1AA0000000000000000000D; buildPhases = (C1AA00000000000000000009,C1AA0000000000000000000A,C1AA0000000000000000000B,); buildRules = (); dependencies = (); name = MeetingStatus; productName = MeetingStatus; productReference = C1AA00000000000000000007; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -139,6 +188,8 @@
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
 				D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */,
+                FAAAAAAA0000000000000004 /* XCLocalSwiftPackageReference "NativeWhisper-SPM" */,
+                FBBBBBBB0000000000000004 /* XCRemoteSwiftPackageReference "LiteRT-LM" */,
                 AAAAAAAA0000000000000004 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
 			productRefGroup = 504EC3051FED79650016851F /* Products */;
@@ -146,6 +197,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+                C1AA0000000000000000000C /* MeetingStatus */,
 			);
 		};
 /* End PBXProject section */
@@ -162,9 +214,11 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
                 AAAAAAAA0000000000000006 /* PrivacyInfo.xcprivacy in Resources */,
+                AAAAAAAA00000000000000F1 /* selected-speech-selftest.pcm in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+        C1AA0000000000000000000B = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -175,12 +229,23 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
                 AAAAAAAA0000000000000001 /* WorkspaceNative.swift in Sources */,
-                BBBBBBBB0000000000000001 /* HandwritingNative.swift in Sources */,
+                AAAAAAAA0000000000000071 /* AccountNative.swift in Sources */,
+                BBBBBBBB0000000000000001 /* GemmaNative.swift in Sources */,
+                EEEEEEEE0000000000000001 /* MeetingNative.swift in Sources */,
+                C1AA00000000000000000003,
+                C1AA00000000000000000004,
+                FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */,
+                DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */,
+                CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+        C1AA00000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C1AA00000000000000000005,C1AA00000000000000000015,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+        C1AA00000000000000000013 = {isa = PBXTargetDependency; target = C1AA0000000000000000000C; targetProxy = C1AA00000000000000000012; };
+/* End PBXTargetDependency section */
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
 			isa = PBXVariantGroup;
@@ -319,13 +384,15 @@
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+                OTHER_LDFLAGS = ("$(inherited)","-weak_framework","ActivityKit",);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
-				PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
@@ -341,12 +408,14 @@
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+                OTHER_LDFLAGS = ("$(inherited)","-weak_framework","ActivityKit",);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
+                PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
@@ -354,6 +423,8 @@
 			};
 			name = Release;
 		};
+        C1AA0000000000000000000E /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = MeetingStatus/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/../../Frameworks",); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.meeting-status; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+        C1AA0000000000000000000F /* Release */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = MeetingStatus/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/../../Frameworks",); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.meeting-status; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -375,9 +446,11 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+        C1AA0000000000000000000D = {isa = XCConfigurationList; buildConfigurations = (C1AA0000000000000000000E,C1AA0000000000000000000F,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+        FAAAAAAA0000000000000004 /* XCLocalSwiftPackageReference "NativeWhisper-SPM" */ = {isa = XCLocalSwiftPackageReference; relativePath = "NativeWhisper-SPM"; };
 		D4C12C0A2AAA248700AAC8A2 /* XCLocalSwiftPackageReference "CapApp-SPM" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = "CapApp-SPM";
@@ -385,10 +458,13 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+        FBBBBBBB0000000000000004 /* XCRemoteSwiftPackageReference "LiteRT-LM" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google-ai-edge/LiteRT-LM.git"; requirement = {kind = exactVersion; version = 0.21.0; }; };
         AAAAAAAA0000000000000004 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {isa = XCRemoteSwiftPackageReference; repositoryURL = "https://github.com/google/GoogleSignIn-iOS"; requirement = {kind = exactVersion; version = 9.0.0; }; };
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+        FAAAAAAA0000000000000005 /* NativeWhisper */ = {isa = XCSwiftPackageProductDependency; package = FAAAAAAA0000000000000004 /* XCLocalSwiftPackageReference "NativeWhisper-SPM" */; productName = NativeWhisper; };
+        FBBBBBBB0000000000000005 /* LiteRTLM */ = {isa = XCSwiftPackageProductDependency; package = FBBBBBBB0000000000000004 /* XCRemoteSwiftPackageReference "LiteRT-LM" */; productName = LiteRTLM; };
         AAAAAAAA0000000000000005 /* GoogleSignIn */ = {isa = XCSwiftPackageProductDependency; package = AAAAAAAA0000000000000004; productName = GoogleSignIn; };
 		4D22ABE82AF431CB00220026 /* CapApp-SPM */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1,3 +1,4 @@
+import {cleanLock} from './folder-lock.js';
 const enc=new TextEncoder();
 const ID=/^[-\w]{1,80}$/;
 export const cleanFolderName=name=>{if(typeof name!=='string'||!name.trim()||name.trim().length>80)throw Error('Enter a folder name (up to 80 characters).');return name.trim();};
@@ -9,8 +10,8 @@ export function folderScope(binding){
 export const equalFolderScope=(a,b)=>folderScope(a)===folderScope(b);
 export async function legacyFolderId(binding,name){const digest=await crypto.subtle.digest('SHA-256',enc.encode(JSON.stringify(['legacy-folder-v1',folderScope(binding),name])));return 'folder-'+Array.from(new Uint8Array(digest)).slice(0,16).map(x=>x.toString(16).padStart(2,'0')).join('');}
 export function cleanFolderEvent(e){
- if(!e||e.v!==1||typeof e.id!=='string'||!ID.test(e.id)||typeof e.folderId!=='string'||!ID.test(e.folderId)||!['create','rename','delete'].includes(e.op)||!Number.isSafeInteger(e.clock)||e.clock<0||e.clock>Date.now()+7*86400000)throw Error('Invalid folder event');
- return {v:1,id:e.id,folderId:e.folderId,clock:e.clock,op:e.op,...(e.op==='delete'?{}:{name:cleanFolderName(e.name)})};
+ if(!e||e.v!==1||typeof e.id!=='string'||!ID.test(e.id)||typeof e.folderId!=='string'||!ID.test(e.folderId)||!['create','rename','delete','lock'].includes(e.op)||!Number.isSafeInteger(e.clock)||e.clock<0||e.clock>Date.now()+7*86400000)throw Error('Invalid folder event');
+ return {v:1,id:e.id,folderId:e.folderId,clock:e.clock,op:e.op,...(e.op==='delete'?{}:e.op==='lock'?{lock:cleanLock(e.lock)}:{name:cleanFolderName(e.name)})};
 }
 export function mergeFolderEvents(previous,incoming){
  const map=new Map(previous.map(e=>[e.id,cleanFolderEvent(e)]));
@@ -24,6 +25,7 @@ export function reduceFolders(events){
   const x=map.get(e.folderId)||{id:e.folderId,name:'',created:false,deleted:false};
   if(e.op==='delete')x.deleted=true;
   else if(e.op==='create'){x.created=true;x.name=e.name;}
+  else if(e.op==='lock'){if(e.lock)x.lock=e.lock;else delete x.lock;}
   else x.name=e.name;
   map.set(e.folderId,x);
  }
