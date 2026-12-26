@@ -1,15 +1,62 @@
-/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-src/capture/desktop.cjs:108
- }};
-   ^
+16:52:36 seeded {
+  bike: '11135cd9-355c-4b93-bd76-ece48f5c3692',
+  books: '3c976194-8f80-4e3d-9dd0-830a119ea37d',
+  star: '92fc35aa-5dbd-4820-a567-e9b56f528ec6',
+  bread: '6411cf4b-8eb6-4a96-b2be-02e2feed43d4',
+  read: '5d84275c-3f38-4bc2-a01c-9696ba575b9e',
+  telescope: '834c9e4f-7edd-44cc-852c-b0b6010abc70',
+  lake: 'bcee1265-45f9-478a-8268-97ac81b2299e',
+  pdf: '28d8ad07-0884-43f2-af8d-938c2fcff2db'
+}
+16:52:42 models Download meeting models · 5.1 GB, once
+16:56:18 models ready
+16:56:22 canvas { x: 0, y: 70, width: 1265, height: 1789 }
+16:56:22 mark add 0
+16:56:24 shot meet-0
+16:56:29 shot meet-1
+16:56:29 top 221.5
+16:56:33 shot meet-2
+16:56:34 mark record 6.75
+16:56:44 shot meet-3
+16:57:32 stopped
+16:57:32 mark stop 12.583333333333334
+17:05:46 mark summary 242.16666666666666
+17:05:46 summary s 494.16
+17:05:47 shot meet-4
+17:05:50 shot meet-5
+17:05:50 end 721.921875
+17:05:53 shot meet-6
+17:05:53 mark end 249.16666666666666
+17:06:34 film film-meeting 2990 1101955
+17:06:34 SUMMARY Summary
+Paste summary
+Key points
+The star party is on Saturday, January 16th at the school field, starting at 7:30.
+Three telescopes will be used in total.
+Groups of 10 children will rotate through the telescopes for 10 minutes each.
+The parents group is paying for hot chocolate up to 3,000 rupees.
+The school needs to confirm the 23rd.
+The user can bring two telescopes and the red torches.
+Action items
+Ask the astronomy club for the third telescope by Wednesday.
+The principal tomorrow morning (Write).
+Open questions
+Will the car park lights be off?
+What is the rain date?
+17:06:34 summary 1 removed from School star party
+17:06:42 shot copy-0
+17:06:42 mark copy 0
+17:06:45 shot copy-1
+17:06:45 clipboard no Failed to execute 'readText' on 'Clipboard': Read permission denied.
+17:06:46 mark paste 2.5625
+17:06:48 shot copy-2
+17:06:56 shot copy-3
+17:06:56 mark answer 9
+17:06:59 mark back 10.5625
+17:07:12 shot copy-4
+17:07:12 pasted Summary
+Paste summary
 
-SyntaxError: Unexpected token ';'
-    at wrapSafe (node:internal/modules/cjs/loader:1713:18)
-    at Module._compile (node:internal/modules/cjs/loader:1755:20)
-    at Object..js (node:internal/modules/cjs/loader:1913:10)
-    at Module.load (node:internal/modules/cjs/loader:1505:32)
-    at Function._load (node:internal/modules/cjs/loader:1309:12)
-    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
-    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
-    at node:internal/main/run_main_module:36:49
-
-Node.js v22.23.5
+The summary appears here when your notes are ready.
+17:07:14 mark end 15.4375
+17:07:18 film film-copy 247 256858
