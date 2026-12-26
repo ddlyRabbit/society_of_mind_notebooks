@@ -1,0 +1,87 @@
+info chromium 161.0.8219.4 on linux
+info desktop formats audio/mp4, audio/webm;codecs=opus
+pass desktop a new meeting offers no AI
+pass desktop opens nothing in the way
+pass desktop says how to allow the microphone
+pass desktop claims nothing is saved when nothing was recorded
+pass desktop one press records, 109 ms
+pass desktop the level moves 0.683
+pass desktop fits while recording
+pass desktop the first piece is in Drive while still recording
+pass desktop keeps recording and sending from another notebook
+info desktop recorder {"none":false,"closed":false,"status":{"state":"recording","startedAt":1798306626434,"elapsedMs":30441,"reason":"","background":false,"mime":"audio/webm","bitrate":48000},"body":"drawer-beside","indicator":{"hidden":false,"shown":"flex","text":"● REC 00:00:30\nOpen\nPause\nStop\nFloat"}}
+pass desktop keeps recording with no internet
+pass desktop catches up once the internet is back
+info desktop paused at 0:53, later 0:53
+pass desktop says it is saved in Drive
+pass desktop points to the app for the transcript
+pass desktop links to the downloads Transcript and summary: in the Ubuntu app, from its next update. Get the app
+info desktop pieces 0:0+15000 audio/webm 79343, 1:15002+15000 audio/webm 82888, 2:30004+15000 audio/webm 83220, 3:45006+8100 audio/webm 44555, 4:55804+15000 audio/webm 79490, 5:70805+5040 audio/webm 27569
+info desktop gaps ms 2, 2, 2, 2698, 1
+pass desktop nothing lost between pieces, worst 2 ms
+pass desktop every piece is in Drive: 6 of 6
+pass desktop plays back in the browser
+pass desktop the bar covers the whole meeting and starts at the start: {"v":0.4,"max":73.1,"on":true,"text":"0:00 / 1:13"} of 73.14
+pass desktop runs on from one piece to the next {"v":15.7,"max":73.1,"on":true,"text":"0:15 / 1:13"}
+pass desktop starts anywhere {"v":52.5,"max":73.1,"on":true,"text":"0:52 / 1:13"}
+pass desktop pauses {"v":52.7,"max":73.1,"on":false,"text":"0:52 / 1:13"}
+pass desktop stops at the end {"v":73.1,"max":73.1,"on":false,"text":"1:13 / 1:13"}
+pass desktop and starts again
+pass desktop handwriting to text points to the app
+pass desktop says when the browser stopped recording: Your browser stopped recording at 0:02 while hidden.
+pass desktop a closed tab still ends up in Drive: 2 pieces
+pass desktop a closed tab loses little: 21.1 of about 20 s
+pass desktop says what happened
+pass desktop a blocked microphone is explained
+pass desktop plays on another device
+pass online meeting: both sides are in Drive, 4 pieces
+info online pieces microphone 0+3000, microphone 0+15000, microphone 15002+6060, microphone 1+15000, remote 1+15000, microphone 15003+3120, remote 15003+3120, microphone 0+15000, microphone 15002+15000, microphone 30004+15000, microphone 45006+8100, microphone 55804+15000, microphone 70805+5040
+pass online meeting: the call and the microphone are kept apart
+pass desktop talks only to this site and Google 
+pass desktop no odd requests 
+pass desktop console An SSL certificate error occurred when fetching the script.
+pass desktop console Failed to load resource: the server responded with a status of 404 (Not Found)
+pass desktop console Failed to load resource: net::ERR_EMPTY_RESPONSE
+info phone formats audio/mp4, audio/webm;codecs=opus
+pass phone a new meeting offers no AI
+pass phone opens nothing in the way
+pass phone says how to allow the microphone
+pass phone claims nothing is saved when nothing was recorded
+pass phone one press records, 102 ms
+pass phone the level moves 0.606
+pass phone says to keep the screen on
+pass phone fits while recording
+pass phone the first piece is in Drive while still recording
+pass phone keeps recording and sending from another notebook
+info phone recorder {"none":false,"closed":false,"status":{"state":"recording","startedAt":1798306843214,"elapsedMs":30568,"reason":"","background":false,"mime":"audio/webm","bitrate":48000},"body":"","indicator":{"hidden":false,"shown":"flex","text":"● REC 00:00:30\nOpen\nPause\nStop\nFloat"}}
+pass phone keeps recording with no internet
+pass phone catches up once the internet is back
+info phone paused at 0:53, later 0:54
+pass phone says it is saved in Drive
+pass phone points to the app for the transcript
+pass phone links to the downloads Transcript and summary: in the Ubuntu app, from its next update. Get the app
+info phone pieces 0:0+15000 audio/webm 79490, 1:15002+15000 audio/webm 82888, 2:30003+15000 audio/webm 83220, 3:45005+8220 audio/webm 45270, 4:56000+15000 audio/webm 79490, 5:71001+5040 audio/webm 27569
+info phone gaps ms 2, 1, 2, 2775, 1
+pass phone nothing lost between pieces, worst 2 ms
+pass phone every piece is in Drive: 6 of 6
+pass phone plays back in the browser
+pass phone the bar covers the whole meeting and starts at the start: {"v":0.4,"max":73.3,"on":true,"text":"0:00 / 1:13"} of 73.26
+pass phone runs on from one piece to the next {"v":15.7,"max":73.3,"on":true,"text":"0:15 / 1:13"}
+pass phone starts anywhere {"v":52.6,"max":73.3,"on":true,"text":"0:52 / 1:13"}
+pass phone pauses {"v":52.7,"max":73.3,"on":false,"text":"0:52 / 1:13"}
+pass phone stops at the end {"v":73.3,"max":73.3,"on":false,"text":"1:13 / 1:13"}
+pass phone and starts again
+pass phone handwriting to text points to the app
+pass phone says when the browser stopped recording: Your browser stopped recording at 0:02 while hidden.
+pass phone a closed tab still ends up in Drive: 2 pieces
+pass phone a closed tab loses little: 21.1 of about 20 s
+pass phone says what happened
+pass phone a blocked microphone is explained
+pass phone plays on another device
+pass phone offers no online recording where the browser cannot do it
+pass phone talks only to this site and Google 
+pass phone no odd requests 
+pass phone console An SSL certificate error occurred when fetching the script.
+pass phone console Failed to load resource: the server responded with a status of 404 (Not Found)
+pass phone console Failed to load resource: net::ERR_EMPTY_RESPONSE
+0 failures
