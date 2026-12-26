@@ -5,8 +5,8 @@ const OUT=process.env.OUT,E=process.argv[2];fs.mkdirSync(OUT,{recursive:true});l
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await {chromium,firefox,webkit}[E].launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false}}:{});
 for(const [tag,viewport] of [['desktop',{width:1280,height:860}],['phone',{width:390,height:844}]]){G.files.clear();G.person='A';
  const c=await b.newContext({viewport,ignoreHTTPSErrors:true,acceptDownloads:true}),p=await c.newPage(),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
- // This computer has no microphone.
- await p.addInitScript(()=>{Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:()=>Promise.reject(new DOMException('Requested device not found','NotFoundError')),enumerateDevices:async()=>[],addEventListener(){},removeEventListener(){}},configurable:true});});
+ // This computer has no microphone. WebKit on Linux has no recorder either, which real Safari does, so it gets a stand-in.
+ await p.addInitScript(()=>{globalThis.MediaRecorder??=class{static isTypeSupported(){return true;}};Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:()=>Promise.reject(new DOMException('Requested device not found','NotFoundError')),enumerateDevices:async()=>[],addEventListener(){},removeEventListener(){}},configurable:true});});
  const shot=n=>p.screenshot({path:`${OUT}/notes-${E}-${tag}-${n}.png`}),wait=ms=>p.waitForTimeout(ms);
  const signIn=async()=>{await p.waitForFunction(()=>!document.querySelector('#doorGo').disabled);await p.locator('#doorGo').click();const t=p.locator('#doorTerms input');for(let i=0;i<60;i++){if(await t.count()===2&&await t.first().isVisible()){await t.nth(0).check();await t.nth(1).check();break;}if(!await p.locator('#door').count())break;await wait(100);}await p.locator('#door').waitFor({state:'detached'});await wait(1200);};
  const drawer=async()=>{if(!await p.locator('#library').isVisible())await p.locator('#libraryToggle').click();await wait(400);},shut=async()=>{if(tag==='phone'&&await p.locator('#closeLibrary').isVisible()){await p.locator('#closeLibrary').click();await wait(400);}};
