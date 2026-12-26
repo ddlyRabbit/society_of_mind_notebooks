@@ -1,0 +1,5 @@
+page.evaluate: TypeError: Cannot read properties of undefined (reading 'id')
+    at eval (eval at evaluate (:291:30), <anonymous>:12:30)
+    at async <anonymous>:317:30
+    at Object.seed (/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/lib.cjs:6:23)
+    at /home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/desktop.cjs:10:73
