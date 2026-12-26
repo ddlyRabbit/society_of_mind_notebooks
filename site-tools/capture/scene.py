@@ -1,8 +1,8 @@
 import json,math
 from pen import text,line,circle,curve,preview,rng
 A=595.28/841.89;R=12.4017/841.89
-INK='#1c1e2a';BLUE='#007aff';RED='#ff3b30';GREEN='#34c759';YEL='#ffcc00';PUR='#af52de'
-W=.0024;y=lambda k:k*R          # k-th ruled line
+INK='#1c1e2a';BLUE='#7a4fc4';RED='#ff3b30';GREEN='#34c759';YEL='#ffcc00';PUR='#af52de'
+W=.0024;y=lambda k:(k+.5)*R
 def T(t,x,k,c=INK,s=.048):return text(t,x,y(k)-.002,s,color=c,width=W)
 def obj(t,x,k,w,h,**o):return dict(text=t,x=x,y=y(k),w=w,h=h,opts=o)
 def arrow(a,b,c=INK):

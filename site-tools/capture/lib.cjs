@@ -13,7 +13,7 @@ async function seed(page){
    const d=await l.createFilledNotebook(n.title,pages,{template:'ruled'});ids[n.key]=d.id;await put(d.id,n.folder);
    for(let i=0;i<n.pages.length;i++)for(const s of n.pages[i].strokes)await ink.addStroke(inkDocumentId(d),d.pages[i].id,{...s,points:s.points.map(([x,y,p])=>({x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y)),pressure:p}))});
   }
-  const d=await l.importPdf('Observing the Moon.pdf',Uint8Array.from(atob(pdf),c=>c.charCodeAt(0)));ids.pdf=d.id;await put(d.id,'Astronomy');const full=await l.get(d.id);
+  const d=await l.importPdf('Observing the Moon.pdf',Uint8Array.from(atob(pdf),c=>c.charCodeAt(0)));ids.pdf=d.id;await put(d.id,'Astronomy');await l.update(d.id,{pages:[{id:'pdf-1',template:null},{id:'pdf-2',template:null}]});const full=await l.get(d.id);
   const pageId=full.pages[0].id;for(const s of scene.pdf)await ink.addStroke(inkDocumentId(full),pageId,{...s,points:s.points.map(([x,y,p])=>({x,y,pressure:p}))});
   return ids;
  },{scene,pdf});log('seeded',ids);return ids;

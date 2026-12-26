@@ -19,5 +19,7 @@ const srv=http.createServer((q,r)=>{const p=path.join(WEB,decodeURIComponent(new
   }catch(e){log('FAILED',name,e.stack);await page.screenshot({path:path.join(L.OUT,'fail-'+name+'.png')}).catch(()=>{});process.exitCode=1;}
   await c.close();
  }
+ // One tall picture of a whole notebook, for the scrolling section.
+ for(const s of ['light','dark'])try{const c=await b.newContext({viewport:{width:940,height:4300},deviceScaleFactor:1.5,colorScheme:s}),page=await c.newPage();await page.goto(url);await page.waitForSelector('#newNotebook',{state:'attached'});await L.prime(page);await L.seed(page);await page.reload();await sleep(2500);await L.openDoc(page,'Backyard telescope');await L.drawer(page,false).catch(()=>{});await sleep(2500);await shot(page,'long-'+s);await c.close();}catch(e){log('FAILED long',e.stack);process.exitCode=1;}
  await b.close();srv.close();
 })().catch(e=>{console.error(e);process.exit(1);});
