@@ -36,6 +36,11 @@ jobs:
       - name: Run host-native interoperability tests
         if: matrix.model == 'rm2'
         run: bash remarkable/tools/test-host-sdk.sh "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/host-tests"
+      - name: Install host Qt offscreen runtime dependencies
+        if: matrix.model == 'rm2'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libx11-6 libxkbcommon0 libfontconfig1 libfreetype6 libglib2.0-0t64 libdbus-1-3 fonts-dejavu-core
       - name: Run offscreen native UI smoke
         if: matrix.model == 'rm2'
         run: bash remarkable/tools/test-host-ui.sh "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/host-tests"
