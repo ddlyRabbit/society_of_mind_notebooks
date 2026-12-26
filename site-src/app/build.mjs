@@ -26,10 +26,13 @@ const EDITS={
   [/\.\.\.\(localSpeechAllowed&&auto\.enabled\?/g,'...(localSpeechAllowed&&auto.enabled&&!aiStatus.recordsOnly?'],
   [/if\(ctx\.createProcessingJournal\)await enqueueMeetingProcessing\(await ctx\.createProcessingJournal\(id\)\);else scheduleAutomatic\(\);/g,''],
   ['if(retry.length&&aiStatus.ready&&ctx.canWrite())','if(retry.length&&aiStatus.ready&&!aiStatus.recordsOnly&&ctx.canWrite())'],
-  ["summaryHelp=()=>{","summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().length>0,transcript:transcriptLines().length>0});"],
+  ["summaryHelp=()=>{","summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().some(s=>s.elapsedMs>0),transcript:transcriptLines().length>0});"],
   ["sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.'","'The transcript appears here once the Notebooks app has written it.'"],
   ["act(()=>start('in-person',sync))","act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);})"],
   ["let prepared;try{prepared=await selectOnlineRecording","let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson,true))return;try{prepared=await selectOnlineRecording"],
+  // A meeting that never got the microphone has nothing to resume and nothing saved.
+  ['const more=finished().length>0;','const more=finished().some(s=>s.elapsedMs>0);'],
+  ["state:'interrupted',reason:normalizeText(e.message,160)});}catch{}throw e;}\n }\n // An imported","state:'interrupted',reason:normalizeText(globalThis.somWeb.plain(e),160)});}catch{}throw e;}\n }\n // An imported"],
   ["button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));","button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}),globalThis.somWeb.meter());"],
   // One sender (web-record.js) copies each finished piece to Drive as it is made.
   ["if(!journal)return onChunk(rec);await journal.putChunk(rec);","if(!journal)return onChunk(rec);await journal.putChunk(rec);if(get(RECORDINGS,id)?.syncAudio)void syncAudio(id);"],

@@ -117,7 +117,7 @@ export async function mount(root,ctx){
    const sources=mode==='online'?(preparedOnline?.native&&preparedOnline.microphoneEnabled===false?['remote']:['microphone','remote']):['microphone'];
    meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,syncAudio:!!syncRequested&&!!recordingAudio.binding,engine:capture.native?'native-aac':'browser-mediarecorder',bitrate:48000,consent:true,mode,sources,...(recordingAudio.workspaceId?{audioWorkspaceId:recordingAudio.workspaceId}:{}),};
    await save(RECORDINGS,id,meta);captureJournal=await ctx.createCaptureJournal?.(id);const callbacks=attachCaptureCallbacks(null,id,captureJournal);await beginCapture({scope:recordingAudio.scope,id,docId:ctx.doc.id,sectionId:ctx.section.id,journal:captureJournal,consent:true,mode,preparedOnline,authorize:captureJournal?captureJournal.authorize:()=>audioContext(id,true),store:storage,...callbacks});
-  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});}catch{}throw e;}
+  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(globalThis.somWeb.plain(e),160)});}catch{}throw e;}
  }
  // An imported recording is copied to the person's own Drive like a new one. An old
  // sync folder files its audio under a workspace of its own, which imports do not have.
@@ -263,7 +263,7 @@ export async function mount(root,ctx){
     if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+((aiStatus.requiredBytes+(reader&&!reader.ready?reader.bytes:0))/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
-    const more=finished().length>0;bar.append(button(more?'● Resume':'● Record',()=>act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);}),{disabled:busy||!capture.available,primary:true}));
+    const more=finished().some(s=>s.elapsedMs>0);bar.append(button(more?'● Resume':'● Record',()=>act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);}),{disabled:busy||!capture.available,primary:true}));
     if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson,true))return;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
     const file=el('input');file.type='file';file.accept='audio/*,.m4a,.wav,.ogg,.webm,.mp3';file.hidden=true;file.onchange=()=>{const chosen=file.files?.[0];file.value='';if(chosen)void act(()=>importAudio(chosen));};
     if(reader&&!reader.ready)bar.append(button('Read my handwriting · '+Math.round(reader.bytes/1e6)+' MB, once',()=>act(installReader),{disabled:busy}));
@@ -297,7 +297,7 @@ export async function mount(root,ctx){
   await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, with the instructions. Paste it into ChatGPT or Claude, copy the answer, then press Paste summary.';
  }
   // What to do on a device that can record and transcribe but not summarise.
- const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().length>0,transcript:transcriptLines().length>0});const box=el('div',null,'meeting-help muted'),list=el('ol');
+ const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().some(s=>s.elapsedMs>0),transcript:transcriptLines().length>0});const box=el('div',null,'meeting-help muted'),list=el('ol');
   const state=aiStatus.textState,s=ai?.state;
   if(state==='checking'){box.append(el('p','Checking the models on this device…'));return box;}
   if(state==='download'&&s){
