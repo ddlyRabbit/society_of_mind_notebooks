@@ -78,3 +78,10 @@ test('a graphics chip that fails in the middle: the processor hears the same cli
 test('a graphics card that never answers: the processor takes over',linux,()=>withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{
  const w=await m.engine('qwen');assert.ok(w.gpu);const run=w.run.bind(w);w.run=(h,b,_ms,raw)=>run(h,b,200,raw);assert.equal(await m.textRun(x,true),'processor');assert.equal(m.textBackend,'native-cpu');assert.ok(m.gpuRest>Date.now());
 }));
+test('Gemma reads handwriting only beside a graphics card with room; the answer is kept until the card changes',linux,async()=>{
+ const card=(total,more='')=>'if(process.argv[2]==="--card"){require("node:fs").appendFileSync(__dirname+"/asked","x");'+more+'console.log(JSON.stringify({total:'+total+',name:"A card"}));process.exit(0);}';
+ for(const [gpu,want] of [[card(8e9),true],[card(4e9),false],[card(0),false],['process.exit(127)',false],[null,false]])await withEngines(gpu,answer('x'),async m=>{
+  assert.equal(await m.chooseReader(),want);m.pictures=null;assert.equal(await m.chooseReader(),want);if(gpu?.includes('--card'))assert.equal(await fs.readFile(path.join(m.dir,'asked'),'utf8'),'x');
+  assert.equal((await m.handwritingStatus()).ready,false);if(want)await assert.rejects(m.readPicture({}),/not installed/);else await assert.rejects(m.readPicture({}),/not installed/);
+ });
+});

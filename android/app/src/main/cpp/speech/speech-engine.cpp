@@ -74,7 +74,7 @@ TokenQuality confidence(whisper_context* c,int segment){
 }
 }
 bool gpu_compiled(){
-#ifdef SOM_SPEECH_VULKAN
+#if defined(SOM_SPEECH_VULKAN)||defined(SOM_SPEECH_METAL)
  return true;
 #else
  return false;

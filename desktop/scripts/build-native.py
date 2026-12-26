@@ -3,7 +3,9 @@
 
 On Linux both engines are also built for graphics chips (Vulkan). That needs
 glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers
-libvulkan-dev on Ubuntu. The app uses them where they work, else the CPU."""
+libvulkan-dev on Ubuntu. The app uses them where they work, else the CPU.
+On a Mac with Apple silicon each engine is one file, which runs on the processor
+or, when asked, on the graphics chip (Metal)."""
 import argparse, hashlib, json, os, platform, shutil, subprocess, tarfile, tempfile, urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
@@ -40,27 +42,28 @@ def binary(build,name):
  return found[0]
 def main():
  p=argparse.ArgumentParser();p.add_argument('--private-tester',action='store_true');p.add_argument('--jobs',type=int,default=4);p.add_argument('--only',help='one build, such as speech-vulkan');args=p.parse_args()
- if platform.machine().lower() not in ('x86_64','amd64') or platform.system() not in ('Windows','Linux'):raise RuntimeError('Only x64 Windows/Linux currently supported')
+ mac=platform.system()=='Darwin' and platform.machine()=='arm64'
+ if not mac and (platform.machine().lower() not in ('x86_64','amd64') or platform.system() not in ('Windows','Linux')):raise RuntimeError('Only x64 Windows/Linux and Apple silicon are supported')
  BUILD.mkdir(exist_ok=True);OUT.mkdir(exist_ok=True)
  for engine in SOURCES:
   if args.only and not args.only.startswith(engine+'-'):continue
   src=source(engine)
-  for variant in ('portable','avx2',*(('vulkan',) if platform.system()=='Linux' else ())):
+  for variant in ('metal',) if mac else ('portable','avx2',*(('vulkan',) if platform.system()=='Linux' else ())):
    if args.only and args.only!=engine+'-'+variant:continue
    build=BUILD/(engine+'-'+variant)
-   flags=['-DSOM_DESKTOP_OPTIMIZED='+('OFF' if variant=='portable' else 'ON'),'-DSOM_DESKTOP_VULKAN='+('ON' if variant=='vulkan' else 'OFF')]
-   if variant!='portable':flags+=['-DGGML_AVX=ON','-DGGML_AVX2=ON','-DGGML_FMA=ON','-DGGML_F16C=ON','-DGGML_BMI2=ON','-DGGML_AVX512=OFF','-DGGML_AVX_VNNI=OFF']
+   flags=['-DSOM_DESKTOP_OPTIMIZED='+('OFF' if variant in ('portable','metal') else 'ON'),'-DSOM_DESKTOP_VULKAN='+('ON' if variant=='vulkan' else 'OFF')]
+   if variant in ('avx2','vulkan'):flags+=['-DGGML_AVX=ON','-DGGML_AVX2=ON','-DGGML_FMA=ON','-DGGML_F16C=ON','-DGGML_BMI2=ON','-DGGML_AVX512=OFF','-DGGML_AVX_VNNI=OFF']
    run(['cmake','-S',NATIVE,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DSOM_ENGINE='+engine,'-D'+('WHISPER_SOURCE' if engine=='speech' else 'LLAMA_SOURCE')+'='+str(src),*flags])
    target='som-desktop-'+engine
    run(['cmake','--build',build,'--config','Release','--parallel',str(max(1,min(8,args.jobs))),'--target',target,'som-cpu-probe'])
    ext='.exe' if os.name=='nt' else ''
    shutil.copy2(binary(build,target),OUT/(target+'-'+variant+ext))
-   if engine=='speech' and variant=='portable':shutil.copy2(binary(build,'som-cpu-probe'),OUT/('som-cpu-probe'+ext))
+   if engine=='speech' and variant in ('portable','metal'):shutil.copy2(binary(build,'som-cpu-probe'),OUT/('som-cpu-probe'+ext))
    print(engine,variant,sha(OUT/(target+'-'+variant+ext)),flush=True)
  if args.only:return
  # Does not assert the actual model runtime. Explicit tester may offer the
  # combined download; real receipt is required before recording/summarization.
- cfg={'platform':'win32' if os.name=='nt' else 'linux','nativeCPUCompiled':True,'privateTester':args.private_tester}
+ cfg={'platform':'win32' if os.name=='nt' else 'darwin' if mac else 'linux','nativeCPUCompiled':True,'privateTester':args.private_tester}
  (OUT/'build-admission.json').write_text(json.dumps(cfg),encoding='utf-8')
  print('CPU feature probe:',subprocess.check_output([str(OUT/('som-cpu-probe'+('.exe' if os.name=='nt' else '')))],text=True).strip(),flush=True)
 if __name__=='__main__':main()

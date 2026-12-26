@@ -2,6 +2,7 @@
 // paths remain independent when this platform bridge is absent or unsupported.
 import {noteSpeechChip,noteTextBackend} from './speed-log.js';
 import {TEXT_MODELS,isTextModel} from './text-models.js';
+import {readingRequest,readingText} from './phone-gemma.js';
 import {suggestSpeakers} from './meeting-model.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
@@ -105,6 +106,11 @@ export class AppleQwenSummary extends NativeSpeech{
   return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
  }
  async generate({prompt,grammar}){const r=await this.call('generate',{prompt,grammar});if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return r.text;}
+ /** One picture of handwriting, on a computer. The same questions as on a phone. */
+ async readHandwriting(png,language,options){
+  const {system,user,regex}=readingRequest(language,options),r=await this.call('readPicture',{system,user,png,grammar:'root ::= '+regex.replace('{1,2000}','+')},180000);
+  if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return readingText(r.text);
+ }
  stop(error=cancelled()){if(this.closed)return;super.stop(error);this.api.releaseSummary?.().catch(()=>{});}
 }
 export async function probeAppleQwenSummary(){

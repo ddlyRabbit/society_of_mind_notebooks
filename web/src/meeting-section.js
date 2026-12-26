@@ -27,7 +27,7 @@ function askPerson(title,parts,choices){return new Promise(done=>{
  d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
 const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
-import {onPhone} from './phone-gemma.js';
+import {readsWithGemma} from './handwriting.js';
 const handwritingModel=()=>import('../trocr-assets.mjs');
 export async function mount(root,ctx){
  root.replaceChildren(el('p','Checking meeting models…','meeting-loading'));
@@ -40,7 +40,7 @@ export async function mount(root,ctx){
  // null: this device cannot run it. Otherwise whether it is installed.
  // On a phone the notes model reads handwriting too, so there is nothing more to download.
  // Installed apps get their models beside sign-in (local-ai.js), the reader included.
- let reader=ctx.embedded===true||ai||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
+ let reader=ctx.embedded===true||ai||readsWithGemma()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
  async function installReader(){
   const m=await handwritingModel();progress={label:'Downloading handwriting reader',download:0};render();
   try{await m.loadAssets({allowDownload:true,signal,progress:(n,total)=>{if(!disposed){progress={label:'Downloading handwriting reader',download:n/total};drawProgress();}}});reader={...reader,ready:true};}finally{progress=null;}

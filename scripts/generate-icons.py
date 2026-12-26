@@ -42,6 +42,8 @@ def main():
     save(square,'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png')
     # Ubuntu shows the file as it is, so its corners are rounded here.
     rounded=masked(artwork(1.2,VIOLET,True),'square');save(rounded,'desktop/src/icon.png',512,rgb=False)
+    # A Mac wants the same shape with room around it.
+    mac=Image.new('RGBA',(N,N),(0,0,0,0));small=rounded.resize((824,824),Image.Resampling.LANCZOS);mac.paste(small,(100,100),small);save(mac,'desktop/resources/icon-mac.png',N,rgb=False)
     res='android/app/src/main/res/'
     for density,f in (('mdpi',1),('hdpi',1.5),('xhdpi',2),('xxhdpi',3),('xxxhdpi',4)):
         to=f'{res}mipmap-{density}/ic_launcher'

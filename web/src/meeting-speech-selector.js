@@ -33,7 +33,7 @@ export async function meetingSpeechSelector({enabled=true,cap=globalThis.Capacit
  if(enabled&&cap?.isNativePlatform?.()===true&&['ios','macos','windows','linux'].includes(cap?.getPlatform?.())){
   const m=await within(import('./meeting-native-inference.js'),NATIVE_MS);
   if(m){const info=await within(m.probeAppleNativeSpeech(),NATIVE_MS);
-   if(info?.available)for(const [id,value] of Object.entries(info.packs||{})){if(familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||value.modelBytes!==THEWHISPER_NATIVE_TARGET.bytes||value.sha256!==THEWHISPER_NATIVE_TARGET.sha256||!nativeVadCandidate(info)||value.bytes!==THEWHISPER_NATIVE_TARGET.bytes+THEWHISPER_NATIVE_VAD.bytes)continue;packs[id]={...value,backend:['windows','linux'].includes(cap?.getPlatform?.())?'native-desktop':'native-apple'};factories.set(id,options=>new m.NativeSpeech({...options,decoder:decodeMono}));}
+   if(info?.available)for(const [id,value] of Object.entries(info.packs||{})){if(familyOf(id)!==SELECTED_TRANSCRIPTION_FAMILY||value.modelBytes!==THEWHISPER_NATIVE_TARGET.bytes||value.sha256!==THEWHISPER_NATIVE_TARGET.sha256||!nativeVadCandidate(info)||value.bytes!==THEWHISPER_NATIVE_TARGET.bytes+THEWHISPER_NATIVE_VAD.bytes)continue;packs[id]={...value,backend:['windows','linux'].includes(cap?.getPlatform?.())||globalThis.somDesktop?.native===true?'native-desktop':'native-apple'};factories.set(id,options=>new m.NativeSpeech({...options,decoder:decodeMono}));}
   }
  }
  const preferred=[THEWHISPER_NATIVE_TARGET.id,GGML_BROWSER_PACK].find(id=>Object.hasOwn(packs,id));
