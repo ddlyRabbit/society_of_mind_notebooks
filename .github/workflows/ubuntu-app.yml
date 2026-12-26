@@ -163,13 +163,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: ubuntu-journey, path: /home/runner/shots}
-  # Gemma reads handwriting on computers with a graphics card. There is none here, so the
+  # Gemma reads handwriting with a graphics card or without. There is none here, so the
   # test asks for it by name and the processor does the work.
   gemma-reader:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, PROFILE: /home/runner/reader, SHOTS: /home/runner/shots, SOM_TEST_READER: gemma}
+    env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, PROFILE: /home/runner/reader, SHOTS: /home/runner/shots}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -211,10 +211,10 @@ jobs:
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/notebooks-ubuntu-$VERSION"
           curl -fsSLO "$url/Notebooks-$VERSION-ubuntu-amd64.deb"; curl -fsSL "$url/SHA256SUMS" | sha256sum -c -
           sudo apt-get install -y "./Notebooks-$VERSION-ubuntu-amd64.deb"
-      - name: Handwriting, a recording through the microphone, and an imported one
-        run: bash tests/small-computer.sh ${{ matrix.memory }} online first handwriting record meeting reopen
+      - name: A recording through the microphone, and an imported one
+        run: bash tests/small-computer.sh ${{ matrix.memory }} online first record meeting reopen
       - name: The same without any internet
-        run: bash tests/small-computer.sh ${{ matrix.memory }} offline reopen handwriting-again record-again
+        run: bash tests/small-computer.sh ${{ matrix.memory }} offline reopen record-again
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'ubuntu-small-${{ matrix.memory }}', path: /home/runner/shots}

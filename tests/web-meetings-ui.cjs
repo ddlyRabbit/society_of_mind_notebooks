@@ -11,7 +11,7 @@ function pretend({make,files}){
   summaryCapability:async()=>({compiled:false}),
   transcribePCM:async({pcmBase64})=>{const raw=Uint8Array.from(atob(pcmBase64),c=>c.charCodeAt(0)),x=new Float32Array(raw.buffer),seconds=x.length/16000,rms=Math.sqrt(x.reduce((n,v)=>n+v*v,0)/x.length);heard.push({seconds,rms});
    return {...ok,silence:false,qualityAvailable:true,languageCode:'en',languageConfidence:.99,meanTokenPosterior:.9,noSpeechProbability:.01,tokenCount:9,vadProbabilities:[],segments:[{start:0,end:Math.min(1,seconds),text:'Telescope, astronomy club, principal and chocolate, part '+heard.length+'.'}]};}};
- globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google'],handwriting:'trocr'};
+ globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google']};
  globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'linux',Plugins:{MeetingInferenceNative:inference,CapacitorHttp:{request:drive.request},WorkspaceNative:{googleAuthorize:async()=>({accessToken:'stand-in',grantedScopes:['https://www.googleapis.com/auth/drive.file']}),googleStatus:async()=>({signedIn:true}),googleDisconnect:async()=>({}),
   getSecret:async({key})=>({value:secrets.get(key)??null}),setSecret:async({key,value})=>{secrets.set(key,value);return {ok:true};},deleteSecret:async({key})=>{secrets.delete(key);return {ok:true};}}}};
 }

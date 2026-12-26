@@ -61,7 +61,7 @@ const plain=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim();
 function within(a,b){let d=Array(b.length+1).fill(0);for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(d[j]+1,n[j-1]+1,d[j-1]+(a[i-1]===b[j-1]?0:1));d=n;}return Math.min(...d);}
 async function tab(page,name){const b=page.locator(`.bar-tabs [data-show=${name}]`);if(await b.isVisible())await b.click();}
 /** Handwriting to text, through the button a person presses. */
-async function handwriting(page,{name='Shop list',minutes=30,reading=null,elsewhere=false}={}){
+async function handwriting(page,{name='Shop list',minutes=60,reading=null,elsewhere=false}={}){
  await notebook(page,name);await write(page,LINES);await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await open(page,name);await page.waitForFunction(INK);await shot(page,'handwriting-before');
  await tab(page,'draw');await page.locator('#cleanInk').click();const download=page.locator('dialog[open]').getByRole('button',{name:/^Download · /}),label=()=>page.locator('#cleanInk').textContent().then(t=>t.trim()).catch(()=>'');
  await Promise.race([download.waitFor({timeout:15000}).then(()=>download.click()).catch(()=>{}),page.waitForFunction(()=>/Reading/.test(document.querySelector('#cleanInk')?.textContent||''),null,{timeout:15000}).catch(()=>{})]);

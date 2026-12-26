@@ -48,9 +48,7 @@ def tab(page, name):
 def save_pdf(page):
     tab(page, 'page')
     page.locator('#exportPDF').click()
-    page.get_by_role('button', name='Prepare PDF', exact=True).click()
-    page.get_by_role('button', name='Save PDF', exact=True).wait_for(timeout=120000)
-    with page.expect_download() as dl:
+    with page.expect_download(timeout=120000) as dl:
         page.get_by_role('button', name='Save PDF', exact=True).click()
     output = dl.value.path()
     assert open(output, 'rb').read(5) == b'%PDF-'

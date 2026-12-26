@@ -32,6 +32,7 @@ import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} fr
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf} from './objects.js';
 import {createAgreement,askForAgreement} from './agreement.js';
+import {onPhone} from './phone-gemma.js';
 import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
 import {installPencilAdapter} from './native-pencil-adapter.js';
@@ -1106,7 +1107,7 @@ $('paperStyle').onclick=()=>{if(!canEditWorkspace()||pendingOpen||!pencilReady||
 function exportPdfMenu(){
  if(!current||busy||pendingOpen)return;const doc=current,scope=select([['all','Whole document'],['current','Current page'],['selection','Selected pages']]),range=input('');range.placeholder='1, 3-5';const rangeField=field('Page numbers or ranges',range);rangeField.hidden=true;scope.onchange=()=>{rangeField.hidden=scope.value!=='selection';};
  const format=select([['flattened','Exactly as it looks here'],['editable','Notes editable in other PDF apps']]);
- modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button('Save PDF',async()=>{
+ modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button(onPhone()?'Prepare PDF':'Save PDF',async()=>{
   const selection=scope.value==='all'?await usedPages(doc):scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value);await preparePdfExport(doc,{selection,mode:format.value});
  },'primary')));
 }
@@ -1139,7 +1140,8 @@ async function preparePdfExport(doc,{selection,mode}){
    finally{closePdfProgress(sendController);}
   };
   const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
-  showPreparedPdf();
+  // A phone offers saving and sharing; elsewhere the file is simply saved.
+  if(onPhone())showPreparedPdf();else await deliver('save');
  }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
  finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
 }

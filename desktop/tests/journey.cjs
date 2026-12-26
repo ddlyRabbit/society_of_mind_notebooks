@@ -2,6 +2,8 @@
 // node tests/journey.cjs seed|kept|handwriting|meeting|offline … on the installed app.
 // PROFILE keeps the notes between runs; AUDIO is the recording to import.
 const {_electron:electron}=require('playwright-core'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+// A computer with less than 12 GB of memory records and transcribes, and says so.
+const notes=(Number(process.env.SOM_TEST_MEMORY)||require('node:os').totalmem())>=12e9;
 const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=process.argv.slice(2),memo=path.join(profile,'journey-seed.json');
 (async()=>{
  fs.mkdirSync(profile,{recursive:true});
@@ -23,13 +25,14 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='speech')await J.speechArrives(page);
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const left=fs.readdirSync(path.join(profile,'meeting-models-v1'));J.log('  on the disk:',left.join(' '));assert.ok(!left.some(f=>/gguf|trocr|handwriting|gemma|qwen/i.test(f)));assert.ok(left.some(f=>/whisper/.test(f)));});
    else if(step==='local-ai-on')await J.localAIOn(page);
+   else if(step==='install')await J.installAI(page);
    else if(step==='handwriting')await J.handwriting(page,{elsewhere:true});
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
-   else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);});
+   else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{notes});
    // The microphone hears the sound file, once from its start.
    else if(step==='record'||step==='record-again')await J.meeting(page,async page=>{
      const bar=page.locator('.meeting-bar').first();await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();J.log('  recording');await page.waitForTimeout(1000*Number(process.env.SECONDS||48));await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();
-    },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet'});
+    },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet',notes});
    else if(step==='reopen'){await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.reopened(page);}
    else throw Error('Unknown step '+step);
   }

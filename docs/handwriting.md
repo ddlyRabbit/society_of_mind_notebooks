@@ -1,7 +1,7 @@
 # Handwriting to text
 
 - **Android and iPhone:** Gemma 4 E4B, the model that also writes meeting notes. The page is split into lines (`web/page-cleanup.mjs`), each line's ink alone is drawn as a small picture, and the model copies it. PDF pages, typed text and photos are never part of the picture. `web/src/phone-gemma.js` holds the request, `GemmaNative.java` + `GemmaEngine.kt` and `GemmaNative.swift` run it through Google's LiteRT-LM on the graphics processor, or on the CPU where that fails.
-- **Ubuntu and browsers:** TrOCR, unchanged (`web/trocr.mjs`). English only.
+- **Computers:** Gemma 4 E4B with its picture part (560 MB), on a graphics card or without one, in the background. Browsers have no reader.
 - A drawing, an equation or a line that cannot be read stays ink. Converted lines keep the pen's colour and place, and Undo brings the ink back.
 - Text converted by an earlier version is ordinary text in the notebook. It does not depend on any reader.
 

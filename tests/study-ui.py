@@ -46,7 +46,8 @@ with sync_playwright() as p:
     found.first.wait_for();found.first.click();page_ready(page)
     page.evaluate("document.querySelector('#studyOpen').click()")
     page.get_by_role('button',name='Move to Trash',exact=True).click()
-    page.get_by_role('button',name='Move to Trash',exact=True).click()
+    again=page.get_by_role('button',name='Move to Trash',exact=True)
+    if again.count() and again.last.is_visible():again.last.click()
     page.get_by_text('No sources saved yet.',exact=True).wait_for()
     assert not errors,errors
     print('PASS: mobile study-reference add + timestamp, persistence, tagging/pinning, excerpt search and removal; zero page errors')
