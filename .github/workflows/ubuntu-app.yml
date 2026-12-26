@@ -123,8 +123,10 @@ jobs:
       - name: The same without any internet
         if: ${{ !cancelled() }}
         run: |
-          sudo --preserve-env=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO unshare -n -- sudo -u "$USER" --preserve-env=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO env "PATH=$PATH" HOME="$HOME" bash -c \
-            "cd desktop && ! curl -sm 5 https://github.com >/dev/null && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs reopen handwriting-again"
+          # A network of its own with nothing in it but the computer itself.
+          keep=SOM_DESKTOP_EXECUTABLE,PROFILE,SHOTS,AUDIO
+          printf '%s\n' 'cd desktop' 'if curl -sm 5 https://github.com >/dev/null; then echo still online; exit 1; fi' "xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs reopen handwriting-again" > /tmp/offline.sh
+          sudo --preserve-env=$keep unshare -n -- sh -c "ip link set lo up; exec sudo -u '$USER' --preserve-env=$keep env 'PATH=$PATH' 'HOME=$HOME' bash -e /tmp/offline.sh"
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: ubuntu-journey, path: /home/runner/shots}
