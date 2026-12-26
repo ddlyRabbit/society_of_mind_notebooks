@@ -37,7 +37,7 @@ const NOTHING='NONE';
 /** What Gemma is asked for one picture of handwriting. */
 export function readingRequest(language='en-US',{lines=false}={}){
  const name=NAMES[String(language).split('-')[0].toLowerCase()];
- return {system:'You copy handwriting into text. Write exactly the words in the picture, '+(lines?'line by line':'on one line')+', with the same spelling, numbers and punctuation. Do not correct, translate, complete or explain anything. If the picture is a drawing, a diagram, an equation, or cannot be read, answer '+NOTHING+'.',
+ return {system:'You copy handwriting into text. Write exactly the words in the picture, '+(lines?'line by line':'on one line')+', with the same spelling, numbers and punctuation. Do not correct, translate, complete or explain anything. If the picture holds no written words, only a drawing, a diagram or an equation, or the words cannot be read, answer '+NOTHING+'. Never name or describe a drawing.',
   user:'Copy the handwriting.'+(name?' It is probably in '+name+'.':''),
   regex:lines?'[^\\x00-\\x09\\x0b-\\x1f<>{}\\[\\]\\\\]{1,2000}':'[^\\x00-\\x1f<>{}\\[\\]\\\\]{1,160}'};
 }
