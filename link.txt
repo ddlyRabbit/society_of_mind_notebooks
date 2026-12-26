@@ -1,0 +1,59 @@
+pass passes a PDF on, whole
+pass keeps its name and size
+pass an arXiv page leads to its PDF
+pass follows a redirect
+pass the sign-in is never sent to the other site
+pass refuses http://paper.org/a.pdf: 400 Only public https links work.
+pass refuses https://10.0.0.1/a: 400 Only public https links work.
+pass refuses https://2130706433/: 400 Only public https links work.
+pass refuses https://[::1]/: 400 Only public https links work.
+pass refuses https://localhost/: 400 Only public https links work.
+pass refuses https://x.internal/: 400 Only public https links work.
+pass refuses https://paper.org:8443/: 400 Only public https links work.
+pass refuses https://a:b@paper.org/: 400 Only public https links work.
+pass refuses file:///etc/passwd: 400 Only public https links work.
+pass refuses nonsense: 400 That isn’t a web address.
+pass refuses https://inside.org/a.pdf: 400 Only public https links work.
+pass refuses https://mixed.org/a.pdf: 400 Only public https links work.
+pass refuses https://six.org/a.pdf: 400 Only public https links work.
+pass refuses https://gone.org/a.pdf: 404 That site doesn’t exist.
+pass refuses https://paper.org/in: 400 Only public https links work.
+pass refuses https://paper.org/ip: 400 Only public https links work.
+pass refuses https://paper.org/down: 400 Only public https links work.
+pass refuses https://paper.org/loop: 502 That link goes round in circles.
+pass refuses https://paper.org/page: 415 That link isn’t a PDF. The installed app can save web pages.
+pass refuses https://paper.org/big: 413 That PDF is over 100 MB. Download it yourself, then press Import PDF.
+pass refuses https://paper.org/no: 502 That site said no (403). Download it yourself, then press Import PDF.
+pass refuses https://paper.org/missing: 502 That site didn’t answer. Download it yourself, then press Import PDF.
+pass never opens an inside address
+pass needs a sign-in
+pass refuses a pass made for another app
+pass refuses a pass that ran out
+pass refuses other sites and odd requests
+pass stops a file that never ends at 99 MB
+pass twenty links in ten minutes, then a pause
+pass for that person only
+pass 8.8.8.8 is public
+pass 172.16.0.1 is private
+pass 172.32.0.1 is public
+pass 100.64.0.1 is private
+pass 0.0.0.0 is private
+pass 224.0.0.1 is private
+pass 2606:4700::1 is public
+pass ::1 is private
+pass fe80::1 is private
+pass fc00::1 is private
+pass ::ffff:10.0.0.1 is private
+pass 2001:db8::1 is private
+pass 2002:a00:1:: is private
+pass 2001:4860:4860::8888 is public
+pass 2a00:1450::1 is public
+pass 64:ff9b::a00:1 is private
+0 failures
+pass https://arxiv.org/abs/2612.30434 200 41695184 bytes %PDF-1.7 attachment; filename*=UTF-8''2612.30434v1.pdf
+pass https://arxiv.org/pdf/2612.30434 200 41695184 bytes %PDF-1.7 attachment; filename*=UTF-8''2612.30434v1.pdf
+pass https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf 200 13264 bytes %PDF-1.4 attachment; filename*=UTF-8''dummy.pdf
+pass https://arxiv.org/ 415 {"error":"That link isn’t a PDF. The installed app can save web pages."}
+pass https://localtest.me/a.pdf 400 {"error":"Only public https links work."}
+pass https://no-such-name-for-notebooks.org/a.pdf 404 {"error":"That site doesn’t exist."}
+0 failures

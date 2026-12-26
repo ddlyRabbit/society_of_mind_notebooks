@@ -1,0 +1,30 @@
+pass / 200 is the committed page
+pass / from this machine: month $0.99, once $14.99, cache private, no-cache, no-transform, seen from a701e8288d8f55d0-IAD
+pass /features 200 is the committed page
+pass /how-it-works 200 is the committed page
+pass /privacy 200 is the committed page
+pass /pricing 200 is the committed page
+pass /pricing from this machine: once $14.99, month $0.99, cache private, no-cache, no-transform, seen from a701e82d0e3b55d0-IAD
+pass /download 200 is the committed page
+pass /terms 200 is the committed page
+pass /community 200 is the committed page
+pass /privacy-policy 200 is the committed page
+pass the community answers 200 
+pass the link server answers 405 {"error":"Use the web app."}
+pass the link server answers 401 {"error":"Sign in again."}
+pass the link server answers 403 {"error":"Use the web app."}
+pass a missing page answers 404
+pass 358 of 358 files are exactly the committed ones
+pass /app/ 200
+info app policy default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+pass ubuntu download 200, 115.1 MB, checksum matches the page
+pass home has no errors 
+info home talks to notebooks.societyofmind.co
+pass film-link plays
+pass film-meeting plays
+pass film-sync plays
+pass the web app’s sign-in button is ready, so Google’s script loaded
+pass the web app has no errors 
+info app talks to notebooks.societyofmind.co,accounts.google.com
+pass Google shows its sign-in page: Sign in with Google Sign in to continue to societyofmind.co Email or phone Forgot email? Before using this app, you can review societyofmind.co’s Privacy Policy and Terms of Service. Next Afrikaans azərbaycan bosanski català Čeština Cymraeg Dansk Deutsch eesti English (United Kingdom) English (Unite
+0 failures
