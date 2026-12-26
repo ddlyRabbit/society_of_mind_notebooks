@@ -3,7 +3,7 @@
 # free Apple account. Connect the device by cable and run:
 #   bash scripts/install-on-iphone.sh
 # It changes nothing on the Mac outside this folder, except that Xcode makes the
-# free signing certificate it needs. docs/test-on-iphone.md has the whole story.
+# free signing certificate it needs. docs/test-on-apple-devices.md has the whole story.
 # With --unsigned it only builds, which is what our checks do.
 set -euo pipefail
 cd "$(dirname "$0")/.."

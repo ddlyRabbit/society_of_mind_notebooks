@@ -29,19 +29,24 @@ Device Management**, tap your Apple Account, then **Trust**.
 
 ## What to try
 
-1. **Transcription download:** stay on Wi-Fi. The app fetches it by itself (575 MB). See Account, Local AI.
-2. **Handwriting:** in Account, Local AI, download Gemma (3.7 GB, needs a device with 8 GB of memory). Write three lines, select them and choose handwriting to text.
-3. **A meeting:** record two minutes with someone, lock the phone for part of it, stop, and choose Create notes. Check the transcript and the summary.
-4. **No internet:** turn on Airplane Mode and do 2 and 3 again.
-5. **Which chip:** open Account, Local AI and read "How fast it runs here". It says graphics chip or processor for each job, and how long each took. Send a picture of that.
-6. **Local AI off and on:** the models go away and transcription stays.
+1. **Transcription:** stay on Wi-Fi. In the list of notebooks, under Local AI, it should say
+   Getting transcription ready, then Transcription is ready, with nothing pressed (575 MB).
+2. **Handwriting:** write two or three lines, then **Draw**, **Ink to text**. The first time it
+   asks to download Gemma 4 (3.7 GB, needs a device with 8 GB of memory).
+3. **A meeting:** **Insert**, **Add meeting**, Record for two minutes, lock the device for part
+   of it, then Stop. A transcript should appear, then a summary.
+4. **Which chip:** under Local AI open **How fast it runs here** and take a screenshot. It says
+   which chip did each job, and how fast.
+5. **Google Drive:** press Google Drive in the list of notebooks and sign in. It should say
+   Synced, and the same notebooks should open on your other devices.
+6. **No internet:** in Airplane Mode, close and open the app, and do 2 again.
+7. **Local AI off and on:** the models go and transcription stays.
 
 On an iPhone or iPad with less than 8 GB, step 2 shows a message instead, and the
 summary is made by copying the transcript into ChatGPT or Claude.
 
 ## Different from the real app
 
-- No purchases.
 - Google Drive appears once the test copy has its own Google client. See google-iphone.md.
 
 ## Not tested yet
@@ -53,10 +58,12 @@ the command builds without it and says so.
 
 ## The Mac app
 
-It can be built and opened on your own Mac without any Apple account:
+It can be built and opened on your own Mac without any Apple account. It needs Apple
+silicon, and 12 GB of memory for Gemma. With the Google desktop client file that you made
+for Ubuntu, Google Drive works too:
 
 ```
-bash scripts/build-notebooks-macos.sh unsigned && open macos/dist/Notebooks.app
+bash scripts/install-mac-test.sh ~/Downloads/<the client file>.json
 ```
 
-This needs a Mac with Apple silicon.
+It installs **Notebooks Test** and opens it. Try the same steps.

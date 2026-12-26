@@ -4,7 +4,7 @@ name: Mac app
 # signature and Apple's notarization need the owner's account.
 on:
   pull_request:
-    paths: ['desktop/**', 'web/src/**', 'android/app/src/main/cpp/speech/speech-engine.*', 'native/qwen-apple/*.cpp', 'tests/journey.cjs', '.github/workflows/mac-app.yml']
+    paths: ['desktop/**', 'web/src/**', 'android/app/src/main/cpp/speech/speech-engine.*', 'native/qwen-apple/*.cpp', 'tests/journey.cjs', 'scripts/install-mac-test.sh', '.github/workflows/mac-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -74,6 +74,10 @@ jobs:
         timeout-minutes: 20
         if: ${{ !cancelled() }}
         run: cp ../tests/fixtures/web-meetings.json /tmp/web-drive.json && DRIVE=/tmp/web-drive.json node tests/journey.cjs drive web-meetings
+      - name: The one command that puts a test copy on the owner's Mac
+        timeout-minutes: 15
+        if: ${{ !cancelled() }}
+        run: NOTEBOOKS_ENGINES=built NOTEBOOKS_ONLY_BUILD=yes bash ../scripts/install-mac-test.sh && plutil -p "dist/mac-arm64/Notebooks Test.app/Contents/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleName'
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: mac-journey, path: /tmp/shots}
