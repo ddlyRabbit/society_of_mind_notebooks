@@ -189,6 +189,7 @@ async function searchNavigate(docId,pageId,boxes,scope){
 const sectionPanels=new Map();
 function stopSectionPanel(id=null){
  for(const [key,old] of [...sectionPanels]){if(id!==null&&key!==id)continue;sectionPanels.delete(key);old.controller.abort();try{old.cleanup?.();}catch(e){report(e);}old.inkListeners.clear();old.changeListeners.clear();continuous.setInset('section:'+key,null,null);}
+ if(!document.querySelector('.meeting-bar .meeting-live'))document.body.classList.remove('meeting-in-view');
 }
 let meetingAuthorityEpoch=0,processingScanGeneration=0,processingScanning=false,processingScanPending=false;const processingJournals=new Map();
 function invalidateMeeting(reason,docId=null){processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
