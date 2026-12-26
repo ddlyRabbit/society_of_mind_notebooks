@@ -1,5 +1,14 @@
-page.evaluate: TypeError: Cannot read properties of undefined (reading 'id')
-    at eval (eval at evaluate (:291:30), <anonymous>:12:30)
-    at async <anonymous>:317:30
-    at Object.seed (/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/lib.cjs:6:23)
-    at /home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-tools/capture/desktop.cjs:10:73
+03:34:29 seeded {
+  bike: 'e3095dbc-85af-4d4c-b4ce-5415ec547a33',
+  books: '4a078c19-e447-4b1c-b585-533e8ce667cb',
+  star: '51043485-4e6b-4d83-866a-f1b4d3f7b68d',
+  bread: 'c561f558-eff4-4d81-9305-71bd07406b53',
+  read: 'e1b63684-d440-44f9-886e-7de624a1f82e',
+  telescope: 'd0afda9f-6014-4953-866e-e05aa52a667c',
+  pdf: 'b8a6b579-cb13-45cf-99fb-70b90181061a'
+}
+03:34:33 top 4921 5678
+03:34:33 canvas { x: 0, y: -989, width: 1265, height: 1789 }
+03:34:33 canvas { x: 0, y: 70, width: 1265, height: 1789 }
+03:36:41 film film-write 362 124190
+03:37:14 film film-scroll 220 961111
