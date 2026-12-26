@@ -19,6 +19,9 @@ until it is turned off; turn it back on afterwards.
 3. **A short meeting.** Insert, Add meeting. Press Record,
    talk for about a minute and say who will do what by when, then Stop. The screen may
    be off while it records. A transcript should appear, then a summary.
+   Then, in the list of notebooks under Local AI, open **How fast it runs here**. It says
+   which chip transcribed and how fast. A screenshot of it is the one thing no test here
+   can show. "Uses the processor" is fine too: the app picks the faster one.
 4. **Google Drive.** In the list of notebooks press Google Drive and sign in. It should
    say Saved in Google Drive, then Synced. Record another half a minute: a folder in
    your Drive gets new files.
@@ -30,7 +33,7 @@ until it is turned off; turn it back on afterwards.
    Record and Copy transcript. Check that the phone's free storage grew. Turning it on
    again downloads Gemma 4 once more; that part is optional.
 
-What to report: the phone's model, Android version and memory (Settings, About phone);
+What to report: the screenshot of How fast it runs here; the phone's model, Android version and memory (Settings, About phone);
 for each of the six steps, worked or what happened instead; and roughly how long the
 whole run took. A screenshot helps for anything that went wrong.
 
@@ -52,9 +55,11 @@ anything off or removing the app there.
    the pen should leave ink. Try the eraser and undo.
 4. **Layout.** Turn the tablet between upright and sideways, on a page and in the list of
    notebooks. Nothing should be cut off or overlap.
-5. **Handwriting to text.** With 12 or 16 GB, turn those lines into text. It downloads
+5. **Its own chip.** Record half a minute, then take a screenshot of **How fast it runs
+   here**. This tablet has another graphics chip than the phone.
+6. **Handwriting to text.** With 12 or 16 GB, turn those lines into text. It downloads
    Gemma 4 once. With 8 GB, check that the message is clear.
-6. **Back to the phone.** Wait for Synced on the tablet, then sync the phone. The new
+7. **Back to the phone.** Wait for Synced on the tablet, then sync the phone. The new
    lines should appear there.
 
 Report the same way: model, Android version, memory, and what happened at each step.

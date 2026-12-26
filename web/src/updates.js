@@ -2,7 +2,7 @@
 // direct Android native build. Never put a GitHub or cloud credential here.
 export function createUpdateClient(cap=globalThis.Capacitor) {
  const platform=cap?.getPlatform?.()||'web';
- const desktop=['windows','linux'].includes(platform)?cap?.Plugins?.DesktopUpdateNative:null;
+ const desktop=['windows','linux','macos'].includes(platform)?cap?.Plugins?.DesktopUpdateNative:null;
  if(desktop)return {platform,check:()=>desktop.check(),download:()=>desktop.download(),install:()=>desktop.install()};
  const android=platform==='android'?cap?.Plugins?.UpdateNative:null;
  const ios=['ios','macos'].includes(platform)?cap?.Plugins?.WorkspaceNative:null;
