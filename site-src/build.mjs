@@ -32,7 +32,7 @@ const show=(name,alt,steps,first=false)=>{const f=film(name,alt,'win',first);if(
 const films=JSON.parse(read('films.json'));
 // "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
 const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
-const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
+const nav=[['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
 const open=facts.community?[['community','Community']]:[];
 delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
 // What syncs today, in one sentence, from what the released apps really do.
@@ -79,11 +79,13 @@ const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PR
 const T={legal,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','features','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));
+for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
 fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
+// The features page became part of the home page.
+fs.writeFileSync(path.join(out,'_redirects'),'/features / 301\n');
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
@@ -119,7 +121,7 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-${['/app/','/features','/how-it-works','/privacy','/download',...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
+${['/app/','/how-it-works','/privacy','/download',...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
   Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
 `).join('')}${facts.community?`/${commName}
   Cache-Control: public, max-age=31536000, immutable

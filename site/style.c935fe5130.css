@@ -6,11 +6,11 @@
 --bg:light-dark(#F1DAC3,#131419);--card:light-dark(#FFE5C8,#1C1E26);--ink:light-dark(#1C1E2A,#EDD7C3);--soft:light-dark(#45474F,#CCBDB0);--rule:light-dark(#e3c7ac,#20222b);--edge:light-dark(#d9bb9d,#34353F);
 --link:light-dark(#4D418D,#B29FC8);--btn:light-dark(#4E418E,#514491);--on:#FFF2E4;
 --night:light-dark(#2A2057,#1b1638);--night2:light-dark(#3A2E74,#282150);--moon:#F6E3C9;--nsoft:#cfc2dd;--mark:#FFD75E;--amber:light-dark(#7f4700,#e8b064);
---paper:#fffdf8;--row:40px;--pad:max(5vw,18px)}
+--dot:light-dark(#dcbf9f,#2b2e3a);--paper:#fffdf8;--row:40px;--pad:max(5vw,18px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html{scroll-padding-top:84px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:radial-gradient(circle,var(--dot) 1px,transparent 1.5px) center 66px/28px 28px var(--bg);color:var(--ink);font:400 17px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Familjen Grotesk",system-ui,sans-serif;font-weight:650;letter-spacing:-.022em;line-height:1.06;margin:0;text-wrap:balance}
 h1{font-size:clamp(40px,6.2vw,84px);letter-spacing:-.035em;line-height:.98}
 h2{font-size:clamp(32px,4.3vw,58px);letter-spacing:-.03em}
@@ -37,9 +37,8 @@ header.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--b
 .top nav a[aria-current=page]:not(.btn){text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:7px}
 .top .btn{min-height:44px;padding:10px 17px;font-size:16px;border-radius:12px;margin-left:8px}
 #menu{display:none}
-.sheet{position:relative;overflow:hidden;}
-/* Every page starts on the same dotted paper, which fades into the page below it. */
-.sheet::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,light-dark(#dcc3a8,#30333f) .9px,transparent 1.4px) center top/28px 28px;-webkit-mask-image:linear-gradient(#000 50%,transparent 97%);mask-image:linear-gradient(#000 50%,transparent 97%);pointer-events:none}
+.sheet{position:relative;overflow:hidden}
+/* The site is one sheet of dotted paper. It runs on under every plain section, and the coloured ones lie on top. */
 .hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:clamp(12px,3vw,56px);align-items:center;min-height:min(780px,calc(100svh - 66px));padding-block:calc(var(--row)*1.2) calc(var(--row)*1.5)}
 .hero .say{display:grid;gap:26px;position:relative;z-index:2}
 .hero .art{aspect-ratio:1/1.02;width:min(100%,calc(100svh - 170px));justify-self:end}
