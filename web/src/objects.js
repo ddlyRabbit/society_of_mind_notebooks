@@ -1,6 +1,6 @@
 import {projectPageCleanup} from './page-cleanup.js';
 import {sha256} from './library.js';
-import {parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
+import {listMark,parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
 import {openCamera} from './camera.js';
 import {ObjectHistory} from './object-history.js';
 import {MAX_AUDIO_BYTES,MAX_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
@@ -157,7 +157,7 @@ export function captionLayout(ctx,o,width,height){
 const todoBox=r=>({x:r.x-r.size*1.28,y:r.top+r.size*.2,s:r.size*.92});
 function drawMark(ctx,r,x,y,color){
  const m=r.mark,s=r.size;ctx.save();ctx.fillStyle=ctx.strokeStyle=color;
- if(m.list==='number'){font(ctx,r.styled,s);ctx.textAlign='right';ctx.fillText(m.n+'.',x+r.x-s*.4,y+r.top+s*.17);}
+ if(m.list==='number'){font(ctx,r.styled,s);ctx.textAlign='right';ctx.fillText(listMark(m.n,m.depth),x+r.x-s*.4,y+r.top+s*.17);}
  else if(m.list==='bullet'){ctx.beginPath();ctx.arc(x+r.x-s*.8,y+r.top+s*.68,s*.14,0,7);ctx.lineWidth=s*.07;if(m.depth%2)ctx.stroke();else ctx.fill();}
  else{const b=todoBox(r);ctx.lineWidth=Math.max(1,s*.08);ctx.lineJoin=ctx.lineCap='round';ctx.beginPath();ctx.roundRect(x+b.x,y+b.y,b.s,b.s,s*.16);if(m.done){ctx.fillStyle=ctx.strokeStyle='#4d418d';ctx.fill();ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=s*.12;ctx.beginPath();ctx.moveTo(x+b.x+b.s*.22,y+b.y+b.s*.52);ctx.lineTo(x+b.x+b.s*.43,y+b.y+b.s*.73);ctx.lineTo(x+b.x+b.s*.79,y+b.y+b.s*.29);}ctx.stroke();}
  ctx.restore();
@@ -428,13 +428,17 @@ export class ObjectEditor {
   const nodes=[...this.editing.lines.children];
   return numberLines(nodes.map(d=>({...this.lineStyle(d),n:Number(d.dataset.start)||1})));
  }
- renumber(){if(!this.editing||this.editing.object.table)return;const nodes=this.editing.lines.children;this.numbered().forEach((l,i)=>{if(l.list!=='number')return;nodes[i].dataset.mark=l.n+'.';if(!l.first)delete nodes[i].dataset.start;});}
+ renumber(){if(!this.editing||this.editing.object.table)return;const nodes=this.editing.lines.children;this.numbered().forEach((l,i)=>{if(l.list!=='number')return;nodes[i].dataset.mark=listMark(l.n,l.depth);if(!l.first)delete nodes[i].dataset.start;});}
  atLineStart(line){const s=getSelection();if(!s.isCollapsed||!s.rangeCount)return false;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);return !r.toString();}
+ pickedLines(){const s=getSelection();if(!s.rangeCount||s.isCollapsed)return [];const r=s.getRangeAt(0);return [...this.editing.lines.children].filter(n=>r.intersectsNode(n));}
  // Enter continues a list and an empty item ends it; Tab changes its level.
  lineKey(e){
   const line=this.currentLine();if(!line)return;const style=this.lineStyle(line),plain=()=>{e.preventDefault();this.styleLine(line);this.renumber();this.saveSoon();},depth=d=>{e.preventDefault();this.styleLine(line,{...style,depth:d});this.renumber();this.saveSoon();};
   if(e.key==='Enter'){if(style.list&&!line.textContent){if(style.depth)depth(style.depth-1);else plain();return;}setTimeout(()=>{const next=this.currentLine();if(!next||next===line)return;delete next.dataset.start;delete next.dataset.done;if(!next.textContent&&next.className)next.className='';this.renumber();});}
   else if(e.key==='Backspace'&&style.list&&this.atLineStart(line)){if(style.depth)depth(style.depth-1);else plain();}
+  else if(e.key==='Tab'&&this.pickedLines().length>1){
+   e.preventDefault();for(const n of this.pickedLines()){const s=this.lineStyle(n);if(s.list)this.styleLine(n,{...s,depth:clamp(s.depth+(e.shiftKey?-1:1),0,MAX_DEPTH)});}this.renumber();this.saveSoon();
+  }
   else if(e.key==='Tab'){if(style.list)depth(clamp(style.depth+(e.shiftKey?-1:1),0,MAX_DEPTH));else{e.preventDefault();if(!e.shiftKey)document.execCommand('insertText',false,'    ');}}
  }
  // Typing "- ", "1. " or "[] " at the start of a line begins a list.

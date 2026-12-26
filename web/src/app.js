@@ -282,7 +282,7 @@ async function mountSectionPanel(doc,section){
   if(!owns())return;
   const live=sectionsFor(updated).find(s=>s.id===section.id);if(!live)return;
   const selected=currentPage()?.id;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));session.signature=sectionSignature(live);
-  session.setRecords(live.records||{});scheduleSync();void refreshLibrary();
+  session.setRecords(live.records||{});updateContents();scheduleSync();void refreshLibrary();
  }
  const ctx={doc,section,records,signal:controller.signal,library,cloud,notify:toast,report,embedded,allowRecording:!embedded,allowLocalSpeech:!embedded,isUpdateRequired:meetingUpdateRequired,trackStorageSync:operation=>{if(updateRequired())throw Error('Update required before syncing.');releasePolicy.assertNew();return syncQueueUI.track(operation);},
   canWrite:()=>owns()&&current?.id===doc.id&&canEditWorkspace(),
@@ -779,7 +779,7 @@ $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.ta
 // When the tools no longer fit in one row they are grouped into three tabs.
 const bar=document.querySelector('.bar'),showTab=name=>{bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));};
 function fitBar(){bar.classList.remove('tabbed');bar.classList.toggle('tabbed',bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);}
-for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>showTab(b.dataset.show);}showTab('draw');
+for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{showTab(b.dataset.show);/* the Draw tab draws, also right after typing */if(b.dataset.show==='draw'&&tool==='objects'&&canEditWorkspace())selectTool('pen');};}showTab('draw');
 new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
 $('penKind').onchange=()=>selectTool($('penKind').value);
@@ -1072,7 +1072,7 @@ function pagesDialog(options={}){
    if(p.context&&(i===0||doc.pages[i-1].context?.dayId!==p.context.dayId||doc.pages[i-1].context?.topicId!==p.context.topicId))list.append(el('h3',p.context.dayTitle+(p.context.topicTitle?' · '+p.context.topicTitle:''),{class:'course-section-title'}));
    const row=el('div',undefined,{class:'page-row page-nav-row'}),go=button('',async()=>{close();await jumpToPageId(p.id);},'page-nav-go');
    const thumb=el('span',undefined,{class:'page-thumb'}),c=el('canvas',undefined,{'aria-hidden':'true'});c.width=1;c.height=1;c.hidden=true;thumb.append(c);
-   const label=el('span',(p.id===activeId?'✓ ':'')+'Page '+(i+1)+(p.template?' · '+p.template:'')+(p.outlineTitle?' · '+p.outlineTitle:''));go.append(thumb,label);go.setAttribute('aria-label','Page '+(i+1)+(p.outlineTitle?' · '+p.outlineTitle:''));row.append(go);items.push({host:thumb,canvas:c,index:i,active:false,running:false,task:null});
+   const label=el('span',(p.id===activeId?'✓ ':'')+'Page '+(i+1)+(doc.type==='notebook'&&p.template&&p.template!=='blank'?' · '+(PAPER_STYLES.find(([k])=>k===p.template)?.[1]||p.template):'')+(p.outlineTitle?' · '+p.outlineTitle:''));go.append(thumb,label);go.setAttribute('aria-label','Page '+(i+1)+(p.outlineTitle?' · '+p.outlineTitle:''));row.append(go);items.push({host:thumb,canvas:c,index:i,active:false,running:false,task:null});
    const controls=el('div',undefined,{class:'page-nav-actions'});
    const star=button(p.bookmarked?'★':'☆',async()=>{await meta(p,{bookmarked:!p.bookmarked});reopen();});star.setAttribute('aria-label',(p.bookmarked?'Remove bookmark from':'Bookmark')+' page '+(i+1));star.title=p.bookmarked?'Remove bookmark':'Bookmark';if(canEditWorkspace())controls.append(star);
    const title=button('Title',()=>{const name=input(p.outlineTitle||'');name.maxLength=180;modal('Outline heading',field('Heading',name),actions(button('Cancel',reopen),button('Save',async()=>{await meta(p,{outlineTitle:name.value.trim()||null});reopen();},'primary')));name.focus();});title.setAttribute('aria-label','Outline title for page '+(i+1));if(canEditWorkspace())controls.append(title);
@@ -1106,8 +1106,8 @@ $('paperStyle').onclick=()=>{if(!canEditWorkspace()||pendingOpen||!pencilReady||
 function exportPdfMenu(){
  if(!current||busy||pendingOpen)return;const doc=current,scope=select([['all','Whole document'],['current','Current page'],['selection','Selected pages']]),range=input('');range.placeholder='1, 3-5';const rangeField=field('Page numbers or ranges',range);rangeField.hidden=true;scope.onchange=()=>{rangeField.hidden=scope.value!=='selection';};
  const format=select([['flattened','Exactly as it looks here'],['editable','Notes editable in other PDF apps']]);
- modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),el('p','Your original stays as it is. Recordings are not included.',{class:'muted small'}),actions(button('Cancel',close),button('Prepare PDF',async()=>{
-  const selection=scope.value==='all'?null:scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value);await preparePdfExport(doc,{selection,mode:format.value});
+ modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button('Save PDF',async()=>{
+  const selection=scope.value==='all'?await usedPages(doc):scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value);await preparePdfExport(doc,{selection,mode:format.value});
  },'primary')));
 }
 async function authorizePdfExport(id,binding){
@@ -1125,7 +1125,7 @@ async function preparePdfExport(doc,{selection,mode}){
   abortIfNeeded(signal);await authorize();
   const output=await exportAnnotated(snapshot,bytes,ink,(i,n,info)=>{progress(info?.phase==='saving'?'Finalizing PDF…':'Preparing page '+i+' of '+n,i,n);},(d,o)=>sync.ensureAsset(d.id,o),{selection,mode,signal,authorize});
   bytes=null;abortIfNeeded(signal);await authorize();
-  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(selection?'-selected':'-annotated')+'.pdf';
+  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
   // Final explicit click supplies Web Share's transient activation even for
   // a long export. No external service or recipient is contacted automatically.
   pdfDialogOperation=null;preparedPdfExport={output,name,authorize,id:doc.id};
@@ -1147,6 +1147,14 @@ $('exportPDF').onclick=exportPdfMenu;
 // Everything in the library as one zip of PDFs, in the library's own folders.
 let exportJob=null;
 const exportStatus=text=>{const p=$('exportStatus');p.hidden=!text;p.textContent=text||'';$('exportAll').textContent=exportJob?'Stop export':'Export all';};
+/** Every page up to the last one in use. The empty page a notebook keeps ready is not exported. */
+async function usedPages(doc){
+ if(doc.type!=='notebook')return null;const used=new Set((await ink.pageIds(inkDocumentId(doc))).map(String));for(const o of doc.objects||[])used.add(o.pageId);
+ for(const s of sectionsFor(doc))if(Object.values(s.records||{}).some(r=>Object.keys(r||{}).length))for(const id of [s.pageIds[0],blockSpot(doc,s)?.pageId])used.add(id);
+ let last=doc.pages.length;while(last>1&&!used.has(doc.pages[last-1].id))last--;return last===doc.pages.length?null:Array.from({length:last},(_,i)=>i+1);
+}
+/** Roughly how large the zip becomes: PDFs and pictures as stored, about 60 KB for a written page. */
+const exportEstimate=list=>list.reduce((n,d)=>n+(d.type==='pdf'?Number(d.size)||0:d.pages.length*6e4)+(d.objects||[]).reduce((m,o)=>m+(Number(o.assetSize||o.bytes)||0),0),0);
 async function exportLibrary(){
  if(exportJob){exportJob.abort();return;}const controller=exportJob=new AbortController(),{signal}=controller;exportStatus('Preparing…');
  try{
@@ -1157,10 +1165,11 @@ async function exportLibrary(){
   const render=async({id})=>{
    const d=await check(id);let bytes=null;
    if(d.type==='pdf'){bytes=await library.bytes(id)||await file(d);if(!d.objects?.length&&!(await ink.pageIds(inkDocumentId(d))).length&&!sectionsFor(d).some(s=>Object.keys(s.records||{}).length))return bytes;}
-   return exportAnnotated(d,bytes,ink,()=>{},(doc,o)=>sync.ensureAsset(doc.id,o),{mode:'flattened',signal,authorize:()=>check(id)});
+   return exportAnnotated(d,bytes,ink,()=>{},(doc,o)=>sync.ensureAsset(doc.id,o),{selection:await usedPages(d),mode:'flattened',signal,authorize:()=>check(id)});
   };
+  const about='About '+sizeText(Math.max(1e6,exportEstimate(list)));exportStatus(about);
   const now=new Date(),day=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
-  const r=await exportEverything({docs:list,folderName:d=>folderUI.folderFor(d)||null,render,original:async d=>d.type==='pdf'?await library.bytes(d.id):null,native,signal,name:'Notebooks '+day+'.zip',onProgress:(n,total,title)=>exportStatus(n<total?n+1+' of '+total+' · '+title:'Choose where to save the zip…')});
+  const r=await exportEverything({docs:list,folderName:d=>folderUI.folderFor(d)||null,render,original:async d=>d.type==='pdf'?await library.bytes(d.id):null,native,signal,name:'Notebooks '+day+'.zip',onProgress:(n,total,title)=>exportStatus(n<total?about+' · '+(n+1)+' of '+total+' · '+title:'Choose where to save the zip…')});
   exportJob=null;const names=a=>a.slice(0,4).join(', ')+(a.length>4?' and '+(a.length-4)+' more':''),notes=[];
   if(r.unmarked.length)notes.push('Without your marks: '+names(r.unmarked)+'.');if(r.failed.length)notes.push('Could not export: '+names(r.failed)+'.');if(locked.length)notes.push(locked.length+' locked, left out.');
   exportStatus(r.cancelled?'Export cancelled.':['Exported '+r.count+(r.count===1?' document.':' documents.'),...notes].join(' '));
