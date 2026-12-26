@@ -11,7 +11,9 @@ class Engine final {
   std::atomic<bool> cancelled_{false};
   int threads_;
   bool gpu_;
+  int graphics_index_ = 0;
   std::string model_path_;
+  std::string gpu_name_;
   void load_model();
 public:
   Engine(const std::string& path, const std::string& vadPath, int threads, bool request_gpu);
@@ -23,6 +25,9 @@ public:
   void cancel() { cancelled_.store(true); }
   bool cancelled() const { return cancelled_.load(); }
   bool gpu_requested() const { return gpu_; }
+  // Loads the model now, on the graphics chip or not at all.
+  void require_gpu();
+  std::string gpu_name() const { return gpu_name_; }
 };
 bool gpu_compiled();
 }

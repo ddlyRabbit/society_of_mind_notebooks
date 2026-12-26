@@ -1,8 +1,8 @@
 // Private on-device TrOCR recognizer for PDF handwriting cleanup. A clear first
 // reading is used as is; otherwise the line is read twice more with a slightly
 // thicker and thinner pen and the most confident reading wins.
-import {modelReady,loadAssets,ASSETS,DOWNLOAD_SIZE} from "./trocr-assets.mjs";
-export {modelReady,DOWNLOAD_SIZE};
+import {modelReady,downloadReader,loadAssets,ASSETS,DOWNLOAD_SIZE} from "./trocr-assets.mjs";
+export {modelReady,downloadReader,DOWNLOAD_SIZE};
 export const ENGINE="trocr-local";
 // Mean token probability: "sure" skips the extra readings, "floor" is the least
 // accepted. Favors converting text over leaving ink (see HANDWRITING_OCR.md).

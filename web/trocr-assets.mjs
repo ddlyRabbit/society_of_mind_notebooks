@@ -44,6 +44,13 @@ export async function modelReady(assets=ASSETS){
  if(!globalThis.caches||!crypto.subtle)return false;
  return (await Promise.all(assets.map(cached))).every(Boolean);
 }
+/** Desktop only: fetch the files without holding them in the page. */
+export async function downloadReader({signal,progress=()=>{}}={}){
+ const host=desktop();if(!host?.installHandwriting)throw Error("The handwriting reader is not available here.");
+ const requestId=crypto.randomUUID(),stop=()=>{host.cancel({requestId}).catch(()=>{});},listener=await host.addListener('modelProgress',e=>{if(e?.requestId===requestId)progress(e.loaded,e.total);});
+ abort(signal);signal?.addEventListener('abort',stop,{once:true});
+ try{const r=await host.installHandwriting({requestId,consent:true});abort(signal);if(r?.ready!==true)throw Error("The handwriting reader could not be downloaded.");}finally{signal?.removeEventListener('abort',stop);await listener?.remove?.();}
+}
 export async function loadAssets({assets=ASSETS,allowDownload=false,signal,progress=()=>{}}={}){
  const host=desktop();if(host)return desktopAssets(host,{assets,allowDownload,signal,progress});
  if(!globalThis.caches||!crypto.subtle)throw Error("This browser does not support private local recognition.");

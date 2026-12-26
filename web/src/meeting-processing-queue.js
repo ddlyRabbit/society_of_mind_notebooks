@@ -11,6 +11,7 @@ import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,composeBlocks,translateText,summarizeTe
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {activeCapture} from './meeting-capture.js';
 import {stayAwake} from './stay-awake.js';
+import {logWork,noteTextBackend,lastTextBackend} from './speed-log.js';
 import {phraseClips,meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
 
 const stopError=()=>new DOMException('Local meeting processing cancelled','AbortError');
@@ -70,13 +71,17 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
  }
  // One readable transcript in the user's language, then a summary of exactly
  // that text. Each paragraph is saved as soon as it is ready.
- async function writeNotes(job,records,session,signal){
+ async function writeNotes(job,records,session,signal,writes=true){
   const id=job.recordingId,language=getLanguage(),blocks=composeBlocks(sortedRecords(records,TRANSCRIPT,id),language),saved=()=>sortedRecords(records,TRANSCRIPT_BLOCKS,id);
   const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&old?.schema===SUMMARY_SCHEMA)return;
+  // Without the notes model the transcript is kept in the words that were heard.
+  if(!writes){for(const [index,b] of blocks.entries()){const key=chunkId(id,index);if(!records[TRANSCRIPT_BLOCKS]?.[key])await putGenerated(job,TRANSCRIPT_BLOCKS,key,{recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(b.source,6000),language:b.translate?b.spoken:language,...(b.translate?{untranslated:true}:{})});}return;}
   await withText({signal},async generate=>{
    const texts=[];
    for(const [index,b] of blocks.entries()){
-    const key=chunkId(id,index),existing=records[TRANSCRIPT_BLOCKS]?.[key];if(existing){texts.push(existing.text);continue;}
+    const key=chunkId(id,index),existing=records[TRANSCRIPT_BLOCKS]?.[key];// A device without the notes model may have left a part untranslated.
+    if(existing&&existing.untranslated&&!existing.edited&&b.translate)try{emit(job,{stage:'Translating',completed:index,total:blocks.length});const {untranslated:_,...rest}=existing,text=normalizeText(await translateText(b.source,language,generate),6000);await put(job,TRANSCRIPT_BLOCKS,key,{...rest,text,language,translatedFrom:b.spoken},existing);texts.push(text);continue;}catch(e){signalCheck(signal);await guard(job);}
+    if(existing){texts.push(existing.text);continue;}
     let text=b.source,untranslated=false;
     if(b.translate){emit(job,{stage:'Translating',completed:index,total:blocks.length});try{text=await translateText(b.source,language,generate);}catch(e){signalCheck(signal);await guard(job);untranslated=true;}}
     await putGenerated(job,TRANSCRIPT_BLOCKS,key,{recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(text,6000),language:untranslated?b.spoken:language,...(b.translate&&!untranslated?{translatedFrom:b.spoken}:{}),...(untranslated?{untranslated:true}:{})});texts.push(text);
@@ -114,6 +119,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    const windows=meetingWindowPlans(job.recordingId,chunks,records[TRANSCRIPT_STATE],records[TRANSCRIPT]);let completed=chunks.filter(c=>records[TRANSCRIPT_STATE]?.[chunkId(job.recordingId,c.index)]?.complete).length;
    async function loadClip(rec){await audioContext();let bytes=await storage.read(audioScope,job.recordingId,rec.index);if(!bytes&&recordingAudio.binding&&session.syncAudio){bytes=await cloud.read(job.recordingId,rec);await audioContext();if(bytes)await storage.put(audioScope,job.recordingId,rec,bytes);}if(!bytes)throw Error('Audio clip is not available on this device');if(session.state==='interrupted'&&(bytes.byteLength!==rec.size||!rec.sha256||await sha256(bytes)!==rec.sha256))throw Error('A finalized partial audio clip failed integrity verification; existing transcript retained');return bytes;}
    let chosen=await resolveEngine(job,selector,selected,signal);speech=chosen.engine;await speech.resetSpeakers();
+   let heardMs=0,heardFor=0,heardOn='';const clock=()=>globalThis.performance?.now?.()??Date.now();
    let mixed=false; // once a recording switches language, treat every clip on its own
    for(const window of windows){
     const anchor=window.clips[0],id=chunkId(job.recordingId,anchor.index),fresh=await read(job);
@@ -126,9 +132,10 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      if(!Array.isArray(checkpoint.pendingSegments)){
       const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
       let part=0;const language=getLanguage(),byClip=()=>transcribeByClip(window,{language,load:loadClip,transcribe:async clip=>{await guard(job);const heard=await speech.transcribe(chosen.pack,clip,'auto');part+=(window.clips.length-part)*.3;emit(job,{stage:'Transcribing locally',completed:completed+part,total:chunks.length});return heard;}});
-      let data;try{data=mixed&&window.clips.length>1?await byClip():await speech.transcribe(chosen.pack,bytes,'auto');}
+      const asked=clock();let data;try{data=mixed&&window.clips.length>1?await byClip():await speech.transcribe(chosen.pack,bytes,'auto');}
       catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto');}
       if(!mixed&&needsClipLanguages(window,data,language)){mixed=true;data=await byClip();}
+      heardMs+=clock()-asked;heardOn=data.backend||heardOn;heardFor+=window.clips.reduce((n,c)=>n+(c.durationMs||0),0)/1000;
       await guard(job,true);const staged={...checkpoint,...stageWindowSegments(job.recordingId,window,data),pack:chosen.pack};await put(job,TRANSCRIPT_STATE,id,staged,checkpoint);checkpoint=staged;
      }
      // A durable bounded result packet is committed BEFORE visible segments.
@@ -150,8 +157,14 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
     }
    }
    // Release the speech engine/model before loading the separate Qwen model.
-   speech.stop();speech=null;await guard(job,true);const final=await read(job);
-   await writeNotes(job,final,session,signal);
+   speech.stop();speech=null;logWork('transcript',{ms:heardMs,backend:heardOn,amount:heardFor});await guard(job,true);const final=await read(job);
+   noteTextBackend('');const writing=clock();
+   try{await writeNotes(job,final,session,signal,ai.textAvailable!==false);if(lastTextBackend())logWork('summary',{ms:clock()-writing,backend:lastTextBackend()});}
+   catch(e){
+    // Local AI was turned off while this was being written: keep the transcript.
+    signalCheck(signal);if(ai.textAvailable===false)throw e;const now=await getAIStatus({signal});await guard(job,true);if(now.textAvailable!==false||now.textState!=='off')throw e;
+    await writeNotes(job,await read(job),session,signal,false);
+   }
    await setState(job,'complete');emit(job,{stage:'Complete'});
   }catch(e){
    // Revoked/locked jobs never write after cancellation. Existing running

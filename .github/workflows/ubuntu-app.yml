@@ -8,7 +8,7 @@ on:
     paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', '.github/workflows/ubuntu-app.yml']
   pull_request:
     branches: [main, 'dot/**']
-    paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', 'tests/journey.cjs', 'tests/fixtures/**', '.github/workflows/ubuntu-app.yml']
+    paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', 'android/app/src/main/cpp/speech/speech-engine.*', 'tests/journey.cjs', 'tests/fixtures/**', '.github/workflows/ubuntu-app.yml']
   workflow_dispatch:
     inputs:
       publish:
@@ -46,7 +46,7 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
       - name: Build the speech and notes engines
         if: steps.native.outputs.cache-hit != 'true'
         run: |
@@ -65,7 +65,7 @@ jobs:
           set -euo pipefail
           deb="$(ls dist/Notebooks-*-ubuntu-amd64.deb)"; dpkg-deb -I "$deb"
           names="$(dpkg-deb -c "$deb" | awk '{print $6}')"
-          for f in som-desktop-speech-avx2 som-desktop-qwen-avx2 som-desktop-qwen-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
+          for f in som-desktop-speech-avx2 som-desktop-qwen-avx2 som-desktop-speech-vulkan som-desktop-qwen-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
           ! grep -E '\.(gguf|ggml|onnx|pem|p12|jks|keystore|env)$' <<< "$names"
           if [ -f google-client.json ]; then grep -q '/google-client\.json$' <<< "$names"; else ! grep 'google-client\.json' <<< "$names"; fi
           dpkg-deb -x "$deb" /tmp/unpacked
@@ -85,6 +85,25 @@ jobs:
             desktop/dist/Notebooks-*-ubuntu-amd64.deb
             desktop/dist/SHA256SUMS
           if-no-files-found: error
+  # The graphics engine on a graphics device made of software. It shows that the engine
+  # works and hears the same words; only a real card can show how fast it is.
+  graphics:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/cache/restore@v4
+        with:
+          path: desktop/native-bin
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          fail-on-cache-miss: true
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools espeak-ng ffmpeg && vulkaninfo --summary | grep -E 'deviceName|deviceType'
+      - run: bash tests/make-meeting-audio.sh "$RUNNER_TEMP/meeting.wav" && cd desktop && node tests/graphics.cjs "$RUNNER_TEMP/meeting.wav"
+        env: {GGML_VK_VISIBLE_DEVICES: '0', SOM_GPU_TEST_MS: '600000'}
   journey:
     needs: build
     runs-on: ubuntu-24.04
@@ -125,6 +144,9 @@ jobs:
       - name: A recording becomes a transcript and notes, with the real models
         if: ${{ !cancelled() }}
         run: cd desktop && free -g && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs meeting reopen
+      - name: Local AI off deletes the models and keeps transcription; on brings them back
+        if: ${{ !cancelled() }}
+        run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs speech local-ai-off reopen local-ai-on
       - name: The same without any internet
         if: ${{ !cancelled() }}
         run: |
