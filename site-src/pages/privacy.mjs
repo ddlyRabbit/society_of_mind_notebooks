@@ -9,6 +9,7 @@ export const body=({facts,fill:g,legal})=>`
 ${row('Notes, PDFs and recordings','While you’re signed in to Google Drive'+(facts.meetingAudio==='choice'?'. Audio only if you switch it on.':', <strong>meeting audio included</strong>.')+(facts.driveLater?' '+facts.driveLater:''),'<strong>Your own Drive</strong>, as normal private files, not end-to-end encrypted.')}
 ${row('A request for an AI model',facts.aiSwitch?'Transcription: after install. Gemma: when you download it.':'When you download it.','Hugging Face, and jsDelivr for one small file. They see your internet address, never your notes or speech.')}
 ${row('A web address','When you paste a link.','That website, with none of your sign-ins.')}
+${facts.web!=='open'?'':row('A link pasted in the web app','When you press Import.','Our server fetches the PDF and passes it to you, after checking your sign-in with Google. It keeps neither.')}
 ${row('A transcript','When you paste it into ChatGPT or Claude yourself.','That service, under its terms.')}
 ${!facts.community?'':row('What you post in the community','When you post.','Our database at Cloudflare. Anyone can read it.')}
 ${!facts.android?'':row('A version check','When the Android app from our own download opens.','GitHub.')}
@@ -27,7 +28,7 @@ ${!facts.android?'':row('A scanned page','When you scan a document on a phone.',
 ${!facts.terms?'':`
 <section class="band" id="policy"><div class="wrap legal"><h2>Privacy policy</h2>${legal.ready?'':'<p><mark>Draft, not in force. The marked gaps need the owner’s facts.</mark></p>'}
 <p>${g('name','legal name of the person or company')}, ${g('address','postal address')}, is responsible for this policy. Everything above on this page is part of it.</p>
-<h3>What we keep</h3><p>Nothing about your notes, recordings or use of the apps. Your yes to the terms, with its version and date, is saved in your own Google Drive and in your browser.</p>
+<h3>What we keep</h3><p>Nothing about your notes, recordings or use of the apps. A PDF link pasted in the web app passes through our server and isn’t kept. To stop misuse, a scrambled count of links lasts up to a day. Your yes to the terms, with its version and date, is saved in your own Google Drive and in your browser.</p>
 ${facts.community?`<p>For the community, we keep the name you choose, a scrambled number made from your Google account, your posts and comments with their times, and the version and date of the terms you accepted. Google also tells us your email address at sign-in. We don’t keep it. One cookie keeps you signed in for 30 days.</p>
 <h3>Why, and for how long</h3><p>To show the community and keep it fair. It stays until you delete it. “Delete my account” on the community page removes your name, posts and comments at once, and Cloudflare’s own backups of the database expire within 30 days. If you were blocked, the scrambled number stays.</p>`:''}
 <h3>Who else is involved</h3><p>Cloudflare delivers this website${facts.community?' and stores the community':''}, and sees internet addresses to do so. Google handles sign-in and your Drive. GitHub delivers the downloads. We sell nothing and share nothing for ads.</p>

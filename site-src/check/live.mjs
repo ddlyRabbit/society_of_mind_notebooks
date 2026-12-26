@@ -1,13 +1,13 @@
 // Is what visitors get the same as what is committed here, and does it work?
 import {chromium} from 'playwright';import fs from 'node:fs';import crypto from 'node:crypto';
 const U=process.env.SITE||'https://notebooks.societyofmind.co',root=new URL('../../site/',import.meta.url);let bad=0;
-const f=JSON.parse(fs.readFileSync(new URL('../releases.json',import.meta.url))).facts,FACTS=['terms','community'].filter(x=>f[x]);
+const FACTS=['terms','community'].filter(x=>fs.existsSync(new URL(x+'.html',root)));
 const ok=(v,t)=>{if(!v)bad++;console.log((v?'pass ':'FAIL ')+t);},hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const price=s=>s.replace(/(<span data-price="[a-z]+">)[^<]*/g,'$1');
 for(const p of ['','features','how-it-works','privacy','pricing','download',...FACTS]){const r=await fetch(U+'/'+p),t=await r.text(),mine=fs.readFileSync(new URL((p||'index')+'.html',root),'utf8');
  ok(r.status===200&&price(t).replace(/<script[^>]*cloudflareinsights[^>]*><\/script>/,'')===price(mine),'/'+p+' '+r.status+' is the committed page');
  if(!p||p==='pricing'){const seen=[...t.matchAll(/data-price="([a-z]+)">([^<]*)/g)].map(m=>m[1]+' '+m[2]);ok(seen.length&&seen.every(x=>/\$/.test(x))&&!/₹/.test(t),'/'+p+' from this machine: '+[...new Set(seen)].join(', ')+', cache '+r.headers.get('cache-control')+', seen from '+r.headers.get('cf-ray'));}}
-if(f.community){const r=await fetch(U+'/api/community/posts'),j=await r.json().catch(()=>({}));ok(r.status===200&&Array.isArray(j.posts),'the community answers '+r.status+' '+(j.error||''));}
+if(FACTS.includes('community')){const r=await fetch(U+'/api/community/posts'),j=await r.json().catch(()=>({}));ok(r.status===200&&Array.isArray(j.posts),'the community answers '+r.status+' '+(j.error||''));}
 const none=await fetch(U+'/no-such-page');ok(none.status===404,'a missing page answers '+none.status);
 let same=0,all=0;const walk=d=>fs.readdirSync(new URL(d,root),{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(d+e.name+'/'):[d+e.name]);
 for(const f of walk('')){if(/^_|\.html$/.test(f))continue;all++;const r=await fetch(U+'/'+f),b=Buffer.from(await r.arrayBuffer());if(r.status===200&&hash(b)===hash(fs.readFileSync(new URL(f,root))))same++;else console.log('differs '+f+' '+r.status);}

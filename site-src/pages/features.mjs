@@ -21,8 +21,8 @@ ${f3([['Offline','Changes go up when you’re back.'],['Both sides kept','Two de
 `:''}<section class="band"><div class="wrap two flip"><div class="stack"><h2>PDFs you can write on</h2><p class="lede">Same pens. The original never changes, and you can export a marked copy.</p></div>${win('desk-pdf','A PDF about observing the Moon with a highlight, a red circle and handwritten notes','(max-width:1000px) 92vw, 780px')}</div></section>
 
 <section class="band tint"><div class="wrap"><div class="gallery"><figure class="big">${win('desk-library','The library with folders for astronomy, kitchen, reading and workshop','(max-width:1320px) 90vw, 1200px')}<figcaption><h3>Library</h3><p>Folders, sorting, drag to move.</p></figcaption></figure></div>
-${f3([['Search inside','Titles, typed notes, tables and PDFs.'],['Folder passwords','A door, not encryption.'],['Paste a link','It becomes a PDF. <a href="/#paste">Watch</a>'],['Bring in Obsidian','Notes, links and folders.'],['Trash','Restore anything.'],['Export all','Everything in one zip.']])}</div></section>
+${f3([['Search inside','Titles, typed notes, tables and PDFs.'],['Folder passwords','A door, not encryption.'],['Paste a link','It becomes a PDF. In a browser, PDF links only. <a href="/#paste">Watch</a>'],['Bring in Obsidian','Notes, links and folders.'],['Trash','Restore anything.'],['Export all','Everything in one zip.']])}</div></section>
 
 <section class="band"><div class="wrap two"><div class="stack"><h2>Dark mode</h2><p class="lede">The paper stays light, so your ink keeps its colours.</p></div>${win('dark-parts','The app in dark mode with the paper still light','(max-width:1000px) 92vw, 780px')}</div></section>
 
-<section class="band night"><div class="wrap close"><h2>What happens after Stop?</h2><a class="btn" href="/how-it-works">How it works</a></div></section>`;
+<section class="band night"><div class="wrap close"><h2>Meetings recorded right in your notebook</h2><a class="btn" href="/how-it-works">How it works</a></div></section>`;

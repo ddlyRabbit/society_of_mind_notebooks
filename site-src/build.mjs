@@ -28,9 +28,11 @@ const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd6
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,note='')=>{const f=film(name,alt);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>${note?`<p class="small gap">${note}</p>`:''}`;};
 const films=JSON.parse(read('films.json'));
+// "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
+const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
 const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
-const open=releases.facts.community?[['community','Community']]:[];
-const facts=releases.facts;delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
+const open=facts.community?[['community','Community']]:[];
+delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
 // What syncs today, in one sentence, from what the released apps really do.
 facts.syncApp=facts.drive.ubuntu||android&&facts.drive.android;facts.sync=facts.syncApp||web;
 facts.driveLater=facts.drive.ubuntu?'':web?'Drive sync works in the web app today and comes to Ubuntu in its next update.':'Google Drive sync comes in the next update.';
@@ -63,7 +65,7 @@ ${body.trim()}
 </main>
 <footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Real app screens, made-up notes. ${facts.community?'No tracking.':'No cookies.'}</p></div>
 <ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
-<ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy#policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Font licences</a></li></ul></div></footer>
+<ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy#policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Credits and licences</a></li></ul></div></footer>
 <script src="/${jsName}" defer data-root></script>${p.script==='community'?`<script type="module" src="/${commName}"></script>`:''}
 </body>
 </html>
@@ -79,9 +81,9 @@ for(const f of ['home','features','how-it-works','privacy','download','pricing',
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
-fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),...(facts.community?['/api/*']:[])],exclude:[]})+'\n');
+fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
-fs.writeFileSync(path.join(out,'licences.txt'),'Fonts on this site\n\n'+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
+fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
 // place the speech model comes from. Notes and speech have nowhere else to go.
 const APP_CSP=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client","style-src 'self' 'unsafe-inline'","img-src 'self' data: blob:","font-src 'self' data:","media-src 'self' blob: data:","connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/","frame-src 'self' blob: https://accounts.google.com/gsi/","worker-src 'self' blob:","object-src 'none'","base-uri 'self'","form-action 'none'","frame-ancestors 'none'"].join('; ');

@@ -19,7 +19,7 @@
     "Christian Franke",
     "Andreas Walter Stark"
    ],
-   "licence": "<a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>"
+   "licence": "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/"
   }
  },
  "meeting": {
@@ -28,6 +28,14 @@
    5.17,
    11.17,
    14.67
+  ]
+ },
+ "copy": {
+  "at": [
+   0,
+   3,
+   8,
+   11
   ]
  },
  "sync": {

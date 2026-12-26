@@ -39,6 +39,8 @@ header.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--b
 #menu{display:none}
 /* The hero is a sheet of the app's own ruled paper, and the drawing on it is live ink. */
 .sheet{position:relative;overflow:hidden;background:repeating-linear-gradient(transparent 0 calc(var(--row) - 1px),var(--rule) calc(var(--row) - 1px) var(--row))}
+/* The home page is dotted paper that fades into the page below it. */
+.dots{background:none}.dots::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,light-dark(#c39f7c,#4a4d5c) 1.3px,transparent 1.9px) center top/28px 28px;-webkit-mask-image:linear-gradient(#000 50%,transparent 97%);mask-image:linear-gradient(#000 50%,transparent 97%);pointer-events:none}
 .hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:clamp(12px,3vw,56px);align-items:center;min-height:min(780px,calc(100svh - 66px));padding-block:calc(var(--row)*1.2) calc(var(--row)*1.5)}
 .hero .say{display:grid;gap:26px;position:relative;z-index:2}
 .hero .art{aspect-ratio:1/1.02;width:min(100%,calc(100svh - 170px));justify-self:end}

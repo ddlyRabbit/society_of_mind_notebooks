@@ -1,3 +1,10 @@
+The paper shown on the home page
+
+Recovering global lunar curvature from terrestrial stereo images with photogrammetry using the Earth as a stereoscope
+Yufeng Zhao, Zineb Igrouane, Uwe Alberti, Eduard Mai, Mario Koch, Christian Franke, Andreas Walter Stark
+https://arxiv.org/abs/2612.30434
+Shown under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/, marked up and shortened.
+
 Fonts on this site
 
 familjen-grotesk-OFL.txt
