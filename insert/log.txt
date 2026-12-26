@@ -1,15 +1,30 @@
-/home/runner/work/society_of_mind_notebooks/society_of_mind_notebooks/site-src/capture/desktop.cjs:108
- }};
-   ^
-
-SyntaxError: Unexpected token ';'
-    at wrapSafe (node:internal/modules/cjs/loader:1713:18)
-    at Module._compile (node:internal/modules/cjs/loader:1755:20)
-    at Object..js (node:internal/modules/cjs/loader:1913:10)
-    at Module.load (node:internal/modules/cjs/loader:1505:32)
-    at Function._load (node:internal/modules/cjs/loader:1309:12)
-    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
-    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
-    at node:internal/main/run_main_module:36:49
-
-Node.js v22.23.5
+16:52:20 seeded {
+  bike: '54a09768-8a99-482c-91db-5cda4f6e83f0',
+  books: '3b0512e4-287b-4b60-b390-cfcf50a25937',
+  star: '03ab4e76-f713-40ad-9941-5251813a461e',
+  bread: '2250c070-e5ef-48c7-a596-cd09f9480347',
+  read: 'fb027d6d-1791-43b1-a882-a37ed35ecf02',
+  telescope: 'b7711654-2cca-4cb6-a6a6-7094c7fb6883',
+  lake: '48872fcc-4d1a-4cd8-9e3f-f22403c3f8ee',
+  pdf: 'f1c03610-94b0-4636-b4e0-7bbb267dc900'
+}
+16:52:23 canvas { x: 0, y: 137, width: 1265, height: 1789 }
+16:52:23 canvas { x: 0, y: 96, width: 1265, height: 1789 }
+16:52:25 mark heading 1.35
+16:52:29 mark todo 3.1
+16:52:36 shot insert-1
+16:52:36 mark tick 5.85
+16:52:38 shot insert-2
+16:52:38 mark table 6.65
+16:52:41 shot insert-3
+16:52:43 shot insert-4
+16:52:43 mark picture 8.7
+16:52:45 inputs [
+  'archiveInput .somnb,application/zip',
+  'vaultInput ',
+  'pdfInput application/pdf,.pdf',
+  ' image/png,image/jpeg,.png,.jpg,.jpeg'
+]
+16:52:48 shot insert-5
+16:52:48 mark end 9.75
+16:52:52 film film-insert 243 94569
