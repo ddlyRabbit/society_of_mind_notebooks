@@ -1,0 +1,50 @@
+info webkit 27.2
+pass desktop only the sign-in screen shows
+pass desktop no notebook store and no app before sign-in
+pass desktop Drive not touched before sign-in
+pass desktop sign-in screen accessibility 
+pass desktop sign-in screen fits
+pass desktop closing Google’s window keeps the app shut
+pass desktop signed in
+pass desktop asks only for its own files
+pass desktop library says where notes are saved
+pass desktop notes reach Drive: 3 files
+pass desktop stores belong to this account workspace-library-v1~16cce48d03a38a7c24b698e4 workspace-ink-v1~16cce48d03a38a7c24b698e4
+pass desktop the Google pass is never saved
+pass desktop reload asks again, by name
+pass desktop second time skips the account list
+pass desktop notebook is back
+pass desktop sign out returns to the sign-in screen
+pass desktop nothing of theirs is left on screen
+pass desktop the next person sees none of it
+pass desktop nothing copied across
+pass desktop notes arrive in another browser
+pass desktop writing goes on when the pass runs out
+pass desktop one tap carries on
+pass desktop talks only to this site and Google 
+pass desktop no odd requests 
+pass phone only the sign-in screen shows
+pass phone no notebook store and no app before sign-in
+pass phone Drive not touched before sign-in
+pass phone sign-in screen accessibility 
+pass phone sign-in screen fits
+pass phone closing Google’s window keeps the app shut
+pass phone signed in
+pass phone asks only for its own files
+pass phone library says where notes are saved
+pass phone notes reach Drive: 3 files
+pass phone stores belong to this account workspace-library-v1~16cce48d03a38a7c24b698e4 workspace-ink-v1~16cce48d03a38a7c24b698e4
+pass phone the Google pass is never saved
+pass phone reload asks again, by name
+pass phone second time skips the account list
+pass phone notebook is back
+pass phone sign out returns to the sign-in screen
+pass phone nothing of theirs is left on screen
+pass phone the next person sees none of it
+pass phone nothing copied across
+pass phone notes arrive in another browser
+pass phone writing goes on when the pass runs out
+pass phone one tap carries on
+pass phone talks only to this site and Google 
+pass phone no odd requests 
+0 failures
