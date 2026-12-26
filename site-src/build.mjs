@@ -117,11 +117,12 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-${['/app/','/features','/how-it-works','/privacy','/download',...(facts.community?['/community']:[]),...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
+${['/app/','/features','/how-it-works','/privacy','/download',...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
   Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
 `).join('')}${facts.community?`/${commName}
   Cache-Control: public, max-age=31536000, immutable
 /community
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Content-Security-Policy
   ! Referrer-Policy
   Content-Security-Policy: ${COMM_CSP}

@@ -35,8 +35,6 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /download
   Cache-Control: public, max-age=0, must-revalidate, no-transform
-/community
-  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /terms
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /privacy-policy
@@ -44,6 +42,7 @@
 /community.803dd62fe0.js
   Cache-Control: public, max-age=31536000, immutable
 /community
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   ! Content-Security-Policy
   ! Referrer-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests

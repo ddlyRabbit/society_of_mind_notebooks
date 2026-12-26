@@ -103,7 +103,7 @@ Download each file signed out and compare its checksum before you link it.
 
 ## Things that will catch you out
 
-- Cloudflare adds its own visitor counter to pages unless told not to. The site promises no tracking, so the pages carry `no-transform`, which stops it. Keep that header, or switch Web Analytics off for this address in Cloudflare.
+- One block per address in `_headers`: Cloudflare keeps only the last one. Cloudflare adds its own visitor counter to pages unless told not to. The site promises no tracking, so the pages carry `no-transform`, which stops it. Keep that header, or switch Web Analytics off for this address in Cloudflare.
 - `site/_routes.json` lists the addresses the server code runs on: `/`, `/pricing` and `/terms` for prices, `/api/*` for the community and import by link. A price on any other page would stay in dollars.
 - The web app's security header allows only this site and Google. A new outside address needs a line in `site-src/build.mjs`.
 - The recorder writes AAC where the browser can, then WebM. Plain MP4 comes last on purpose: some browsers put Opus inside it, which fewer players open.
