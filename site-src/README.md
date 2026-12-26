@@ -53,7 +53,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 | Push to | Runs | Results on |
 |---|---|---|
-| `website-live-check` | Reads the public site like a visitor and compares every file | `website-live-result` |
+| `website-live-check` | Reads the public site like a visitor and compares every file. `[preview]` in the commit message reads the preview | `website-live-result` |
 
 **Passed on 26 December**
 
