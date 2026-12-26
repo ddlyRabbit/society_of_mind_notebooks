@@ -1,7 +1,7 @@
 name: reMarkable experimental candidate
 on:
   push:
-    branches: [remarkable]
+    branches: [remarkable, main]
     paths: ["remarkable/**", ".github/workflows/remarkable-build.yml"]
   pull_request:
     branches: [main]
@@ -11,7 +11,7 @@ permissions:
   contents: read
 concurrency:
   group: remarkable-candidate-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   model-sdk:
     runs-on: ubuntu-24.04
@@ -51,3 +51,92 @@ jobs:
           name: remarkable-${{ matrix.model }}-experimental
           path: ${{ runner.temp }}/packages/*.tar.gz
           if-no-files-found: error
+
+  usb:
+    needs: model-sdk
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.x"
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: remarkable-rm*-experimental
+          merge-multiple: true
+          path: inputs
+      - name: Test transfer, authentication of releases and tablet storage
+        working-directory: remarkable/installer
+        run: |
+          go test ./...
+          go test -tags tablet ./...
+          python3 package.py ../../inputs ../../trial
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notebooks-USB-test-kits
+          path: trial/
+          if-no-files-found: error
+
+  portable-smoke:
+    needs: usb
+    strategy:
+      matrix:
+        include:
+          - {system: macos-latest, kit: Mac-Apple-Silicon, binary: Notebooks-USB}
+          - {system: ubuntu-24.04, kit: Ubuntu-x64, binary: Notebooks-USB}
+          - {system: windows-latest, kit: Windows-x64, binary: Notebooks-USB.exe}
+    runs-on: ${{ matrix.system }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Notebooks-USB-test-kits
+      - shell: bash
+        run: |
+          unzip Trial-Notebooks-${{ matrix.kit }}.zip
+          ./"${{ matrix.binary }}" --version
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            test -x Install.command
+            ./Install.command </dev/null
+          fi
+
+  publish-usb:
+    needs: portable-smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REMARKABLE_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.x"
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: remarkable-rm*-experimental
+          merge-multiple: true
+          path: inputs
+      - run: sudo apt-get update && sudo apt-get install -y python3-cryptography
+      - name: Sign stable manifest and embed verification key
+        working-directory: remarkable/installer
+        env:
+          REMARKABLE_SIGNING_SEED: ${{ secrets.REMARKABLE_SIGNING_SEED }}
+        run: /usr/bin/python3 package.py ../../inputs ../../stable --stable "$GITHUB_RUN_NUMBER"
+      - name: Publish only the tested main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')" = "$GITHUB_SHA"
+          tag="remarkable-v1.0.$GITHUB_RUN_NUMBER"
+          gh release create "$tag" stable/* --target "$GITHUB_SHA" --latest=false \
+            --title "Notebooks for reMarkable 1 and 2 • 1.0.$GITHUB_RUN_NUMBER" \
+            --notes-file remarkable/installer/START-HERE.txt
+          gh release view remarkable-channel >/dev/null || gh release create remarkable-channel \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "reMarkable update channel" \
+            --notes "Signed update metadata for Notebooks USB."
+          gh release upload remarkable-channel stable/stable.json --clobber

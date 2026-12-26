@@ -19,6 +19,8 @@ Window {
     readonly property bool editing: workspace.active !== ""
     readonly property bool searching: workspace.searchQuery.trim() !== ""
     readonly property string folderNameText: workspace.folders.find(f => f.id === workspace.selectedFolder)?.name || "Unfiled"
+    property string updateNotice: Qt.application.arguments.includes("--notice") ? Qt.application.arguments[Qt.application.arguments.indexOf("--notice") + 1] : ""
+    Timer { running: win.updateNotice !== ""; interval: 8000; onTriggered: win.updateNotice = "" }
     property string tab: "Draw"
     property bool showFolders: false
     property bool paletteOpen: false
@@ -913,7 +915,7 @@ Window {
                 Copy {
                     Layout.fillWidth: true
                     color: win.muted
-                    text: drive.configured && drive.status ? drive.status : "On this device"
+                    text: win.updateNotice || (drive.configured && drive.status ? drive.status : "On this device")
                     wrapMode: Text.Wrap
                     font.pixelSize: Math.round(15 * win.u)
                 }
@@ -940,6 +942,13 @@ Window {
                     iconOnly: win.compact || drive.configured
                     symbol: "pen"
                     onClicked: penInput.beginCalibration()
+                }
+                TouchButton {
+                    visible: Qt.application.arguments.includes("--usb-updates")
+                    enabled: !drive.busy
+                    quiet: true
+                    text: "Update"
+                    onClicked: Qt.exit(42)
                 }
                 TouchButton {
                     enabled: !drive.busy

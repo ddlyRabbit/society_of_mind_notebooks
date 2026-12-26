@@ -5,6 +5,49 @@ native Qt Quick port is isolated under `remarkable/`. Desktop, mobile, web,
 and existing release workflows are not changed. It uses the official
 e-paper Qt stack, not Electron or a tablet browser.
 
+## Portable USB installers
+
+Read [START-HERE.txt](installer/START-HERE.txt) for connection, permissions,
+host keys, repair and removal. The Actions artifact **Notebooks-USB-test-kits**
+contains four self-contained ZIPs for Apple silicon, Intel Mac, Windows x64
+and Ubuntu x64. These unsigned preview kits carry both exact model builds.
+Test only with backed-up hardware. They cannot fetch updates or replace a
+newer stable installation. The SSH client uses the fixed USB address, ignores
+custom SSH config and requires host verification. Never put tablet passwords
+or private keys in GitHub.
+
+The installer checks the machine and VERSION_ID before any write. It stages
+only program files in /home/root/.som-app. A transient systemd session stops
+xochitl after launch and ExecStopPost requests its return on exit or crash.
+There is no boot hook. After exit or reboot, reopen over USB. Verify the
+service path, OS identifiers, SSH prompts, display and stock recovery on each
+physical model before enabling releases.
+
+### Stable releases
+
+Leave REMARKABLE_RELEASE_ENABLED unset until device acceptance. A maintainer
+must generate a persistent 32-byte random signing seed offline, back it up
+securely and configure its base64 encoding as the Actions secret
+REMARKABLE_SIGNING_SEED. For example, pipe `openssl rand -base64 32` directly
+to `gh secret set REMARKABLE_SIGNING_SEED` once from the repository. Never
+commit the seed. Rotating this key requires replacing existing USB tools and
+tablet launchers. Set the repository variable REMARKABLE_RELEASE_ENABLED to
+`true` only after acceptance. The next relevant push to main runs five SDK
+builds, host regressions, USB tests and native startup smoke tests before
+publishing remarkable-v1.0.RUN_NUMBER. A failed or superseded build must
+never advance the channel. Check the release and channel separately after
+an interrupted publication. Keep GitHub release immutability disabled for
+the mutable remarkable-channel prerelease.
+
+Stable installers verify the Ed25519 signature on remarkable-channel/stable.json
+and the signed SHA-256 digests of the model and launcher before transfer.
+The tablet library's Update action exits the UI, checks the same channel,
+and restarts against the selected app. The previous executable remains for
+rollback on abnormal exit. USB repair refreshes the launcher. Installer ZIP
+digests are also in the signed index. This does not provide Apple notarization
+or Windows Authenticode. Validate fresh install, interrupted transfer, offline
+launch, updates, rollback, uninstall, reboot, and restoration on real tablets.
+
 ## Using the tablet interface
 
 The library shows folders beside documents. On narrow screens, tap the folder

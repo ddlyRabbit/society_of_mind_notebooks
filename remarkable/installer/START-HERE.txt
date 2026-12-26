@@ -1,0 +1,60 @@
+Society of Mind Notebooks | USB setup for reMarkable 1 and 2
+
+Trial builds are for backed-up test devices only. The current build checks for
+OS 6.0.112 (SDK for software 3.29.1.0). Other versions stop before installation.
+Paper Pro, Move and Pure are excluded. Never enable Developer Mode for this kit.
+
+1. Before connecting
+Back up your notes. Charge the tablet and finish any sync. Download only from
+ddlyRabbit/society_of_mind_notebooks on GitHub. Compare the ZIP against SHA256SUMS
+before opening it. On Mac type shasum -a 256 followed by a space in Terminal,
+drag the ZIP into the window and press Return. Extract the whole ZIP.
+
+2. Start the portable tool
+Mac — Apple menu > About This Mac shows Apple silicon (M series) or Intel.
+Use the matching ZIP. Double-click Install.command. It opens Terminal. If macOS
+blocks a verified download as unidentified, try opening it once, then go to
+System Settings > Privacy & Security > Open Anyway if available. Check the
+filename and confirm. This may apply to Notebooks-USB too. Stop for malware,
+damage or policy warnings. Never disable Gatekeeper or grant Full Disk Access.
+
+Windows x64 — Extract all, then open Notebooks-USB.exe. SmartScreen may warn
+about an unfamiliar publisher. Verify the source and hash before proceeding.
+Follow your organization's policy. If ssh is missing, add OpenSSH Client under
+Settings > Optional features. You do not need OpenSSH Server.
+
+Ubuntu x64 — In the extracted folder open a terminal and run ./Notebooks-USB
+(use chmod +x Notebooks-USB if your extractor removed execute permission).
+Requires openssh-client. Run the tool as your own user.
+
+3. Connect when the menu appears
+Unlock both devices. Use a USB data cable directly to the tablet. Allow the USB
+accessory on Mac. Allow Terminal local network access if prompted, or review
+System Settings > Privacy & Security > Local Network. No inbound firewall
+exception or USB web interface is needed. The tablet can stay offline.
+For stable builds the computer needs internet for install or repair.
+
+4. Check the tablet and sign in
+On the tablet open Settings > Help > Copyrights and licenses > GPLv3 Compliance
+(wording varies). Find the SSH/root password. Choose 5 to check, or 1 to install
+and open. The tool connects to root@10.11.99.1 over USB. No IP entry or new
+SSH key pair needed. If you already use a default OpenSSH key, SSH can use it.
+The first connection may show a host fingerprint. Compare it with a trusted
+record if available. First use without a record relies on trusting the direct
+connection. Disconnect other tablets and VPNs. Stop on a changed key or an
+unexpected address. Type yes only if confident this is your own tablet.
+At the SSH password prompt type the tablet password and press Return. You
+will see no characters. Never enter it on a website or send it to support.
+SSH remembers the host key. This tool does not store the password.
+
+5. After the transfer
+Keep the cable connected until the tool finishes and you see Notebooks. Then
+unplug. Exit in the library returns to the stock app. A restart boots stock.
+Reconnect and choose 2 to reopen. Option 1 also repairs program files. Signed
+releases offer Update in the library over tablet Wi-Fi. Wait while it restarts.
+Trial kits work offline and have no online updates.
+
+Trouble? Try another data cable and check local network permission. If the
+screen stalls, use 3 to return to stock or restart the tablet. Exit and
+disconnect Drive before using 4 to remove the program. Type REMOVE to confirm.
+Removal keeps notebooks, settings and any remaining local account data.
