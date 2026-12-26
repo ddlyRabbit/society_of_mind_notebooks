@@ -18,7 +18,8 @@ async function readNetwork(){
  const api=native()?.GemmaNative;if(!api?.network)return {online:true,metered:false};
  try{const n=await api.network();return {online:n?.online===true,metered:n?.metered!==false};}catch{return {online:true,metered:true};}
 }
-const loadReader=async()=>{const m=await import('../trocr.mjs');return desktop()&&m.canLocalOCR()?m:null;};
+// Where Gemma reads handwriting itself, there is no second model to fetch.
+const loadReader=async()=>{if(globalThis.somDesktop?.handwriting==='gemma')return null;const m=await import('../trocr.mjs');return desktop()&&m.canLocalOCR()?m:null;};
 async function erase(){const api=desktop()?native()?.MeetingInferenceNative:native()?.GemmaNative,call=api?.removeModels||api?.remove;return call?call.call(api,{}):{freed:0,left:0};}
 export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader,removeAll=erase,network=readNetwork,store=globalThis.localStorage,wake=stayAwake,wait=(ms,fn)=>setTimeout(fn,ms)}){
  const listeners=new Set(),stops=new Set();

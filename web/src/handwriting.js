@@ -12,13 +12,26 @@ const norm=(value)=>finite(value)&&value>=0&&value<=1;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 // Android and iPhone read handwriting with Gemma 4, the model that also writes the
 // meeting notes. Everywhere else the reader in trocr.mjs is used by the callers.
+/** True where Gemma reads handwriting: phones, and Macs that run it. */
+export const readsWithGemma=()=>onPhone()||globalThis.somDesktop?.handwriting==='gemma';
+const onMac=async()=>(await import('./meeting-native-inference.js')).probeAppleQwenSummary();
+/** One open model for many lines, so that it starts only once. The caller stops it. */
+export async function openReader({signal}={}){
+  if(onPhone())return new PhoneGemma({signal});
+  const p=await onMac();if(!p.available)throw Error('Gemma 4 is not available on this device');return p.create({signal});
+}
 export async function recognitionStatus(language='en-US'){
   lang(language);
+  if(!onPhone()&&readsWithGemma()){
+    const p=await onMac();if(!p.available)return {available:false,ready:false,requiresDownload:false,engine:'gemma',reason:'Gemma 4 could not be started on this computer.'};
+    const model=p.create({});try{const s=await model.status();return {available:true,ready:s.installed,requiresDownload:!s.installed,engine:'gemma',bytes:p.bytes};}finally{model.stop();}
+  }
   return onPhone()?phoneReadingStatus():{available:false,ready:false,requiresDownload:false,engine:'manual'};
 }
 export async function installRecognitionModel(language='en-US',{signal,progress}={}){
-  lang(language);if(!onPhone())throw Error('Automatic handwriting recognition is unavailable on this device.');
+  lang(language);if(!readsWithGemma())throw Error('Automatic handwriting recognition is unavailable on this device.');
   // Must be called only after user explicitly accepts the model download.
+  if(!onPhone()){const model=await openReader({signal});try{await model.install(progress);}finally{model.stop();}return recognitionStatus(language);}
   await installPhoneGemma({signal,progress});
   return phoneReadingStatus();
 }
@@ -66,8 +79,8 @@ function rasterize(prepared){
  * many lines passes an open model, so that it starts only once. */
 export async function recognizeHandwriting(strokes,{pageWidth,pageHeight,language='en-US',signal,model,lines=false}={}){
   const check=()=>{if(signal?.aborted)throw new DOMException('Recognition cancelled','AbortError');};check();
-  if(!onPhone())throw Error('Automatic handwriting recognition is unavailable here. Enter the transcription manually.');
-  const prepared=prepareRecognition(strokes,{pageWidth,pageHeight}),tag=lang(language),own=model?null:new PhoneGemma({signal});
+  if(!readsWithGemma())throw Error('Automatic handwriting recognition is unavailable here. Enter the transcription manually.');
+  const prepared=prepareRecognition(strokes,{pageWidth,pageHeight}),tag=lang(language),own=model?null:await openReader({signal});
   try{
     const text=await (model||own).readHandwriting(rasterize(prepared),tag,{lines});check();
     if(!text)throw Error('No handwriting was recognized. Try a smaller selection or enter the text manually.');

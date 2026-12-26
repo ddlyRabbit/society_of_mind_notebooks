@@ -31,8 +31,7 @@ import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf} from './objects.js';
-import {recognitionStatus,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
-import {PhoneGemma} from './phone-gemma.js';
+import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
 import {installPencilAdapter} from './native-pencil-adapter.js';
 import * as standaloneCloud from './cloud.js';
@@ -417,7 +416,7 @@ async function autoCleanup(){
   const localRun=async(m,download)=>{session=await m.startLocalOCR({allowDownload:download,signal:controller.signal,progress:(done,total)=>toast('Getting the handwriting reader ready · '+Math.round(done/total*100)+'%')});return buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>session.recognize(prepareRecognition(lines,geometry))});};
   let result;
   if(mode==='browser'){const m=await localModel();if(!m)throw Error('Local recognition is unavailable here.');result=await localRun(m,allowDownload);}
-  else {session=new PhoneGemma({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
+  else {session=await openReader({signal:controller.signal});result=await buildPageCleanup(visible,{...options,recognize:(lines,geometry)=>recognizeHandwriting(lines,{...geometry,language,model:session})});}
   if(started)logWork('handwriting',{ms:performance.now()-started,backend:mode==='browser'?'cpu':lastTextBackend(),amount:result.attempted});
   if(result.cancelled||!live()){toast('Page changed. No handwriting was changed.');return;}
   if(!result.object){toast(result.failed===result.attempted&&result.failed?'The handwriting could not be read. Nothing was changed.':'No words could be read on this page. Nothing was changed.');}
@@ -431,13 +430,13 @@ async function autoCleanup(){
  }catch(error){toast(controller.signal.aborted?'Page changed. No handwriting was changed.':String(error?.message||error)+' Nothing was changed.');}
  finally{session?.stop();if(cleanupTask===task)cleanupTask=null;busy=false;$('cleanInk').disabled=!canEditWorkspace();pencilAdapter?.refresh();}
  };
- // Computers use their own reader; phones use Gemma 4, which also writes the notes.
+ // Ubuntu uses its own reader; phones and Macs use Gemma 4, which also writes the notes.
  if(state.engine!=='gemma'){await promptLocal();return;}
  if(!state.available){
   modal('Handwriting to text',el('p','This device cannot turn handwriting into text. '+(state.reason||'')+' Your handwriting is unchanged.'),ways(),actions(button('Close',close)));return;
  }
  if(!state.ready){
-  modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this phone and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
+  modal('Read handwriting',el('p','This needs one download of '+(state.bytes/1e9).toFixed(1)+' GB: Gemma 4, which also writes your meeting notes. Use Wi-Fi if you can. Your handwriting is read on this device and never sent anywhere.'),actions(button('Cancel',close),button('Download',safe(async()=>{
    close();let shown=-1;const watch=ai.onChange(s=>{const p=s.progress,n=p?Math.floor(p.loaded/p.total*100):-1;if(p&&n!==shown){shown=n;toast('Downloading Gemma 4 · '+n+'%');}});try{await ai.download();}finally{watch();}
    const installed=await recognitionStatus(language);if(!ai.state.on)return;if(!installed.ready)throw Error('Gemma 4 is not ready. Nothing was changed.');await run();
   }),'primary')));return;

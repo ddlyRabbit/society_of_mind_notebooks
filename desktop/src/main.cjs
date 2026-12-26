@@ -39,11 +39,12 @@ async function start(){
  // Explicit private diagnostic package may enable candidate UI, not installed
  // readiness. Production remains unset pending signed admission.
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
- models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
+ models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,/* a test profile can try a Mac's way of reading handwriting on another computer */...(profileArg&&process.env.SOM_TEST_READER==='gemma'?{text:'gemma',pictures:true}:{}),emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
  updates=new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
  // The client file can ship inside the app, or be added once by the user.
  const secrets=new SecretStore({dir:path.join(dir,'secrets'),safeStorage});drive=new GoogleDrive({secrets,openExternal,clientFiles:[path.join(dir,'google-client.json'),...(app.isPackaged?[path.join(process.resourcesPath,'google-client.json')]:[path.resolve(__dirname,'../google-client.json')])]});driveReady=await drive.configured();
+ ipcMain.on('som:handwriting-reader',event=>{try{check(event);event.returnValue=models.pictures?'gemma':'trocr';}catch{event.returnValue='trocr';}});
  ipcMain.on('som:cloud-ready',event=>{try{check(event);event.returnValue=driveReady;}catch{event.returnValue=false;}});
  workspace.getSecret=async({key})=>({value:await secrets.get(key)});workspace.setSecret=async({key,value})=>{await secrets.set(key,value);return {ok:true};};workspace.deleteSecret=async({key})=>{await secrets.delete(key);return {ok:true};};
  // Text only, and only when the person clicks Paste summary in this window.
@@ -54,7 +55,7 @@ async function start(){
  workspace.releasePolicyInfo=async()=>({app:'notebooks',platform:({win32:'windows',darwin:'macos'})[process.platform]||'linux',channel:'development',build:1});
  ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','addGoogleClient','readClipboard'],()=>workspace);
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
- ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','handwritingStatus','readHandwritingFile','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
+ ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','readHandwritingFile','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
  ipc('update',['check','download','install'],()=>updates);
  win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
  win.webContents.on('will-navigate',(e,url)=>{if(!trusted(url)){e.preventDefault();if(/^https?:/.test(url))void openExternal(url).catch(()=>{});}});

@@ -1,5 +1,9 @@
 #include "SomQwen.h"
 #include "llama.h"
+#ifdef SOM_QWEN_PICTURES
+#include "mtmd.h"
+#include "mtmd-helper.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -11,7 +15,11 @@
 #include <vector>
 
 namespace {
-std::mutex engine;llama_model *cached=nullptr;std::string cachedPath;bool cachedMetal=false,backendInitialized=false,observedMetal=false;int cachedLayers=0;
+std::mutex engine;llama_model *cached=nullptr;std::string cachedPath;bool cachedMetal=false,backendInitialized=false,observedMetal=false;int cachedLayers=0;ggml_backend_dev_t cachedDevice=nullptr;
+#ifdef SOM_QWEN_PICTURES
+// Gemma's own picture part, a second file beside the model.
+mtmd_context *eyes=nullptr;std::string eyesPath;
+#endif
 struct Request {som_qwen_cancel cancel;void *context;bool metal=false;int offloaded=0;};
 // Phones keep four threads. The desktop worker says how many it may use.
 int threads(){const char *s=std::getenv("SOM_TEXT_THREADS");const int n=s?std::atoi(s):4;return n>=1&&n<=16?n:4;}
@@ -42,37 +50,34 @@ ggml_backend_dev_t graphicsCard(const char *model){
 }
 #endif
 struct LogReset{~LogReset(){llama_log_set(discard,nullptr);}};
-void release(){if(cached){llama_model_free(cached);cached=nullptr;}cachedPath.clear();cachedMetal=false;observedMetal=false;cachedLayers=0;if(backendInitialized){llama_backend_free();backendInitialized=false;}}
-
-}
-extern "C" SOM_QWEN_API int32_t som_qwen_select(const char *model,const char *prompt,const char *grammar,int32_t metal,som_qwen_cancel cancel,void *context,char *output,size_t capacity,int32_t *backend){
- if(!model||!prompt||!grammar||!output||!backend||capacity<2||capacity>16385||std::strlen(prompt)>16000||std::strlen(grammar)>24000)return -1;
- std::lock_guard<std::mutex> lock(engine);output[0]='\0';*backend=0;Request r{cancel,context};if(cancelled(&r))return -2;
- try{
-  llama_log_set(observe,&r);LogReset reset;
-  if(!cached||cachedPath!=model||cachedMetal!=(metal!=0)){
+void release(){
+#ifdef SOM_QWEN_PICTURES
+ if(eyes){mtmd_free(eyes);eyes=nullptr;}eyesPath.clear();
+#endif
+ if(cached){llama_model_free(cached);cached=nullptr;}cachedPath.clear();cachedMetal=false;observedMetal=false;cachedLayers=0;if(backendInitialized){llama_backend_free();backendInitialized=false;}}
+/** Loads the model, or keeps the one that is loaded. Below 0 is a failure. */
+int32_t load(const char *model,bool metal,Request &r){
+  if(!cached||cachedPath!=model||cachedMetal!=metal){
    release();llama_backend_init();backendInitialized=true;
    auto mp=llama_model_default_params();mp.n_gpu_layers=metal?-1:0;mp.progress_callback=progress;mp.progress_callback_user_data=&r;mp.check_tensors=true;mp.load_mtp=false;
 #ifndef __APPLE__
    ggml_backend_dev_t chosen[2]={nullptr,nullptr};
-   if(metal){chosen[0]=graphicsCard(model);if(!chosen[0]){release();return -12;}mp.devices=chosen;mp.split_mode=LLAMA_SPLIT_MODE_NONE;r.metal=true;}
+   if(metal){chosen[0]=graphicsCard(model);if(!chosen[0]){release();return -12;}mp.devices=chosen;mp.split_mode=LLAMA_SPLIT_MODE_NONE;r.metal=true;}cachedDevice=chosen[0];
 #endif
    cached=llama_model_load_from_file(model,mp);if(!cached||cancelled(&r)){release();return -3;}
-   cachedPath=model;cachedMetal=metal!=0;observedMetal=r.metal;cachedLayers=r.offloaded;
+   cachedPath=model;cachedMetal=metal;observedMetal=r.metal;cachedLayers=r.offloaded;
   }else{r.metal=observedMetal;r.offloaded=cachedLayers;}
-  const llama_vocab *v=llama_model_get_vocab(cached);if(!v)return -4;
-  // Room for three full lists of notes; the context is only as large as needed.
-  constexpr int outputLimit=1024,contextLimit=8192,batchSize=256;
-  std::vector<llama_token> tokens(contextLimit);const int count=llama_tokenize(v,prompt,int(std::strlen(prompt)),tokens.data(),int(tokens.size()),false,true);
-  if(count<=0||count>contextLimit-outputLimit)return -5;tokens.resize(count);
-  auto cp=llama_context_default_params();cp.n_ctx=std::min(contextLimit,((count+outputLimit)/512+1)*512);cp.n_batch=batchSize;cp.n_ubatch=batchSize;cp.n_threads=threads();cp.n_threads_batch=threads();cp.abort_callback=aborted;cp.abort_callback_data=&r;cp.no_perf=true;cp.offload_kqv=metal!=0;
-  std::unique_ptr<llama_context,decltype(&llama_free)> c(llama_init_from_model(cached,cp),llama_free);if(!c||cancelled(&r))return -6;
+ return 0;
+}
+/** Writes the answer, one word after another, only as the grammar allows. feed puts the
+ * question into the context first. */
+template<class Feed> int32_t answer(llama_context *c,const llama_vocab *v,const char *grammar,int outputLimit,bool metal,Request &r,char *output,size_t capacity,int32_t *backend,Feed feed){
   std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> constraint(llama_sampler_init_grammar(v,grammar,"root"),llama_sampler_free);if(!constraint)return -7;
   const int words=llama_vocab_n_tokens(v);std::vector<llama_token_data> all;
   // The most likely word the grammar allows. Nearly always the most likely word is
   // allowed, so it is tried alone first; testing the whole vocabulary is slow.
   auto pick=[&](){
-   const float *logits=llama_get_logits_ith(c.get(),-1);if(!logits)return llama_token(-1);
+   const float *logits=llama_get_logits_ith(c,-1);if(!logits)return llama_token(-1);
    const llama_token top=llama_token(std::max_element(logits,logits+words)-logits);llama_token_data one{top,logits[top],0};llama_token_data_array single{&one,1,-1,false};
    llama_sampler_apply(constraint.get(),&single);llama_token token=top;
    if(!std::isfinite(one.logit)){
@@ -81,20 +86,65 @@ extern "C" SOM_QWEN_API int32_t som_qwen_select(const char *model,const char *pr
    }
    llama_sampler_accept(constraint.get(),token);return token;
   };
-  for(int start=0;start<count;start+=batchSize){if(cancelled(&r))return -2;const int n=std::min(batchSize,count-start);if(llama_decode(c.get(),llama_batch_get_one(tokens.data()+start,n))!=0)return -8;}
+  if(const int32_t bad=feed())return bad;
   std::string result;bool finished=false;
   for(int i=0;i<outputLimit;i++){
    if(cancelled(&r))return -2;
    llama_token token=pick();if(token<0)return -9;if(llama_vocab_is_eog(v,token)){finished=true;break;}
    char piece[512];int n=llama_token_to_piece(v,token,piece,sizeof(piece),0,false);if(n<0||n>int(sizeof(piece))||result.size()+size_t(n)>=capacity)return -9;
-   result.append(piece,size_t(n));if(llama_decode(c.get(),llama_batch_get_one(&token,1))!=0)return -8;
+   result.append(piece,size_t(n));if(llama_decode(c,llama_batch_get_one(&token,1))!=0)return -8;
   }
   // Only a completed bounded grammar output is accepted by the Swift caller;
   // no partial text on cancellation/model failure.
   if(cancelled(&r)||!finished||result.empty())return -10;
   std::memcpy(output,result.data(),result.size());output[result.size()]='\0';
   *backend=metal && r.metal && r.offloaded>0 ? 2:1;return int32_t(result.size());
+}
+}
+extern "C" SOM_QWEN_API int32_t som_qwen_select(const char *model,const char *prompt,const char *grammar,int32_t metal,som_qwen_cancel cancel,void *context,char *output,size_t capacity,int32_t *backend){
+ if(!model||!prompt||!grammar||!output||!backend||capacity<2||capacity>16385||std::strlen(prompt)>16000||std::strlen(grammar)>24000)return -1;
+ std::lock_guard<std::mutex> lock(engine);output[0]='\0';*backend=0;Request r{cancel,context};if(cancelled(&r))return -2;
+ try{
+  llama_log_set(observe,&r);LogReset reset;
+  if(const int32_t bad=load(model,metal!=0,r))return bad;
+  const llama_vocab *v=llama_model_get_vocab(cached);if(!v)return -4;
+  // Room for three full lists of notes; the context is only as large as needed.
+  constexpr int outputLimit=1024,contextLimit=8192,batchSize=256;
+  std::vector<llama_token> tokens(contextLimit);const int count=llama_tokenize(v,prompt,int(std::strlen(prompt)),tokens.data(),int(tokens.size()),false,true);
+  if(count<=0||count>contextLimit-outputLimit)return -5;tokens.resize(count);
+  auto cp=llama_context_default_params();cp.n_ctx=std::min(contextLimit,((count+outputLimit)/512+1)*512);cp.n_batch=batchSize;cp.n_ubatch=batchSize;cp.n_threads=threads();cp.n_threads_batch=threads();cp.abort_callback=aborted;cp.abort_callback_data=&r;cp.no_perf=true;cp.offload_kqv=metal!=0;
+  std::unique_ptr<llama_context,decltype(&llama_free)> c(llama_init_from_model(cached,cp),llama_free);if(!c||cancelled(&r))return -6;
+  return answer(c.get(),v,grammar,outputLimit,metal!=0,r,output,capacity,backend,[&]()->int32_t{
+   for(int start=0;start<count;start+=batchSize){if(cancelled(&r))return -2;const int n=std::min(batchSize,count-start);if(llama_decode(c.get(),llama_batch_get_one(tokens.data()+start,n))!=0)return -8;}
+   return 0;
+  });
  }catch(...){return -11;}
 }
+
+#ifdef SOM_QWEN_PICTURES
+/** Reads one PNG or JPEG. The prompt holds one <__media__> where the picture belongs. */
+extern "C" SOM_QWEN_API int32_t som_qwen_read(const char *model,const char *projector,const char *prompt,const char *grammar,const unsigned char *picture,size_t bytes,int32_t metal,som_qwen_cancel cancel,void *context,char *output,size_t capacity,int32_t *backend){
+ if(!model||!projector||!prompt||!grammar||!picture||!bytes||bytes>(size_t(4)<<20)||!output||!backend||capacity<2||capacity>16385||std::strlen(prompt)>16000||std::strlen(grammar)>24000)return -1;
+ std::lock_guard<std::mutex> lock(engine);output[0]='\0';*backend=0;Request r{cancel,context};if(cancelled(&r))return -2;
+ try{
+  llama_log_set(observe,&r);LogReset reset;if(const int32_t bad=load(model,metal!=0,r))return bad;
+  constexpr int outputLimit=1024,batchSize=1152;
+  if(!eyes||eyesPath!=projector){
+   if(eyes){mtmd_free(eyes);eyes=nullptr;}mtmd_helper_log_set(discard,nullptr);
+   auto ep=mtmd_context_params_default();ep.use_gpu=metal!=0;ep.device=cachedDevice;ep.print_timings=false;ep.n_threads=threads();ep.warmup=false;ep.image_max_tokens=560;
+   eyes=mtmd_init_from_file(projector,cached,ep);if(!eyes||!mtmd_support_vision(eyes)||cancelled(&r))return -3;eyesPath=projector;
+  }
+  std::unique_ptr<mtmd_bitmap,decltype(&mtmd_bitmap_free)> bitmap(mtmd_helper_bitmap_init_from_buf(eyes,picture,bytes,false,mtmd_helper_init_opt_default()).bitmap,mtmd_bitmap_free);if(!bitmap||mtmd_bitmap_is_audio(bitmap.get()))return -5;
+  std::unique_ptr<mtmd_input_chunks,decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(),mtmd_input_chunks_free);
+  const mtmd_input_text text{prompt,std::strlen(prompt),false,true};const mtmd_bitmap *one=bitmap.get();if(mtmd_tokenize(eyes,chunks.get(),&text,&one,1)!=0)return -5;
+  const int count=int(mtmd_helper_get_n_tokens(chunks.get()));if(count<=0||count>4096)return -5;
+  auto cp=llama_context_default_params();cp.n_ctx=((count+outputLimit)/512+1)*512;cp.n_batch=batchSize;cp.n_ubatch=batchSize;cp.n_threads=threads();cp.n_threads_batch=threads();cp.abort_callback=aborted;cp.abort_callback_data=&r;cp.no_perf=true;cp.offload_kqv=metal!=0;
+  std::unique_ptr<llama_context,decltype(&llama_free)> c(llama_init_from_model(cached,cp),llama_free);if(!c||cancelled(&r))return -6;
+  return answer(c.get(),llama_model_get_vocab(cached),grammar,outputLimit,metal!=0,r,output,capacity,backend,[&]()->int32_t{
+   llama_pos at=0;return mtmd_helper_eval_chunks(eyes,c.get(),chunks.get(),0,0,batchSize,true,&at)==0?0:cancelled(&r)?-2:-8;
+  });
+ }catch(...){return -11;}
+}
+#endif
 
 extern "C" SOM_QWEN_API void som_qwen_release(void){std::lock_guard<std::mutex> lock(engine);llama_log_set(discard,nullptr);release();}
