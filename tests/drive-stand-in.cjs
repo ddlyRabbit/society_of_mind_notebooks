@@ -44,7 +44,7 @@ const read=file=>file&&fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8
 async function onPhone(page,file){
  await page.evaluate(({make,files,scope})=>{
   const drive=globalThis.standInDrive=(0,eval)('('+make+')')(files),cap=globalThis.Capacitor,real=cap.Plugins,over=(plugin,methods)=>new Proxy(plugin,{get:(t,k)=>Object.hasOwn(methods,k)?methods[k]:t[k]});
-  const mine={CapacitorHttp:over(real.CapacitorHttp||{},{request:drive.request}),WorkspaceNative:over(real.WorkspaceNative,{googleAuthorize:async()=>({accessToken:'stand-in',grantedScopes:[scope]}),googleDisconnect:async()=>({})})};
+  const mine={CapacitorHttp:over(real.CapacitorHttp||{},{request:drive.request}),WorkspaceNative:over(real.WorkspaceNative,{googleAuthorize:async()=>({accessToken:'stand-in',grantedScopes:[scope]}),googleDisconnect:async()=>({}),googleReady:async()=>({ready:true})})};
   cap.Plugins=new Proxy(real,{get:(t,k)=>Object.hasOwn(mine,k)?mine[k]:t[k]});
  },{make:makeDrive.toString(),files:read(file),scope:SCOPE});
  return async()=>{const files=await page.evaluate(()=>globalThis.standInDrive.files);fs.writeFileSync(file,JSON.stringify(files));return files;};

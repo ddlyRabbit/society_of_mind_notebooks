@@ -1285,7 +1285,7 @@ async function renderStorage(){
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
  const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
- const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));
+ const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone)&&(phone!=='ios'||(await native?.googleReady?.().catch(()=>null))?.ready===true):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));if(mine!==storageRender)return;
  host.append(el('p',google||microsoft?'Sync your notebooks and meeting recordings':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}

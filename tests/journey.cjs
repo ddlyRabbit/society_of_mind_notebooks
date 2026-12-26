@@ -128,6 +128,12 @@ async function connectDrive(page){
  await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
 }
+/** A phone without the notes model: it records and transcribes, says how to get the summary,
+ * and the notebook and every piece of its sound reach the person's own Drive. */
+async function driveWithoutAI(page,pick,keepDrive){
+ const name='Recorded on the phone';await connectDrive(page);await meeting(page,pick,{name,notes:false});await synced(page);
+ for(let i=0;;i++){const files=await keepDrive(),s=await meetingState(page,name),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');return;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await page.waitForTimeout(2000);}
+}
 /** Asks for a sync and waits until there is nothing left to send. */
 async function synced(page,{minutes=5}={}){
  const until=Date.now()+minutes*60000,text=()=>page.locator('#networkState').textContent();await page.evaluate(()=>document.querySelector('#networkState').click());await page.waitForTimeout(1500);
@@ -141,4 +147,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,synced,createNotes,reopened,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,driveWithoutAI,synced,createNotes,reopened,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

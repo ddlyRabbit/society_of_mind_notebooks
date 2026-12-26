@@ -43,8 +43,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    // A phone without Gemma, because it was turned off: it records and transcribes, says how to get the
    // summary, and its meeting goes to the person's own Drive.
    else if(step==='drive-without-ai'){
-    keepDrive=await Drive.onPhone(page,DRIVE);await J.connectDrive(page);await J.meeting(page,pick,{name:'Recorded on the phone',notes:false});await J.synced(page);
-    let files;for(let i=0;;i++){files=await keepDrive();const s=await J.meetingState(page,'Recorded on the phone'),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){J.log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');break;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await sleep(2000);}
+    keepDrive=await Drive.onPhone(page,DRIVE);await J.driveWithoutAI(page,pick,keepDrive);
    }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);

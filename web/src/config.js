@@ -7,9 +7,9 @@ export const cloudConfig = Object.freeze({
   microsoftClientId: '',
   microsoftRedirectUri: 'co.societyofmind.notebooks://oauth',
   microsoftAuthority: 'https://login.microsoftonline.com/consumers/oauth2/v2.0',
-  // Phones whose released app is registered with Google: 'android' once its signing
-  // fingerprint is, 'ios' once Info.plist has a real client ID.
-  googlePhones: Object.freeze(['android']),
+  // Phones whose released app is registered with Google. An iPhone build says for itself
+  // whether Info.plist has a real client ID, and shows no button without one.
+  googlePhones: Object.freeze(['android', 'ios']),
   googleFolderName: 'Workspace private files',
   maxCloudFileBytes: 200 * 1024 * 1024,
 });
