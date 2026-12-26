@@ -18,7 +18,9 @@ async function notebook(page,name){
  await library(page);await page.locator('#newNotebook').click();await skipTour(page);
  await ready(page);await page.locator('#docName').fill(name);await page.locator('#docName').press('Enter');await page.waitForTimeout(400);
 }
-async function open(page,name){await library(page);const row=page.locator('#documents .document',{hasText:name}).first();await row.scrollIntoViewIfNeeded();await row.click();await ready(page);}
+async function open(page,name){await library(page);const row=page.locator('#documents .document',{hasText:name}).first();
+ // The list is drawn again when the library has been read; a row can be replaced under the pointer.
+ for(let i=0;;i++)try{await row.scrollIntoViewIfNeeded();await row.click({timeout:8000});break;}catch(e){if(i>3)throw e;await page.waitForTimeout(500);}await ready(page);}
 /** Ink on the open page, saved the way the pen saves it. */
 async function write(page,lines,{color='#1b2a6b',name=null}={}){
  await page.evaluate(async({lines,color,name})=>{
