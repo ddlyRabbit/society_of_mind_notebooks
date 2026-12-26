@@ -22,7 +22,7 @@ async function erase(){const api=desktop()?native()?.MeetingInferenceNative:nati
 export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader,removeAll=erase,network=readNetwork,store=globalThis.localStorage,wake=stayAwake,wait=(ms,fn)=>setTimeout(fn,ms)}){
  const listeners=new Set(),stops=new Set();
  let checked=false,busy=null,controller=null,timer=null,tries=0,forced=false,again=false,speechJob=null;
- const state={on:localAIOn(store),possible:false,reason:'',name:'',bytes:0,ready:false,progress:null,removing:false,problem:'',speech:{possible:false,reason:'',bytes:0,ready:false,progress:null,waiting:'',problem:''}};
+ const state={on:localAIOn(store),possible:false,reason:'',name:'',bytes:0,ready:false,progress:null,removing:false,problem:'',speech:{known:false,possible:false,reason:'',bytes:0,ready:false,progress:null,waiting:'',problem:''}};
  const tell=()=>{for(const f of listeners)try{f(state);}catch{/* one closed panel must not stop the others */}};
  const text=async()=>{const p=await getText({});return p?.available===true&&typeof p.create==='function'?p:Object.assign({missing:true},p);};
  async function look(){
@@ -30,9 +30,9 @@ export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader
   state.possible=!p.missing;state.reason=p.missing?p.reason||'':'';state.name=modelName(p.modelId);
   let ready=!p.missing;if(ready&&state.on){const model=p.create({});try{const s=await model.status();ready=s?.installed===true&&s.verified===true;}catch{ready=false;}finally{model.stop();}}
   const readerBytes=m?.DOWNLOAD_SIZE||0,readerReady=!m||await m.modelReady().catch(()=>false);
-  state.textReady=ready&&state.on;state.reader=Boolean(m);state.bytes=(p.missing?0:p.bytes||0)+readerBytes;state.remaining=(ready?0:p.bytes||0)+(readerReady?0:readerBytes);state.ready=state.on&&!p.missing&&ready&&readerReady;
+  state.textReady=ready&&state.on;state.reader=Boolean(m);state.readerReady=Boolean(m)&&readerReady;state.bytes=(p.missing?0:p.bytes||0)+readerBytes;state.remaining=(ready?0:p.bytes||0)+(readerReady?0:readerBytes);state.ready=state.on&&!p.missing&&ready&&readerReady;
  }
- async function lookSpeech(){const s=await getSpeech();Object.assign(state.speech,{possible:s.possible===true,reason:s.reason||'',bytes:s.bytes||0,ready:s.ready===true});}
+ async function lookSpeech(){const s=await getSpeech();Object.assign(state.speech,{known:true,possible:s.possible===true,reason:s.reason||'',bytes:s.bytes||0,...(s.possible===true&&s.ready===undefined?{}:{ready:s.ready===true})});}
  async function refresh(){await Promise.all([look().catch(()=>{}),speechJob?null:lookSpeech().catch(()=>{})]);checked=true;tell();return state;}
  /** Downloads what this device needs for summaries and handwriting, after the person asked for it. */
  function download(){
@@ -72,10 +72,12 @@ export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader
  }
  /** Once per start of the app. If the app closed while deleting, this finishes it. */
  async function begin(){
-  if(!state.on)await removeAll().catch(()=>{});await refresh();
+  if(!state.on)await removeAll().catch(()=>{});void refresh();
   const wake=()=>{if(!state.speech.ready&&state.speech.possible)void speech();};
   globalThis.addEventListener?.('online',wake);globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)wake();});
   await speech();
+  // A device that was too busy to answer at start-up is asked once more before "cannot" is taken as the answer.
+  if(!state.speech.possible||!state.possible)wait(30000,()=>{void refresh().then(()=>speech());});
  }
  return {state,begin,refresh,download,stop,turnOn,turnOff,speech,get checked(){return checked;},get speechBusy(){return Boolean(speechJob&&state.speech.progress);},
   onChange:f=>{listeners.add(f);return ()=>listeners.delete(f);},whenOff:f=>{stops.add(f);return ()=>stops.delete(f);}};
@@ -89,7 +91,7 @@ export async function localAI(){
 export const elsewhere={summary:'Press Copy transcript and paste it into ChatGPT or Claude, or press Create notes on another device with the same Google Drive.'};
 /** What is happening with transcription, in words. */
 export function speechText(s){
- if(!s.possible)return s.reason;if(s.ready)return 'Transcription is ready on this device.';
+ if(!s.known)return s.progress?'Getting transcription ready…':'Checking transcription…';if(!s.possible)return s.reason;if(s.ready)return 'Transcription is ready on this device.';
  if(s.progress)return 'Getting transcription ready · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%';
  if(s.waiting==='wifi')return 'Transcription downloads on Wi-Fi ('+sizeText(s.bytes)+').';if(s.waiting==='offline')return 'Transcription downloads when you are online ('+sizeText(s.bytes)+').';
  if(s.problem)return 'The transcription download stopped. It tries again by itself.';return 'Getting transcription ready…';
@@ -99,7 +101,8 @@ export const speechCanStart=s=>s.possible&&!s.ready&&!s.progress&&(s.waiting==='
 export function mountLocalAIPanel(host,ai,ui){
  const {el,button,modal,actions,close,toast}=ui,quiet=p=>p.catch(()=>{});
  const askOff=()=>{const s=ai.state,ways=el('ul');
-  ways.append(el('li',(s.progress||s.textReady||s.ready?'This deletes '+(s.name||'the models')+(s.reader?' and the handwriting reader':'')+' and frees about '+sizeText(s.bytes)+'.':'Nothing more is downloaded.')+(s.progress?' The download stops.':'')),
+  const stored=Math.max(0,s.bytes-(s.remaining??s.bytes)),names=[s.textReady?s.name:'',s.readerReady?'the handwriting reader':''].filter(Boolean).join(' and ');
+  ways.append(el('li',s.progress?'The download stops, and what has arrived is deleted.':stored?'This deletes '+(names||'the downloaded models')+' and frees about '+sizeText(stored)+'.':'Nothing is downloaded yet, so there is nothing to delete.'),
    el('li','Handwriting to text and summaries stop on this device. A summary being written now stops too.'),el('li','Your notes, transcripts and recordings stay. Meetings still record and transcribe.'),el('li','For a summary: '+elsewhere.summary));
   modal('Turn off local AI on this device?',ways,actions(button('Cancel',()=>{close();draw();}),button('Turn off and delete',async()=>{close();try{const r=await ai.turnOff();toast('Local AI is off.'+(r?.freed>MB?' '+sizeText(r.freed)+' freed.':''));}catch(e){toast(e.message);}},'primary')));};
  const askOn=()=>{const s=ai.state;modal('Turn on local AI on this device?',el('p','This downloads '+(s.name||'the models')+(s.reader?' and the handwriting reader':'')+', '+sizeText(s.bytes)+', once. It writes summaries and turns handwriting into text here. Nothing you write or record is sent anywhere for it.'),el('p','Use Wi-Fi if mobile data costs you money.',{class:'muted'}),

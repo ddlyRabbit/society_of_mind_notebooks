@@ -8,7 +8,7 @@ import functools,http.server,os,subprocess,sys,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from ui_flow import new_notebook,page_ready,open_library
-PARTS=['switch','mobile','offline','cut','stuck','small','browser']
+PARTS=['switch','mobile','offline','cut','stuck','small','slow','browser']
 if len(sys.argv)<2:
     # Each part is a phone of its own, so they run side by side.
     runs=[(n,subprocess.Popen([sys.executable,__file__,n],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)) for n in PARTS]
@@ -35,7 +35,7 @@ PHONE=r"""
  async function run(name,event,session,total,stop){for(let i=1;i<=20;i++){if(stop())throw Error('Cancelled');if(flag('net','wifi')==='none')throw Error('The download stopped. Check the connection and try again; it continues where it stopped.');tell(event,{session,loaded:Math.round(total*i/20),total});await sleep(Number(flag('step','25')));}put(name,true);}
  globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{
   WorkspaceNative:{addListener:async()=>({remove:async()=>{}}),secureGet:async()=>({value:null}),getSecret:async()=>({value:null}),setSecret:async()=>({ok:true}),deleteSecret:async()=>({ok:true})},
-  AndroidSpeechNative:{probe:async()=>flag('ram','12')<6?{available:false}:{...speech(),available:true,runtimeCandidate:true,backend:'native-cpu',npu:false,gpuVerified:false,packs:[{id:S.pack,bytes:S.bytes,modelBytes:S.modelBytes,sha256:S.sha256}]},status:async()=>speech(),
+  AndroidSpeechNative:{probe:async()=>flag('ram','12')<6?{available:false}:{...speech(),available:true,runtimeCandidate:true,backend:'native-cpu',npu:false,gpuVerified:false,packs:[{id:S.pack,bytes:S.bytes,modelBytes:S.modelBytes,sha256:S.sha256}]},status:async()=>{log('speech status');await sleep(Number(flag('check','0')));return speech();},
    install:async a=>{log('speech download');await run('speech','speech',a.session,S.bytes,()=>false);return speech();},close:async()=>({}),transcribe:async()=>{throw Error('not in this test');},addListener:listen('speech')},
   GemmaNative:{probe:async()=>({...G,available:flag('ram','12')>=12,reason:flag('ram','12')>=12?null:'memory'}),status:async()=>gemma(),keepAwake:async()=>({}),network:async()=>({online:flag('net','wifi')!=='none',metered:flag('net','wifi')==='mobile'}),
    install:async a=>{stopped=false;log('gemma download');await run('gemma','gemma',a.session,G.bytes,()=>stopped);return gemma();},generate:async()=>{throw Error('not in this test');},close:async()=>{stopped=true;return {};},
@@ -58,7 +58,7 @@ with sync_playwright() as p:
         page.locator('#dialogBody').get_by_role('button',name='English',exact=True).click();page.get_by_role('heading',name='Your language').wait_for(state='hidden');return page
     panel=lambda page:page.locator('#localAIPanel')
     says=lambda page,text,ms=8000:page.locator('#localAIPanel',has_text=text).wait_for(state='attached',timeout=ms)
-    calls=lambda page:page.evaluate("()=>JSON.parse(localStorage.getItem('calls')||'[]')")
+    calls=lambda page:[c for c in page.evaluate("()=>JSON.parse(localStorage.getItem('calls')||'[]')") if c!='speech status']
     disk=lambda page:page.evaluate("()=>['speech','gemma'].filter(k=>localStorage.getItem('disk.'+k)==='1')")
     if PART=='switch':
         # 1. Transcription comes by itself; Gemma waits for a tap.
@@ -94,7 +94,7 @@ with sync_playwright() as p:
         page=phone(step='60');says(page,'Getting transcription ready');page.wait_for_function("()=>/ready · [1-9]/.test(document.querySelector('#localAIPanel').textContent)");page.evaluate("()=>localStorage.setItem('phone.net','none')");says(page,'downloads when you are online')
         page.evaluate("()=>{localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');assert not page.errors,page.errors
         # 8. Off during the Gemma download stops it.
-        open_library(page);panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');panel(page).get_by_role('switch').click();assert 'The download stops' in page.locator('#dialog').inner_text();page.locator('#dialog').get_by_role('button',name='Turn off and delete').click()
+        open_library(page);panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');panel(page).get_by_role('switch').click();assert 'The download stops, and what has arrived is deleted' in page.locator('#dialog').inner_text();page.locator('#dialog').get_by_role('button',name='Turn off and delete').click()
         says(page,'Off. Meetings still record');page.wait_for_timeout(1500);assert disk(page)==['speech'],disk(page)
     if PART=='stuck':
         # 9. A file that cannot be deleted is said plainly, and is tried again at the next start.
@@ -104,6 +104,12 @@ with sync_playwright() as p:
         # 10. 8 GB: no switch, the reason, and recording works. 4 GB: transcription says what it needs and nothing downloads.
         page=phone(ram='8');says(page,'12 GB of memory');says(page,'Transcription is ready');assert panel(page).get_by_role('switch').count()==0;open_library(page);shot(page,'8gb');page.context.close()
         page=phone(ram='4');says(page,'cannot record meetings');page.wait_for_timeout(500);assert calls(page)==[];page.context.close()
+    if PART=='slow':
+        # 12. Right after an update the model is tried once, for a minute on a slow device. A meeting opens at once and follows.
+        page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('phone.check','7000');localStorage.setItem('calls','[]')}");page.reload();new_notebook(page);skip=page.locator('.tour').get_by_role('button',name='Skip');skip.wait_for();skip.click();tab=page.locator('.bar-tabs [data-show=insert]')
+        if tab.is_visible():tab.click()
+        page.locator('#addMeeting').click();page.locator('.meeting-bar').first.wait_for(timeout=3500);page.locator('.meeting-help',has_text='Checking the models').first.wait_for(timeout=1500)
+        page.locator('.meeting-bar').first.get_by_role('button',name='Import audio').wait_for(timeout=15000);assert 'speech download' not in calls(page);assert not page.errors,page.errors
     if PART=='browser':
         # 11. A browser has no local AI.
         page=browser.new_page();page.goto(base);page.wait_for_function("document.querySelector('#storagePanel')?.children.length>0");assert page.locator('#localAIPanel').is_hidden()

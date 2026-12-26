@@ -33,11 +33,13 @@ export async function mount(root,ctx){
  root.replaceChildren(el('p','Checking meeting models…','meeting-loading'));
  installMeetingLifecycle();installMeetingProcessing();const signal=ctx.signal;if(signal?.aborted)return ()=>{};const authority=await ctx.authorize();const scope=await scopeHash(authority);if(ctx.refresh){await ctx.refresh();if(signal?.aborted||await scopeHash(await ctx.authorize())!==scope)return ()=>{};}
  const selector=await meetingSpeechSelector({enabled:ctx.allowLocalSpeech!==false&&ctx.embedded!==true});if(signal?.aborted)return ()=>{};
- let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:await getMeetingAIStatus({signal});if(signal?.aborted)return ()=>{};
+ const ai=ctx.embedded===true?null:await localAI().catch(()=>null);
+ let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:null;
+ // Right after a download or an update the models are tried once, which can take a minute. The page does not wait for that.
+ const fullStatus=aiStatus?null:getMeetingAIStatus({signal}),CHECKING={ready:false,available:true,textAvailable:false,textState:'checking'};if(fullStatus)aiStatus=ai?await Promise.race([fullStatus,new Promise(r=>setTimeout(()=>r(CHECKING),1500))]):await fullStatus;if(signal?.aborted)return ()=>{};
  // null: this device cannot run it. Otherwise whether it is installed.
  // On a phone the notes model reads handwriting too, so there is nothing more to download.
  // Installed apps get their models beside sign-in (local-ai.js), the reader included.
- const ai=ctx.embedded===true?null:await localAI().catch(()=>null);
  let reader=ctx.embedded===true||ai||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
  async function installReader(){
   const m=await handwritingModel();progress={label:'Downloading handwriting reader',download:0};render();
@@ -298,6 +300,7 @@ export async function mount(root,ctx){
   // What to do on a device that can record and transcribe but not summarise.
  const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{const box=el('div',null,'meeting-help muted'),list=el('ol');
   const state=aiStatus.textState,s=ai?.state;
+  if(state==='checking'){box.append(el('p','Checking the models on this device…'));return box;}
   if(state==='download'&&s){
    if(s.progress){box.append(el('p','Downloading '+s.name+' · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%. You can record meanwhile.'));return box;}
    box.append(el('p','The transcript is written here by itself. For the summary, download '+(s.name||'the notes model')+' once.'),button('Download · '+sizeText(s.remaining||s.bytes),()=>{void ai.download().catch(report);},{primary:true,disabled:busy}));if(s.problem)box.append(el('p',s.problem));
@@ -364,8 +367,8 @@ export async function mount(root,ctx){
  if(sessionList().some(s=>['queued','running'].includes(s.processing?.state)&&s.processing.origin===installation&&!activeState(s.state)))progress={stage:0,fraction:.02};
  render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();},1800);
  // Models come and go beside sign-in while this meeting is open.
- let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void getMeetingAIStatus({signal}).then(next=>{if(disposed)return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);};
- if(ai){seenAI=markAI();}const stopAI=ai?.onChange(onAI);
+ let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void follow(getMeetingAIStatus({signal}));},follow=p=>p.then(next=>{if(disposed)return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);
+ if(ai){seenAI=markAI();if(aiStatus===CHECKING)void follow(fullStatus);}const stopAI=ai?.onChange(onAI);
  const offlineSync=()=>{if(!disposed&&ctx.embedded!==true){for(const s of sessionList())if(s.syncAudio&&!activeState(s.state)){if(get(DELETED,s.id))void trackStorage(()=>audioCloud(s.id,true).then(({cloud})=>cloud.eraseRemote(s.id))).catch(report);else void syncAudio(s.id);}}};
  window.addEventListener('online',offlineSync);if(navigator.onLine)void offlineSync();
  const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();stopAI?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();

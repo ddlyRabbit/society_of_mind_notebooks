@@ -28,7 +28,7 @@ const chosenText=options=>hasLocalAI()&&!localAIOn()?{...unsupportedQwen(LOCAL_A
 async function defaultStorageEstimate(){return navigator.storage?.estimate?.().catch(()=>null)||null;}
 const safeBytes=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=chosenText,estimate=defaultStorageEstimate,split=hasLocalAI}={}){
- let installing=false,speechTask=null;
+ let installing=false,speechTask=null,looking=null;
  async function inspect({signal,verify=true}={}){
   cancelled(signal);const speech=await getSpeech({enabled:true});cancelled(signal);const qwen=await getQwen({signal});cancelled(signal);
   const asrId=speech.preferred,asr=['native-thewhisper-turbo-q5_0','web-thewhisper-turbo-q5_0'].includes(asrId)&&speech.packs[asrId],asrBytes=safeBytes(asr?.bytes),qwenBytes=safeBytes(qwen?.bytes),textId=textModelId(qwen),modelIds=[...(asrId?[asrId]:[]),textId];
@@ -81,11 +81,14 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getQwen=
   try{return await work(async request=>{cancelled(signal);const text=await q.generate(request);cancelled(signal);return text;});}finally{q.stop();}
  }
  /** One look at a time: while the model is being downloaded the engine is not asked. */
- async function speechStatus(speech,id,{signal,verify=true}={}){if(speechTask)return {installed:false,verified:false};let e;try{e=speech.create(id,{signal});const s=await e.status(id,{verify});cancelled(signal);return s;}finally{e?.stop();}}
+ async function speechStatus(speech,id,{signal,verify=true}={}){if(speechTask)return {installed:false,verified:false};
+  // The first look after a download or an update runs the model once, which can take a minute. Everyone waits for the same one.
+  if(split()===true){looking??=(async()=>{const e=speech.create(id,{});try{return await e.status(id,{verify});}finally{e.stop();}})().finally(()=>{looking=null;});const s=await looking;cancelled(signal);return s;}
+  let e;try{e=speech.create(id,{signal});const s=await e.status(id,{verify});cancelled(signal);return s;}finally{e?.stop();}}
  async function speechState(){
   const speech=await getSpeech({enabled:true}),id=speech.preferred,pack=['native-thewhisper-turbo-q5_0','web-thewhisper-turbo-q5_0'].includes(id)&&speech.packs[id];
   if(!pack)return {possible:false,reason:'This device cannot record meetings. That needs '+(['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())?'6':'5')+' GB of memory.'};
-  const s=await speechStatus(speech,id).catch(()=>null);return {possible:true,bytes:safeBytes(pack.bytes),ready:s?.installed===true&&s.verified===true};
+  const s=await speechStatus(speech,id).catch(()=>null);/* null: the engine is at work and could not say */return {possible:true,bytes:safeBytes(pack.bytes),...(s?{ready:s.installed===true&&s.verified===true}:{})};
  }
  function installSpeech({signal,onProgress}={}){
   return speechTask??=(async()=>{const speech=await getSpeech({enabled:true}),id=speech.preferred;if(!speech.packs[id])throw Error('Transcription is not available on this device.');const e=speech.create(id,{signal});

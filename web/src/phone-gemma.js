@@ -83,7 +83,7 @@ export async function probePhoneGemma({cap=globalThis.Capacitor}={}){
  const api=native(cap);if(!api?.probe||!api.status||!api.install||!api.generate||!api.close)return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason('',cap)};
  let timer;
  try{
-  const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timed out')),1400))]);
+  const p=await Promise.race([api.probe(),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timed out')),10000))]);
   if(p?.modelId!==PHONE_MODEL.id||p.bytes!==PHONE_MODEL.bytes||p.available!==true)return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason(p?.reason,cap)};
   return {available:true,runtimeCandidate:true,runtimeBuildVerified:true,runtimeVerified:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,backend:'phone-gpu-first',create:options=>new PhoneGemma({...options,cap})};
  }catch{return {available:false,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,reason:phoneReason('',cap)};}finally{clearTimeout(timer);}
