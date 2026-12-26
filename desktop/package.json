@@ -66,10 +66,6 @@
         "to": "fixtures"
       },
       {
-        "from": "../android/app/src/main/qwenNotices",
-        "to": "native-model-notices"
-      },
-      {
         "from": "notices",
         "to": "native-model-notices"
       }

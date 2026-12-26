@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 def releaseVersionCode = (findProperty('notebooksVersionCode') ?: '1').toString()
 def releaseVersionName = (findProperty('notebooksVersionName') ?: '1.0.0').toString()
@@ -110,6 +111,8 @@ repositories {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21 } }
 
 dependencies {
 
