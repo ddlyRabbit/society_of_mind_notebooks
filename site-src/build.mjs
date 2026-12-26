@@ -85,7 +85,7 @@ for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.c
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
 fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
 // The features page became part of the home page.
-fs.writeFileSync(path.join(out,'_redirects'),'/features / 301\n');
+fs.writeFileSync(path.join(out,'_redirects'),'/features / 301\n/features/ / 301\n');
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
