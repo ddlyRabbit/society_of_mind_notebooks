@@ -56,7 +56,7 @@ with sync_playwright() as p:
  assert m.get_by_role('button',name='Stroke eraser').is_visible()
  m.screenshot(path='/tmp/som-notebooks-mobile.png')
  m.emulate_media(color_scheme='dark');m.wait_for_timeout(150);m.screenshot(path='/tmp/som-notebooks-mobile-dark.png')
- assert m.evaluate("getComputedStyle(document.body).backgroundColor==='rgb(23, 23, 28)'")
+ assert m.evaluate("getComputedStyle(document.body).backgroundColor==='rgb(19, 20, 25)'")
  assert not errors,errors
  print('PASS: desktop + mobile library/create/draw/persist/undo/reorder/export/import/PDF reader, zero uncaught page errors')
  browser.close()
