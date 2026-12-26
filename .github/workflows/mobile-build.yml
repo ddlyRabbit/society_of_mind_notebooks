@@ -41,6 +41,10 @@ jobs:
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/web-meetings-ui.cjs
+      - name: The terms and the privacy policy, once for every device, and taken back
+        run: CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/agreement-ui.cjs
+      - name: No sound is missing between the pieces of a recording
+        run: CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/recording-gaps.cjs
       - run: python tests/local-ai-browser.py
       - run: python tests/android-release-admission.py
   android:

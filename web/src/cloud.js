@@ -214,5 +214,14 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
  },options);
 }
 
+/** Consent is taken back: removes only the records that someone agreed, every copy of them. */
+export async function deletePrivateAgreements(provider,options={}){
+ if(assertProvider(provider)!=='google')throw Error('Agreements are kept in Google Drive only');const mine=/^accepted\/(?:terms|privacy)-\d{4}-\d{2}-\d{2}\.json$/;
+ return withConnection(provider,async c=>{const root=await verifyPrivateRoot(c),left=async()=>(await googleList(c,`trashed = false and '${escGoogle(root)}' in parents and name contains 'wk1-${base64url(encoder.encode('accepted/'))}'`,'id,name,size,shared,ownedByMe')).filter(f=>mine.test(parsePhysicalName(f.name)?.path||''));
+  for(const f of await left()){const r=await rawApi(c,`${GOOGLE}/files/${idPart(f.id)}`,{method:'DELETE'},true);if(!r.ok&&r.status!==404)throw await errorResponse(r);}
+  if((await left()).length)throw Error('Your consent is still recorded in Google Drive. Try again.');
+ },options);
+}
+
 // Test seam only. It does not permit overriding runtime fetch or credential storage.
 export function configureCloudForTests(overrides){config=Object.freeze({...cloudConfig,...overrides});connectionCache.clear();inflight.clear();generation.clear();disconnecting.clear();}

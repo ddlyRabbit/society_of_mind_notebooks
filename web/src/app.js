@@ -15,6 +15,7 @@ import {createMembershipClient,membershipPanel} from './membership-client.js';
 import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
 import {InkStore,renderInk,penStroke,MARKER_POINTS} from './ink.js';
+import {createAgreement,askAgreement} from './agreement.js';
 import {LANGUAGES,hasPrimaryLanguage,primaryLanguage,suggestedLanguage,setPrimaryLanguage,languageName} from './primary-language.js';
 import {MeetingStorage} from './meeting-storage.js';
 import {meetingInfo} from './meeting-header.js';
@@ -1263,7 +1264,21 @@ function adoptLocalWork(){return adopting||=(async()=>{
  if(binding){const events=await library.folderEvents(null);if(events.length)await library.mergeFolderEvents(binding,events);}
  return count;
 })().finally(()=>{adopting=null;});}
-async function afterConnect(){const n=await adoptLocalWork();await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
+// The terms and the privacy policy. The web app asks at its own door, before any of this loads.
+const agreement=!embedded&&!standaloneWeb?createAgreement():null,openLink=url=>native?.openExternalLink?native.openExternalLink({url}).catch(report):window.open(url,'_blank','noopener');
+async function shareAgreement(){if(agreement&&(await activeStorage())?.provider==='google')await agreement.share(cloud);}
+/** Asks for what is missing. A yes given on another device counts, when this one is connected and online. */
+async function agree(note=''){
+ if(!agreement?.missing().length)return;let timer;await Promise.race([shareAgreement().catch(()=>{}),new Promise(r=>{timer=setTimeout(r,note?0:4000);})]);clearTimeout(timer);const names=agreement.missing();if(!names.length)return;
+ await askAgreement(names,{open:openLink,note});agreement.accept(names);void shareAgreement().catch(()=>{});
+}
+function withdrawConsent(){
+ modal('Withdraw your consent?',el('p','This removes the record that you agreed to the terms and the privacy policy, here and in your Google Drive, and logs you out. Your notes stay where they are.'),el('p','You need to agree again to go on using Notebooks.'),actions(button('Cancel',close),button('Withdraw consent',async()=>{
+  const active=await activeStorage(),google=active?.provider==='google';if(google&&!navigator.onLine)throw Error('Connect to the internet first, so that the record in your Google Drive goes too.');
+  await agreement.withdraw(google?cloud:null);close();if(google)await disconnectStorage('google');await renderStorage();await agree('Your consent is withdrawn. Your notes are still on this device.');await renderStorage();
+ },'danger')));
+}
+async function afterConnect(){void shareAgreement().catch(()=>{});const n=await adoptLocalWork();await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
 async function connectStorage(provider){
  if(await activeStorage())return;
  await storageActionUI.run('Connecting '+providerName(provider),async()=>{
@@ -1277,13 +1292,14 @@ async function renderStorage(){
  // The drawer must still open when the device's secure storage cannot be read.
  const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
+ const offerWithdraw=()=>{if(agreement?.given()){const b=add('Withdraw consent',withdrawConsent);b.className='link withdraw';}};
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
   host.append(el('p','Saved in '+active.name),el('p','Meeting recordings are copied there too.',{class:'muted small'}));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
   const again=()=>add('Sign in again',()=>storageActionUI.run('Connecting '+active.name,()=>cloud.connect(active.provider,'selected',{})).finally(()=>{scheduleSync(true);return renderStorage();}));
   if(active.provider==='google'&&globalThis.somDesktop?.native&&native?.googleStatus&&!(await native.googleStatus()).signedIn){if(mine!==storageRender)return;again();}
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
-  add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});return;
+  add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});offerWithdraw();return;
  }
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
@@ -1292,6 +1308,7 @@ async function renderStorage(){
  host.append(el('p',google||microsoft?'Sync your notebooks and meeting recordings':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
+ offerWithdraw();
 }
 async function disconnectStorage(provider){
  await storageActionUI.run('Logging out of '+providerName(provider),async()=>{
@@ -1318,7 +1335,7 @@ $('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
 const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
-$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays on your device until you connect Google Drive or another storage account. From then on, new and imported meeting recordings are copied to your own storage automatically, along with your notebooks. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
+$('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays on your device until you connect Google Drive or another storage account. From then on, new and imported meeting recordings are copied to your own storage automatically, along with your notebooks. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Notebooks privacy policy',{href:'https://notebooks.societyofmind.co/privacy-policy',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
 async function reconcileDriveView(){
  const doc=current;if(!doc)return true;
  try{const updated=await library.get(doc.id);if(!updated||updated.deleted||updated.trashed){if(current?.id===doc.id){await clearCourseView();toast('This notebook was deleted on another device.');hostSend({type:'som-notebooks:error',message:'This notebook was deleted on another device.'});}return false;}
@@ -1431,7 +1448,8 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}// Nothing is downloaded or sent before the person has agreed.
+ const begin=()=>{if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();if(agreement?.given())void renderStorage();};if(agreement?.missing().length)void agree().then(begin,report);else{begin();void shareAgreement().catch(()=>{});}}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

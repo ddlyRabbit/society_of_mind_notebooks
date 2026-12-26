@@ -51,7 +51,10 @@ with sync_playwright() as p:
     def phone(ram='12',net='wifi',step='25',size=(390,844)):
         page=browser.new_context(viewport={'width':size[0],'height':size[1]},has_touch=True).new_page();page.set_default_timeout(10000);page.errors=[];page.on('pageerror',lambda e:page.errors.append(str(e)))
         page.add_init_script(f"for(const [k,v] of Object.entries({{ram:'{ram}',net:'{net}',step:'{step}'}}))if(localStorage.getItem('phone.'+k)===null)localStorage.setItem('phone.'+k,v);"+PHONE)
-        page.goto(base);page.get_by_role('heading',name='Your language').wait_for()
+        page.goto(base)
+        # Nothing downloads before the terms and the privacy policy are agreed to.
+        page.locator('.agreement input[name=terms]').check();page.wait_for_timeout(300);assert 'download' not in page.evaluate("localStorage.getItem('calls')||''");page.locator('.agreement input[name=privacy]').click()
+        page.get_by_role('heading',name='Your language').wait_for()
         if ram!='4':page.locator('#dialogBody',has_text='575 MB, downloads once by itself').wait_for()
         else:page.wait_for_timeout(600);assert '575' not in page.locator('#dialogBody').inner_text()
         shot(page,'first-start-'+ram+net)

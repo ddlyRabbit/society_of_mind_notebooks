@@ -8,6 +8,8 @@ const INK=()=>{const c=document.querySelector('#baseInkCanvas');return document.
 const log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);
 async function shot(page,name){if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.png')}).catch(e=>log('no picture',name,String(e).slice(0,80)));}
 async function firstStart(page){
+ // Both boxes are empty, and nothing else opens before both are ticked.
+ const terms=page.locator('.agreement input[name=terms]'),privacy=page.locator('.agreement input[name=privacy]');await terms.waitFor({timeout:60000});assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].map(x=>x.checked)),[false,false]);await shot(page,'agreement');await terms.click();assert.ok(await privacy.isVisible());await privacy.click();
  await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
 }
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */

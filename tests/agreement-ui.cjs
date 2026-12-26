@@ -1,0 +1,44 @@
+'use strict';
+// node tests/agreement-ui.cjs. The terms and the privacy policy in an installed app: the first
+// start, one yes for every device through a stand-in Google Drive, a text that changes, and
+// taking the yes back. The page and the Drive code are real; no account is.
+const {chromium}=require('../desktop/node_modules/playwright-core'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const J=require('./journey.cjs'),{makeDrive}=require('./drive-stand-in.cjs'),web=path.join(__dirname,'../web'),TYPES={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.wasm':'application/wasm','.png':'image/png'};
+const server=http.createServer((q,r)=>{const file=path.join(web,decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/\/$/,'/index.html'));if(!file.startsWith(web)||!fs.existsSync(file)||fs.statSync(file).isDirectory()){r.writeHead(404).end();return;}r.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'}).end(fs.readFileSync(file));});
+/** An installed app whose Drive and secrets outlive a restart. */
+function pretend({make,files,signedIn}){
+ if(signedIn&&!sessionStorage.getItem('secrets')){sessionStorage.setItem('secrets',signedIn);localStorage.setItem('som-primary-language','en');}
+ const kept=JSON.parse(sessionStorage.getItem('drive')||'null'),drive=globalThis.standInDrive=(0,eval)('('+make+')')(kept||files),secrets=new Map(JSON.parse(sessionStorage.getItem('secrets')||'[]')),opened=globalThis.opened=[],save=()=>{sessionStorage.setItem('drive',JSON.stringify(drive.files));sessionStorage.setItem('secrets',JSON.stringify([...secrets]));};
+ globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google'],handwriting:'trocr'};
+ globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'linux',Plugins:{CapacitorHttp:{request:async a=>{if(globalThis.noDrive)throw Error('offline');const r=await drive.request(a);save();return r;}},WorkspaceNative:{openExternalLink:async({url})=>{opened.push(url);},googleAuthorize:async()=>({accessToken:'stand-in',grantedScopes:['https://www.googleapis.com/auth/drive.file']}),googleStatus:async()=>({signedIn:true}),googleDisconnect:async()=>({}),
+  getSecret:async({key})=>({value:secrets.get(key)??null}),setSecret:async({key,value})=>{secrets.set(key,value);save();return {ok:true};},deleteSecret:async({key})=>{secrets.delete(key);save();return {ok:true};}}}};
+}
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']}),U='http://127.0.0.1:'+server.address().port+'/',errors=[];let page;
+ const device=async(files,size={width:1360,height:900},signedIn=null)=>{page=await (await browser.newContext({viewport:size,serviceWorkers:'block'})).newPage();page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);await page.addInitScript(pretend,{make:makeDrive.toString(),files,signedIn});await page.goto(U);await page.waitForSelector('#newNotebook',{state:'attached'});return page;};
+ const boxes=()=>page.locator('.agreement input').evaluateAll(x=>x.map(i=>[i.name,i.checked])),agreed=()=>page.evaluate(async()=>{const {parsePhysicalName}=await import('./src/cloud.js');return standInDrive.files.map(f=>parsePhysicalName(f.name)?.path).filter(p=>p?.startsWith('accepted/')).sort();}),until=async(f,what)=>{for(let i=0;i<60;i++){if(await f())return;await page.waitForTimeout(200);}throw Error('Never: '+what);},shot=n=>J.shot(page,n);
+ try{
+  // The first start, on a small phone. Neither Escape nor one box opens the app.
+  await device([],{width:360,height:640});await page.locator('.agreement').waitFor();assert.deepEqual(await boxes(),[['terms',false],['privacy',false]]);await shot('agreement-phone');
+  assert.ok(await page.evaluate(()=>{const b=document.querySelector('.agreement').getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight;}));
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.keyboard.press('Escape');await page.waitForTimeout(200);assert.ok(await page.locator('.agreement').isVisible());
+  await page.locator('.agreement a').first().click();await page.locator('.agreement a').last().click();assert.deepEqual(await page.evaluate(()=>opened),['https://notebooks.societyofmind.co/terms','https://notebooks.societyofmind.co/privacy-policy']);assert.deepEqual(await boxes(),[['terms',false],['privacy',false]],'reading a text does not tick its box');
+  await page.locator('.agreement input[name=terms]').click();assert.ok(await page.locator('.agreement').isVisible());await page.locator('.agreement input[name=terms]').click();await page.locator('.agreement input[name=terms]').click();await page.locator('.agreement input[name=privacy]').click();await page.getByRole('heading',{name:'Your language'}).waitFor();await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();
+  await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await page.waitForTimeout(700);assert.equal(await page.locator('.agreement').count(),0);console.log('PASS both boxes, once');
+  // Connecting Drive takes the yes along; asking again is not needed.
+  await device([]);await J.firstStart(page);await J.notebook(page,'My note');await J.connectDrive(page);await until(async()=>(await agreed()).length===2,'the yes in Drive');const files=await page.evaluate(()=>standInDrive.files);await shot('agreement-connected');console.log('PASS kept in Drive',(await agreed()).join(' '));
+  // Another device where this person is connected already, as after an update of the app: nothing is asked.
+  await device(files,undefined,await page.evaluate(()=>sessionStorage.getItem('secrets')));
+  await page.locator('#documents .document',{hasText:'My note'}).first().waitFor({state:'attached'});await page.waitForTimeout(500);assert.equal(await page.locator('.agreement').count(),0);console.log('PASS one yes counts on another device');
+  // Only the text that changed comes back.
+  await page.evaluate(()=>{const v=JSON.parse(localStorage.getItem('som-agreed-v1'));v.privacy.version='2026-01-01';localStorage.setItem('som-agreed-v1',JSON.stringify(v));sessionStorage.setItem('drive',JSON.stringify(standInDrive.files.filter(f=>!f.name.startsWith('wk1-'+btoa('accepted/').replace(/=+$/,'')))));});
+  await page.reload();await page.locator('.agreement').waitFor();assert.deepEqual(await boxes(),[['privacy',false]]);await page.getByRole('heading',{name:'This text has changed'}).waitFor();await page.locator('.agreement input').click();await until(async()=>(await agreed()).length===2,'the new yes in Drive');console.log('PASS a changed text is asked once');
+  // Taking it back: first without Drive in reach, which changes nothing, then for real.
+  await J.library(page);await page.evaluate(()=>{globalThis.noDrive=true;});const withdraw=async()=>{await page.locator('#storagePanel').getByRole('button',{name:'Withdraw consent'}).click();await page.locator('#dialog').getByRole('button',{name:'Withdraw consent'}).click();};
+  await withdraw();await page.waitForTimeout(900);assert.equal(await page.locator('.agreement').count(),0);assert.equal((await agreed()).length,2);await page.locator('#dialog').getByRole('button',{name:'Cancel'}).click();await page.evaluate(()=>{globalThis.noDrive=false;});
+  await withdraw();await page.locator('.agreement').waitFor();await shot('agreement-withdrawn');assert.deepEqual(await agreed(),[]);assert.equal(await page.evaluate(()=>localStorage.getItem('som-agreed-v1')),null);assert.match(await page.locator('#storagePanel').textContent(),/Google Drive/);assert.ok(!/Saved in/.test(await page.locator('#storagePanel').textContent()),'logged out');
+  assert.ok(await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).some(d=>d.title==='My note');}),'the notes stay');assert.ok(await page.evaluate(()=>standInDrive.files.length>3),'and stay in Drive');
+  await page.locator('.agreement input[name=terms]').click();await page.locator('.agreement input[name=privacy]').click();await page.locator('.agreement').waitFor({state:'detached'});await page.waitForTimeout(500);assert.deepEqual(await agreed(),[],'a yes without an account stays on the device');console.log('PASS consent taken back, notes kept');
+  assert.deepEqual(errors,[]);
+ }catch(e){await shot('agreement-failed');console.error('toast:',await page.locator('#toast').textContent().catch(()=>''),await page.evaluate(()=>standInDrive.calls.slice(-6)).catch(()=>''));console.error(errors);throw e;}finally{await browser.close();server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

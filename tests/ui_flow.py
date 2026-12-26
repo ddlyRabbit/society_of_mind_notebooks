@@ -3,7 +3,13 @@
 The first start asks for a language and the first notebook starts the tour. Both
 have their own test (tour-ui.py), so the others begin after them.
 """
-RETURNING = "if(location.protocol.startsWith('http')){localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');}"
+import json
+import pathlib
+import re
+
+VERSIONS = dict(re.findall(r"(TERMS|PRIVACY)='([\d-]+)'", (pathlib.Path(__file__).resolve().parent.parent / 'web/src/agreement.js').read_text()))
+AGREED = "localStorage.setItem('som-agreed-v1','" + json.dumps({name.lower(): {'version': version, 'accepted': '2026-12-27T00:00:00.000Z'} for name, version in VERSIONS.items()}) + "');"
+RETURNING = "if(location.protocol.startsWith('http')){" + AGREED + "localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');}"
 READY = "document.querySelector('#pageFrame')?.dataset.pageReady==='true'"
 INK = "(()=>{const c=document.querySelector('#baseInkCanvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()"
 

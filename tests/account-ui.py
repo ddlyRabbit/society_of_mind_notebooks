@@ -34,7 +34,7 @@ with sync_playwright() as p:
   if platform=='ios':
    # The first iPhone version has no account of ours: a window with links instead.
    page.get_by_role('button',name='About',exact=True).click();page.get_by_role('heading',name='About Notebooks').wait_for()
-   assert page.locator('#dialog a').all_text_contents()==['Learn, our free courses','Privacy','Support'],page.locator('#dialog').inner_text()
+   assert page.locator('#dialog a').all_text_contents()==['Learn, our free courses','Terms','Privacy policy','Support'],page.locator('#dialog').inner_text()
    assert not page.get_by_role('button',name='Sign in').count() and not page.get_by_role('button',name='Account',exact=True).count()
    page.close();continue
   page.get_by_role('button',name='Account',exact=True).click()
