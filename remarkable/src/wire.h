@@ -13,4 +13,6 @@ QJsonArray materialize(const QJsonArray &ops);
 bool sameOperation(const QJsonObject &a,const QJsonObject &b);
 bool validId(const QString &value);
 QString uuid();
+QByteArray gzip(const QByteArray &raw);
+QByteArray gunzip(const QByteArray &packed,qint64 most);
 }

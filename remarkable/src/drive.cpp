@@ -1,6 +1,7 @@
 #include "drive.h"
 #include "drivesession.h"
 #include "wire.h"
+#include "notestore.h"
 #include "workspace.h"
 #include "reducer.h"
 #include "pdf.h"
@@ -14,6 +15,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QDirIterator>
+#include <QTemporaryFile>
+#include <QHash>
+#include <QSet>
 #include <QSaveFile>
 #include <QDateTime>
 #include <QFile>
@@ -102,12 +106,10 @@ bool supported(const QString &p){
  (parts[0]=="p"&&parts.size()==3&&QRegularExpression("^[a-f0-9]{64}\\.pdf$").match(parts[2]).hasMatch());
 }
 void verifyContent(const QString &path,const QString &digest,const QByteArray &bytes){
+ if(!NoteStore::notebookOf(path).isEmpty()){check(supported(path),"Unsupported path");NoteStore::verify(path,digest,bytes);return;}
  check(supported(path)&&Wire::hash(bytes)==digest,"Private record hash mismatch or unsupported path");auto parts=path.split('/');
- if(parts[0]=="m"){check(bytes.size()<=2*1024*1024,"Metadata too large");auto o=object(bytes);check(o["docId"].toString()==parts[1]&&o["id"].toString()+".json"==parts[2],"Metadata identity mismatch");}
- else if(parts[0]=="f"){check(bytes.size()<=4096,"Folder metadata too large");auto o=object(bytes);check(o["folderId"].toString()==parts[2]&&o["id"].toString()+".json"==parts[3],"Folder identity mismatch");}
- else if(parts[0]=="a")check(parts[2]==digest&&bytes.size()<=8*1024*1024,"Invalid image asset");
- else if(parts[0]=="p")check(parts[2]==digest+".pdf"&&bytes.size()<=PdfDocument::maxBytes,"Invalid PDF original");
- else{check(parts[3]==digest.left(32)+".bin","Ink path mismatch");for(auto val:Wire::decode(bytes)){auto o=val.toObject();auto doc=o["doc"].toString();check((doc==parts[1]||QRegularExpression("^"+parts[1]+":[a-f0-9]{64}$").match(doc).hasMatch())&&o["page"].toVariant().toString()==parts[2],"Ink authority mismatch");}}
+ if(parts[0]=="a")check(parts[2]==digest&&bytes.size()<=8*1024*1024,"Invalid image asset");
+ else check(parts[2]==digest+".pdf"&&bytes.size()<=PdfDocument::maxBytes,"Invalid PDF original");
 }
 void atomicFile(const QString &path,const QByteArray &bytes){QSaveFile f(path);check(f.open(QIODevice::WriteOnly)&&f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)&&f.write(bytes)==bytes.size()&&f.commit(),"Could not persist private record");}
 void adopt(const QString &base,const QString &scope){
@@ -119,6 +121,12 @@ void adopt(const QString &base,const QString &scope){
    check(QDir().rename(local,base+"/"+prefix+Wire::uuid()),"Cannot safely bind local notebooks");
  QDir().mkpath(local);QFile::setPermissions(local,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
  for(const auto &batch:QDir(base).entryList({prefix+"*"},QDir::Dirs|QDir::NoDotAndDotDot)){
+  const QDir from(base+"/"+batch);check(NoteStore::convert(from).isEmpty(),"A local notebook failed its check; original kept");
+  for(const auto &id:NoteStore::notebooks(from)){
+   QHash<QString,QString> there;for(const auto &r:NoteStore::rows(QDir(dest),id).list)there[r.path]=r.digest;QList<NoteStore::Record> add;
+   for(const auto &r:NoteStore::rows(from,id).list){if(there.contains(r.path)){check(there[r.path]==r.digest,"Local notebook collision");continue;}add.append({r.path,NoteStore::read(from,id,r)});}
+   NoteStore::append(QDir(dest),id,add);
+  }
   QDirIterator it(base+"/"+batch,QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
   while(it.hasNext()){QFile f(it.next());auto n=QFileInfo(f).fileName();auto fields=Wire::parsePhysical(n);check(fields.size()==2&&supported(fields[0])&&f.open(QIODevice::ReadOnly),"Unexpected local file; original kept");QString path=dest+"/"+n;if(fields[0].startsWith("p/")){PdfDocument::verifiedCopy(f.fileName(),path,fields[1]);continue;}auto data=f.readAll();verifyContent(fields[0],fields[1],data);if(QFile::exists(path)){QFile old(path);check(old.open(QIODevice::ReadOnly)&&old.readAll()==data,"Local notebook collision");}else atomicFile(path,data);}
   // Keep account-specific backups, never adopt them to another account.
@@ -126,17 +134,7 @@ void adopt(const QString &base,const QString &scope){
  }
 }
 struct Catalog {QMap<QString,QJsonObject> docs,folders;};
-Catalog scanCatalog(const QString &dest,Reducer &reducer){
- QMap<QString,QJsonArray> inputs;QJsonArray folders;Catalog catalog;
- QDirIterator it(dest,QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
- while(it.hasNext()){QFile f(it.next());auto e=Wire::parsePhysical(QFileInfo(f).fileName());if(e.size()!=2||!supported(e[0])||!(e[0].startsWith("m/")||e[0].startsWith("f/v1/")))continue;
-  check(f.open(QIODevice::ReadOnly)&&f.size()<=2*1024*1024,"Metadata unavailable");auto b=f.readAll();verifyContent(e[0],e[1],b);auto row=object(b);
-  if(e[0].startsWith("m/"))inputs[row["docId"].toString()].append(row);
-  else{check(reducer.folderBytes(row)==b,"Folder canonical identity mismatch");folders.append(row);}
- }
- for(auto it=inputs.begin();it!=inputs.end();++it){auto d=reducer.document(it.value());if(!d.isEmpty())catalog.docs[it.key()]=d;}
- for(auto val:reducer.folders(folders)){auto f=val.toObject();catalog.folders[f["id"].toString()]=f;}return catalog;
-}
+Catalog scanCatalog(const QString &dest,Reducer &reducer){auto l=NoteStore::library(QDir(dest),reducer);check(l.foldersOk,"Folder names on this tablet failed their check");return {l.docs,l.folders};}
 bool allowed(const Catalog &catalog,const QString &path,bool download,const QString &pdfRequest={}){
  if(!supported(path))return false;auto p=path.split('/');if(p[0]=="m")return catalog.docs.contains(p[1]);if(p[0]=="f")return catalog.folders.contains(p[2]);
  auto d=catalog.docs.value(p[1]);if(d.isEmpty()||d["deleted"].toBool()||d["trashed"].toBool())return false;
@@ -148,10 +146,6 @@ bool allowed(const Catalog &catalog,const QString &path,bool download,const QStr
  if(p[0]=="i"){for(auto v:d["pages"].toArray())if(v.toObject()["id"].toString()==p[2])return true;return false;}
  if(p[0]=="a"){for(auto v:d["objects"].toArray())if(v.toObject()["kind"]=="image"&&v.toObject()["assetHash"].toString()==p[2])return true;}
  return false;
-}
-void verifyAuthority(const Catalog &catalog,const QString &path,const QByteArray &bytes){
- auto p=path.split('/');if(p[0]!="i")return;auto d=catalog.docs.value(p[1]);const auto id=d["type"]=="pdf"?p[1]+":"+d["contentHash"].toString():p[1];
- for(auto v:Wire::decode(bytes))check(v.toObject()["doc"].toString()==id,"Wrong PDF version or document ink");
 }
 
 }
@@ -254,89 +248,98 @@ void Drive::start(bool signIn,const QString &requestedPdf){
    // Adoption happens after successful metadata retrieval.
    check(QDir().mkpath(dest)&&QFile::setPermissions(dest,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner),"Cannot create private account cache");QMap<QString,QJsonObject> remote;
    auto files=list(h,token,"trashed = false and '"+queryEscape(folder)+"' in parents and name contains 'wk1-'","id,name,size,ownedByMe,shared");
-   for(auto v:files){auto f=v.toObject();auto parsed=Wire::parsePhysical(f["name"].toString());if(parsed.size()!=2||!supported(parsed[0]))continue;check(f["ownedByMe"].toBool()&&f["shared"]==false,"A private workspace file is shared or not owned by you");if(remote.contains(parsed[0]))check(remote[parsed[0]]["name"]==f["name"],"Conflicting immutable Drive records");else remote[parsed[0]]=f;}
+   QMap<QString,QMap<QString,QJsonObject>> packed,loose;static const QRegularExpression packedPath("^n/([-A-Za-z0-9_]{1,80})/([a-f0-9]{32})\\.bin$"),coursePdf("^pdf-[a-f0-9]{40}$");
+   for(auto v:files){auto f=v.toObject();auto parsed=Wire::parsePhysical(f["name"].toString());if(parsed.size()!=2)continue;
+    if(auto m=packedPath.match(parsed[0]);m.hasMatch()){if(coursePdf.match(m.captured(1)).hasMatch())continue;check(f["ownedByMe"].toBool()&&f["shared"]==false&&m.captured(2)==parsed[1].left(32),"A private workspace file is shared, damaged or not owned by you");packed[m.captured(1)][f["name"].toString()]=f;continue;}
+    if(!supported(parsed[0]))continue;if(auto book=NoteStore::notebookOf(parsed[0]);!book.isEmpty()){check(f["ownedByMe"].toBool()&&f["shared"]==false,"A private workspace file is shared or not owned by you");loose[book][f["name"].toString()]=f;continue;}check(f["ownedByMe"].toBool()&&f["shared"]==false,"A private workspace file is shared or not owned by you");if(remote.contains(parsed[0]))check(remote[parsed[0]]["name"]==f["name"],"Conflicting immutable Drive records");else remote[parsed[0]]=f;}
    Reducer reducer;
    auto getRecord=[&](const QString &path,const QJsonObject &f,const Catalog *catalog){
     const auto name=f["name"].toString();auto parsed=Wire::parsePhysical(name);QString target=dest+"/"+name;
     const bool pdf=path.startsWith("p/");
     if(QFile::exists(target)){
      if(pdf)check(PdfDocument::digestFile(target)==parsed[1],"Cached PDF failed integrity check");
-     else{QFile existing(target);check(existing.open(QIODevice::ReadOnly),"Cached record unavailable");auto bytes=existing.readAll();verifyContent(path,parsed[1],bytes);if(catalog)verifyAuthority(*catalog,path,bytes);}return;
+     else{QFile existing(target);check(existing.open(QIODevice::ReadOnly),"Cached record unavailable");auto bytes=existing.readAll();verifyContent(path,parsed[1],bytes);}return;
     }
     const auto fid=QString::fromLatin1(QUrl::toPercentEncoding(f["id"].toString()));auto meta=h.get(url("https://www.googleapis.com/drive/v3/files/"+fid,{{"fields","id,name,size,parents,ownedByMe,shared,trashed"}}),token);
     check(meta["name"]==f["name"]&&meta["parents"].toArray().contains(folder)&&meta["ownedByMe"].toBool()&&meta["shared"]==false&&meta["trashed"]==false,"Private Drive file moved or shared");
     auto link=url("https://www.googleapis.com/drive/v3/files/"+fid,{{"alt","media"}});
     if(pdf){auto manifest=catalog?catalog->docs.value(path.split('/')[1]):QJsonObject{};check(path.split('/').last()==parsed[1]+".pdf"&&manifest["contentHash"].toString()==parsed[1]&&qint64(manifest["size"].toDouble())==meta["size"].toString().toLongLong(),"PDF path/hash/size mismatch");h.download(link,token,target,parsed[1],meta["size"].toString().toLongLong());return;}
     const qsizetype cap=path.startsWith("m/")?2*1024*1024:path.startsWith("f/")?4096:path.startsWith("a/")?8*1024*1024:64*1024*1024+6;
-    auto r=h.send(link,"GET",{},token.toUtf8(),{},cap);check(r.code==200,"Drive download failed");verifyContent(path,parsed[1],r.body);if(catalog)verifyAuthority(*catalog,path,r.body);atomicFile(target,r.body);
+    auto r=h.send(link,"GET",{},token.toUtf8(),{},cap);check(r.code==200,"Drive download failed");verifyContent(path,parsed[1],r.body);atomicFile(target,r.body);
    };
-   // Read all metadata and folder policy before loading document content.
-   for(auto it=remote.begin();it!=remote.end();++it)if(it.key().startsWith("m/")||it.key().startsWith("f/"))getRecord(it.key(),it.value(),nullptr);
+   // One file per notebook, with the same rules as web/src/notebook-files.js. What this tablet
+   // has read is added to its own notebook first; then its notebook holds all there is.
+   const QDir store(dest);NoteStore::convert(store);const auto seenFile=dest+"/drive.json";QJsonObject seen;{QFile f(seenFile);if(f.open(QIODevice::ReadOnly))seen=QJsonDocument::fromJson(f.readAll()).object();}
+   auto download=[&](const QJsonObject &f){
+    const auto name=f["name"].toString(),digest=Wire::parsePhysical(name)[1],fid=QString::fromLatin1(QUrl::toPercentEncoding(f["id"].toString()));
+    auto r=h.send(url("https://www.googleapis.com/drive/v3/files/"+fid,{{"alt","media"}}),"GET",{},token.toUtf8(),{},128*1024*1024);check(r.code==200,"Drive download failed");check(Wire::hash(r.body)==digest,"A notebook file in Drive failed its check");return r.body;
+   };
+   QMap<QString,QSet<QString>> arrived;QMap<QString,QStringList> mainPaths;
+   auto takeIn=[&](const QString &book,const QMap<QString,QByteArray> &records){
+    QHash<QString,QString> there;for(const auto &r:NoteStore::rows(store,book).list)there[r.path]=r.digest;QList<NoteStore::Record> add;
+    for(auto r=records.begin();r!=records.end();++r){const auto digest=Wire::hash(r.value());if(there.contains(r.key())){check(there[r.key()]==digest,"Conflicting immutable Drive records");continue;}verifyContent(r.key(),digest,r.value());add.append({r.key(),r.value()});arrived[book].insert(r.key());}
+    NoteStore::append(store,book,add);
+   };
+   auto largest=[](const QMap<QString,QJsonObject> &all){QString name;qint64 most=-1;for(auto f=all.begin();f!=all.end();++f){const auto n=f.value()["size"].toString().toLongLong();if(n>most){most=n;name=f.key();}}return name;};
+   for(const auto &book:QSet<QString>(packed.keyBegin(),packed.keyEnd())+QSet<QString>(loose.keyBegin(),loose.keyEnd())){
+    check(!cancelled_.loadAcquire(),"Cancelled");const auto known=seen[book].toObject();const auto main=largest(packed.value(book));
+    for(auto f=packed[book].begin();f!=packed[book].end();++f)if(!known["names"].toArray().contains(f.key())||(f.key()==main&&known["main"].toString()!=main)){const auto records=NoteStore::unpack(download(f.value()),book);takeIn(book,records);if(f.key()==main)mainPaths[book]=records.keys();}
+    if(!loose.contains(book))continue;QSet<QString> there;for(const auto &r:NoteStore::rows(store,book).list)there.insert(r.path);
+    QMap<QString,QByteArray> records;for(auto f=loose[book].begin();f!=loose[book].end();++f){const auto path=Wire::parsePhysical(f.key())[0];if(!there.contains(path))records[path]=download(f.value());}takeIn(book,records);
+   }
    auto catalog=scanCatalog(dest,reducer);
-   for(auto it=remote.begin();it!=remote.end();++it)if(!it.key().startsWith("m/")&&!it.key().startsWith("f/")&&allowed(catalog,it.key(),true,requestedPdf))getRecord(it.key(),it.value(),&catalog);
+   for(auto it=remote.begin();it!=remote.end();++it)if(allowed(catalog,it.key(),true,requestedPdf))getRecord(it.key(),it.value(),&catalog);
    if(signIn){
      adopt(base,scope);
      catalog=scanCatalog(dest,reducer);
      post([this,acct,folder,token,refresh,dest,tokenExpires]{account_=acct;rootId_=folder;access_=token;remember(refresh);expiry_=tokenExpires;code_.clear();url_.clear();workspace_->switchRoot(dest);status_="Signed in; uploading private notes…";emit changed();});
    }
    // Assets/originals precede associated metadata. Ink paths follow metadata.
-   QList<QStringList> filesToSend;QMap<QString,QList<QStringList>> pendingInk;
+   QList<QStringList> filesToSend;
    QDirIterator local(dest,QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
-   while(local.hasNext()){QString localPath=local.next();auto n=QFileInfo(localPath).fileName();auto parsed=Wire::parsePhysical(n);if(parsed.size()!=2||!supported(parsed[0]))continue;
+   while(local.hasNext()){QString localPath=local.next();auto n=QFileInfo(localPath).fileName();auto parsed=Wire::parsePhysical(n);if(parsed.size()!=2||!supported(parsed[0])||!NoteStore::notebookOf(parsed[0]).isEmpty())continue;
     if(remote.contains(parsed[0])){check(remote[parsed[0]]["name"].toString()==n,"Conflicting immutable Drive record");continue;}
-    if(allowed(catalog,parsed[0],false)){
-     QStringList row{localPath,parsed[0],parsed[1],n};
-     if(parsed[0].startsWith("i/")){auto p=parsed[0].split('/');pendingInk[p.mid(0,3).join('/')+"/"].append(row);}
-     else filesToSend.append(row);
-    }
+    if(allowed(catalog,parsed[0],false))filesToSend.append({localPath,parsed[0],parsed[1],n});
    }
-   // The on-device crash-safe journal may contain a file per stroke. Coalesce
-   // pending operations into bounded page batches like the existing clients,
-   // retaining original journals. Verified remote operation IDs make retries
-   // idempotent and prevent another file upload for already-synced strokes.
-   for(auto group=pendingInk.begin();group!=pendingInk.end();++group){
-    check(!cancelled_.loadAcquire(),"Cancelled");
-    const auto prefix=group.key();QMap<QString,QJsonObject> seen;QJsonArray batch;qsizetype estimate=0;
-    auto readInk=[&](const QString &file,const QString &path,const QString &digest){
-     QFile f(file);check(f.open(QIODevice::ReadOnly)&&f.size()<=64*1024*1024+6,"Cannot read ink journal");auto bytes=f.readAll();verifyContent(path,digest,bytes);verifyAuthority(catalog,path,bytes);return Wire::decode(bytes);
-    };
-    for(auto ri=remote.lowerBound(prefix);ri!=remote.end()&&ri.key().startsWith(prefix);++ri){
-     auto name=ri.value()["name"].toString();auto parsed=Wire::parsePhysical(name);auto file=dest+"/"+name;
-     if(!QFile::exists(file))continue;
-     for(auto v:readInk(file,parsed[0],parsed[1])){auto o=v.toObject();auto id=o["id"].toString();if(seen.contains(id))check(Wire::sameOperation(seen[id],o),"Conflicting immutable ink ID");else seen[id]=o;}
-    }
-    auto flush=[&]{
-     if(batch.isEmpty())return;
-     auto bytes=Wire::encode(batch);auto digest=Wire::hash(bytes);auto path=prefix+digest.left(32)+".bin";auto name=Wire::physical(path,digest),file=dest+"/"+name;
-     if(!remote.contains(path)){
-      if(QFile::exists(file)){QFile f(file);check(f.open(QIODevice::ReadOnly)&&f.readAll()==bytes,"Conflicting local ink batch");}
-      else atomicFile(file,bytes);
-      filesToSend.append({file,path,digest,name});
-     }else check(remote[path]["name"].toString()==name,"Ink batch hash collision");
-     batch=QJsonArray();estimate=0;
-    };
-    for(auto row:group.value())for(auto v:readInk(row[0],row[1],row[2])){
-     auto o=v.toObject();auto id=o["id"].toString();
-     if(seen.contains(id)){check(Wire::sameOperation(seen[id],o),"Conflicting immutable ink ID");continue;}seen[id]=o;
-     auto pts=o.value("stroke").toObject().value("points").toArray().size();auto size=qsizetype(512)+pts*24+o.value("targets").toArray().size()*300;
-     if(!batch.isEmpty()&&(batch.size()>=64||estimate+size>4*1024*1024))flush();
-     batch.append(o);estimate+=size;
-    }
-    flush();
-   }
-   auto priority=[](const QString &p){return p.startsWith("p/")||p.startsWith("a/")?0:p.startsWith("f/")?1:p.startsWith("m/")?2:3;};
+   auto priority=[](const QString &p){return p.startsWith("p/")?0:1;};
    std::sort(filesToSend.begin(),filesToSend.end(),[&](auto a,auto b){return priority(a[1])!=priority(b[1])?priority(a[1])<priority(b[1]):a[1]<b[1];});
-   for(auto row:filesToSend){
-    QFile f(row[0]);auto path=row[1],digest=row[2],name=row[3];check(f.open(QIODevice::ReadOnly)&&f.size()>0&&f.size()<=PdfDocument::maxBytes,"Cannot read local journal");
-    check(root(h,token,folder)==folder&&account(h,token)==acct,"Account or root changed during sync");
-    if(path.startsWith("p/")){check(PdfDocument::digestFile(row[0])==digest,"Local PDF failed integrity check");h.uploadLarge(token,folder,name,f);continue;}
-    auto data=f.readAll();verifyContent(path,digest,data);verifyAuthority(catalog,path,data);
-    if(data.size()>5*1024*1024){h.uploadLarge(token,folder,name,f);continue;}
+   auto sendFile=[&](const QString &name,const QByteArray &data){
+    if(data.size()>5*1024*1024){QTemporaryFile f(dest+"/sending-XXXXXX");check(f.open()&&f.write(data)==data.size()&&f.flush(),"Cannot prepare upload");h.uploadLarge(token,folder,name,f);return;}
     QByteArray boundary="som_"+Wire::uuid().toUtf8();auto header=json({{"name",name},{"parents",QJsonArray{folder}},{"mimeType","application/octet-stream"}});
     QByteArray body="--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+header+"\r\n--"+boundary+"\r\nContent-Type: application/octet-stream\r\n\r\n"+data+"\r\n--"+boundary+"--\r\n";
     auto r=h.send(url("https://www.googleapis.com/upload/drive/v3/files",{{"uploadType","multipart"},{"fields","id,name,size,ownedByMe,shared"}}),"POST",body,token.toUtf8(),"multipart/related; boundary="+boundary);
     check(r.code==200||r.code==201,"Drive upload failed; local copy retained");auto receipt=object(r.body);check(receipt["name"].toString()==name&&receipt["ownedByMe"].toBool()&&receipt["shared"]==false&&receipt["size"].toString().toLongLong()==data.size(),"Drive receipt mismatch");
+   };
+   auto sameAccount=[&]{check(root(h,token,folder)==folder&&account(h,token)==acct,"Account or root changed during sync");};
+   for(auto row:filesToSend){
+    QFile f(row[0]);auto path=row[1],digest=row[2],name=row[3];check(f.open(QIODevice::ReadOnly)&&f.size()>0&&f.size()<=PdfDocument::maxBytes,"Cannot read local file");sameAccount();
+    if(path.startsWith("p/")){check(PdfDocument::digestFile(row[0])==digest,"Local PDF failed integrity check");h.uploadLarge(token,folder,name,f);continue;}
+    auto data=f.readAll();verifyContent(path,digest,data);sendFile(name,data);
    }
+   for(const auto &book:NoteStore::notebooks(store)){
+    check(!cancelled_.loadAcquire(),"Cancelled");if(coursePdf.match(book).hasMatch())continue;const auto known=seen[book].toObject();const auto &files=packed[book],&small=loose[book];const auto length=NoteStore::size(store,book);
+    const QStringList names=files.keys();const bool sameFiles=known["names"].toArray()==QJsonArray::fromStringList(names);if(sameFiles&&small.isEmpty()&&known["settled"].toDouble(-1)==double(length))continue;
+    const auto all=NoteStore::rows(store,book);if(all.list.isEmpty())continue;auto main=largest(files);const auto mainSize=main.isEmpty()?0:files[main]["size"].toString().toLongLong();
+    // What the largest file does not hold: known from when it was read or written here.
+    qint64 from=0;QSet<QString> outside;
+    if(!main.isEmpty()){if(mainPaths.contains(book)){const QSet<QString> held(mainPaths[book].begin(),mainPaths[book].end());for(const auto &r:all.list)if(!held.contains(r.path))outside.insert(r.path);from=all.end;}else{from=qint64(known["from"].toDouble());for(auto v:known["outside"].toArray())outside.insert(v.toString());}}
+    qint64 weight=0;bool fresh=false;for(const auto &r:all.list){const bool out=main.isEmpty()||r.at>=from||outside.contains(r.path);if(out){outside.insert(r.path);weight+=r.size;}if(r.at>=qint64(known["settled"].toDouble(0))&&!arrived[book].contains(r.path))fresh=true;}
+    if(!sameFiles&&files.isEmpty())fresh=true;
+    const bool heavy=mainSize>1024*1024&&weight<mainSize/4&&!outside.isEmpty();
+    if(!heavy&&!outside.isEmpty()&&files.size()<2&&!main.isEmpty())fresh=true;
+    if(!fresh&&small.isEmpty()&&files.size()<=(heavy?2:1)&&!files.isEmpty()){seen[book]=QJsonObject{{"names",QJsonArray::fromStringList(names)},{"main",main},{"from",double(all.end)},{"outside",QJsonArray::fromStringList(outside.values())},{"settled",double(all.end)}};continue;}
+    QMap<QString,QByteArray> records;for(const auto &r:all.list)if(!heavy||outside.contains(r.path)||[&]{for(auto f=small.begin();f!=small.end();++f)if(Wire::parsePhysical(f.key())[0]==r.path)return true;return false;}())records[r.path]=NoteStore::read(store,book,r);
+    const auto data=NoteStore::pack(records);const auto digest=Wire::hash(data),name=Wire::physical("n/"+book+"/"+digest.left(32)+".bin",digest);sameAccount();
+    if(!files.contains(name))sendFile(name,data);
+    // Drive itself must confirm the new file before anything it holds goes.
+    QJsonObject kept;for(auto v:list(h,token,"trashed = false and '"+queryEscape(folder)+"' in parents and name contains '"+queryEscape(name.left(60))+"'","id,name,size,ownedByMe,shared,sha256Checksum"))if(v.toObject()["name"].toString()==name)kept=v.toObject();
+    check(!kept.isEmpty()&&kept["ownedByMe"].toBool()&&kept["shared"]==false&&(kept.contains("sha256Checksum")?kept["sha256Checksum"].toString()==digest:Wire::hash(download(kept))==digest),"The new notebook file could not be confirmed. Nothing was removed.");
+    auto drop=[&](const QJsonObject &f,bool trash){const auto link=url("https://www.googleapis.com/drive/v3/files/"+QString::fromLatin1(QUrl::toPercentEncoding(f["id"].toString())),{{"fields","id"}});auto r=trash?h.send(link,"PATCH","{\"trashed\":true}",token.toUtf8(),"application/json"):h.send(link,"DELETE",{},token.toUtf8());check(r.code==200||r.code==204||r.code==404,"Could not tidy Drive. Will retry.");};
+    for(auto f=files.begin();f!=files.end();++f)if(f.key()!=name&&!(heavy&&f.key()==main))drop(f.value(),false);for(auto f=small.begin();f!=small.end();++f)drop(f.value(),true);
+    seen[book]=heavy?QJsonObject{{"names",QJsonArray::fromStringList([&]{QStringList l{main,name};l.sort();return l;}())},{"main",main},{"from",double(all.end)},{"outside",QJsonArray::fromStringList(outside.values())},{"settled",double(all.end)}}:QJsonObject{{"names",QJsonArray{name}},{"main",name},{"from",double(all.end)},{"outside",QJsonArray{}},{"settled",double(all.end)}};
+    atomicFile(seenFile,json(seen));
+   }
+   atomicFile(seenFile,json(seen));
    post([this,acct,folder,token,refresh,dest,requestedPdf,tokenExpires]{account_=acct;rootId_=folder;access_=token;remember(refresh);expiry_=tokenExpires;code_.clear();url_.clear();status_="Private Drive synced";if(workspace_->rootPath()==dest)workspace_->reload();else workspace_->switchRoot(dest);if(!requestedPdf.isEmpty()){auto d=workspace_->documents();bool opened=false;for(const auto &v:d)if(v.toMap()["id"].toString()==requestedPdf){workspace_->open(requestedPdf);opened=true;break;}if(!opened)status_="PDF unavailable in the current private workspace.";}emit changed();});
 
   }catch(const std::exception &e){QString msg=QString::fromUtf8(e.what());post([this,msg]{status_=msg;code_.clear();url_.clear();if(connected())workspace_->reload();emit changed();});}
