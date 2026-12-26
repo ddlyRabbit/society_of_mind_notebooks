@@ -37,7 +37,7 @@ ${row('A scanned page','When you use Scan document on a phone.','The scan is pro
 <section class="band" id="web"><div class="wrap"><div class="head"><h2>In the web app</h2><p class="lede">${facts.web==='open'?'':'The web app is coming soon. '}It is the same notebook on a page of this website, so a few things work differently.</p></div><div class="facts">
 <div><h3>You sign in first</h3><p>Nothing opens until you sign in with Google. We never see your password, and no copy of your notes comes to us.</p></div>
 <div><h3>Your Drive is its home</h3><p>Notes and recordings are saved in your own Google Drive. The browser keeps a copy so they open quickly.</p></div>
-<div><h3>Speech stays in the browser</h3><p>On a computer that can do it, the browser turns speech into text itself. It downloads the model once, and your speech isn’t sent anywhere for that.</p></div>
+<div><h3>Speech stays in the browser</h3><p>Where the browser can transcribe, it does so on your computer with a model it downloads once. Your speech isn’t sent anywhere for that.</p></div>
 <div><h3>The sign-in isn’t saved</h3><p>After a reload, or after an hour, one tap signs you in again. The browser remembers only your name and address for that.</p></div>
 <div><h3>Signing out closes everything</h3><p>The next person to sign in there sees only their own notebooks. On a shared computer, clear this site’s data as well.</p></div>
 <div><h3>No other AI</h3><p>Handwriting to text and meeting summaries aren’t in the web app. The <a href="/download">installed apps</a> do both.</p></div></div></div></section>
