@@ -40,16 +40,18 @@ QByteArray gzip(const QByteArray &input){
  z.next_in=reinterpret_cast<Bytef*>(const_cast<char*>(input.constData()));z.avail_in=static_cast<uInt>(input.size());z.next_out=reinterpret_cast<Bytef*>(out.data());z.avail_out=static_cast<uInt>(out.size());
  const int status=deflate(&z,Z_FINISH);const auto size=z.total_out;deflateEnd(&z);if(status!=Z_STREAM_END)return {};out.resize(static_cast<qsizetype>(size));return out;
 }
-QByteArray inflateGzip(const QByteArray &input){
+QByteArray inflateGzip(const QByteArray &input,qint64 most=maxBytes){
   z_stream z{};require(inflateInit2(&z,15+16)==Z_OK,"gzip initialization failed");
   z.next_in=reinterpret_cast<Bytef*>(const_cast<char*>(input.constData()));z.avail_in=static_cast<uInt>(input.size());
   QByteArray out;int rc;char block[16384];
-  do{z.next_out=reinterpret_cast<Bytef*>(block);z.avail_out=sizeof block;rc=inflate(&z,Z_NO_FLUSH);if(rc!=Z_OK&&rc!=Z_STREAM_END){inflateEnd(&z);throw std::runtime_error("Invalid gzip");}out.append(block,sizeof block-z.avail_out);if(out.size()>maxBytes){inflateEnd(&z);throw std::runtime_error("Ink too large");}}while(rc!=Z_STREAM_END);
+  do{z.next_out=reinterpret_cast<Bytef*>(block);z.avail_out=sizeof block;rc=inflate(&z,Z_NO_FLUSH);if(rc!=Z_OK&&rc!=Z_STREAM_END){inflateEnd(&z);throw std::runtime_error("Invalid gzip");}out.append(block,sizeof block-z.avail_out);if(out.size()>most){inflateEnd(&z);throw std::runtime_error("Ink too large");}}while(rc!=Z_STREAM_END);
   const bool exact=z.avail_in==0;inflateEnd(&z);require(exact,"Trailing gzip bytes");return out;
 }
 }
 QString Wire::hash(const QByteArray &bytes){return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());}
 bool Wire::validId(const QString &v){return QRegularExpression("^[-A-Za-z0-9_]{1,80}$").match(v).hasMatch();}
+QByteArray Wire::gzip(const QByteArray &raw){auto out=::gzip(raw);require(!out.isEmpty(),"Could not compress");return out;}
+QByteArray Wire::gunzip(const QByteArray &packed,qint64 most){return inflateGzip(packed,most);}
 QString Wire::uuid(){return QUuid::createUuid().toString(QUuid::WithoutBraces);}
 QString Wire::physical(const QString &path,const QString &digest){
   require(digestOk(digest)&&path.toUtf8().size()<=135,"Invalid path/hash");

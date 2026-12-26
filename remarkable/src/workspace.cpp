@@ -1,5 +1,6 @@
 #include "workspace.h"
 #include "wire.h"
+#include "notestore.h"
 #include <QFile>
 #include <QSaveFile>
 #include <QDateTime>
@@ -19,6 +20,7 @@
 #include <QAbstractTextDocumentLayout>
 #include "pagepaint.h"
 #include <algorithm>
+#include <cmath>
 namespace {
 QString paperStyle(QString t){return QStringList{"blank","ruled","grid","dot","cornell","isometric","music","blackboard"}.contains(t)?t:"blank";}
 QByteArray json(const QJsonObject &o){return QJsonDocument(o).toJson(QJsonDocument::Compact);}
@@ -29,34 +31,12 @@ Workspace::Workspace(const QString &root,QObject *parent):QObject(parent),root_(
 }
 void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();search_.clear();unlocked_.clear();root_=QDir(path);reload();}
 void Workspace::reload(){
- auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkFiles_.clear();inkLru_.clear();history_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;
+ auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkRows_.clear();inkLru_.clear();history_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;
  root_.mkpath("."); QFile::setPermissions(root_.absolutePath(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
- QDirIterator it(root_.absolutePath(),QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
- while(it.hasNext()){
-  QFile f(it.next());auto name=Wire::parsePhysical(QFileInfo(f).fileName());if(name.size()!=2)continue;
-  if(name[0].startsWith("i/")){auto p=name[0].split('/');if(p.size()==4)inkFiles_[p[1]+"/"+p[2]].append(f.fileName());continue;}
-  const bool folder=name[0].startsWith("f/v1/"),meta=name[0].startsWith("m/");
-  if(!folder&&!meta)continue;auto parts=name[0].split('/');QString doc=meta&&parts.size()>=2?parts[1]:QString();
-  try{
-   if(f.size()>(folder?4096:2*1024*1024)||!f.open(QIODevice::ReadOnly))throw std::runtime_error("Unreadable metadata record");
-   auto bytes=f.readAll();if(Wire::hash(bytes)!=name[1])throw std::runtime_error("Metadata hash mismatch");
-   QJsonParseError err;auto j=QJsonDocument::fromJson(bytes,&err);if(err.error!=QJsonParseError::NoError||!j.isObject())throw std::runtime_error("Invalid metadata JSON");auto o=j.object();
-   if(folder){
-    if(parts.size()!=4||o["folderId"].toString()!=parts[2]||o["id"].toString()+".json"!=parts[3])throw std::runtime_error("Folder identity mismatch");
-    if(reducer_.folderBytes(o)!=bytes)throw std::runtime_error("Folder metadata canonical bytes mismatch");
-    folderEvents_.append(o);
-   }else{
-    if(parts.size()!=3||!Wire::validId(parts[1])||o["docId"].toString()!=parts[1]||o["id"].toString()+".json"!=parts[2])throw std::runtime_error("Metadata identity mismatch");
-    events_[parts[1]].append(o);
-   }
-  }catch(const std::exception &e){if(folder)folderCatalogOk_=false;else if(!doc.isEmpty())broken_.insert(doc);fail("A private record failed verification; affected content is hidden.");}
- }
- try{if(folderCatalogOk_)for(auto v:reducer_.folders(folderEvents_)){auto f=v.toObject();folderMap_[f["id"].toString()]=f;}
-  for(auto v:folderEvents_)clock_=qMax(clock_,qint64(v.toObject()["clock"].toDouble()));
- }catch(...){folderCatalogOk_=false;folderMap_.clear();fail("Folder catalog could not be verified.");}
- for(auto it=events_.begin();it!=events_.end();++it)if(!broken_.contains(it.key()))try{
-    auto d=reduce(it.value());if(!d.isEmpty()){docs_[it.key()]=d;clock_=qMax(clock_,qint64(d["updatedAt"].toDouble()));}
- }catch(...){broken_.insert(it.key());fail("A notebook history could not be verified; it remains hidden.");}
+ // Only notebooks that changed since the last look are read; the rest come from the kept list.
+ try{auto l=NoteStore::library(root_,reducer_);docs_=l.docs;folderMap_=l.folders;folderEvents_=l.folderEvents;folderCatalogOk_=l.foldersOk;broken_=l.broken;clock_=l.clock;
+  if(!folderCatalogOk_)fail("Folder catalog could not be verified.");else if(!broken_.isEmpty())fail("A private record failed verification; affected content is hidden.");
+ }catch(const std::exception &e){folderCatalogOk_=false;fail(QString::fromUtf8(e.what()));}
  for(auto it=priorUnlocked.begin();it!=priorUnlocked.end();++it)if(folderMap_.value(it.key())["lock"].toObject()["hash"].toString()==it.value())unlocked_[it.key()]=it.value();
  if(!folderReadable(selectedFolder_))selectedFolder_.clear();
  if(!readable(docs_.value(active_))){active_.clear();pdf_.reset();}emit changed();
@@ -168,12 +148,13 @@ QString Workspace::title()const{return docs_.value(active_)["title"].toString();
 void Workspace::fail(const QString &e){error_=e;emit errorChanged();}
 void Workspace::clearError(){error_.clear();emit errorChanged();}
 bool Workspace::write(const QString &path,const QByteArray &bytes){
- try{auto filename=Wire::physical(path,Wire::hash(bytes));QSaveFile f(root_.filePath(filename));if(!f.open(QIODevice::WriteOnly)||!f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)||f.write(bytes)!=bytes.size()||!f.commit()){fail("Could not save. Device storage may be full.");return false;}return true;}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+ try{if(auto book=NoteStore::notebookOf(path);!book.isEmpty()){for(const auto &row:NoteStore::append(root_,book,{{path,bytes}}))if(path.startsWith("i/")&&inkRows_.contains(book))inkRows_[book].append(row);return true;}
+  auto filename=Wire::physical(path,Wire::hash(bytes));QSaveFile f(root_.filePath(filename));if(!f.open(QIODevice::WriteOnly)||!f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)||f.write(bytes)!=bytes.size()||!f.commit()){fail("Could not save. Device storage may be full.");return false;}return true;}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
 }
 bool Workspace::event(const QString &doc,const QString &kind,const QJsonObject &payload){
  const auto id=Wire::uuid();auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);
  QJsonObject e{{"id",id},{"docId",doc},{"kind",kind},{"clock",double(now)},{"payload",payload}};
- try{auto next=events_.value(doc);next.append(e);auto reduced=reduce(next);if(reduced.isEmpty())return false;
+ try{if(!events_.contains(doc))events_[doc]=NoteStore::events(root_,doc);auto next=events_.value(doc);next.append(e);auto reduced=reduce(next);if(reduced.isEmpty())return false;
  if(!write("m/"+doc+"/"+id+".json",json(e)))return false;
  clock_=now;events_[doc]=next;docs_[doc]=reduced;emit changed();return true;
  }catch(...){fail("The notebook change could not be validated.");return false;}
@@ -290,10 +271,10 @@ void Workspace::cacheInk(const QString &key,const QJsonArray &ops){
 QJsonArray Workspace::pageOps(const QString &page){
  auto key=inkKey(page);if(ink_.contains(key)){auto ops=ink_.value(key);cacheInk(key,ops);return ops;}
  QJsonArray ops;auto prefix="i/"+active_+"/"+page+"/";qint64 decodedPoints=0;
- for(auto file:inkFiles_.value(key)){
-  QFile f(file);auto e=Wire::parsePhysical(QFileInfo(f).fileName());
-  if(e.size()!=2||!e[0].startsWith(prefix)||f.size()>64*1024*1024+6||!f.open(QIODevice::ReadOnly))throw std::runtime_error("Unreadable ink file");
-  auto bytes=f.readAll();if(Wire::hash(bytes)!=e[1]||e[0]!=prefix+e[1].left(32)+".bin")throw std::runtime_error("Ink hash mismatch");auto batch=Wire::decode(bytes);
+ if(!inkRows_.contains(active_)){inkRows_.clear();QList<NoteStore::Row> found;for(const auto &row:NoteStore::rows(root_,active_).list)if(row.path.startsWith("i/"))found.append(row);inkRows_[active_]=found;}
+ for(const auto &row:inkRows_.value(active_)){
+  if(!row.path.startsWith(prefix))continue;
+  auto bytes=NoteStore::read(root_,active_,row);if(row.path!=prefix+row.digest.left(32)+".bin")throw std::runtime_error("Ink hash mismatch");auto batch=Wire::decode(bytes);
   for(auto v:batch){auto o=v.toObject();if(o["doc"].toString()!=inkAuthority()||o["page"].toString()!=page)throw std::runtime_error("Ink belongs to another page or original");decodedPoints+=o["stroke"].toObject()["points"].toArray().size();if(decodedPoints>300000||ops.size()>=100000)throw std::runtime_error("Page ink exceeds tablet memory budget");ops.append(v);}
  }
  cacheInk(key,ops);return ops;
@@ -302,10 +283,12 @@ QJsonArray Workspace::pageOps(const QString &page){
 QVariantList Workspace::strokes(const QString &page){try{auto d=docs_.value(active_);if(!readable(d)||indexOf(d["pages"].toArray(),page)<0)return {};return Wire::materialize(pageOps(page)).toVariantList();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return {};}}
 bool Workspace::commitInk(const QString &page,const QJsonArray &ops){
  auto d=docs_.value(active_);if(!editable()||indexOf(d["pages"].toArray(),page)<0)return false;
- try{auto before=pageOps(page);for(auto v:ops)before.append(v);Wire::materialize(before);auto b=Wire::encode(ops);auto hash=Wire::hash(b);auto path="i/"+active_+"/"+page+"/"+hash.left(32)+".bin";if(!write(path,b))return false;auto key=inkKey(page);inkFiles_[key].append(root_.filePath(Wire::physical(path,hash)));cacheInk(key,before);emit inkChanged(page);return true;}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+ try{auto before=pageOps(page);for(auto v:ops)before.append(v);Wire::materialize(before);auto b=Wire::encode(ops);auto hash=Wire::hash(b);auto path="i/"+active_+"/"+page+"/"+hash.left(32)+".bin";if(!write(path,b))return false;auto key=inkKey(page);cacheInk(key,before);emit inkChanged(page);return true;}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
 }
 bool Workspace::addStroke(const QString &page,const QVariantMap &stroke){
  auto s=QJsonObject::fromVariantMap(stroke);auto id=Wire::uuid();s["id"]=id;
+ // No finer than the Marker writes, as in web/src/ink.js, so pages of handwriting stay small.
+ {QJsonArray fine;for(auto v:s["points"].toArray()){auto p=v.toObject();for(auto k:{"x","y"})p[k]=std::round(p[k].toDouble()*65536)/65536;p["pressure"]=std::round(p["pressure"].toDouble()*1024)/1024;fine.append(p);}s["points"]=fine;}
  QJsonObject op{{"id",id},{"doc",inkAuthority()},{"page",page},{"time",double(QDateTime::currentMSecsSinceEpoch())},{"kind","add"},{"stroke",s}};
  if(!commitInk(page,QJsonArray{op}))return false;auto &h=history_[inkKey(page)];h.append(QJsonArray{op});if(h.size()>50)h.removeFirst();return true;
 }

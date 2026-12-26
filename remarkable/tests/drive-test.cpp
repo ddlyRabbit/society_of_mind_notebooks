@@ -3,6 +3,7 @@
 #include "drive-fixture.h"
 #include "workspace.h"
 #include "wire.h"
+#include "notestore.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QFile>
@@ -12,23 +13,30 @@
 #include <QThread>
 #include <QUrlQuery>
 #include <QMutex>
+#include <QRegularExpression>
 #include <QMutexLocker>
 #include <QDebug>
+#include <QDateTime>
 #include <atomic>
 #include <iostream>
 namespace {
 QByteArray json(const QJsonObject &o){return QJsonDocument(o).toJson(QJsonDocument::Compact);}
 void require(bool b,const char *s){if(!b)throw std::runtime_error(s);}
 void write(const QString &p,const QByteArray &b){QFile f(p);require(f.open(QIODevice::WriteOnly)&&f.write(b)==b.size(),"fixture write");}
-struct Record {QString id,name;QByteArray bytes;};
+struct Record {QString id,name;QByteArray bytes;QString shown,parent;QJsonObject tags;};
 struct Mock {
  QMutex mutex;QString next="A";QMap<QString,QMap<QString,Record>> records;QMap<QString,QString> folders{{"A","root-A"},{"B","root-B"}};
  QMap<QString,Record> pending;QMap<QString,QString> pendingAccount;
  bool wrongIdentity=false,sharedRoot=false,revoked=false,offline=false,rotate=false;
- int authorizations=0,refreshes=0;
+ int authorizations=0,refreshes=0,deleted=0,trashed=0,moves=0;
  QString expectedGrant="refresh-A";
  std::atomic_int pdfDownloads{0},uploads{0},uploadStarted{0};std::atomic_bool stallNext{false};
- QJsonObject info(const QString &acct,const Record &r){return {{"id",r.id},{"name",r.name},{"size",QString::number(r.bytes.size())},{"parents",QJsonArray{folders[acct]}},{"ownedByMe",true},{"shared",false},{"trashed",false}};}
+ QMap<QString,QMap<QString,QJsonObject>> made;
+ /** The real name of an uploaded file: from its tags, or as an earlier version wrote it. */
+ static QString real(const QJsonObject &meta){const auto t=meta["appProperties"].toObject();return t["somFile"]=="1"?Wire::physical(t["somPath"].toString(),t["somHash"].toString()):meta["name"].toString();}
+ bool known(const QString &acct,const QString &parent){return parent==folders[acct]||made[acct].contains(parent);}
+ QStringList shown(const QString &acct){QMutexLocker lock(&mutex);QStringList out;for(const auto &r:records[acct]){QString path=r.shown.isEmpty()?r.name:r.shown,at=r.parent;while(made[acct].contains(at)){path=made[acct][at]["name"].toString()+"/"+path;at=made[acct][at]["parents"].toArray().first().toString();}out.append(path);}out.sort();return out;}
+ QJsonObject info(const QString &acct,const Record &r){return {{"id",r.id},{"name",r.shown.isEmpty()?r.name:r.shown},{"appProperties",r.tags},{"size",QString::number(r.bytes.size())},{"parents",QJsonArray{r.parent.isEmpty()?folders[acct]:r.parent}},{"ownedByMe",true},{"shared",false},{"trashed",false},{"sha256Checksum",Wire::hash(r.bytes)}};}
  void add(const QString &acct,const QString &path,const QByteArray &b){auto name=Wire::physical(path,Wire::hash(b));records[acct][name]={Wire::uuid(),name,b};}
  DriveFixtureResponse reply(const QUrl &url,const QByteArray &verb,const QByteArray &data,const QByteArray &token,const QList<QPair<QByteArray,QByteArray>> &headers){
   Q_UNUSED(headers);
@@ -55,8 +63,9 @@ struct Mock {
   if(p=="/drive/v3/about")return {200,json({{"user",QJsonObject{{"permissionId",wrongIdentity?(acct=="A"?"B":"A"):acct}}}}),{},{}};
   if(p=="/drive/v3/files"&&verb=="GET"){
    auto select=q.queryItemValue("q",QUrl::FullyDecoded);QJsonArray files;
-   if(select.contains("appProperties"))files.append(QJsonObject{{"id",folders[acct]},{"name","Workspace private files"},{"ownedByMe",true},{"shared",sharedRoot}});
-   else for(auto r:records[acct])files.append(info(acct,r));
+   if(select.contains("somFolder")){for(const auto &f:made[acct])files.append(f);}
+   else if(select.contains("soMWorkspacePrivateV1"))files.append(QJsonObject{{"id",folders[acct]},{"name","Workspace private files"},{"ownedByMe",true},{"shared",sharedRoot}});
+   else {auto part=QRegularExpression("name contains '([^']+)'").match(select).captured(1);for(auto r:records[acct])if((r.shown.isEmpty()?r.name:r.shown).startsWith(part)||(select.contains(" or ")&&!r.tags.isEmpty()))files.append(info(acct,r));}
    return {200,json({{"files",files}}),{},{}};
   }
   if(p.startsWith("/drive/v3/files/")&&verb=="GET"){
@@ -66,16 +75,32 @@ struct Mock {
    }
    return {404,json({{"error","missing"}}),{},{}};
   }
+  if(p=="/drive/v3/files"&&verb=="POST"){auto f=QJsonDocument::fromJson(data).object();require(f["mimeType"]=="application/vnd.google-apps.folder"&&known(acct,f["parents"].toArray().first().toString()),"folder fixture");const auto fid=Wire::uuid();f["id"]=fid;f["ownedByMe"]=true;made[acct][fid]=f;return {200,json(f),{},{}};}
+  if(p.startsWith("/drive/v3/files/")&&verb=="PATCH"&&data!="{\"trashed\":true}"){
+   const auto fid=p.section('/',-1),to=q.queryItemValue("addParents");const auto change=QJsonDocument::fromJson(data).object();require(to.isEmpty()||known(acct,to),"moved outside the workspace");moves++;
+   if(made[acct].contains(fid)){made[acct][fid]["name"]=change["name"];if(!to.isEmpty())made[acct][fid]["parents"]=QJsonArray{to};return {200,json({{"id",fid}}),{},{}};}
+   for(auto &r:records[acct])if(r.id==fid){r.shown=change["name"].toString();if(change.contains("appProperties"))r.tags=change["appProperties"].toObject();if(!to.isEmpty())r.parent=to;return {200,json({{"id",fid}}),{},{}};}
+   return {404,json({{"error","missing"}}),{},{}};
+  }
+  if(p.startsWith("/drive/v3/files/")&&(verb=="DELETE"||verb=="PATCH")){
+   auto fid=p.section('/',-1);for(auto it=records[acct].begin();it!=records[acct].end();++it)if(it.value().id==fid){
+    const auto path=Wire::parsePhysical(it.value().name)[0];const bool packed=path.startsWith("n/");require(packed?verb=="DELETE":verb=="PATCH"&&data=="{\"trashed\":true}"&&!NoteStore::notebookOf(path).isEmpty(),"removed something that is not a notebook record");
+    // Whatever goes must already be in a file that stays.
+    const auto book=path.startsWith("f/")?NoteStore::Folders:path.section('/',1,1);QMap<QString,QByteArray> kept;for(auto o:records[acct])if(o.id!=fid&&Wire::parsePhysical(o.name)[0].startsWith("n/"+book+"/"))kept.insert(NoteStore::unpack(o.bytes,book));
+    if(packed){auto gone=NoteStore::unpack(it.value().bytes,book);for(auto g=gone.begin();g!=gone.end();++g)require(kept.value(g.key())==g.value(),"a change was removed before it was safe");}else require(kept.value(path)==it.value().bytes,"a small file was removed before it was safe");
+    (packed?deleted:trashed)++;records[acct].erase(it);return {packed?204:200,packed?QByteArray():json({{"id",fid}}),{},{}};}
+   return {404,json({{"error","missing"}}),{},{}};
+  }
   if(p=="/upload/drive/v3/files"&&verb=="POST"){
    require(q.queryItemValue("uploadType")=="multipart"||q.queryItemValue("uploadType")=="resumable","unsupported upload fixture");
    if(q.queryItemValue("uploadType")=="resumable"){
-    auto obj=QJsonDocument::fromJson(data).object();require(obj["parents"].toArray().contains(folders[acct]),"wrong upload folder");
-    auto session=Wire::uuid(),name=obj["name"].toString();pending[session]={Wire::uuid(),name,{}};pendingAccount[session]=acct;
+    auto obj=QJsonDocument::fromJson(data).object();require(known(acct,obj["parents"].toArray().first().toString()),"wrong upload folder");
+    auto session=Wire::uuid();pending[session]={Wire::uuid(),real(obj),{},obj["name"].toString(),obj["parents"].toArray().first().toString(),obj["appProperties"].toObject()};pendingAccount[session]=acct;
     return {200,{},("https://www.googleapis.com/upload/drive/v3/files?upload_id="+session).toUtf8(),{}};
    }
    auto first=data.indexOf("\r\n\r\n")+4;auto end=data.indexOf("\r\n--",first);require(first>=4&&end>first,"multipart metadata");
-   auto meta=QJsonDocument::fromJson(data.mid(first,end-first)).object();require(meta["parents"].toArray().contains(folders[acct]),"wrong multipart folder");
-   auto start=data.indexOf("\r\n\r\n",end)+4;auto stop=data.lastIndexOf("\r\n--");require(start>=4&&stop>=start,"multipart bytes");Record r{Wire::uuid(),meta["name"].toString(),data.mid(start,stop-start)};
+   auto meta=QJsonDocument::fromJson(data.mid(first,end-first)).object();require(known(acct,meta["parents"].toArray().first().toString()),"wrong multipart folder");
+   auto start=data.indexOf("\r\n\r\n",end)+4;auto stop=data.lastIndexOf("\r\n--");require(start>=4&&stop>=start,"multipart bytes");Record r{Wire::uuid(),real(meta),data.mid(start,stop-start),meta["name"].toString(),meta["parents"].toArray().first().toString(),meta["appProperties"].toObject()};
    auto parsed=Wire::parsePhysical(r.name);require(parsed.size()==2&&Wire::hash(r.bytes)==parsed[1],"wire identity mismatch");
    uploadStarted++;if(stallNext.exchange(false)){locker.unlock();QThread::msleep(450);locker.relock();}
    records[acct][r.name]=r;uploads++;return {200,json(info(acct,r)),{},{}};
@@ -87,8 +112,10 @@ struct Mock {
   }
   return {400,json({{"error","unsupported fixture action"}}),{},{}};
  }
- int inkRecords(const QString &acct){QMutexLocker lock(&mutex);int count=0;for(auto record:records[acct])if(Wire::parsePhysical(record.name).first().startsWith("i/"))count++;return count;}
- bool containsTitle(const QString &acct,const QString &title){QMutexLocker lock(&mutex);for(auto record:records[acct])if(record.bytes.contains(title.toUtf8()))return true;return false;}
+ int count(const QString &acct,const QString &prefix){QMutexLocker lock(&mutex);int n=0;for(auto record:records[acct])if(Wire::parsePhysical(record.name).first().startsWith(prefix))n++;return n;}
+ int small(const QString &acct){return count(acct,"m/")+count(acct,"i/")+count(acct,"f/");}
+ QMap<QString,QByteArray> book(const QString &acct,const QString &id){QMutexLocker lock(&mutex);QMap<QString,QByteArray> all;for(auto record:records[acct])if(Wire::parsePhysical(record.name).first().startsWith("n/"+id+"/"))all.insert(NoteStore::unpack(record.bytes,id));return all;}
+ bool containsTitle(const QString &acct,const QString &title){QMutexLocker lock(&mutex);for(auto record:records[acct]){const auto path=Wire::parsePhysical(record.name).first();if(path.startsWith("n/")){for(const auto &b:NoteStore::unpack(record.bytes,path.section('/',1,1)))if(b.contains(title.toUtf8()))return true;}else if(record.bytes.contains(title.toUtf8()))return true;}return false;}
 };
 void settle(Drive &d,int timeout=15000){QElapsedTimer t;t.start();do{QCoreApplication::processEvents(QEventLoop::AllEvents,100);QThread::msleep(5);require(t.elapsed()<timeout,"Drive fixture timed out");}while(d.busy());QCoreApplication::processEvents();}
 void remotePdf(Mock &m,const QByteArray &bytes){
@@ -110,7 +137,8 @@ int main(int argc,char **argv){
   require(w.addStroke(page,{{"tool","pen"},{"color","#000000"},{"width",.003},{"points",QVariantList{QVariantMap{{"x",.2},{"y",.4},{"pressure",.7}}}}}),"local ink");
   require(w.addStroke(page,{{"tool","pen"},{"color","#000000"},{"width",.003},{"points",QVariantList{QVariantMap{{"x",.6},{"y",.8},{"pressure",.7}}}}}),"second local stroke");
   w.open("");w.importPdf(QUrl::fromLocalFile(sample.fileName()));require(w.isPdf(),"local import");w.open("");
-  drive.connectDrive();settle(drive);require(drive.connected()&&mock.containsTitle("A","Account A local private")&&mock.pdfDownloads==0&&mock.inkRecords("A")==1,"sign-in/adoption/lazy PDF/batched ink failed");
+  drive.connectDrive();settle(drive);require(drive.connected()&&mock.containsTitle("A","Account A local private")&&mock.pdfDownloads==0,"sign-in/adoption/lazy PDF failed");
+  require(mock.count("A","n/"+aid+"/")==1&&mock.count("A","n/remote-pdf/")==1&&mock.small("A")==0&&mock.trashed>=1&&mock.deleted==0,"not one file per notebook");
   int uploaded=mock.uploads;drive.sync();settle(drive);if(drive.status()!="Private Drive synced")qWarning()<<"Retry status"<<drive.status()<<w.error();require(mock.uploads==uploaded&&drive.status()=="Private Drive synced","duplicate ink upload/retry failed");
   w.open("remote-pdf");settle(drive);if(!w.isPdf()||w.pages().size()!=2||mock.pdfDownloads!=1)qWarning()<<"Lazy PDF status"<<drive.status()<<w.error()<<w.active()<<w.pages().size()<<mock.pdfDownloads.load();require(w.isPdf()&&w.pages().size()==2&&mock.pdfDownloads==1,"lazy verified PDF fetch failed");w.open("");
   drive.disconnectDrive();settle(drive);require(!drive.connected()&&w.documents().isEmpty(),"account disconnect exposed cache");
@@ -124,7 +152,26 @@ int main(int argc,char **argv){
   mock.sharedRoot=false;mock.stallNext=true;int started=mock.uploadStarted;drive.sync();QElapsedTimer wait;wait.start();while(mock.uploadStarted==started&&drive.busy()&&wait.elapsed()<5000){QCoreApplication::processEvents();QThread::msleep(5);}require(mock.uploadStarted>started,"upload did not start");
   drive.disconnectDrive();settle(drive);require(!drive.connected()&&w.documents().isEmpty(),"stale sync callback exposed account");
   mock.next="A";drive.connectDrive();settle(drive);require(drive.connected()&&!mock.containsTitle("A","Account B local private"),"pending upload leaked to another account");
-  w.open(aid);require(w.strokes(page).size()==2,"saved ink lost");w.open("");drive.disconnectDrive();settle(drive);
+  w.open(aid);require(w.strokes(page).size()==2,"saved ink lost");
+  {
+   // The web app adds a stroke and saves its own file while this tablet draws as well.
+   auto theirs=mock.book("A",aid);const auto sid=Wire::uuid();auto op=QJsonArray{QJsonObject{{"id",sid},{"doc",aid},{"page",page},{"time",5000.},{"kind","add"},{"stroke",QJsonObject{{"id",sid},{"tool","pen"},{"color","#112233"},{"width",.003},{"points",QJsonArray{QJsonObject{{"x",.5},{"y",.5},{"pressure",.5}}}}}}}};auto ink=Wire::encode(op);theirs["i/"+aid+"/"+page+"/"+Wire::hash(ink).left(32)+".bin"]=ink;
+   const auto file=NoteStore::pack(theirs);mock.add("A","n/"+aid+"/"+Wire::hash(file).left(32)+".bin",file);require(mock.count("A","n/"+aid+"/")==2,"fixture");
+   require(w.addStroke(page,{{"tool","pen"},{"color","#000000"},{"width",.003},{"points",QVariantList{QVariantMap{{"x",.3},{"y",.3},{"pressure",.7}}}}}),"third local stroke");w.open("");
+   drive.sync();settle(drive);require(drive.status()=="Private Drive synced","joining failed");w.open(aid);require(w.strokes(page).size()==4&&mock.count("A","n/"+aid+"/")==1,"two devices did not end in one file with everything");
+   int inks=0;for(const auto &path:mock.book("A",aid).keys())if(path.startsWith("i/"))inks++;require(inks==4,"Drive misses a stroke");const int writes=mock.uploads;w.open("");drive.sync();settle(drive);require(mock.uploads==writes,"nothing new was sent again");
+   // An older app writes one more small file: it is taken in and tidied up.
+   const QByteArray rename=json({{"id","older-app"},{"docId",aid},{"kind","patch"},{"clock",double(QDateTime::currentMSecsSinceEpoch()+60000)},{"payload",QJsonObject{{"title","From an older app"}}}});mock.add("A","m/"+aid+"/older-app.json",rename);drive.sync();settle(drive);w.open(aid);if(w.title()!="From an older app"||mock.small("A")||mock.count("A","n/"+aid+"/")!=1)qWarning()<<"Older file"<<drive.status()<<w.error()<<w.active()<<w.title()<<mock.small("A")<<mock.count("A","n/"+aid+"/")<<mock.trashed<<mock.deleted;require(w.title()=="From an older app"&&mock.small("A")==0&&mock.count("A","n/"+aid+"/")==1,"older small file");
+   // In Drive people see their own names and folders.
+   w.open("");w.createFolder("Work");const auto work=w.selectedFolder();w.selectFolder({});w.moveDocuments({aid},work);drive.sync();settle(drive);auto seen=mock.shown("A");if(!seen.contains("Notebooks/Work/From an older app.som")||!seen.contains("Annotations/Folder names.som"))qWarning()<<"In Drive"<<drive.status()<<w.error()<<seen;
+   require(seen.contains("Notebooks/Work/From an older app.som")&&seen.contains("Annotations/Folder names.som")&&seen.contains("Annotations/Remote PDF.som")&&seen.contains("Notebooks/Remote PDF.pdf"),"names and folders in Drive");for(const auto &x:seen)require(!x.contains("wk1-")||x.startsWith("Annotations/"),"an unreadable name outside Annotations");
+   const int moved=mock.moves,sent=mock.uploads;drive.sync();settle(drive);require(mock.moves==moved&&mock.uploads==sent,"nothing new was moved again");
+   w.selectFolder(work);w.open(aid);w.rename("Renamed");w.open("");drive.sync();settle(drive);require(mock.shown("A").contains("Notebooks/Work/Renamed.som")&&!mock.shown("A").contains("Notebooks/Work/From an older app.som"),"a new title did not reach Drive");w.selectFolder({});
+   // Gone from Drive by hand: the tablet still has it and puts it back.
+   {QMutexLocker lock(&mock.mutex);for(auto it=mock.records["A"].begin();it!=mock.records["A"].end();)if(Wire::parsePhysical(it.value().name)[0].startsWith("n/"+aid+"/"))it=mock.records["A"].erase(it);else ++it;}
+   w.open("");drive.sync();settle(drive);require(mock.count("A","n/"+aid+"/")==1,"the notebook did not come back");
+  }
+  drive.disconnectDrive();settle(drive);
   const auto grantFile=base+"/drive-session.enc";
   require(!QFile::exists(grantFile),"disconnect kept the old grant");
   {
@@ -146,7 +193,7 @@ int main(int argc,char **argv){
   {
    Workspace app2(base+"/local");Drive session(&app2,base);settle(session);
    require(session.connected()&&mock.refreshes==1&&QFile::exists(grantFile),"transient failure lost the login");
-   app2.open(aid);require(app2.active()==aid&&app2.strokes(page).size()==2,"wrong offline cache");app2.open("");
+   app2.open(aid);require(app2.active()==aid&&app2.strokes(page).size()==4,"wrong offline cache");app2.open("");
    mock.offline=false;mock.rotate=true;session.sync();settle(session);mock.rotate=false;
    require(session.status()=="Private Drive synced"&&DriveSession::load(base,"test-client").refresh=="rotated-A","rotated grant not saved");
   }

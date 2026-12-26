@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QSet>
 #include "reducer.h"
+#include "notestore.h"
 #include "pdf.h"
 #include <QUrl>
 #include <memory>
@@ -62,7 +63,7 @@ private:
  Reducer reducer_; std::unique_ptr<PdfDocument> pdf_; QJsonArray folderEvents_; QMap<QString,QJsonObject> folderMap_; QMap<QString,QString> unlocked_; bool folderCatalogOk_=true;
  QSet<QString> broken_;
  QMap<QString,QJsonArray> events_; QMap<QString,QJsonObject> docs_;
- QMap<QString,QJsonArray> ink_; QMap<QString,QStringList> inkFiles_; QStringList inkLru_; QMap<QString,QList<QJsonArray>> history_;
+ QMap<QString,QJsonArray> ink_; QMap<QString,QList<NoteStore::Row>> inkRows_; QStringList inkLru_; QMap<QString,QList<QJsonArray>> history_;
  QString inkKey(const QString &page)const; QString inkAuthority()const; QString originalPath(const QJsonObject &doc)const; QJsonObject reduce(const QJsonArray &);
  bool readable(const QJsonObject &)const; bool folderReadable(const QString &)const;
  bool folderEvent(const QString &kind,const QString &id,const QString &name);
