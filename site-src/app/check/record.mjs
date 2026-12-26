@@ -1,11 +1,14 @@
 // Records a meeting in the web app the way a person would: consent, level, pause,
 // another notebook, a lost connection, a tab that closes, and a second device.
-import {chromium,firefox,webkit,devices} from 'playwright';import fs from 'node:fs';import {start,G} from './rig.mjs';
+import {chromium,firefox,webkit,devices} from 'playwright';import fs from 'node:fs';import net from 'node:net';import http from 'node:http';import {start,G} from './rig.mjs';
 const OUT=process.env.OUT,E=process.argv[2],U='https://notebooks.societyofmind.co/app/';fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/record-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t)bad++;log((t?'pass ':'FAIL ')+m);};
 // The same made-up person as the apps' own tests, so they can open what is recorded here.
 Object.assign(G.people.A,{permissionId:'person-1',displayName:'Test person'});
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),kind={chromium,firefox,webkit}[E],voice=process.env.VOICE;
-const b=await kind.launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false,'media.navigator.streams.fake':true,'media.navigator.permission.disabled':true,'media.autoplay.default':0,'media.autoplay.blocking_policy':0}}:E==='chromium'?{args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',...(voice?['--use-file-for-fake-audio-capture='+voice]:[]),'--auto-select-tab-capture-source-by-title=The call','--autoplay-policy=no-user-gesture-required']}:{});log('info '+E+' '+b.version()+' on '+process.platform);
+// On a Mac, Safari's engine finds the real address in spite of the hosts file, so
+// there every connection goes through this door, which knows only the stand-ins.
+const mac=process.platform==='darwin',door=http.createServer((q,a)=>a.writeHead(403).end());door.on('connect',(q,sock)=>{const h=q.url.split(':')[0];if(!['notebooks.societyofmind.co','accounts.google.com','www.googleapis.com'].includes(h)){sock.end('HTTP/1.1 403 Forbidden\r\n\r\n');return;}const to=net.connect(Number(process.env.TLS_PORT||8443),'127.0.0.1',()=>{sock.write('HTTP/1.1 200 OK\r\n\r\n');to.pipe(sock);sock.pipe(to);});to.on('error',()=>sock.destroy());sock.on('error',()=>to.destroy());});if(mac)await new Promise(ok=>door.listen(8098,'127.0.0.1',ok));
+const b=await kind.launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false,'media.navigator.streams.fake':true,'media.navigator.permission.disabled':true,'media.autoplay.default':0,'media.autoplay.blocking_policy':0}}:E==='chromium'?{args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream',...(voice?['--use-file-for-fake-audio-capture='+voice]:[]),'--auto-select-tab-capture-source-by-title=The call','--autoplay-policy=no-user-gesture-required']}:{...(mac?{proxy:{server:'http://127.0.0.1:8098'}}:{})});log('info '+E+' '+b.version()+' on '+process.platform);
 // Firefox and WebKit test builds have no microphone file to play: a spoken track stands in.
 const said=voice?fs.readFileSync(voice).toString('base64'):'';
 const mic=`(()=>{const need=${E!=='chromium'};if(!need)return;const data='${said}';let ctx,buf;navigator.mediaDevices??Object.defineProperty(navigator,'mediaDevices',{value:new EventTarget()});
