@@ -32,8 +32,8 @@
     "androidTested": false,
     "meetingAudio": "auto",
     "drive": {
-      "ubuntu": false,
-      "android": false
+      "ubuntu": true,
+      "android": true
     }
   }
 }

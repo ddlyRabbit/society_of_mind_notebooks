@@ -9,7 +9,7 @@ export const body=({pic,win,film,facts:f})=>`
 <li><h3>It picks the lines that matter</h3><p>A language model reads the transcript and your own notes, then chooses the lines behind each key point, action and question. Working from real lines keeps it close to what people said.</p></li>
 <li><h3>You check it</h3><p>Everything is ordinary text on your page. Fix a name, cut a line, or press Resume to add more. You can delete the audio and keep the notes.</p></li></ol></div></section>
 
-<section class="band"><div class="wrap"><div class="head"><h2>Two devices, one of them offline</h2><p class="lede">${f.driveLater?f.driveLater+' Here is how it works. ':''}Each device only ever adds small files to your Drive. It never overwrites the other’s. Try it: take one offline, write on both, then bring it back.</p></div>
+<section class="band" id="sync"><div class="wrap"><div class="head"><h2>Two devices, one of them offline</h2><p class="lede">${f.driveLater?f.driveLater+' Here is how it works. ':''}Each device only ever adds small files to your Drive. It never overwrites the other’s. Try it: take one offline, write on both, then bring it back.</p></div>
 <div class="lab"><div class="devs">${dev('Laptop')}<div class="drive"><h3>Your Drive</h3><ul></ul></div>${dev('Phone')}</div><p role="status" class="small">Both devices are online.</p></div>
 <p class="small gap">This is a drawing of the idea, not the app itself. In the app, each stroke and edit is its own entry.</p></div></section>
 
@@ -20,6 +20,10 @@ export const body=({pic,win,film,facts:f})=>`
 <tr><th scope="row">Meeting notes, smaller Ubuntu computers</th><td data-l="Model">Qwen3.5 2B</td><td data-l="Download">1.4 GB</td><td data-l="Needs">5 GB of memory. Expect to wait several minutes for the notes of a short meeting.</td></tr>
 <tr><th scope="row">Handwriting, Ubuntu</th><td data-l="Model">TrOCR small, English</td><td data-l="Download">0.3 GB</td><td data-l="Needs">Nothing special</td></tr>
 <tr><th scope="row">${f.androidMeetings?'Meeting notes and handwriting':'Handwriting'}, Android</th><td data-l="Model">Gemma 4 E4B</td><td data-l="Download">${f.androidModelGB} GB</td><td data-l="Needs">A phone with ${f.androidMemoryGB} GB of memory.${f.androidTested?'':' <strong>Still in testing.</strong>'}</td></tr></tbody></table></div></section>
+
+<section class="band night"><div class="wrap"><div class="head"><h2>If your device can’t run it</h2><p class="lede">Gemma 4 needs a lot of memory. On a device without enough, the app tells you so, and there are two ways on. Everything else in the notebook works as usual.</p></div>
+<ol class="steps"><li><h3>Let your computer do it</h3><p>Record on the phone and connect Google Drive on both. Open the notebook on your computer and press Create notes. They come back to the phone.</p></li>
+<li><h3>Use ChatGPT or Claude</h3><p>Press Copy transcript and paste. The instructions for the notes are copied with it, so there is nothing to type. Copy the answer and press Paste summary. This sends the transcript to the service you paste it into, under its terms.</p></li></ol></div></section>
 
 <section class="band"><div class="wrap two"><div class="stack"><h2>It asks before it downloads</h2><p class="lede">The first time you use Ink to text or a meeting, the app tells you the size and waits for you. Nothing is fetched behind your back.</p></div>${win('desk-reader-consent','The app asking before it downloads the handwriting reader, with its size and a Download button','(max-width:1000px) 92vw, 780px')}</div></section>
 

@@ -87,7 +87,7 @@ figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:14px}.nig
 .ba .bar::after{content:"";position:absolute;top:50%;left:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:var(--btn);box-shadow:0 4px 14px #0004;background-image:linear-gradient(90deg,transparent 15px,#fff 15px 17px,transparent 17px 22px,#fff 22px 24px,transparent 24px 29px,#fff 29px 31px,transparent 31px)}
 .ba input:focus-visible~.bar{outline:3px solid var(--mark);outline-offset:2px}
 
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:clamp(28px,3.4vw,52px) clamp(24px,3vw,48px)}@media(min-width:1001px){.facts:has(>:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:clamp(28px,3.4vw,52px) clamp(24px,3vw,48px)}@media(min-width:1001px){.two .facts{grid-template-columns:repeat(2,minmax(0,1fr))!important}.facts:has(>:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}}
 .facts>div{display:grid;gap:9px;align-content:start}
 .facts p{color:var(--soft)}.night .facts p{color:var(--nsoft)}
 .gallery{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(36px,5vw,76px) clamp(24px,3.4vw,52px)}.gallery .big{grid-column:1/-1}
