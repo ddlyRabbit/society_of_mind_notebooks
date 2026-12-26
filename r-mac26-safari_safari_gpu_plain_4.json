@@ -1,0 +1,29 @@
+{
+ "label": "r-mac26-safari_safari_gpu_plain_4",
+ "engine": "gpu",
+ "threads": 4,
+ "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+ "conn": {
+  "type": null,
+  "effective": null,
+  "save": null
+ },
+ "dip": "/plain",
+ "caps": {
+  "isolated": true,
+  "cores": 4,
+  "jspi": "function",
+  "gpu": true
+ },
+ "tries": [
+  false,
+  false,
+  false,
+  false
+ ],
+ "fail": "Error: no WebGPU adapter @http://127.0.0.1:8123/worker.js:10:337",
+ "end": true,
+ "pageStallMs": 55,
+ "version": "",
+ "peakProcessMB": 173
+}
