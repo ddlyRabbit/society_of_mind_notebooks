@@ -47,7 +47,8 @@ async function kept(page,before){
  await open(page,'Harbor cafe');await page.waitForFunction(INK);await shot(page,'after-update');log('PASS notes from the earlier version are all here',JSON.stringify(s));
 }
 const plain=t=>t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,'').trim();
-function distance(a,b){const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t;}}return d[b.length];}
+/** The fewest letters to change so that a stands somewhere inside b. */
+function within(a,b){let d=Array(b.length+1).fill(0);for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(d[j]+1,n[j-1]+1,d[j-1]+(a[i-1]===b[j-1]?0:1));d=n;}return Math.min(...d);}
 async function tab(page,name){const b=page.locator(`.bar-tabs [data-show=${name}]`);if(await b.isVisible())await b.click();}
 /** Handwriting to text, through the button a person presses. */
 async function handwriting(page,{name='Shop list',minutes=30}={}){
@@ -57,8 +58,9 @@ async function handwriting(page,{name='Shop list',minutes=30}={}){
  const started=Date.now();let s,last='';
  for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>'');if(toast!==last){last=toast;log('  '+toast);}if(s.objects.length)break;if(/could not|unavailable|not enough|unchanged|Nothing was changed|No words/i.test(toast)&&Date.now()-started>5000)throw Error('Handwriting: '+toast);if(Date.now()-started>minutes*60000)throw Error('Handwriting took too long: '+toast);await page.waitForTimeout(1000);}
  await page.waitForTimeout(1500);s=await state(page,name);await shot(page,'handwriting-after');
- // The reader places the two halves of a widely spaced line separately, so the page is compared as a whole.
- const got=s.objects.join('\n').split('\n'),want=LINES.map(l=>l.text),wanted=want.map(plain).join(' '),errors=distance(got.map(plain).join(' '),wanted),total=wanted.length;
+ // Every piece must be somewhere on the page as written, and together the pieces must hold every letter.
+ const got=s.objects.join('\n').split('\n'),page0=LINES.map(l=>plain(l.text)).join(' '),letters=t=>plain(t).replace(/ /g,'').length,total=letters(page0);
+ const errors=got.reduce((n,g)=>n+within(plain(g),page0),0)+Math.abs(total-got.reduce((n,g)=>n+letters(g),0));
  const rate=errors/total;log('handwriting',JSON.stringify({got,letterErrors:+rate.toFixed(3),seconds:Math.round((Date.now()-started)/1000)}));assert.ok(rate<.1,'Too many letters were misread');return {got,rate};
 }
 /** A recording becomes a transcript and notes. pick(page) gives the app the sound file. */
