@@ -1,0 +1,346 @@
+pass 404 390 light accessibility
+pass pricing 390 light accessibility
+pass how-it-works 390 light accessibility
+pass privacy-policy 390 light accessibility
+pass community 390 light accessibility
+pass privacy 390 light accessibility
+pass download 390 light accessibility
+pass features 390 light accessibility
+pass 404 390 light pictures load 
+pass pricing 390 light pictures load 
+pass home 390 light accessibility
+pass community 390 light pictures load 
+pass privacy-policy 390 light pictures load 
+pass features 390 light pictures load 
+pass how-it-works 390 light pictures load 
+pass privacy 390 light pictures load 
+pass download 390 light pictures load 
+pass home 390 light pictures load 
+pass terms 390 light accessibility
+pass terms 390 light pictures load 
+pass 404 1440 light accessibility
+pass 404 1440 light pictures load 
+info 404 title 25 description 33 h1 1
+pass download 1440 light accessibility
+pass pricing 1440 light accessibility
+pass download 1440 light pictures load 
+pass features 1440 light accessibility
+pass community 1440 light accessibility
+pass pricing 1440 light pictures load 
+pass features 1440 light pictures load 
+pass community 1440 light pictures load 
+info pricing title 44 description 132 h1 1
+info download title 54 description 98 h1 1
+info community title 19 description 79 h1 1
+pass privacy 1440 light accessibility
+pass how-it-works 1440 light accessibility
+info features title 51 description 135 h1 1
+pass terms 1440 light accessibility
+pass privacy-policy 1440 light accessibility
+pass home 1440 light accessibility
+pass privacy 1440 light pictures load 
+pass how-it-works 1440 light pictures load 
+pass terms 1440 light pictures load 
+pass privacy-policy 1440 light pictures load 
+pass home 1440 light pictures load 
+info privacy title 57 description 111 h1 1
+info terms title 26 description 70 h1 1
+info how-it-works title 53 description 123 h1 1
+info privacy-policy title 24 description 135 h1 1
+info home title 45 description 128 h1 1
+pass 404 390 dark accessibility
+pass 404 390 dark pictures load 
+pass pricing 390 dark accessibility
+pass pricing 390 dark pictures load 
+pass download 390 dark accessibility
+pass community 390 dark accessibility
+pass download 390 dark pictures load 
+pass community 390 dark pictures load 
+pass privacy 390 dark accessibility
+pass features 390 dark accessibility
+pass home 390 dark accessibility
+pass terms 390 dark accessibility
+pass privacy-policy 390 dark accessibility
+pass privacy 390 dark pictures load 
+pass home 390 dark pictures load 
+pass terms 390 dark pictures load 
+pass features 390 dark pictures load 
+pass how-it-works 390 dark accessibility
+pass privacy-policy 390 dark pictures load 
+pass how-it-works 390 dark pictures load 
+pass 404 1440 dark accessibility
+pass 404 1440 dark pictures load 
+pass 404 fits 320
+pass 404 fits 360
+pass pricing 1440 dark accessibility
+pass download 1440 dark accessibility
+pass pricing 1440 dark pictures load 
+pass download 1440 dark pictures load 
+pass 404 fits 390
+pass community 1440 dark accessibility
+pass community 1440 dark pictures load 
+pass download fits 320
+pass pricing fits 320
+pass 404 fits 600
+pass privacy 1440 dark accessibility
+pass terms 1440 dark accessibility
+pass features 1440 dark accessibility
+pass privacy 1440 dark pictures load 
+pass terms 1440 dark pictures load 
+pass how-it-works 1440 dark accessibility
+pass features 1440 dark pictures load 
+pass download fits 360
+pass privacy-policy 1440 dark accessibility
+pass how-it-works 1440 dark pictures load 
+pass community fits 320
+pass home 1440 dark accessibility
+pass privacy-policy 1440 dark pictures load 
+pass home 1440 dark pictures load 
+pass pricing fits 360
+pass 404 fits 768
+pass privacy fits 320
+pass features fits 320
+pass terms fits 320
+pass download fits 390
+pass how-it-works fits 320
+pass privacy-policy fits 320
+pass community fits 360
+pass home fits 320
+pass 404 fits 820
+pass pricing fits 390
+pass privacy fits 360
+pass features fits 360
+pass download fits 600
+pass terms fits 360
+pass privacy-policy fits 360
+pass how-it-works fits 360
+pass community fits 390
+pass pricing fits 600
+pass 404 fits 1000
+pass home fits 360
+pass privacy fits 390
+pass terms fits 390
+pass features fits 390
+pass download fits 768
+pass privacy-policy fits 390
+pass community fits 600
+pass how-it-works fits 390
+pass pricing fits 768
+pass 404 fits 1024
+pass privacy fits 600
+pass home fits 390
+pass terms fits 600
+pass download fits 820
+pass privacy-policy fits 600
+pass features fits 600
+pass pricing fits 820
+pass community fits 768
+pass how-it-works fits 600
+pass 404 fits 1280
+pass privacy fits 768
+pass terms fits 768
+pass download fits 1000
+pass features fits 768
+pass pricing fits 1000
+pass home fits 600
+pass privacy-policy fits 768
+pass how-it-works fits 768
+pass community fits 820
+pass privacy fits 820
+pass terms fits 820
+pass 404 fits 1440
+pass download fits 1024
+pass pricing fits 1024
+pass features fits 820
+pass community fits 1000
+pass how-it-works fits 820
+pass privacy-policy fits 820
+pass home fits 768
+pass terms fits 1000
+pass privacy fits 1000
+pass download fits 1280
+pass 404 fits 1920
+pass pricing fits 1280
+pass features fits 1000
+pass terms fits 1024
+pass privacy fits 1024
+pass privacy-policy fits 1000
+pass how-it-works fits 1000
+pass community fits 1024
+pass home fits 820
+pass 404 fits 2560
+pass download fits 1440
+pass terms fits 1280
+pass pricing fits 1440
+pass features fits 1024
+pass privacy fits 1280
+pass privacy-policy fits 1024
+pass terms fits 1440
+pass community fits 1280
+pass how-it-works fits 1024
+pass download fits 1920
+pass pricing fits 1920
+pass home fits 1000
+pass features fits 1280
+pass privacy fits 1440
+pass privacy-policy fits 1280
+pass terms fits 1920
+pass community fits 1440
+pass download fits 2560
+pass pricing fits 2560
+pass how-it-works fits 1280
+pass privacy-policy fits 1440
+pass privacy fits 1920
+pass features fits 1440
+pass home fits 1024
+pass terms fits 2560
+pass community fits 1920
+pass privacy fits 2560
+pass how-it-works fits 1440
+pass privacy-policy fits 1920
+pass features fits 1920
+pass home fits 1280
+pass community fits 2560
+pass how-it-works fits 1920
+pass features fits 2560
+pass privacy-policy fits 2560
+pass home fits 1440
+pass how-it-works fits 2560
+pass home fits 1920
+pass home fits 2560
+pass link /404#main
+pass link /
+pass link /features
+pass link /how-it-works
+pass link /privacy
+pass link /pricing
+pass link /community
+pass link /download
+pass link /terms
+pass link /privacy-policy
+pass link /licences.txt
+pass link /download#main
+pass link /app/
+pass link /pricing#main
+pass link /terms#perpetual
+pass link /community#main
+pass link /terms#community
+pass link /features#main
+pass link /#paste
+pass link /privacy#main
+pass link /how-it-works#main
+pass link /terms#main
+pass link /terms#who
+pass link /terms#age
+pass link /terms#accept
+pass link /terms#licence
+pass link /terms#notes
+pass link /terms#recording
+pass link /terms#ai
+pass link /terms#price
+pass link /terms#others
+pass link /terms#fair
+pass link /terms#complaints
+pass link /terms#stop
+pass link /terms#asis
+pass link /terms#liability
+pass link /terms#indemnity
+pass link /terms#force
+pass link /terms#consumer
+pass link /terms#changes
+pass link /terms#law
+pass link /terms#rest
+pass link /terms#contact
+pass link /privacy-policy#main
+pass link /privacy-policy#who
+pass link /privacy-policy#data
+pass link /privacy-policy#never
+pass link /privacy-policy#basis
+pass link /privacy-policy#withdraw
+pass link /privacy-policy#delete
+pass link /privacy-policy#others
+pass link /privacy-policy#rights
+pass link /privacy-policy#complain
+pass link /privacy-policy#safe
+pass link /privacy-policy#children
+pass link /privacy-policy#browser
+pass link /privacy-policy#changes
+pass link /app/#withdraw
+pass link /#main
+pass outside link https://societyofmind.co/ 200
+pass outside link https://learn.societyofmind.co/support/ 200
+pass outside link https://learn.societyofmind.co/ 200
+pass outside link https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-ubuntu-1.0.1/Notebooks-1.0.1-ubuntu-amd64.deb 200
+pass outside link https://developers.google.com/terms/api-services-user-data-policy 200
+pass hero draws itself 5471 to 15423
+pass visitor can write
+pass undo takes it back
+pass clear empties the page
+pass Escape puts the pen down
+info contents at 0.25: Parts
+info contents at 0.6: First light
+info contents at 0.98: Second night
+pass film plays when seen
+pass film stops on request
+pass tabs work with arrow keys
+pass slider works with arrow keys
+pass home from India: one currency, not cached
+pass features from India: no price
+pass how-it-works from India: no price
+pass privacy from India: no price
+pass download from India: no price
+pass pricing from India: one currency, not cached
+pass community from India: no price
+pass terms from India: one currency, not cached
+pass privacy-policy from India: no price
+pass home from the US: one currency, not cached
+pass features from the US: no price
+pass how-it-works from the US: no price
+pass privacy from the US: no price
+pass download from the US: no price
+pass pricing from the US: one currency, not cached
+pass community from the US: no price
+pass terms from the US: one currency, not cached
+pass privacy-policy from the US: no price
+pass home from Germany: one currency, not cached
+pass features from Germany: no price
+pass how-it-works from Germany: no price
+pass privacy from Germany: no price
+pass download from Germany: no price
+pass pricing from Germany: one currency, not cached
+pass community from Germany: no price
+pass terms from Germany: one currency, not cached
+pass privacy-policy from Germany: no price
+pass home from an unknown country: one currency, not cached
+pass features from an unknown country: no price
+pass how-it-works from an unknown country: no price
+pass privacy from an unknown country: no price
+pass download from an unknown country: no price
+pass pricing from an unknown country: one currency, not cached
+pass community from an unknown country: no price
+pass terms from an unknown country: one currency, not cached
+pass privacy-policy from an unknown country: no price
+pass home from Tor: one currency, not cached
+pass features from Tor: no price
+pass how-it-works from Tor: no price
+pass privacy from Tor: no price
+pass download from Tor: no price
+pass pricing from Tor: one currency, not cached
+pass community from Tor: no price
+pass terms from Tor: one currency, not cached
+pass privacy-policy from Tor: no price
+pass pricing seen from IN, scripts on, clock set elsewhere
+pass pricing seen from US, scripts on, clock set elsewhere
+pass pricing seen from IN, scripts off, clock set elsewhere
+pass pricing seen from US, scripts off, clock set elsewhere
+pass offline phone keeps its own note
+pass both notes arrive after going online
+pass phone menu opens
+pass Escape closes the menu
+pass first Tab is the skip link
+info focus order Notebooks > Features > How it works > Your data > Pricing > Community > Download > See what it does > Download for Ubuntu > Open web app > Pick up the pen > A whole notebook you > Draw > Play > Compare the handwrit > Play > Add a meeting > Press Record > Press Stop > Read it on the page > Play > Paste the link > Press Import > Open it > Write on it > Play > Write on one > It goes to your Driv > It’s on the other > And back again > Play > What leaves your dev > See pricing > Downloads > Notebooks > Society of Mind > Features > How it works > Your data > Pricing
+pass focus is always visible
+pass reduced motion shows the finished drawing
+pass reduced motion keeps films still
+info slow phone frame gaps ms: middle 16.7, 95th 16.8, worst 33.3
+0 failures
