@@ -283,7 +283,7 @@ export async function mount(root,ctx){
     if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+((aiStatus.requiredBytes+(reader&&!reader.ready?reader.bytes:0))/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
-    const more=finished().length>0;bar.append(button(more?'● Resume':'● Record',()=>act(()=>start('in-person',sync)),{disabled:busy||!capture.available,primary:true}));
+    /* one that never got the microphone has nothing to resume */const more=finished().some(s=>s.elapsedMs>0);bar.append(button(more?'● Resume':'● Record',()=>act(()=>start('in-person',sync)),{disabled:busy||!capture.available,primary:true}));
     if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
     const file=el('input');file.type='file';file.accept='audio/*,.m4a,.wav,.ogg,.webm,.mp3';file.hidden=true;file.onchange=()=>{const chosen=file.files?.[0];file.value='';if(chosen)void act(()=>importAudio(chosen));};
     if(reader&&!reader.ready)bar.append(button('Read my handwriting · '+Math.round(reader.bytes/1e6)+' MB, once',()=>act(installReader),{disabled:busy}));
