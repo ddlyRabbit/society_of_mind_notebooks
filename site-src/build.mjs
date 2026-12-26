@@ -24,6 +24,7 @@ function release(key){const r=releases[key];
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
 const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
+const facts=releases.facts;delete releases.facts;
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 function layout(p,body){
  const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;
@@ -58,7 +59,7 @@ ${body.trim()}
 </html>
 `;}
 const us='<span class="us">',inn='<span class="in">',money=(a,b)=>`${us}${a}</span>${inn}${b}</span>`;
-const T={pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
+const T={facts,pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','features','how-it-works','privacy','download','pricing','404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));

@@ -1,5 +1,5 @@
 export const meta={title:'Features of Notebooks: ink, text, PDFs and meetings',description:'Pen, marker and lasso, typed text and tables, handwriting to text, PDF notes, on-device meeting notes, search, folders and full export.'};
-export const body=({pic,win,film})=>`
+export const body=({pic,win,film,facts})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Everything a page can hold</h1><p class="lede">Notebooks is a paper notebook with the good parts of a computer added. Here is all of it.</p></div></section>
 
 <section class="band tint"><div class="wrap two flip"><div class="stack"><h2>Draw</h2><p class="lede">The line follows your pressure if you use a stylus. A mouse or a finger works too.</p></div>${win('desk-diagram','A hand-drawn diagram of light bouncing through a telescope, with labels in purple and orange','(max-width:1000px) 92vw, 780px')}</div>
@@ -17,7 +17,7 @@ ${film('film-meeting','The app recording a meeting, then writing its transcript 
 <div><h3>Your notes steer it</h3><p>What you write or type under the meeting guides the summary, so your own words count.</p></div>
 <div><h3>15 languages</h3><p>English, Hindi, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Arabic, Turkish, Indonesian, Japanese, Korean and Chinese. Speech in another language is translated into yours.</p></div>
 <div><h3>Or use your own Claude</h3><p>Copy the transcript, paste it into the AI you already use, then paste the answer back. The lists fill themselves.</p></div></div>
-<p class="small gap">Meetings come to Ubuntu first. They reach phones once they pass our tests on real ones.</p></div></section>
+<p class="small gap">${facts.androidMeetings?`On Android, meetings need a phone with ${facts.androidMemoryGB} GB of memory.`:'Meetings come to Ubuntu first. They reach phones once they pass our tests on real ones.'}</p></div></section>
 
 <section class="band"><div class="wrap two flip"><div class="stack"><h2>PDFs you can write on</h2><p class="lede">Open a handout, a paper or a form and use the same pens. Your marks are kept apart from the file, so the original never changes.</p><p>Export a copy with your notes on it when you want to share it.</p></div>${win('desk-pdf','A PDF about observing the Moon with a highlight, a red circle and handwritten notes','(max-width:1000px) 92vw, 780px')}</div></section>
 

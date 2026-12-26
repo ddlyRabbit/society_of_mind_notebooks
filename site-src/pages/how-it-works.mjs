@@ -1,9 +1,9 @@
 export const meta={title:'How Notebooks works, from pen stroke to meeting notes',description:'What happens when you write, press Stop on a meeting, or go offline with two devices, and which AI models run on your own hardware.'};
 const dev=(n,k)=>`<div class="dev" data-name="${n}"><h3>${n}<span class="net">Online</span></h3><ul></ul><div class="row"><button type="button" class="add">Write a note</button><button type="button" class="flip off">Go offline</button></div></div>`;
-export const body=({pic,win,film})=>`
+export const body=({pic,win,film,facts:f})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="scope" aria-hidden="true"></canvas><div class="wrap"><h1>It all happens where you are</h1><p class="lede">Saving, reading handwriting, writing meeting notes: your own device does the work. Turn the Wi-Fi off and it carries on.</p></div></section>
 
-<section class="band night"><div class="wrap"><div class="head"><h2>What happens after Stop</h2><p class="lede">Four steps, all on your computer.</p></div>
+<section class="band night"><div class="wrap"><div class="head"><h2>What happens after Stop</h2><p class="lede">Four steps, all on your ${f.androidMeetings?'own device':'computer'}.</p></div>
 <ol class="steps"><li><h3>It finds the talking</h3><p>A tiny model marks where people speak and skips the silence.</p></li>
 <li><h3>It writes down what was said</h3><p>A speech model turns the audio into a transcript. If the meeting wasn’t in your language, the transcript is translated.</p></li>
 <li><h3>It picks the lines that matter</h3><p>A language model reads the transcript and your own notes, then chooses the lines behind each key point, action and question. Working from real lines keeps it close to what people said.</p></li>
@@ -19,7 +19,7 @@ export const body=({pic,win,film})=>`
 <tr><th scope="row">Meeting notes, Ubuntu</th><td data-l="Model">Gemma 4 E4B</td><td data-l="Download">4.6 GB</td><td data-l="Needs">12 GB of memory. A graphics card makes it faster but isn’t required.</td></tr>
 <tr><th scope="row">Meeting notes, smaller Ubuntu computers</th><td data-l="Model">Qwen3.5 2B</td><td data-l="Download">1.4 GB</td><td data-l="Needs">5 GB of memory</td></tr>
 <tr><th scope="row">Handwriting, Ubuntu</th><td data-l="Model">TrOCR small, English</td><td data-l="Download">0.3 GB</td><td data-l="Needs">Nothing special</td></tr>
-<tr><th scope="row">Handwriting, Android</th><td data-l="Model">Gemma 4 E4B</td><td data-l="Download">3.7 GB</td><td data-l="Needs">A phone with 12 GB of memory. <strong>Still in testing.</strong></td></tr></tbody></table></div></section>
+<tr><th scope="row">${f.androidMeetings?'Meeting notes and handwriting':'Handwriting'}, Android</th><td data-l="Model">Gemma 4 E4B</td><td data-l="Download">${f.androidModelGB} GB</td><td data-l="Needs">A phone with ${f.androidMemoryGB} GB of memory.${f.androidTested?'':' <strong>Still in testing.</strong>'}</td></tr></tbody></table></div></section>
 
 <section class="band"><div class="wrap two"><div class="stack"><h2>It asks before it downloads</h2><p class="lede">The first time you use Ink to text or a meeting, the app tells you the size and waits for you. Nothing is fetched behind your back.</p></div>${win('desk-reader-consent','The app asking before it downloads the handwriting reader, with its size and a Download button','(max-width:1000px) 92vw, 780px')}</div></section>
 

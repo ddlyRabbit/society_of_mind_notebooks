@@ -1,6 +1,6 @@
 export const meta={title:'Notebooks: one long notebook that stays yours',description:'Write by hand, type, mark up PDFs and turn meetings into notes. Notebooks works offline and keeps everything on your own device.',
  ld:{'@context':'https://schema.org','@type':'SoftwareApplication',name:'Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:'Ubuntu, Android',url:'https://notebooks.societyofmind.co/',publisher:{'@type':'Organization',name:'Society of Mind',url:'https://societyofmind.co'}}};
-export const body=({pic,win,film,meeting,money,anyOut})=>`
+export const body=({facts,pic,win,film,meeting,money,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs, and record meetings that turn into notes. It works offline, and it all lives on your own device.</p>
@@ -25,7 +25,7 @@ export const body=({pic,win,film,meeting,money,anyOut})=>`
 <div class="stack"><h2>Rough hand in, neat text out</h2><p class="lede">Ink to text reads your handwriting on the device and sets it as text you can edit, search and restyle. Undo brings the ink back.</p><p class="small">Drag the handle to compare. This is a real result, slip included: it split “everyone” in two. On Ubuntu it reads English today.</p></div>
 <div class="win"><div class="ba">${pic('desk-ink-before','Three lines in hurried handwriting about things to pack','(max-width:1000px) 92vw, 780px')}<div class="after">${pic('desk-ink-after','The same three lines as neat text','(max-width:1000px) 92vw, 780px')}</div><input type="range" min="0" max="100" value="50" aria-label="Compare the handwriting with the text"><span class="bar"></span></div></div></div></section>
 
-<section class="band night"><div class="wrap"><div class="head"><h2>Press Record. Leave with notes.</h2><p class="lede">When you press Stop, your own computer writes the transcript, then the key points, action items and open questions. No meeting bot joins, and no audio is sent to us.</p></div>
+<section class="band night"><div class="wrap"><div class="head"><h2>Press Record. Leave with notes.</h2><p class="lede">When you press Stop, your own ${facts.androidMeetings?'device':'computer'} writes the transcript, then the key points, action items and open questions. No meeting bot joins, and no audio is sent to us.</p></div>
 ${meeting?`${film('film-meeting','The app recording a meeting, then writing its transcript and summary')}<div class="notes-out"><div><h3>What the app wrote</h3>${meeting.summary.map(s=>`<h4>${s[0]}</h4><ul>${s[1].map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')}</div><div><h3>What it heard</h3><div class="talk" tabindex="0" role="region" aria-label="Transcript">${meeting.transcript.map(t=>`<div><b>${t[0]}</b><span>${t[1]}</span></div>`).join('')}</div></div></div><p class="small gap">Real output from the Ubuntu app, unedited. The meeting is made up and read by computer voices. The film is sped up: this one-minute meeting took about six minutes on a test machine with no graphics card.</p>`:''}
 <div class="row gap"><a class="btn" href="/how-it-works">How it works</a></div></div></section>
 

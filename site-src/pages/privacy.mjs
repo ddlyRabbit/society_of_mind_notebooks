@@ -1,6 +1,6 @@
 export const meta={title:'Your data in Notebooks: where it lives and who can see it',description:'Notes stay on your device, or in your own Google Drive if you connect it. See exactly what leaves the device, when, and where it goes.'};
 const row=(a,b,c)=>`<tr><th scope="row">${a}</th><td data-l="When">${b}</td><td data-l="Where it goes">${c}</td></tr>`;
-export const body=()=>`
+export const body=({facts})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>Your notes stay home</h1><p class="lede">You don’t need an account to write, record, read or export. We run no server for your notes, so there is no copy for us to read, sell or lose.</p></div></section>
 
 <section class="band night"><div class="wrap"><div class="head"><h2>The short version</h2></div><div class="facts">
@@ -11,7 +11,7 @@ export const body=()=>`
 
 <section class="band"><div class="wrap"><div class="head"><h2>What leaves the device</h2><p class="lede">This is the whole list. Each one starts with something you do, apart from the Android update check.</p></div>
 <table class="fold"><thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Where it goes</th></tr></thead><tbody>
-${row('Your notes, PDFs and recordings','Only after you sign in with Google Drive. From then on they sync by themselves, meeting audio included.','<strong>Your own Drive.</strong> Google stores them under its terms and could technically read them.')}
+${row('Your notes, PDFs and recordings','Only after you sign in with Google Drive. From then on they sync by themselves'+(facts.meetingAudio==='choice'?'. Meeting audio stays on the device unless you switch its sync on.':', meeting audio included.'),'<strong>Your own Drive.</strong> Google stores them under its terms and could technically read them.')}
 ${row('A request for an AI model','When you press Download.','Hugging Face, which hosts the model files. One small helper file comes from jsDelivr. They see your internet address, as any download site does. None of your notes are sent.')}
 ${row('A web address','When you paste a link to save it.','That website. It is opened in a separate window with no sign-ins of yours.')}
 ${row('A transcript','When you copy it and paste it into an AI service yourself.','The service you pick, under its terms.')}
