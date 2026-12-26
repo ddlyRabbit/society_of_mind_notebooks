@@ -25,10 +25,11 @@ public:
  Q_INVOKABLE void connectDrive();
  Q_INVOKABLE void sync();
  Q_INVOKABLE void disconnectDrive();
+ Q_INVOKABLE void downloadPdf(const QString &id);
 signals: void changed();
 private:
  Workspace *workspace_; QString base_,clientId_,clientSecret_,status_,code_,url_,account_,rootId_,access_,refresh_;
  QThread *worker_=nullptr;QAtomicInt cancelled_=0;bool disconnectPending_=false;
- QTimer timer_;
- void start(bool signIn); void finish();
+ QTimer timer_;QString lastActive_;
+ void start(bool signIn,const QString &requestedPdf={}); void finish();
 };

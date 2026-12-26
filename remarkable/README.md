@@ -1,58 +1,71 @@
 # Society of Mind Notebooks — reMarkable development port
 
 **Experimental branch; not a released or physically verified app.** This
-native Qt Quick port has its own directory. Nothing under desktop, mobile,
-web, or the existing release workflows is changed. It deliberately targets
-the official e-paper Qt stack rather than Electron/WebView.
+native Qt Quick port is isolated under `remarkable/`. Desktop, mobile, web,
+and existing release workflows are not changed. It uses the official
+e-paper Qt stack, not Electron or a tablet browser.
 
-## Available in this milestone
+## Implemented
 
-* Local notebook library, continuous automatic page growth using the previous
-  paper type, plain/ruled/grid/dotted paper, pressure-sensitive Learn-style
-  pen, highlighter, eraser, undo, direct colour selection.
-* Atomic immutable local metadata and WINK ink journal using the same paths
-  and full binary Float64 representation as the production app. The native
-  reader accepts compressed gzip WINK chunks; the existing web decoder accepts
-  the native writer's uncompressed chunks. No writes to stock reMarkable notes.
-* Limited-input Google Drive authorization (device client configuration not
-  included). Tokens remain in memory; verifies the exact privately owned
-  app-created workspace and account before transferring immutable journal
-  records. Ordinary notebook subset only: documents with unsupported lock,
-  trash, folder, section, object or course semantics fail closed rather than
-  being incorrectly edited or disclosed. A new workspace must first be
-  created by the current app on another device. No broad Drive access.
-* Exact per-device build configuration for rm1, rm2, ferrari, chiappa, tatsu.
+* Local notebook library, folders, folder creation/rename/move, folder password
+  verification, continuous pages with prior paper type, pressure-sensitive
+  Learn-style pen, highlighter, stroke eraser, undo and direct colours. Locked
+  notebook manifests are concealed until unlocked on a supported companion.
+* Atomic immutable metadata and WINK ink journals compatible with the existing
+  Notebooks app. The actual production JS reducers are bundled at build time
+  into Qt's native JS engine. No separate metadata schema is maintained.
+  Notebook/folder locks, trash, page identities, objects and mixed sections
+  reduce using the same production code. Corrupt or unsupported data fails
+  closed. Canonical privately enrolled Learn PDFs are not exposed by this port.
+* Lazy, native PDFium rendering using the PDFium library shipped in the exact
+  official SDK. Verified immutable original PDF imports, per-page ink linked
+  to the original hash, vector PDF ink export (including rotated pages),
+  typed/image layers, and notebook PDF export with meeting transcript/summary.
+  Exports never overwrite originals. Rendering and page ink are bounded for
+  older tablet memory. The app does not write stock reMarkable notes.
+* Meeting sections display combined transcript and the newest summary with
+  Key points, Action items and Open questions. Recording and inference take
+  place on the connected companion app; no speech models on the e-paper device.
+* Limited-input Google Drive device authorization, exact private root/account
+  verification, account-specific immutable journal, local adoption with
+  recovery staging, folder records, content hash verification, lazy ordinary
+  PDF originals and resumable upload sessions. No broad Drive access. A new
+  workspace must first be created in the current app on another device.
+  Connection credentials are held only in memory.
 
-## Required before release or merge
+## Verification and remaining gates
 
-- Replace the initial metadata subset with the full production reducers and
-  support folder and notebook lock enforcement, sections, meeting transcript
-  and summary, typed content and image objects. Verify private sharing and
-  account change with a real test account. Implement resume/refresh behavior
-  and signed update identity; the current device session signs in again on
-  app restart.
-- Add an appropriately licensed native PDF engine (the official SDK does not
-  include Qt PDF), lazy render/verified PDF originals, PDF annotation and export.
-- Verify real panel update cadence, pen tracking, palm rejection, touch
-  rotation, physical stylus pressure and performance on **each** model.
-  There is no verified audio input on these tablets. Recording/AI belongs
-  on the companion Notebooks phone/desktop; synced transcript/summary is
-  the tablet experience, not a new local model download.
-- Test live Google authorization and two-device conflict handling; configure
-  the OAuth client as a **TVs and Limited Input devices** client in the same
-  authorized project, and verify access to the existing private root.
-- Do not publish experimental binaries, enable developer mode, change the
-  stock service, or install packages on a person's tablet as part of CI.
+* The official initial build and standalone CI passed **all five** targets
+  (rm1, rm2, ferrari, chiappa, tatsu). The expanded native port also compiled
+  against all five exact SDKs from a frozen source snapshot.
+* Actual host Qt tests passed production WINK and reducer interoperability,
+  offline persistence, password-gated folder access, typed/meeting section
+  projection, ordinary PDF reading, and rotated PDF vector annotation export
+  preserving the original. The offscreen Qt UI opened both a notebook and a
+  real PDF and persisted test ink.
+* These are host and cross-build checks, **not physical-device results**.
+  Verify actual panel update cadence, pen mapping/pressure, palm rejection,
+  performance, touch and keyboard orientation on each model.
+* A real limited-input Google client in the same project, test account, and
+  two-device interoperability check are required before production use.
+  Live Google sign-in is not yet verified. The client credentials are not
+  included in this repository. Session tokens are intentionally not persisted
+  without a verified platform secure store.
+* Native device launcher/installation and a signed, atomic updater require
+  verification on real hardware. The temporary session helper is a developer
+  testing tool only, not a permanent launcher or consumer installer.
+* Do not publish experimental binaries, enable developer mode, change a stock
+  service, or install packages on a person's tablet as part of CI.
 
 ## Reproducible builds
 
-The published SDK matrix is pinned to software **3.29.1.0**, SDK **6.0.112**,
-five independent x86_64 Linux host toolchains. Official documentation:
+The SDK matrix targets software **3.29.1.0**, SDK **6.0.112**, five independent
+x86_64 Linux host toolchains. Official documentation:
 <https://developer.remarkable.com/documentation/sdk>,
 <https://developer.remarkable.com/documentation/qt_epaper>,
 <https://developer.remarkable.com/links>.
 
-From the repository checkout, with Python 3.11+:
+From the repository checkout, with Python 3.11+ and Node 22:
 
 ```sh
 python3 remarkable/tools/fetch-sdk.py rm2 /tmp/som-sdk-download
@@ -63,28 +76,28 @@ python3 remarkable/tools/package-candidate.py rm2 /tmp/som-rm2-build/som-noteboo
 
 Replace rm2 with the exact model in `tools/targets.json` throughout. Each SDK
 is checked against a pinned SHA-256 from the official download previously
-verified against the server-provided integrity hash. Packages are unsigned
-development candidates and not interchangeable across models/firmware.
+verified against the server-provided integrity hash. The package contains
+the application executable, not a replacement for the tablet's SDK/system
+libraries. Packages are unsigned development candidates and not interchangeable
+across models/firmware. Confirm the PDFium ABI and stock firmware version
+during physical QA.
 
 No tablet is modified during the build. For eventual physical QA, use
 official SSH/developer-mode instructions, explicitly select the exact hardware
-and verify its software version. The included temporary-session helper
-checks the candidate hash and version, then restores the stock app on exit.
-It does not install a persistent launcher, flash the device, or change
-the operating system. Developer mode on applicable models carries the
-manufacturer's stated support/security/warranty implications.
+and verify its software version. The temporary-session helper checks candidate
+hash and version, then restores the stock app on exit. It does not install a
+persistent launcher, flash the device, or change the operating system.
+Developer mode on applicable models carries the manufacturer's stated
+support/security/warranty implications.
 
 ## Tests
 
-`wire-test` and `workspace-test` are native test executables. Cross-compiling
-them does not execute them. Run host builds or correctly configured emulation,
-and test on devices before release. The production JS fixture
-`tests/interoperability.mjs` generates real compressed WINK data:
+Cross-compiling the test executables does not execute them. The host test
+script executes real Qt Core/Gui/QML model and PDF tests. The pinned host
+PDFium wheel is a test-only dependency, never shipped to the device.
 
 ```sh
-node remarkable/tests/interoperability.mjs generate /tmp/fixture.wink
-# run the host-native wire-test with fixture and output as arguments
-node remarkable/tests/interoperability.mjs verify /tmp/roundtrip.wink
+bash remarkable/tools/test-host-sdk.sh /tmp/som-rm2-sdk /tmp/som-host-tests
 ```
 
 OAuth configuration goes in the application data directory
