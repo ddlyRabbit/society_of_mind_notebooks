@@ -2,7 +2,7 @@
 // Pages are plain HTML in site-src/pages. Nothing is loaded from another site.
 import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
-const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json')),meeting=fs.existsSync(path.join(here,'meeting.json'))?JSON.parse(read('meeting.json')):null;
+const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const css=read('style.css').replace(/\n+/g,'\n'),js=read('site.js'),cssName='style.'+hash(css)+'.css',jsName='site.'+hash(js)+'.js';
 for(const f of fs.readdirSync(out))if(/^(style|site)\.[0-9a-f]{10}\.(css|js)$|\.html$/.test(f))fs.rmSync(path.join(out,f));
@@ -20,7 +20,7 @@ function release(key){const r=releases[key];
  if(r.state!=='out')return '<p class="state">Coming soon</p>';
  if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
  return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
-const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,note='')=>{const f=film(name,alt);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>${note?`<p class="small gap">${note}</p>`:''}`;};
@@ -29,7 +29,7 @@ const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Y
 const facts=releases.facts;delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
 // What syncs today, in one sentence, from what the released apps really do.
 facts.syncApp=facts.drive.ubuntu||android&&facts.drive.android;facts.sync=facts.syncApp||web;
-facts.driveLater=facts.drive.ubuntu?'':web?'Google Drive sync works in the web app today. The Ubuntu app gets it in its next update.':'Google Drive sync comes in the next update.';
+facts.driveLater=facts.drive.ubuntu?'':web?'Drive sync works in the web app today and comes to Ubuntu in its next update.':'Google Drive sync comes in the next update.';
 if(!android)facts.androidMeetings=false;
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 function layout(p,body){
@@ -57,7 +57,7 @@ ${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
 <main id="main" tabindex="-1">
 ${body.trim()}
 </main>
-<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Every screen on this site is the real app, filled with made-up notes. This site sets no cookies and loads nothing from anyone else.</p></div>
+<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Real app screens, made-up notes. No cookies.</p></div>
 <ul aria-label="Pages">${[...nav,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li><li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li><li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Font licences</a></li></ul></div></footer>
 <script src="/${jsName}" defer data-root></script>
@@ -66,7 +66,7 @@ ${body.trim()}
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-const T={show,films,facts,pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
+const T={show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','features','how-it-works','privacy','download','pricing','404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));

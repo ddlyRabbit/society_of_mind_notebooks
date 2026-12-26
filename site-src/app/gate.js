@@ -44,7 +44,7 @@ async function enter(){
   // Signing out inside the app ends here: back to this screen, with nothing open.
   const leave=async p=>{await drive.adapter.disconnect(p);forget();location.reload();return new Promise(()=>{});};
   const downloads=new URL('../download',document.baseURI).href,W=await import('./web-record.js');W.watch();
-  globalThis.somWeb=Object.freeze({account:key,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,consent:W.consent,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:ui=>W.noInkText(downloads,ui),
+  globalThis.somWeb=Object.freeze({account:key,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,
    drive:Object.freeze({...drive,adapter:Object.freeze({...drive.adapter,disconnect:leave})})});
   $('appBody').hidden=false;
   await import('./app.js');globalThis.somWebReady();
@@ -56,18 +56,18 @@ async function enter(){
 // browser; a bar asks for one tap to carry on syncing.
 function watchSignIn(){
  const bar=el('div',undefined,{class:'again',role:'status',hidden:''}),b=el('button','Sign in again',{type:'button',class:'primary'});
- bar.append(el('span','Google signed you out after an hour. Your work is saved in this browser and will sync once you sign in.'),b);document.body.append(bar);
+ bar.append(el('span','Syncing is paused. Your work is saved here.'),b);document.body.append(bar);
  const look=()=>{bar.hidden=!drive.needsAuthorization();};setInterval(look,5000);document.addEventListener('visibilitychange',look);
  b.onclick=async()=>{b.disabled=true;try{await signIn();window.dispatchEvent(new Event('online'));}catch(e){bar.firstChild.textContent=String(e?.message||'That did not work. Try again.');}b.disabled=false;look();};
 }
 
 const known=remembered();
 if(!drive.available){say('The web app is coming soon. You can use Notebooks now on your own devices.');go.hidden=other.hidden=true;$('doorApps').className='primary button';}
-else if(!globalThis.isSecureContext||!globalThis.indexedDB||!crypto?.subtle){say('This browser can’t keep notes safely. Try a current version of Chrome, Edge, Safari or Firefox.',true);go.hidden=other.hidden=true;}
+else if(!globalThis.isSecureContext||!globalThis.indexedDB||!crypto?.subtle){say('This browser is too old for Notebooks.',true);go.hidden=other.hidden=true;}
 else{
  $('doorGoText').textContent=known?'Continue as '+known.name:'Continue with Google';other.hidden=!known;
- go.disabled=other.disabled=true;say(navigator.onLine?'':'You are offline. Signing in needs the internet.');
- const ready=()=>drive.prepare().then(()=>{go.disabled=other.disabled=false;say('');},e=>say(navigator.onLine?e.message:'You are offline. Signing in needs the internet.',true));
+ go.disabled=other.disabled=true;say(navigator.onLine?'':'You’re offline.');
+ const ready=()=>drive.prepare().then(()=>{go.disabled=other.disabled=false;say('');},e=>say(navigator.onLine?e.message:'You’re offline.',true));
  void ready();window.addEventListener('online',()=>{if(!globalThis.somWeb)void ready();});
  go.onclick=enter;other.onclick=()=>{forget();return enter();};
 }

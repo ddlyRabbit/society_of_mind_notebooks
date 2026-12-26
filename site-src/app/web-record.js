@@ -19,27 +19,16 @@ function here(){const u=navigator.userAgent;return /Android/i.test(u)?'android':
 // next update signs in to Drive. 'soon': not out yet.
 const anyOpens=()=>Object.values(webApps).includes('out'),NEXT=Object.keys(webApps).filter(k=>webApps[k]==='next');
 const NAMES={ubuntu:'Ubuntu',android:'Android',ios:'iPhone and iPad',mac:'Mac',windows:'Windows'};
-export function appLink(downloads){
- const p=el('p'),mine=here(),out=Object.keys(webApps).filter(k=>webApps[k]==='out'),a=(text,where)=>{const x=el('a',text);x.href=downloads+(where?'#'+where:'');x.target='_blank';x.rel='noopener';return x;};
- if(out.includes(mine))p.append(a('Get Notebooks for '+NAMES[mine],mine));
- else{p.append((mine&&webApps[mine]==='soon'?'Notebooks for '+NAMES[mine]+' is coming soon. ':'')+(out.length?'You can use it now on '+out.map(k=>NAMES[k]).join(' and ')+'. ':''),a('See the apps',''));}
- return p;
-}
 /** In place of a transcript or summary this browser never makes. */
+const WHERE=anyOpens()?'in the Notebooks app':'in the '+(NEXT.length?NEXT.map(k=>NAMES[k]).join(' and '):'Notebooks')+' app, from its next update';
 export function whatNext(downloads,{recorded,transcript}){
- const box=el('div',null,'meeting-help muted');
- if(!recorded){box.append(el('p','Record here, and the recording is saved in your Google Drive. '+(anyOpens()?'The transcript and summary are written in the Notebooks app.':'There is no AI in the web app.')));return box;}
- box.append(el('p',transcript?'The summary is written in the Notebooks app. Open this notebook there with the same Google account.':anyOpens()?'Your recording is saved in your Google Drive. To get the transcript and summary, open this notebook in the Notebooks app with the same Google account.':'Your recording is saved in your Google Drive. The next update of the Notebooks app'+(NEXT.length?' for '+NEXT.map(k=>NAMES[k]).join(' and '):'')+' opens it from there and writes the transcript and summary.'),appLink(downloads));return box;
+ const box=el('div',null,'meeting-help muted');if(!recorded)return box;
+ const p=el('p',(transcript?'Summary: ':'Transcript and summary: ')+WHERE+'. '),a=el('a','Get the app');a.href=downloads+(webApps[here()]==='out'?'#'+here():'');a.target='_blank';a.rel='noopener';p.append(a);box.append(p);return box;
 }
-export function noInkText(downloads,{modal,el:make,actions,button,close}){
- modal('Handwriting to text',make('p','The web app keeps your handwriting just as you wrote it. '+(anyOpens()?'To turn it into text, open this page in the Notebooks app with the same Google account.':'The next update of the Notebooks app'+(NEXT.length?' for '+NEXT.map(k=>NAMES[k]).join(' and '):'')+' can open this page from your Drive and turn it into text.')),appLink(downloads),actions(button('Close',close,'primary')));
-}
-
-// ---- Before the first recording in a meeting.
-export const consent=(ask,online)=>ask('Before you record',[el('p','Tell everyone in the meeting that you’re recording, and check that they’re fine with it.'),el('p','The sound is saved in this browser as you go, and in your own Google Drive.'),...(online?[el('p','Next, your browser asks what to share. Pick the tab with your meeting and switch on its audio.')]:[])],[['Cancel',()=>false],['Everyone knows, record',()=>true,true]]);
+export const noInkText='Handwriting to text is '+WHERE+'.';
 
 /** A browser's own error, in words that say what to do. */
-export function plain(e){const n=e?.name;return n==='NotAllowedError'?'Your browser didn’t allow that. Allow the microphone for this site, then try again.':n==='NotFoundError'?'No microphone was found. Connect one and try again.':n==='NotReadableError'?'Another app is using the microphone. Close it and try again.':n==='AbortError'?'Nothing was recorded.':n==='QuotaExceededError'?'This browser is out of space. Free some space and try again.':String(e?.message||e);}
+export function plain(e){const n=e?.name;return n==='NotAllowedError'?'Allow the microphone for this site, then try again.':n==='NotFoundError'?'No microphone found.':n==='NotReadableError'?'Another app is using the microphone.':n==='AbortError'?'Nothing was recorded.':n==='QuotaExceededError'?'This browser is out of space.':String(e?.message||e);}
 
 // ---- Every second of sound is written down at once, so a closed tab, a crash or
 // a flat battery costs a second or two and not the piece being recorded.
@@ -98,7 +87,7 @@ async function sendAll(){
   }catch{/* locked, signed out or offline: it stays here and goes later */}
  }
 }
-export const CLOSED='This page was closed before you pressed Stop. The recording up to then is saved.';
+export const CLOSED='The page closed while recording. Everything up to then is saved.';
 /** How much of one recording is in Drive. */
 export async function sentSoFar(scope,id){await send();const all=await audio.list(scope,id);let ms=0,left=0;for(const c of all)if(await inStore('readonly',s=>s.get(scope+'/'+id+'/'+c.index),'sent'))ms=Math.max(ms,c.startMs+c.durationMs);else left++;return {ms,left,all:all.length};}
 
@@ -111,18 +100,18 @@ function level(stream){
   const context=new C(),analyser=context.createAnalyser();analyser.fftSize=1024;context.createMediaStreamSource(stream).connect(analyser);void context.resume().catch(()=>{});sound={stream,context,analyser,data:new Uint8Array(1024)};}
  if(!sound)return 0;sound.analyser.getByteTimeDomainData(sound.data);let top=0;for(const v of sound.data)top=Math.max(top,Math.abs(v-128));return Math.min(1,Math.sqrt(top/90));
 }
-export function meter(){const box=el('span',null,'web-meter'),bar=el('i');box.setAttribute('role','img');box.setAttribute('aria-label','Microphone level');box.append(bar);const note=el('p',notice||(handheld()?'Keep this page open and the screen on. A phone’s browser can stop recording when the screen locks or you switch apps.':''),'web-note muted');note.setAttribute('role','status');const wrap=el('div',null,'web-live');wrap.append(box,note);start();return wrap;}
+export function meter(){const box=el('span',null,'web-meter'),bar=el('i');box.setAttribute('role','img');box.setAttribute('aria-label','Microphone level');box.append(bar);const note=el('p',notice||(handheld()?'Keep the screen on. Locking it can stop the recording.':''),'web-note muted');note.setAttribute('role','status');const wrap=el('div',null,'web-live');wrap.append(box,note);start();return wrap;}
 const say=text=>{notice=text;for(const n of document.querySelectorAll('.web-note'))if(n.textContent!==text)n.textContent=text;};
 let running=false;
 function start(){if(running)return;running=true;const draw=()=>{const c=live();if(!c){running=false;void sound?.context.close().catch(()=>{});sound=null;notice='';void wake?.release().catch(()=>{});wake=null;return;}
   const on=c.status().state==='recording',v=on?level(c.stream||c.prepared?.microphone):0;for(const i of document.querySelectorAll('.web-meter i'))i.style.transform='scaleX('+v.toFixed(3)+')';
   if(!on||v>.06)quietSince=0;else quietSince||=performance.now();
-  if(on&&quietSince&&performance.now()-quietSince>8000&&!notice)say('No sound is reaching the microphone. Check that it isn’t muted.');else if(notice.startsWith('No sound')&&!quietSince)say('');
+  if(on&&quietSince&&performance.now()-quietSince>8000&&!notice)say('No sound is reaching the microphone.');else if(notice.startsWith('No sound')&&!quietSince)say('');
   setTimeout(()=>requestAnimationFrame(draw),60);};draw();void stayOn();}
 async function stayOn(){if(wake&&!wake.released||!live()||document.hidden)return;try{wake=await navigator.wakeLock?.request('screen');}catch{/* the note above still says what to do */}}
 async function lookBack(){
  if(document.hidden)return;void stayOn();const c=live();if(!c||c.status().state!=='recording'||!c.stream)return;
  const track=c.stream.getAudioTracks()[0];await new Promise(r=>setTimeout(r,1500));
- if(!c.closed&&c.status().state==='recording'&&(track?.muted||performance.now()-lastPart>4000)){const at=clock(c.elapsed()-(performance.now()-lastPart));try{await c.pause();say('Your browser stopped recording at '+at+' while this page was hidden. Press Resume to go on.');}catch{/* the recorder reports its own end */}}
+ if(!c.closed&&c.status().state==='recording'&&(track?.muted||performance.now()-lastPart>4000)){const at=clock(c.elapsed()-(performance.now()-lastPart));try{await c.pause();say('Your browser stopped recording at '+at+' while hidden.');}catch{/* the recorder reports its own end */}}
 }
 export function watch(){document.addEventListener('visibilitychange',()=>void lookBack());addEventListener('beforeunload',e=>{if(live())e.preventDefault();});}

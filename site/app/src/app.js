@@ -270,7 +270,7 @@ async function ensureSectionPanel(){
 }
 async function mountSectionPanel(doc,section){
  const controller=new AbortController(),root=el('div'),session={docId:doc.id,sectionId:section.id,type:section.type,signature:sectionSignature(section),controller,root,inkListeners:new Set(),changeListeners:new Set(),cleanup:null},owns=()=>!controller.signal.aborted&&sectionPanels.get(section.id)===session;
- const host=el('div'),grip=el('div','⠿',{class:'block-grip',title:'Drag to move this meeting up or down','aria-label':'Move meeting. Use the up and down arrow keys.',role:'button',tabindex:'0'});const remove=button('×',()=>{const s=sectionsFor(current).find(x=>x.id===section.id);if(s&&window.confirm('Move this meeting and the notes on its pages to Trash?'))return trashPages(s.pageIds,'Meeting moved to Trash.',{withBlock:true});},'block-remove');remove.title='Delete this meeting';remove.setAttribute('aria-label',remove.title);root.append(grip,host,remove);dragBlock(grip,session);
+ const host=el('div'),grip=el('div','⠿',{class:'block-grip',title:'Drag to move this meeting up or down','aria-label':'Move meeting. Use the up and down arrow keys.',role:'button',tabindex:'0'});const remove=button('×',()=>{const s=sectionsFor(current).find(x=>x.id===section.id);if(s&&true)return trashPages(s.pageIds,'Meeting moved to Trash.',{withBlock:true});},'block-remove');remove.title='Delete this meeting';remove.setAttribute('aria-label',remove.title);root.append(grip,host,remove);dragBlock(grip,session);
  sectionPanels.set(section.id,session);placePanel(doc,section,root);
  const initial=await sectionAuthority(doc.id,section.id);if(!owns())return;
  const check=async({write=false}={})=>{if(!owns())throw Error('This notebook was closed.');const now=await sectionAuthority(doc.id,section.id,{write});if(folderScope(now.binding)!==folderScope(initial.binding)||JSON.stringify(now.lockTokens)!==JSON.stringify(initial.lockTokens)||!owns())throw Error('Storage or lock changed. Reopen this notebook.');return now;};
@@ -359,7 +359,7 @@ $('findText').onclick=()=>findBar.open?findBar.close():findBar.start();
 const study=createStudyUI({library,modal,close,report,canEdit:canEditWorkspace,getCurrent:()=>current,getPage:currentPage,onChange:async d=>{if(current?.id===d.id){current=d;updateHead();}await refreshLibrary();scheduleSync();},onJump:async i=>jumpToPageId(current?.pages[i]?.id),onInsertText:async text=>objectEditor.addText(text)});
 $('studyOpen').onclick=study.showSources;
 const manualCleanup=safe(async()=>{
- return globalThis.somWeb.noInkText({modal,el,actions,button,close});const d=current.id,pg=currentPage().id,selected=selectedInk.length?strokes.filter(s=>selectedInk.includes(s.id)):strokes;
+ return toast(globalThis.somWeb.noInkText);const d=current.id,pg=currentPage().id,selected=selectedInk.length?strokes.filter(s=>selectedInk.includes(s.id)):strokes;
  if(!selected.length){toast('Write something or lasso handwriting first.');return;}
  const language=select([['en-US','English (US)'],['en-GB','English (UK)'],['hi','Hindi'],['en-IN','English (India)'],['fr-FR','French'],['de-DE','German'],['es-ES','Spanish']]);const status=el('p','Choose a language and recognize the selected ink. The original stays on the page.',{class:'muted'});
  const proceed=async(text='')=>{if(current?.id!==d||currentPage()?.id!==pg)throw Error('Return to the original page first.');close();await ensureHandwritingFont();selectTool('objects');await objectEditor.addText(text,{fontFamily:'handwriting'});};
@@ -387,7 +387,7 @@ async function restoreCleanup(){
 function abortCleanup(){cleanupTask?.controller.abort();}
 async function autoCleanup(){
  if(!canEditWorkspace()){blockedEdit();return;}
- if(!currentPage())return;return globalThis.somWeb.noInkText({modal,el,actions,button,close});
+ if(!currentPage())return;return toast(globalThis.somWeb.noInkText);
  const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;
  const check=()=>current?.id===d&&currentPage()?.id===pg;
  let geometry=pageGeometry(page);
@@ -500,7 +500,7 @@ function renderFolders(){
 function showFolderDoor(folder,mode=null){
  folder=folder&&(folderList().find(f=>f.id===folder.id)||folder);
  const door=$('folderDoor');mode??=folder&&folderLocks.locked(folder.id)?'open':null;if(mode==='open'&&door.dataset.key===mode+folder.id&&!door.hidden)return;door.replaceChildren();door.hidden=!mode;$('documents').hidden=$('librarySort').hidden=!!mode;door.dataset.key=mode?mode+folder.id:'';if(!mode)return;
- const words={open:['This folder is locked','Open'],set:['Protect “'+folder.name+'”','Protect'],remove:['Remove the password','Remove']}[mode],secret=label=>{const f=input('','password');f.placeholder=label;f.setAttribute('aria-label',label);f.autocomplete='off';f.maxLength=200;return f;},first=secret(mode==='set'?'New password':'Password'),again=mode==='set'?secret('Type it again'):null,note=el('p',mode==='set'?'Hides this folder in Notebooks on all your devices. It does not encrypt the files in your Drive. A forgotten password cannot be recovered.':'',{class:'muted small',role:'status'}),go=el('button',words[1],{type:'submit',class:'primary'});
+ const words={open:['This folder is locked','Open'],set:['Protect “'+folder.name+'”','Protect'],remove:['Remove the password','Remove']}[mode],secret=label=>{const f=input('','password');f.placeholder=label;f.setAttribute('aria-label',label);f.autocomplete='off';f.maxLength=200;return f;},first=secret(mode==='set'?'New password':'Password'),again=mode==='set'?secret('Type it again'):null,note=el('p',mode==='set'?'Hides the folder. Doesn’t encrypt it. A forgotten password can’t be recovered.':'',{class:'muted small',role:'status'}),go=el('button',words[1],{type:'submit',class:'primary'});
  door.append(el('strong',words[0]),first,...(again?[again]:[]),note,el('div',undefined,{class:'door-actions'}));door.lastChild.append(go,...(mode==='open'?[]:[button('Cancel',()=>showFolderDoor(folder))]));first.focus();
  door.onsubmit=e=>{e.preventDefault();void (async()=>{
   if(go.disabled)return;const password=first.value;if(mode==='set'&&password!==again.value){note.textContent='The two passwords are different.';again.select();return;}go.disabled=true;
@@ -511,7 +511,7 @@ function showFolderDoor(folder,mode=null){
     const lock=await makeLock(password);await folderUI.materialize(folder);
     // Notebooks filed by an older version get their folder written down, so none stays visible.
     const rows=[];for(const d of docs)if(!isCoursePdf(d)&&!d.lockMasked&&folderOf(d)===folder.id&&d.folderId!==folder.id)rows.push({id:d.id,binding:folder.binding,lockTokens:d.lockTokens||[]});for(let i=0;i<rows.length;i+=200)await library.setDocumentsFolder(rows.slice(i,i+200),folder.id);
-    await library.changeFolder(folder.binding,'lock',{id:folder.id,lock});folderLocks.opened(folder.id,lock);toast('Protected. It locks when you close Notebooks, or with the lock button.');
+    await library.changeFolder(folder.binding,'lock',{id:folder.id,lock});folderLocks.opened(folder.id,lock);toast('Protected.');
    }
    door.hidden=true;door.dataset.key='';await refreshLibrary();scheduleSync();
   }catch(error){note.textContent=String(error?.message||error);}finally{go.disabled=false;}
@@ -638,7 +638,7 @@ function selectionDialog(){
  if(!canEditWorkspace()||!selectedInk.length)return;
  const amount=input('100','number');amount.min='10';amount.max='400';
  const apply=async changes=>{await ink.replaceStrokes(inkDocumentId(current),currentPage().id,changes);selectedInk=[];close();await reloadInk();};
- modal('Selected handwriting',el('p',selectedInk.length+' strokes selected. Drag inside the selection to move it, or resize here.'),field('Scale (%)',amount),actions(button('Cancel',close),button('Delete',()=>apply(selectedInk.map(id=>({id,fragments:[]}))),'danger'),button('Resize',()=>{const v=Number(amount.value);if(v<10||v>400)throw Error('Enter 10–400 percent.');return apply(transformSelection(strokes,selectedInk,{scale:v/100}));},'primary')));
+ modal('Selected handwriting',field('Scale (%)',amount),actions(button('Cancel',close),button('Delete',()=>apply(selectedInk.map(id=>({id,fragments:[]}))),'danger'),button('Resize',()=>{const v=Number(amount.value);if(v<10||v>400)throw Error('Enter 10–400 percent.');return apply(transformSelection(strokes,selectedInk,{scale:v/100}));},'primary')));
 }
 // A stroke that starts on, or crosses into, a neighbouring page is stored on
 // each page it touches, so writing ignores page joins.
@@ -934,7 +934,7 @@ $('newNotebook').onclick=safe(newNotebook);$('welcomeCreate').onclick=safe(newNo
 docName.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.target.blur();}};docName.onfocus=()=>{void objectEditor.commitText();};
 docName.onchange=safe(async()=>{const title=docName.value.replace(/\s+/g,' ').trim(),doc=current;if(!doc||!title||!canEditWorkspace()||isCoursePdf(doc)){updateHead();return;}const updated=await library.update(doc.id,{title});if(current?.id===doc.id)current=updated;await refreshLibrary();scheduleSync();});
 $('importPdf').onclick=safe(async()=>{if(await checkNewWorkspace())$('pdfInput').click();});
-$('pdfInput').onchange=safe(async()=>{const f=$('pdfInput').files[0];$('pdfInput').value='';if(!f||busy||!await checkNewWorkspace())return;if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');const controller=new AbortController(),progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');busy=true;try{const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(controller.signal);await importBytes(f.name,bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});toast('Private PDF imported. Original unchanged.');}catch(e){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}});
+$('pdfInput').onchange=safe(async()=>{const f=$('pdfInput').files[0];$('pdfInput').value='';if(!f||busy||!await checkNewWorkspace())return;if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');const controller=new AbortController(),progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');busy=true;try{const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(controller.signal);await importBytes(f.name,bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});toast('Imported.');}catch(e){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}});
 async function importBytes(name,bytes,options={}){
  if(!await checkNewWorkspace())throw Error('Membership is required to import a new PDF. Existing files remain available.');
  const {signal,onProgress}=options;abortIfNeeded(signal);const probe=await loadPdf(bytes,{signal,onProgress});const count=probe.numPages;let title=name.replace(/\.pdf$/i,'');
@@ -1082,7 +1082,7 @@ function pagesDialog(options={}){
    if(canEditWorkspace()&&doc.type==='notebook'&&(!doc.course||!p.id.startsWith('section-'))){
     const sameSection=q=>!doc.course||(q&&!q.id.startsWith('section-')&&q.context?.dayId===p.context?.dayId&&q.context?.topicId===p.context?.topicId);
     const up=button('↑',()=>move(p,i-1)),down=button('↓',()=>move(p,i+1));up.disabled=i===0||!sameSection(doc.pages[i-1]);down.disabled=i===doc.pages.length-1||!sameSection(doc.pages[i+1]);up.setAttribute('aria-label','Move page up');down.setAttribute('aria-label','Move page down');
-    const del=button('×',()=>modal('Move page to Trash?',el('p','You can restore this page and all its marks from Trash.'),actions(button('Cancel',reopen),button('Move to Trash',async()=>{if(!canEditWorkspace()||current?.id!==doc.id)throw Error('Document changed or read-only');const selected=currentPage()?.id;if(!await notebookLock.canRead(doc.id))throw Error('Unlock notebook first');current=await library.trashPage(doc.id,p.id);const existing=current.pages.findIndex(x=>x.id===selected);pageIndex=existing>=0?existing:Math.min(i,current.pages.length-1);await refreshLibrary();await showPage();reopen();scheduleSync();},'danger'))));del.disabled=doc.pages.length<=1;del.setAttribute('aria-label','Move page '+(i+1)+' to Trash');controls.append(up,down,del);
+    const del=button('×',async()=>{if(!canEditWorkspace()||current?.id!==doc.id)throw Error('Document changed or read-only');const selected=currentPage()?.id;if(!await notebookLock.canRead(doc.id))throw Error('Unlock notebook first');current=await library.trashPage(doc.id,p.id);const existing=current.pages.findIndex(x=>x.id===selected);pageIndex=existing>=0?existing:Math.min(i,current.pages.length-1);await refreshLibrary();await showPage();reopen();scheduleSync();toast('Moved to Trash.');});del.disabled=doc.pages.length<=1;del.setAttribute('aria-label','Move page '+(i+1)+' to Trash');controls.append(up,down,del);
    }
    row.append(controls);list.append(row);
  }
@@ -1109,7 +1109,7 @@ $('paperStyle').onclick=()=>{if(!canEditWorkspace()||pendingOpen||!pencilReady||
 function exportPdfMenu(){
  if(!current||busy||pendingOpen)return;const doc=current,scope=select([['all','Whole document'],['current','Current page'],['selection','Selected pages']]),range=input('');range.placeholder='1, 3-5';const rangeField=field('Page numbers or ranges',range);rangeField.hidden=true;scope.onchange=()=>{rangeField.hidden=scope.value!=='selection';};
  const format=select([['flattened','Exactly as it looks here'],['editable','Notes editable in other PDF apps']]);
- modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),el('p','Your original stays as it is. Recordings are not included.',{class:'muted small'}),actions(button('Cancel',close),button('Prepare PDF',async()=>{
+ modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button('Save PDF',async()=>{
   const selection=scope.value==='all'?null:scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value);await preparePdfExport(doc,{selection,mode:format.value});
  },'primary')));
 }
@@ -1141,9 +1141,9 @@ async function preparePdfExport(doc,{selection,mode}){
    }catch(e){if(sendController.signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
    finally{closePdfProgress(sendController);}
   };
-  const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
-  showPreparedPdf();
- }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
+  const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Ready.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
+  await deliver('save');
+ }catch(e){if(signal.aborted)toast('Export cancelled.');else throw e;}
  finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
 }
 $('exportPDF').onclick=exportPdfMenu;
@@ -1273,7 +1273,7 @@ async function renderStorage(){
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
-  host.append(el('p','Saved in '+active.name),el('p','Meeting recordings are copied there too.',{class:'muted small'}));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
+  host.append(el('p','Saved in '+active.name));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
   const again=()=>add('Sign in again',()=>storageActionUI.run('Connecting '+active.name,()=>cloud.connect(active.provider,'selected',{})).finally(()=>{scheduleSync(true);return renderStorage();}));
   if(active.provider==='google'&&globalThis.somDesktop?.native&&native?.googleStatus&&!(await native.googleStatus()).signedIn){if(mine!==storageRender)return;again();}
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
@@ -1310,7 +1310,7 @@ let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>nul
 const tour=createTour({showTab,showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
 $('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
-const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
+const firstTour=()=>{if(false&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
 $('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays on your device until you connect Google Drive or another storage account. From then on, new and imported meeting recordings are copied to your own storage automatically, along with your notebooks. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
 async function reconcileDriveView(){
@@ -1425,7 +1425,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true});}void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

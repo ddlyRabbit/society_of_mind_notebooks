@@ -14,11 +14,25 @@ const read=f=>fs.readFileSync(path.join(out,f),'utf8'),write=(f,s)=>fs.writeFile
 const edit=(f,pairs)=>{let s=read(f);for(const [a,b] of pairs){if(a instanceof RegExp){a.lastIndex=0;if(!a.test(s))throw Error(f+' changed, look at this edit again: '+a);a.lastIndex=0;s=s.replace(a,b);continue;}if(s.split(a).length!==2)throw Error(f+' changed, look at this edit again: '+a.slice(0,90));s=s.replace(a,()=>b);}write(f,s);};
 const EDITS={
  'src/app.js':[
+  // No first-run questions or tour. The language only matters to the app that writes transcripts.
+  ["if(!hasPrimaryLanguage())languageDialog();",""],
+  ["if(!embedded&&!tour.open&&!tour.seen()&&current","if(false&&current"],
+  ["window.confirm('Move this meeting and the notes on its pages to Trash?')","true"],
+  ["button('×',()=>modal('Move page to Trash?',el('p','You can restore this page and all its marks from Trash.'),actions(button('Cancel',reopen),button('Move to Trash',async()=>{","button('×',async()=>{"],
+  ["await showPage();reopen();scheduleSync();},'danger'))));del.disabled","await showPage();reopen();scheduleSync();toast('Moved to Trash.');});del.disabled"],
+  ["el('p','Your original stays as it is. Recordings are not included.',{class:'muted small'}),actions(button('Cancel',close),button('Prepare PDF'","actions(button('Cancel',close),button('Save PDF'"],
+  ["'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'","'Ready.'"],
+  ["  showPreparedPdf();\n }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.')","  await deliver('save');\n }catch(e){if(signal.aborted)toast('Export cancelled.')"],
+  ["el('p',selectedInk.length+' strokes selected. Drag inside the selection to move it, or resize here.'),field('Scale (%)',amount)","field('Scale (%)',amount)"],
+  ["el('p','Saved in '+active.name),el('p','Meeting recordings are copied there too.',{class:'muted small'})","el('p','Saved in '+active.name)"],
+  ["'Hides this folder in Notebooks on all your devices. It does not encrypt the files in your Drive. A forgotten password cannot be recovered.'","'Hides the folder. Doesn’t encrypt it. A forgotten password can’t be recovered.'"],
+  ["'Protected. It locks when you close Notebooks, or with the lock button.'","'Protected.'"],
+  ["'Private PDF imported. Original unchanged.'","'Imported.'"],
   // The floating recording bar must come back once the meeting is out of sight.
   ["continuous.setInset('section:'+key,null,null);}\n}","continuous.setInset('section:'+key,null,null);}\n if(!document.querySelector('.meeting-bar .meeting-live'))document.body.classList.remove('meeting-in-view');\n}"],
   ['const notebookLock=new NotebookLock(','globalThis.somWebReady=()=>globalThis.somWeb.attach({library,cloud,changed:id=>{if(current?.id===id)void refreshCurrentFromSync();scheduleSync(true);},authority:async id=>{const live=await library.get(id);if(!live||live.deleted||live.trashed||!await notebookLock.canRead(id))throw Error("Not readable now");const auth=await reliability.authority(live);return {doc:live,binding:auth.local?null:auth,lockTokens:[...(live.lockTokens||[])]};}});\nconst notebookLock=new NotebookLock('],['const webDrive=standaloneWeb?','const webDrive=globalThis.somWeb?.drive??(standaloneWeb?'],['config:webCloudConfig.google}):null;','config:webCloudConfig.google}):null);'],
-  [' if(!pencilReady||!currentPage()||busy)return;\n const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;',' if(!currentPage())return;return globalThis.somWeb.noInkText({modal,el,actions,button,close});\n const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;'],
-  [" if(!canEditWorkspace()){blockedEdit();return;}\n if(!currentPage())return;const d=current.id"," return globalThis.somWeb.noInkText({modal,el,actions,button,close});const d=current.id"]],
+  [' if(!pencilReady||!currentPage()||busy)return;\n const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;',' if(!currentPage())return;return toast(globalThis.somWeb.noInkText);\n const doc=current,page=currentPage(),d=doc.id,pg=page.id,language=cleanupLanguage;'],
+  [" if(!canEditWorkspace()){blockedEdit();return;}\n if(!currentPage())return;const d=current.id"," return toast(globalThis.somWeb.noInkText);const d=current.id"]],
  // Recording stays; everything a model would do is pointed at the installed apps.
  'src/meeting-section.js':[
   ["status.textContent=String(e?.message||e).slice(0,220);};","status.textContent=globalThis.somWeb.plain(e).slice(0,220);};"],
@@ -27,9 +41,11 @@ const EDITS={
   [/if\(ctx\.createProcessingJournal\)await enqueueMeetingProcessing\(await ctx\.createProcessingJournal\(id\)\);else scheduleAutomatic\(\);/g,''],
   ['if(retry.length&&aiStatus.ready&&ctx.canWrite())','if(retry.length&&aiStatus.ready&&!aiStatus.recordsOnly&&ctx.canWrite())'],
   ["summaryHelp=()=>{","summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().some(s=>s.elapsedMs>0),transcript:transcriptLines().length>0});"],
-  ["sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.'","'The transcript appears here once the Notebooks app has written it.'"],
-  ["act(()=>start('in-person',sync))","act(async()=>{if(more||await globalThis.somWeb.consent(askPerson))await start('in-person',sync);})"],
-  ["let prepared;try{prepared=await selectOnlineRecording","let prepared;if(!more&&!await globalThis.somWeb.consent(askPerson,true))return;try{prepared=await selectOnlineRecording"],
+  ["sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.'","''"],
+  ['Delete this meeting’s audio everywhere? The transcript and summary stay.','Delete the audio for good?'],
+  ['Copied, with the instructions. Paste it into ChatGPT or Claude, copy the answer, then press Paste summary.','Copied, instructions included.'],
+  ['Nothing is copied yet. Copy the summary first, then click Paste summary.','Copy the summary first.'],
+  [/Imported private recording\. Original stays unchanged\./g,'Imported.'],
   // A meeting that never got the microphone has nothing to resume and nothing saved.
   ['const more=finished().length>0;','const more=finished().some(s=>s.elapsedMs>0);'],
   ["state:'interrupted',reason:normalizeText(e.message,160)});}catch{}throw e;}\n }\n // An imported","state:'interrupted',reason:normalizeText(globalThis.somWeb.plain(e),160)});}catch{}throw e;}\n }\n // An imported"],
@@ -52,9 +68,13 @@ const EDITS={
   ['export async function beginCapture(options){','export async function beginCapture(options){const hooks=options;']],
  // Only Chromium browsers can share a tab's sound.
  'src/meeting-online-capture.js':[["return !mobile&&typeof","return !mobile&&navigator.userAgentData&&typeof"]],
- 'src/tour.js':[
-  ['Ink to text turns the handwriting on the page into typed text, and Undo brings the ink back.','Undo takes back the last stroke.'],["'#cleanInk'","'#pen'"],
-  ['After Stop, the transcript and summary are made on this device: key points, action items, and open questions with blockers.','The sound is saved in your Google Drive as you go. The Notebooks app writes the transcript and summary, not this page.']],
+ // Short text and no steps in between: things that can be undone just happen.
+ 'src/reliability-ui.js':[
+  ["async function moveDocument(doc){const authorize=await guard(doc);modal('Move to Trash?',el('p','You can restore this document and all its annotations from Trash.'),actions(button('Cancel',close),button('Move to Trash',async()=>{await authorize();await library.trashDocument(doc.id);if(getCurrent()?.id===doc.id)await clearCurrent();close();await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'danger')));}","async function moveDocument(doc){const authorize=await guard(doc);await authorize();await library.trashDocument(doc.id);if(getCurrent()?.id===doc.id)await clearCurrent();await refreshLibrary();scheduleSync();toast('Moved to Trash.');}"],
+  ["body.append(el('p','Recover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.',{class:'muted'}));",""],
+  ["'Trash is empty for your accessible storage accounts.'","'Trash is empty.'"],
+  ["button('Remove permanently…',async()=>{const authorize=await guard(doc),confirm=input('');modal('Remove permanently',el('p','Type DELETE PERMANENTLY to remove this item from the app. This cannot be undone here. Immutable private storage history is retained; no original source file is erased.'),confirm,actions(button('Cancel',showTrash),button('Remove permanently',async()=>{await authorize();await library.purgeTrash(doc.id,scope,id,confirm.value);await refreshLibrary();scheduleSync();await showTrash();},'danger')));})","button('Delete for good',async()=>{const authorize=await guard(doc);if(!globalThis.confirm('Delete for good?'))return;await authorize();await library.purgeTrash(doc.id,scope,id,'DELETE PERMANENTLY');await refreshLibrary();scheduleSync();await showTrash();})"],
+  ["button('Export recovery copy…'","button('Export'"]],
  'src/web-google-drive.js':[
   ['fields=user(permissionId,displayName)','fields=user(permissionId,displayName,emailAddress)'],
   ['makeId=()=>crypto.randomUUID()}={}){','makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{}}={}){'],
@@ -64,6 +84,8 @@ const EDITS={
  'notebooks-sw.js':[["new URL('index.html',base)","new URL('./',base)"]],
  'notebooks.webmanifest':[['"start_url":"./index.html"','"start_url":"./"']],
  'index.html':[
+  ['<button id="languageOpen" class="link">','<button id="languageOpen" class="link" hidden>'],
+  ['<button id="tourOpen" class="link">','<button id="tourOpen" class="link" hidden>'],
   ['<title>SoM Notebooks</title>','<title>Notebooks on the web</title><meta name="robots" content="noindex"><meta name="description" content="Open your Notebooks in the browser. Sign in with Google.">'],
   ['<link rel="stylesheet" href="./style.css">','<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./gate.css">'],
   ['</head><body>','</head><body class="at-door">'+fs.readFileSync(path.join(here,'door.html'),'utf8').trim()+'<div id="appBody" hidden>'],

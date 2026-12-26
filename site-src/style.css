@@ -79,7 +79,7 @@ figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:14px}.nig
 .cue li.on{background:var(--card)}.cue li.on::before{background:var(--btn);border-color:var(--btn);color:#fff}.night .cue li.on{background:#ffffff14}
 .cue p{color:var(--soft);font-size:16px}.night .cue p{color:var(--nsoft)}.cue h3{font-size:20px}.cue button{all:unset;cursor:pointer;font:inherit;color:inherit}.cue button::after{content:"";position:absolute;inset:0;border-radius:16px}.cue button:focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:6px}
 @media(max-width:1000px){.show{grid-template-columns:minmax(0,1fr)}.cue{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.cue{grid-template-columns:minmax(0,1fr);gap:0}.cue li{padding:10px 12px 10px 48px}}
-
+.soon{display:block;font:500 15px/1.4 'Instrument Sans',system-ui,sans-serif;color:var(--soft)}
 /* One long notebook: the frame scrolls as the page does. */
 .long{height:330vh}.long .pin{position:sticky;top:66px;height:calc(100vh - 66px);display:grid;align-items:center}
 .long .two{align-items:stretch;height:min(760px,calc(100vh - 120px))}.long .win{height:100%;display:grid;grid-template-rows:32px minmax(0,1fr)}
