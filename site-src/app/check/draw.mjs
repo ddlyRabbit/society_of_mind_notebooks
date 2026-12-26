@@ -13,11 +13,11 @@ const out=await p.evaluate(async()=>{
  {const g=doc.addPage([595,842]);for(let i=0;i<9000;i++)g.drawLine({start:{x:rnd()*595,y:rnd()*842},end:{x:rnd()*595,y:rnd()*842},thickness:.3+rnd(),color:rgb(rnd(),rnd(),rnd())});}
  {const c=document.createElement('canvas');c.width=3000;c.height=2000;const k=c.getContext('2d');for(let i=0;i<400;i++){k.fillStyle=`hsl(${rnd()*360} 60% 60%)`;k.fillRect(rnd()*3000,rnd()*2000,300,300);}const im=await doc.embedJpg(await new Promise(r=>c.toBlob(async b=>r(new Uint8Array(await b.arrayBuffer())),'image/jpeg',.9))),g=doc.addPage([595,842]);for(let i=0;i<6;i++)g.drawImage(im,{x:20+i*10,y:20+i*130,width:540,height:200});}
  const bytes=await doc.save(),mid=a=>a.sort((x,y)=>x-y)[a.length>>1],flush=c=>c.getContext('2d').getImageData(1,1,1,1);
- for(const hwa of [false,true]){const pdf=await pdfjs.getDocument({data:bytes.slice(),enableHWA:hwa,isEvalSupported:false,canvasMaxAreaInBytes:32*1024*1024}).promise;
+ const seen={};for(const hwa of [true,false,false,true]){const pdf=await pdfjs.getDocument({data:bytes.slice(),enableHWA:hwa,isEvalSupported:false,canvasMaxAreaInBytes:32*1024*1024}).promise;
   for(const [i,name] of ['text','drawing','photos'].entries()){const page=await pdf.getPage(i+1),t=[];for(let n=0;n<9;n++){const v=page.getViewport({scale:3}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const a=performance.now();await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
     // Then put it on the screen's own canvas, as the app does.
     const d=document.createElement('canvas');d.width=c.width;d.height=c.height;d.getContext('2d').drawImage(c,0,0);flush(d);t.push(performance.now()-a);c.width=d.width=0;}
-   res['pdf '+name+(hwa?' chip':' processor')]=+mid(t.slice(1)).toFixed(1);}}
+   const key='pdf '+name+(hwa?' chip':' processor');(seen[key]??=[]).push(+mid(t.slice(1)).toFixed(1));res[key]=seen[key].join(' and ');}}
  // Ink: a full page of handwriting redrawn, as on scroll, zoom and undo; and one live stroke growing.
  const strokes=Array.from({length:700},()=>{let x=rnd()*2300,y=rnd()*1700;return Array.from({length:60},()=>[x+=rnd()*8-2,y+=rnd()*10-5,1.5+rnd()*3]);});
  const draw=(c,list)=>{for(const s of list){for(let i=1;i<s.length;i++){c.lineWidth=s[i][2];c.beginPath();c.moveTo(s[i-1][0],s[i-1][1]);c.lineTo(s[i][0],s[i][1]);c.stroke();}}};
