@@ -1,5 +1,27 @@
 {
   "_": "Fill in url, sha256 and size when a release is out, and set state to \"out\". Until then the page shows no download link.",
-  "ubuntu": {"state": "testing", "version": "", "file": "", "url": "", "sha256": "", "size": ""},
-  "android": {"state": "testing", "version": "", "file": "", "url": "", "sha256": "", "size": ""}
+  "ubuntu": {
+    "state": "testing",
+    "version": "",
+    "file": "",
+    "url": "",
+    "sha256": "",
+    "size": ""
+  },
+  "android": {
+    "state": "testing",
+    "version": "",
+    "file": "",
+    "url": "",
+    "sha256": "",
+    "size": ""
+  },
+  "ios": {
+    "state": "testing",
+    "version": "",
+    "file": "",
+    "url": "",
+    "sha256": "",
+    "size": ""
+  }
 }

@@ -79,6 +79,66 @@
 2200
 ]
 },
+"desk-meeting-download": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-meeting-full-dark": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-meeting-full-light": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-meeting-ready": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-meeting-recording": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-meeting-setup": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
 "desk-moon-42-dark": {
 "h": 1375,
 "w": 2200,
@@ -188,6 +248,50 @@
 1600,
 2200
 ]
+},
+"desk-summary-dark": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-summary-light": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-transcript-dark": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"desk-transcript-light": {
+"h": 1375,
+"w": 2200,
+"widths": [
+640,
+1100,
+1600,
+2200
+]
+},
+"film-meeting": {
+"h": 800,
+"w": 1280
 },
 "film-phone": {
 "h": 1342,

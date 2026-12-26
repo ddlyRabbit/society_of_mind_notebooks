@@ -15,13 +15,13 @@ function pic(name,alt,sizesAttr='100vw',{eager=false}={}){
  return `<picture>${dark?`<source media="(prefers-color-scheme:dark)" srcset="${set(dark)}" sizes="${sizesAttr}">`:''}<img src="/img/${light==='dark-parts'?'desk-parts-dark':light}-${m.widths[0]}.webp" srcset="${set(light)}" sizes="${sizesAttr}" width="${m.w}" height="${m.h}" alt="${esc(alt)}" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture>`;
 }
 const win=(name,alt,s='(max-width:1000px) 92vw, 800px')=>`<div class="win">${pic(name,alt,s)}</div>`;
-const film=(name,alt,cls='win')=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}return `<div class="${cls} film"><video muted loop playsinline preload="none" width="${m.w}" height="${m.h}" poster="/img/${name}.webp" aria-label="${esc(alt)}"><source src="/film/${name}.mp4" type="video/mp4"></video><button class="play" type="button">Play</button></div>`;};
+const film=(name,alt,cls='win')=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}return `<div class="${cls} film"><video muted loop playsinline preload="none" width="${m.w}" height="${m.h}" poster="/img/${name}.webp" aria-label="${esc(alt)}"><source src="/film/${name}.mp4" type="video/mp4"><source src="/film/${name}.webm" type="video/webm"></video><button class="play" type="button">Play</button></div>`;};
 const stateText={testing:'In final testing',out:'Ready to download'};
 function release(key){const r=releases[key];
- if(r.state!=='out')return `<p class="state">${stateText.testing}</p><p class="small">The download appears here on release day.</p>`;
- if(!/^https:\/\/github\.com\/ddlyRabbit\//.test(r.url)||!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
- return `<a class="btn" href="${esc(r.url)}">Download ${esc(r.version)}</a><p class="small">${esc(r.size)}</p>`;}
-const check=key=>{const r=releases[key];if(r.state!=='out')return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+ if(r.state!=='out')return key==='ios'?'<p class="state">Coming soon</p>':`<p class="state">${stateText.testing}</p><p class="small">The download appears here on release day.</p>`;
+ if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
+ return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download '+esc(r.version)}</a><p class="small">${esc(r.size)}</p>`;}
+const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
 const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
 const anyOut=Object.values(releases).some(r=>r.state==='out');

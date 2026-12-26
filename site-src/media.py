@@ -1,5 +1,5 @@
 """Turns the captured screens into WebP at a few widths, and trims the films' posters. Run: python3 media.py <folder of captures>"""
-import sys,os,json,shutil,glob
+import sys,os,json,shutil,glob,subprocess
 from PIL import Image
 src=sys.argv[1];here=os.path.dirname(os.path.abspath(__file__));img=here+'/../site/img';flm=here+'/../site/film';shutil.rmtree(img,ignore_errors=True);shutil.rmtree(flm,ignore_errors=True);os.makedirs(img);os.makedirs(flm)
 M={}
@@ -23,6 +23,6 @@ pair('phone','long',[700,1386],crop=lambda i:(0,0,i.width-24,5120))
 for n in('desk-ink-before','desk-ink-after','desk-reader-consent'):still(f'{src}/read/{n}.png',n,D)
 for p in glob.glob(f'{src}/meeting/desk-*.png'):still(p,os.path.basename(p)[:-4],D)
 for p in glob.glob(f'{src}/*/film-*.mp4'):
-    n=os.path.basename(p)[:-4];shutil.copy(p,flm);i=Image.open(p[:-4]+'-last.png').convert('RGB');i.save(f'{img}/{n}.webp',quality=82,method=6);M[n]=dict(w=i.width,h=i.height)
+    n=os.path.basename(p)[:-4];shutil.copy(p,flm);subprocess.run(['ffmpeg','-loglevel','error','-y','-i',p,'-c:v','libvpx-vp9','-crf','36','-b:v','0','-row-mt','1','-cpu-used','4','-an',flm+'/'+n+'.webm'],check=True);i=Image.open(p[:-4]+'-last.png').convert('RGB');i.save(f'{img}/{n}.webp',quality=82,method=6);M[n]=dict(w=i.width,h=i.height)
 json.dump(M,open(here+'/media.json','w'),indent=0,sort_keys=True)
 print(len(M),sum(os.path.getsize(f) for f in glob.glob(img+'/*'))//1024,'KB images',sum(os.path.getsize(f) for f in glob.glob(flm+'/*'))//1024,'KB films')

@@ -3,7 +3,7 @@ const row=(a,b,c)=>`<tr><th scope="row">${a}</th><td data-l="When">${b}</td><td 
 export const body=()=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>Your notes stay home</h1><p class="lede">You don’t need an account to write, record, read or export. We run no server for your notes, so there is no copy for us to read, sell or lose.</p></div></section>
 
-<section class="band night"><div class="wrap"><div class="facts">
+<section class="band night"><div class="wrap"><div class="head"><h2>The short version</h2></div><div class="facts">
 <div><h3>On your device</h3><p>Notes, ink, PDFs, recordings, transcripts and the search index are saved there first, and work with no internet.</p></div>
 <div><h3>No tracking</h3><p>The app has no ads and no usage analytics. It doesn’t report to us what you write or how often you open it.</p></div>
 <div><h3>AI that stays put</h3><p>Handwriting, transcripts and summaries are made by models running on your own hardware.</p></div>

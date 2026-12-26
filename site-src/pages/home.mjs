@@ -11,7 +11,7 @@ export const body=({pic,win,film,meeting,money,anyOut})=>`
 
 <section class="long"><div class="pin"><div class="wrap two">
 <div class="stack"><h2>The page never ends</h2><p class="lede">Keep writing and keep scrolling. Every heading joins the Contents at the top, so a month of notes is still one click deep.</p>
-<ol class="toc" aria-label="Contents of the notebook shown"><li data-n="1" data-at=".085">How it works</li><li data-n="2" data-at=".31">Parts</li><li data-n="3" data-at=".40">This weekend</li><li data-n="4" data-at=".50">First light</li><li data-n="5" data-at=".86">Second night</li></ol></div>
+<ol class="toc" aria-label="Contents of the notebook shown"><li data-n="1" data-at=".085">How it works</li><li data-n="2" data-at=".31">Parts</li><li data-n="3" data-at=".40">This weekend</li><li data-n="4" data-at=".50">First light</li><li data-n="5" data-at=".80">Second night</li></ol></div>
 <div class="win"><div class="reel" tabindex="0" role="region" aria-label="A whole notebook you can scroll">${pic('long','A long ruled notebook called Backyard telescope: contents, a hand-drawn diagram of light in a telescope, a table of parts, a to-do list and a sketch of the Moon','(max-width:1000px) 92vw, 760px')}</div></div>
 </div></div></section>
 
@@ -26,7 +26,7 @@ export const body=({pic,win,film,meeting,money,anyOut})=>`
 <div class="win"><div class="ba">${pic('desk-ink-before','Three lines in hurried handwriting about things to pack','(max-width:1000px) 92vw, 780px')}<div class="after">${pic('desk-ink-after','The same three lines as neat text','(max-width:1000px) 92vw, 780px')}</div><input type="range" min="0" max="100" value="50" aria-label="Compare the handwriting with the text"><span class="bar"></span></div></div></div></section>
 
 <section class="band night"><div class="wrap"><div class="head"><h2>Press Record. Leave with notes.</h2><p class="lede">When you press Stop, your own computer writes the transcript, then the key points, action items and open questions. No meeting bot joins, and no audio is sent to us.</p></div>
-${meeting?`${film('film-meeting','The app recording a meeting, then writing its transcript and summary')}<div class="notes-out"><div><h3>What the app wrote</h3>${meeting.summary.map(s=>`<h4>${s[0]}</h4><ul>${s[1].map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')}</div><div><h3>What it heard</h3><div class="talk" tabindex="0" role="region" aria-label="Transcript">${meeting.transcript.map(t=>`<div><b>${t[0]}</b><span>${t[1]}</span></div>`).join('')}</div></div></div><p class="small gap">Real output from the Ubuntu app, unedited. The meeting is made up and read by computer voices.</p>`:''}
+${meeting?`${film('film-meeting','The app recording a meeting, then writing its transcript and summary')}<div class="notes-out"><div><h3>What the app wrote</h3>${meeting.summary.map(s=>`<h4>${s[0]}</h4><ul>${s[1].map(x=>`<li>${x}</li>`).join('')}</ul>`).join('')}</div><div><h3>What it heard</h3><div class="talk" tabindex="0" role="region" aria-label="Transcript">${meeting.transcript.map(t=>`<div><b>${t[0]}</b><span>${t[1]}</span></div>`).join('')}</div></div></div><p class="small gap">Real output from the Ubuntu app, unedited. The meeting is made up and read by computer voices. The film is sped up: this one-minute meeting took about six minutes on a test machine with no graphics card.</p>`:''}
 <div class="row gap"><a class="btn" href="/how-it-works">How it works</a></div></div></section>
 
 <section class="band"><div class="wrap"><div class="gallery">
