@@ -52,11 +52,14 @@ const part=process.argv[2],exe=process.env.APP,wav=process.env.WAV;
   await page.getByLabel('Title',{exact:true}).fill('Star party planning');await page.keyboard.press('Enter');await page.getByLabel('Participants',{exact:true}).fill('Meera, Arjun, Sofia');await page.keyboard.press('Enter');await sleep(900);
   await shot(page,'desk-meeting-setup');const dl=page.getByRole('button',{name:/Download meeting models/});log('models',await dl.textContent());await dl.click();await sleep(15000);await shot(page,'desk-meeting-download');
   const rec=page.getByRole('button',{name:/● Record$/});await rec.waitFor({timeout:45*60000});log('models ready');await sleep(1500);await shot(page,'desk-meeting-ready');
-  const film=new Film('film-meeting',12);await film.frame(page,8);await rec.click();await page.getByText('● Recording',{exact:true}).waitFor({timeout:30000});const secs=Number(process.env.SECS||80),t0=Date.now();let snapped=false;
-  while(Date.now()-t0<secs*1000){if((Date.now()-t0)<9000)await film.frame(page);else{if(!snapped){snapped=true;await shot(page,'desk-meeting-recording');}await sleep(500);}}
-  await page.getByRole('button',{name:'Stop',exact:true}).click();log('stopped');const s0=Date.now();
-  while(Date.now()-s0<40*60000){await film.frame(page);const done=await page.evaluate(()=>[...document.querySelectorAll('.meeting-detail li')].length);if(done)break;await sleep(film.n<200?700:3000);}
-  log('summary s',(Date.now()-s0)/1000);await film.frame(page,30);film.end();
+  // The meeting fills the picture. A minute of talk runs by in five seconds, and waits are left out.
+  const work=page.locator('.meeting-workspace'),view=async()=>{await work.evaluate(n=>n.scrollIntoView({block:'start'}));await sleep(300);};await view();const wb=await work.boundingBox(),vp=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));const cw=Math.min(vp.w,Math.max(wb.width+40,960)),ch=cw*.625,clip={x:Math.max(0,Math.min(vp.w-cw,wb.x-20)),y:Math.max(0,Math.min(vp.h-ch,wb.y-12)),width:cw,height:ch};log('clip',clip);
+  const film=new Film('film-meeting',12,clip),mark=n=>log('mark',n,film.n/film.fps);await film.frame(page,14);mark('record');await rec.click();await page.getByText('● Recording',{exact:true}).waitFor({timeout:30000});const secs=Number(process.env.SECS||80),t0=Date.now();let snapped=false;
+  while(Date.now()-t0<secs*1000){await film.frame(page);if(!snapped&&Date.now()-t0>9000){snapped=true;await shot(page,'desk-meeting-recording');}await sleep(Math.max(0,1000-(Date.now()-t0)%1000));}
+  await film.frame(page,6);await page.getByRole('button',{name:'Stop',exact:true}).click();log('stopped');mark('stop');const s0=Date.now();let same=0;
+  while(Date.now()-s0<40*60000){const news=await film.changed(page);same=news?0:same+1;const done=await page.evaluate(()=>[...document.querySelectorAll('.meeting-detail li')].length);if(done)break;await sleep(700);}
+  mark('summary');await view();await film.frame(page,42);
+  log('summary s',(Date.now()-s0)/1000);mark('transcript');await page.locator('.meeting-detail summary').nth(1).click();await sleep(600);await page.evaluate(()=>document.querySelectorAll('.meeting-detail')[1].scrollIntoView({block:'start'}));await sleep(300);await film.frame(page,42);mark('end');film.end();await page.locator('.meeting-detail summary').nth(1).click();await sleep(500);await view();
   log('SUMMARY',await page.locator('.meeting-detail').first().innerText());await page.locator('.meeting-detail summary').nth(1).click();await sleep(700);log('TRANSCRIPT',await page.locator('.meeting-transcript').innerText());
   for(const c of ['light','dark']){await scheme(c);await sleep(400);await page.evaluate(()=>document.querySelector('.meeting-workspace').scrollIntoView({block:'start'}));await shot(page,'desk-meeting-full-'+c);
    await page.evaluate(()=>document.querySelectorAll('.meeting-detail')[1].scrollIntoView({block:'start'}));await shot(page,'desk-transcript-'+c);}

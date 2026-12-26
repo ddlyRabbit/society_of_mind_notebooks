@@ -26,8 +26,10 @@ async function drawer(page,open){const shown=await page.locator('#newNotebook').
 const scroll=(page,y)=>page.evaluate(y=>{document.querySelector('#pageArea').scrollTop=y;},y);
 async function shot(page,name){await sleep(350);await page.screenshot({path:path.join(OUT,name+'.png')});log('shot',name);}
 /** Frames to a small looping film. Every frame is a real screen of the running app. */
-class Film{constructor(name,fps=30){this.name=name;this.fps=fps;this.dir=path.join(process.env.RUNNER_TEMP||'/tmp','film-'+name);fs.rmSync(this.dir,{recursive:true,force:true});fs.mkdirSync(this.dir,{recursive:true});this.n=0;}
- async frame(page,repeat=1){const b=await page.screenshot({type:'jpeg',quality:95});for(let i=0;i<repeat;i++)fs.writeFileSync(path.join(this.dir,String(this.n++).padStart(5,'0')+'.jpg'),b);}
+class Film{constructor(name,fps=30,clip=null){this.clip=clip;this.last=null;this.name=name;this.fps=fps;this.dir=path.join(process.env.RUNNER_TEMP||'/tmp','film-'+name);fs.rmSync(this.dir,{recursive:true,force:true});fs.mkdirSync(this.dir,{recursive:true});this.n=0;}
+ async frame(page,repeat=1){const b=await page.screenshot({type:'jpeg',quality:95,...(this.clip?{clip:this.clip}:{})});this.last=b;for(let i=0;i<repeat;i++)fs.writeFileSync(path.join(this.dir,String(this.n++).padStart(5,'0')+'.jpg'),b);}
+ /** Keeps a frame only when the screen has changed. */
+ async changed(page,hold=5){const b=await page.screenshot({type:'jpeg',quality:95,...(this.clip?{clip:this.clip}:{})});if(this.last?.equals(b))return false;this.last=b;for(let i=0;i<hold;i++)fs.writeFileSync(path.join(this.dir,String(this.n++).padStart(5,'0')+'.jpg'),b);return true;}
  end(width=1280){if(!this.n)return;const base=path.join(OUT,this.name),src=['-loglevel','error','-y','-framerate',String(this.fps),'-i',path.join(this.dir,'%05d.jpg')],vf='scale='+width+':-2:flags=lanczos';
   execFileSync('ffmpeg',[...src,'-vf',vf+',format=yuv420p','-c:v','libx264','-preset','slow','-crf','23','-movflags','+faststart','-an',base+'.mp4']);
   execFileSync('ffmpeg',['-loglevel','error','-y','-i',path.join(this.dir,'00000.jpg'),'-vf',vf,base+'-first.png']);execFileSync('ffmpeg',['-loglevel','error','-y','-i',path.join(this.dir,String(this.n-1).padStart(5,'0')+'.jpg'),'-vf',vf,base+'-last.png']);log('film',this.name,this.n,fs.statSync(base+'.mp4').size);}}
