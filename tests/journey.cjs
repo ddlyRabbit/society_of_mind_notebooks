@@ -150,7 +150,10 @@ async function webMeetings(page,{minutes=40}={}){
  * and the notebook and every piece of its sound reach the person's own Drive. */
 async function driveWithoutAI(page,pick,keepDrive){
  const name='Recorded on the phone';if(!/Saved in Google Drive/.test(await page.locator('#storagePanel').textContent()))await connectDrive(page);await meeting(page,pick,{name,notes:false});await synced(page);
- for(let i=0;;i++){const files=await keepDrive(),s=await meetingState(page,name),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');return;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await page.waitForTimeout(2000);}
+ for(let i=0;;i++){const files=await keepDrive(),s=await meetingState(page,name),sound=files.filter(f=>/^r\//.test(Buffer.from(f.name.split('-')[1]||'','base64url').toString()));if(s.audio&&sound.length>=s.chunks){
+   // In Drive a person sees one file per notebook, by its own name, and none of the small files the recordings came with.
+   const live=files.filter(f=>!f.trashed),named=live.map(f=>f.name);for(const title of [name,'Meeting from Chrome','Meeting from Firefox'])assert.equal(named.filter(n=>n===title+'.som').length,1,title+' in '+named.join(', '));assert.ok(!live.some(f=>/^[mif]\//.test(Buffer.from(/^wk1-([\w-]+)-/.exec(f.name)?.[1]||'','base64url').toString())),'small files are left in Drive');
+   log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');return;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await page.waitForTimeout(2000);}
 }
 /** Asks for a sync and waits until there is nothing left to send. */
 async function synced(page,{minutes=5}={}){

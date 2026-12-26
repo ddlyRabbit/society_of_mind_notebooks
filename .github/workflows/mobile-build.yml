@@ -140,10 +140,15 @@ jobs:
           path: android/app/build/outputs/apk/sideload/*.apk
   # The whole app on an Android 16 emulator: update over the earlier version with
   # notes in it, then handwriting and a recording with the real models, offline too.
+  # Two emulators side by side: one keeps to its own notes, the other works with Drive. Without a
+  # graphics chip one short meeting takes about twenty minutes to transcribe there.
   android-journey:
     needs: android
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix: {part: [notes, drive]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -157,32 +162,42 @@ jobs:
       - name: Start the emulator
         run: bash tests/android-emulator.sh start
       - name: Notes from the earlier version survive the update
+        if: matrix.part == 'notes'
         timeout-minutes: 15
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
           adb install -r journey/new.apk && node tests/android-journey.cjs first kept
       - name: Handwriting to text with Gemma 4
+        if: matrix.part == 'notes'
         timeout-minutes: 40
         run: node tests/android-journey.cjs speech install handwriting
       - name: A recording becomes a transcript and notes
         timeout-minutes: 60
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'notes' }}
         run: node tests/android-journey.cjs meeting restart reopen
       # Turned off, the models are gone; a meeting still gets its transcript and goes
       # to a stand-in Google Drive. Turned on again, they come back.
-      - name: Local AI off, a meeting into Drive, and on again
+      - name: Local AI off
+        if: matrix.part == 'drive'
         timeout-minutes: 45
-        if: ${{ !cancelled() }}
-        run: node tests/android-journey.cjs local-ai-off restart still-off drive-without-ai restart local-ai-on
+        run: adb install -r journey/new.apk && node tests/android-journey.cjs first speech install local-ai-off restart still-off
+      - name: Meetings into and out of Drive without it
+        if: matrix.part == 'drive'
+        timeout-minutes: 100
+        run: node tests/android-journey.cjs drive-without-ai
+      - name: Local AI on again
+        if: ${{ !cancelled() && matrix.part == 'drive' }}
+        timeout-minutes: 30
+        run: node tests/android-journey.cjs restart local-ai-on
       - name: The same without any internet
         timeout-minutes: 40
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'notes' }}
         run: node tests/android-journey.cjs offline restart kept reopen handwriting-again
       - if: always()
         run: bash tests/android-emulator.sh stop
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: android-journey, path: /tmp/shots}
+        with: {name: "android-journey${{ matrix.part == 'notes' && '-notes' || '' }}", path: /tmp/shots}
   # The meeting that phone put in Drive is opened in the Ubuntu app, which writes its notes.
   phone-to-computer:
     needs: android-journey
