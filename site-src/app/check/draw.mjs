@@ -14,7 +14,7 @@ const out=await p.evaluate(async()=>{
  {const c=document.createElement('canvas');c.width=3000;c.height=2000;const k=c.getContext('2d');for(let i=0;i<400;i++){k.fillStyle=`hsl(${rnd()*360} 60% 60%)`;k.fillRect(rnd()*3000,rnd()*2000,300,300);}const im=await doc.embedJpg(await new Promise(r=>c.toBlob(async b=>r(new Uint8Array(await b.arrayBuffer())),'image/jpeg',.9))),g=doc.addPage([595,842]);for(let i=0;i<6;i++)g.drawImage(im,{x:20+i*10,y:20+i*130,width:540,height:200});}
  const bytes=await doc.save(),mid=a=>a.sort((x,y)=>x-y)[a.length>>1],flush=c=>c.getContext('2d').getImageData(1,1,1,1);
  for(const hwa of [false,true]){const pdf=await pdfjs.getDocument({data:bytes.slice(),enableHWA:hwa,isEvalSupported:false,canvasMaxAreaInBytes:32*1024*1024}).promise;
-  for(const [i,name] of ['text','drawing','photos'].entries()){const page=await pdf.getPage(i+1),t=[];for(let n=0;n<9;n++){const v=page.getViewport({scale:3}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const a=performance.now();await page.render({canvas:c,viewport:v}).promise;
+  for(const [i,name] of ['text','drawing','photos'].entries()){const page=await pdf.getPage(i+1),t=[];for(let n=0;n<9;n++){const v=page.getViewport({scale:3}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const a=performance.now();await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
     // Then put it on the screen's own canvas, as the app does.
     const d=document.createElement('canvas');d.width=c.width;d.height=c.height;d.getContext('2d').drawImage(c,0,0);flush(d);t.push(performance.now()-a);c.width=d.width=0;}
    res['pdf '+name+(hwa?' chip':' processor')]=+mid(t.slice(1)).toFixed(1);}}
