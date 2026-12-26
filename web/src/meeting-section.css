@@ -5,7 +5,7 @@
 .meeting-detail{margin-top:10px}.meeting-detail>summary{cursor:pointer;font-weight:650;font-size:17px;padding:4px 0}
 .meeting-detail h4{margin:12px 0 2px;font-size:15px}.meeting-detail ul{margin:0;padding-left:20px}.meeting-detail p{margin:4px 0}
 .meeting-transcript p{margin:0 0 10px;border-radius:4px;overflow-wrap:anywhere}.meeting-transcript p:focus{outline:2px solid var(--accent);outline-offset:3px}
-.meeting-date{color:var(--muted);font-weight:600}.meeting-untranslated{color:var(--muted)}.meeting-recordings{margin-top:8px;font-size:14px}.meeting-recording{padding:4px 0}.meeting-recording audio{height:36px;flex:1 1 260px}
+.meeting-date{color:var(--muted);font-weight:600}.meeting-untranslated{color:var(--muted)}.meeting-recordings{margin-top:8px;font-size:14px}.meeting-recording{padding:4px 0}
 .meeting-progress{flex:1 1 100%;display:flex;gap:10px;margin-top:4px}.meeting-progress[hidden]{display:none}
 .meeting-step{flex:1;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}.meeting-step i{display:block;height:5px;margin-top:5px;border-radius:3px;background:var(--border);overflow:hidden}
 .meeting-step b{display:block;height:100%;border-radius:3px;background:var(--accent);opacity:.55;transition:width .8s ease}.meeting-step.active{color:var(--accent2);font-weight:600}.meeting-step.active b{opacity:1;animation:meeting-pulse 1.8s ease-in-out infinite}
@@ -16,3 +16,4 @@
 .meeting-pad{position:relative;aspect-ratio:14;min-height:44px;border-bottom:1.5px solid var(--border);touch-action:pan-y}.meeting-pad:focus-within{border-color:var(--accent)}.meeting-pad input{position:absolute;inset:0;width:100%;height:100%;border:0;outline:0;background:none;font-size:18px;color:var(--ink);padding:0 34px 0 4px}.meeting-pad canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .meeting-workspace .meeting-pad button{position:absolute;right:0;top:50%;transform:translateY(-50%);min-height:30px;min-width:30px;padding:0;border:0;background:none;color:var(--muted)}
 @media(max-width:720px){.meeting-field{grid-template-columns:1fr;gap:0}}
+.meeting-player{display:flex;align-items:center;gap:12px;flex:1 1 320px;min-width:0}.meeting-recording.playing>button:first-of-type{display:none}.meeting-workspace .meeting-play{width:44px;min-height:40px;padding:0;flex:none;line-height:1}.meeting-player input[type=range]{flex:1;min-width:80px;height:24px;margin:0;accent-color:var(--btn);cursor:pointer}.meeting-player-time{font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted);white-space:nowrap}
