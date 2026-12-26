@@ -1,0 +1,80 @@
+name: Browser speech timings
+on:
+  push:
+    branches: [website-bench]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: bench/out
+          key: speech-${{ hashFiles('native/browser-speech/**', 'bench/build.sh', 'scripts/patch-browser-webgpu-runtime.py', 'android/app/src/main/cpp/speech/**') }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 -b 4.0.9 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          cd "$RUNNER_TEMP/emsdk" && ./emsdk install 4.0.9 >/dev/null && ./emsdk activate 4.0.9 >/dev/null
+          cd "$GITHUB_WORKSPACE" && EMSDK="$RUNNER_TEMP/emsdk" bash bench/build.sh
+      - run: ls -l bench/out; cd bench/out; sha256sum *
+      - uses: actions/upload-artifact@v4
+        with: {name: out, path: bench/out}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          bash bench/voice.sh "$PWD/bench/talk.txt"; mkdir a; ffmpeg -nostdin -loglevel error -i "$RUNNER_TEMP/talk.wav" -ar 16000 -ac 1 -f s16le a/talk.pcm; ls -l a
+      - uses: actions/upload-artifact@v4
+        with: {name: audio, path: a}
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, name: linux4-chrome, runs: '[{"browser":"chrome","engine":"threads","page":"iso"},{"browser":"chrome","engine":"threads","page":"dip"},{"browser":"chrome","engine":"single","mins":20}]'}
+          - {os: ubuntu-24.04, name: linux4-firefox, runs: '[{"browser":"firefox","engine":"threads","page":"iso"},{"browser":"firefox","engine":"single","mins":20}]'}
+          - {os: ubuntu-24.04, name: linux4-webkit, runs: '[{"browser":"webkit","engine":"threads","page":"iso"},{"browser":"webkit","engine":"single","mins":20}]'}
+          - {os: macos-26, name: mac-chrome, runs: '[{"browser":"chrome","engine":"gpu"},{"browser":"chrome","engine":"asyncify"},{"browser":"chrome","engine":"threads","page":"iso","threads":3}]'}
+          - {os: macos-26, name: mac-safari, runs: '[{"browser":"safari","engine":"gpu"},{"browser":"safari","engine":"asyncify"},{"browser":"safari","engine":"threads","page":"iso","threads":3}]'}
+          - {os: macos-26, name: mac-firefox, runs: '[{"browser":"firefox","engine":"gpu"},{"browser":"firefox","engine":"asyncify"},{"browser":"firefox","engine":"threads","page":"iso","threads":3}]'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: out, path: bench/out}
+      - uses: actions/download-artifact@v4
+        with: {name: audio, path: a}
+      - run: |
+          mkdir -p m; cd m
+          curl -sSfL --retry 5 -o thewhisper.ggml https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml
+          curl -sSfL --retry 5 -o silero.bin https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin
+          shasum -a 256 *
+      - run: npm install --no-save --no-package-lock playwright@latest && case "${{ matrix.name }}" in *firefox) npx playwright install --with-deps firefox;; *webkit) npx playwright install --with-deps webkit;; *) true;; esac
+        working-directory: bench
+      - name: Machine
+        run: (sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; system_profiler SPDisplaysDataType; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString) 2>/dev/null || (lscpu | head -20; free -g)
+      - run: |
+          node bench/serve.mjs & sleep 2
+          node bench/run.mjs 2>&1 | tee "$RESULTS/log-$LABEL.txt"
+        shell: bash
+        env: {MODELS: '${{ github.workspace }}/m', AUDIO: '${{ github.workspace }}/a', RESULTS: '${{ github.workspace }}/r', LABEL: '${{ matrix.name }}', RUNS: '${{ matrix.runs }}', HEADED: "${{ startsWith(matrix.os, 'macos') && '1' || '' }}"}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'r-${{ matrix.name }}', path: r}
+  save:
+    needs: run
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: r-*, path: results, merge-multiple: true}
+      - run: |
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -q --orphan res && git rm -rfq . && git add results && git commit -qm "Browser speech timings" && git push -qf origin res:website-bench-results

@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.16)
+project(SomSelectedSpeechWasm LANGUAGES C CXX)
+if(NOT EMSCRIPTEN OR NOT IS_DIRECTORY "${WHISPER_EXACT_SOURCE}")
+ message(FATAL_ERROR "Use verified Emscripten whisper.cpp source")
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_SYSTEM_PROCESSOR "wasm32")
+add_compile_options(-pthread -msimd128 -ffile-prefix-map=${WHISPER_EXACT_SOURCE}=/som/whisper -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=/som/web-ggml)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_REPACK OFF CACHE BOOL "" FORCE)
+set(GGML_BLAS OFF CACHE BOOL "" FORCE)
+set(GGML_CUDA OFF CACHE BOOL "" FORCE)
+set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+set(GGML_METAL OFF CACHE BOOL "" FORCE)
+add_subdirectory("${WHISPER_EXACT_SOURCE}" whisper-engine)
+set(SOM_SPEECH_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../../android/app/src/main/cpp/speech")
+add_executable(som-selected-speech wrapper.cpp "${SOM_SPEECH_SOURCE}/speech-engine.cpp")
+target_include_directories(som-selected-speech PRIVATE "${SOM_SPEECH_SOURCE}")
+target_link_libraries(som-selected-speech PRIVATE whisper)
+target_compile_definitions(som-selected-speech PRIVATE SOM_SPEECH_WEB_FLASH_ATTN=1)
+target_compile_options(som-selected-speech PRIVATE -O3 -msimd128 -fexceptions -ffile-prefix-map=${SOM_SPEECH_SOURCE}=/som/speech)
+set_target_properties(som-selected-speech PROPERTIES OUTPUT_NAME "som-threads" SUFFIX ".mjs" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+target_link_options(som-selected-speech PRIVATE
+ -pthread -msimd128 -fexceptions -lworkerfs.js
+ "-sDISABLE_EXCEPTION_CATCHING=0" "-sMODULARIZE=1" "-sEXPORT_ES6=1" "-sEXPORT_NAME=createSomSelectedSpeech"
+ "-sENVIRONMENT=worker" "-sFORCE_FILESYSTEM=1" "-sPTHREAD_POOL_SIZE=Module.poolSize" "-sPTHREAD_POOL_SIZE_STRICT=0"
+ "-sINITIAL_MEMORY=536870912" "-sMAXIMUM_MEMORY=2147483648" "-sALLOW_MEMORY_GROWTH=1" "-sSTACK_SIZE=5242880" "-sDEFAULT_PTHREAD_STACK_SIZE=2097152"
+ "-sEXPORTED_FUNCTIONS=['_malloc','_free','_som_start_init','_som_start_transcribe','_som_start_probe','_som_state','_som_result']"
+ "-sEXPORTED_RUNTIME_METHODS=['FS','UTF8ToString','HEAPF32','HEAPU8']" --no-entry)
