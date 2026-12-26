@@ -51,10 +51,10 @@ jobs:
         with: {name: mac-app, path: desktop/dist/*.dmg}
       - name: First start and notes
         timeout-minutes: 10
-        run: node tests/journey.cjs first seed && node tests/journey.cjs kept
+        run: node tests/journey.cjs seed && node tests/journey.cjs kept
       - name: Google Drive, with a stand-in account
         timeout-minutes: 10
-        run: DRIVE=/tmp/drive.json PROFILE=/tmp/drive-profile node tests/journey.cjs first drive seed sync
+        run: DRIVE=/tmp/drive.json PROFILE=/tmp/drive-profile node tests/journey.cjs seed drive sync
       - name: The transcription model arrives by itself, and Metal is tried
         timeout-minutes: 20
         run: node tests/journey.cjs speech && cat "$PROFILE/meeting-models-v1/speech-chip-v1.json"
