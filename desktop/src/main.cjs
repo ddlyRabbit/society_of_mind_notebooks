@@ -63,14 +63,17 @@ async function start(){
  win.webContents.on('will-redirect',(e,url)=>{if(!trusted(url))e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:/.test(url))void openExternal(url).catch(()=>{});return {action:'deny'};});
  win.webContents.on('will-attach-webview',e=>e.preventDefault());
- win.on('close',e=>{if(!app.__closing){e.preventDefault();const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close();win.close();};
+ win.on('close',e=>{if(!app.__closing){e.preventDefault();const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close();win.close();letGo();};
   // Only interrupt when closing would actually lose work.
   void win.webContents.executeJavaScript('window.notebooksBusy?.()!==false').catch(()=>false).then(async busy=>busy?dialog.showMessageBox(win,{type:'question',title:'Close Notebooks?',message:'A recording or meeting notes are still in progress. Close anyway?',buttons:['Keep open','Close'],defaultId:0,cancelId:0}):{response:1}).then(r=>r.response===1?finish():undefined);}});
  await reader;await win.loadURL(URL);win.show();
 }
 if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});start().catch(()=>{app.quit();});}
 app.on('window-all-closed',()=>app.quit());
-// Everything is saved by now. If a driver or a download keeps the process from ending, a
-// second start would find it still there and show nothing, so it is ended from outside.
-app.on('will-quit',()=>{if(process.platform==='linux')spawn('/bin/sh',['-c','sleep 8; [ "$(readlink /proc/$0/exe)" = "$1" ] && kill -9 "$0"',String(process.pid),process.execPath],{detached:true,stdio:'ignore'}).unref();});
-app.on('before-quit',()=>models?.shutdown());
+// Everything is saved by now. If a page, a driver or a download keeps the process from ending,
+// a second start would find it still there and show nothing, so it is ended from outside.
+const endLater=seconds=>{if(process.platform==='linux')spawn('/bin/sh',['-c','n=0; while [ "$(readlink /proc/$0/exe)" = "$1" ]; do [ $n -ge "$2" ] && kill -9 "$0"; n=$((n+1)); sleep 1; done',String(process.pid),process.execPath,String(seconds)],{detached:true,stdio:'ignore'}).unref();};
+// A window that does not go when asked is taken away.
+const letGo=()=>{const w=win;setTimeout(()=>{if(w&&!w.isDestroyed())w.destroy();},5000).unref();};
+app.on('will-quit',()=>endLater(8));
+app.on('before-quit',()=>{models?.shutdown();if(app.__closing){letGo();endLater(20);}});
