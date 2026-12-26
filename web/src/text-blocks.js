@@ -44,6 +44,12 @@ export function numberLines(lines){
   const first=at[d]===undefined;at[d]=first?l.n||1:at[d]+1;return {...l,n:at[d],first};
  });
 }
+/** How a numbered line is marked: 1, a, i, and 1 again on the fourth level. */
+export function listMark(n,depth=0){
+ if(depth%3===1){let s='';for(let k=n;k>0;k=Math.floor((k-1)/26))s=String.fromCharCode(97+(k-1)%26)+s;return s+'.';}
+ if(depth%3===2){let s='',k=n;for(const [v,t] of [[1000,'m'],[900,'cm'],[500,'d'],[400,'cd'],[100,'c'],[90,'xc'],[50,'l'],[40,'xl'],[10,'x'],[9,'ix'],[5,'v'],[4,'iv'],[1,'i']])while(k>=v){s+=t;k-=v;}return s+'.';}
+ return n+'.';
+}
 /** Outline numbers for headings in order: 1, 1.1, 1.1.1. A skipped level is closed up. */
 export function outlineNumbers(levels){
  const open=[],count=[];return levels.map(level=>{while(open.length&&open.at(-1)>level)open.pop();if(open.at(-1)!==level)open.push(level);count.length=Math.min(count.length,open.length);const d=open.length-1;count[d]=(count[d]||0)+1;return count.slice(0,d+1).join('.');});

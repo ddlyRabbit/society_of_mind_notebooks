@@ -12,7 +12,7 @@
 ## Blocked / required
 - Native Android SDK, platform, Gradle tooling installed. Two actual Gradle attempts were blocked before app compilation because Java could not retrieve Google Maven Android Gradle Plugin and related dependencies from the environment's network. No successfully compiled native APK/AAB is asserted.
 - iOS requires macOS with Xcode; Linux cannot compile the iOS source. CI jobs configured to build both unsigned iOS targets and Android debug/release targets, but have not run in a remote owner repository.
-- Google and Microsoft OAuth client registrations, production consent/scopes review, app store developer signing and distribution credentials are not configured. Real-account tests and provider quota/interruption tests remain mandatory.
+- Google OAuth client registrations, production consent/scopes review, app store developer signing and distribution credentials are not configured. Real-account tests and provider quota/interruption tests remain mandatory.
 - Test 200 MiB import and export physical-device memory, disk-space limits, S Pen and Apple Pencil input, real Files/iCloud access, device reboot bookmark/grant persistence, actual cross-platform cloud sync.
 - Android direct PDF HTTP client validates public DNS results and uses them for connection, disables cookies and redirects automatically, and validates each redirect; iOS URLSession validates DNS preflight and each HTTPS redirect but cannot guarantee DNS pinning. Do not claim complete DNS-rebinding prevention on iOS.
 - Store submission requires validated app identifiers, actual store-name availability and trademark clearance, publisher support/privacy policy URL, reviewed store disclosures and signed release binaries. Do not submit or pay until authorized.
@@ -22,6 +22,6 @@
 - Voice note tests use an actual Chromium MediaRecorder against a fake microphone; explicit start, stop, playback readiness, cancel stops media tracks, private persisted object, placeholder in PDF. This is not a native microphone/device test.
 - Handwriting browser tests verify bundled Caveat glyphs and bounded image crop with a mock bridge; native Vision/MLKit recognition has not been run.
 - Private image/audio binary asset sync and source metadata, account isolation and concurrent object/page events are unit/integration tested against mock providers.
-- Additional native release gates: verify Android share intents cold/warm start; iOS native share extension is not implemented; verify physical pen input and recognition accuracy, explicit model download, microphone permission and recording/playback on both OSes, Google/OneDrive and iCloud storage. Android offline compile retry blocked by unavailable Android Gradle plugin 8.13.0.
+- Additional native release gates: verify Android share intents cold/warm start; iOS native share extension is not implemented; verify physical pen input and recognition accuracy, explicit model download, microphone permission and recording/playback on both OSes, Google Drive and folder storage. Android offline compile retry blocked by unavailable Android Gradle plugin 8.13.0.
 
 Object undo/redo is per-page and per editing session; ink undo/redo is persistent. Media restoration uses a fresh object identity and existing private immutable bytes. Tests include remote conflict detection.

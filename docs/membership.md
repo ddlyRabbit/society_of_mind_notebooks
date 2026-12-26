@@ -1,5 +1,12 @@
 # Shared paid workspace membership — draft, disabled
 
+> **Decided by the owner on 26 December 2026, and not built yet.** Everything is
+> free forever on one device. Only sync between devices is paid: free for 3
+> months, then INR 49 or USD 0.99 a month, or once for INR 750 or USD 14.99.
+> The design below charges for writing, PDFs and handwriting to text instead. It
+> has to change to charge for sync alone before payments are switched on.
+> Payments are off in every app today.
+
 One Society of Mind account has one entitlement across Learn and SoM Notebooks.
 Course discovery, third-party course materials, basic learning and quizzes,
 and existing-user reading/export remain free. New workspace creation, private
@@ -23,7 +30,7 @@ changes reject it. No store/payment token is put into browser storage.
   plan monthly plus developer-determined trial-3m free offer, followed by
   monthly billing; som_plus_lifetime is a quantity-one nonconsumable.
 - Set desired regional price points US USD 0.99 / INR 49 per month and US
-  USD 29.99 / INR 1499 lifetime. Confirm actual available tiers/taxes/price
+  USD 14.99 / INR 750 lifetime (halved by the owner on 26 December 2026). Confirm actual available tiers/taxes/price
   in each store before release. Native offer UI reads the store's localized
   amounts every time, refuses changed quotes and mismatched trial periods.
 - Apple server notification v2 HTTPS endpoints:

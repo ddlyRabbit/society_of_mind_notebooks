@@ -2,7 +2,16 @@
 #include <jni.h>
 #include <stdexcept>
 #include <vector>
+#include <memory>
 #include <string>
+// The same calls for two Java classes: the engine on the processor, in the app itself,
+// and the one on the graphics chip, in a process of its own.
+#ifndef SOM_JNI_CLASS
+#define SOM_JNI_CLASS AndroidSpeechNative
+#endif
+#define SOM_JNI_JOIN(type,method) Java_co_societyofmind_notebooks_##type##_##method
+#define SOM_JNI_NAME(type,method) SOM_JNI_JOIN(type,method)
+#define SOM_JNI(method) SOM_JNI_NAME(SOM_JNI_CLASS,method)
 using som_speech::Engine;
 namespace {
 std::string str(JNIEnv* env,jstring s){
@@ -14,9 +23,16 @@ std::string str(JNIEnv* env,jstring s){
 void reject(JNIEnv* env){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),"Native speech operation failed or cancelled");}
 Engine* ptr(jlong x){if(!x)throw std::invalid_argument("Native speech session closed");return reinterpret_cast<Engine*>(x);}
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_co_societyofmind_notebooks_AndroidSpeechNative_gpuCompiled(JNIEnv*,jclass){return som_speech::gpu_compiled();}
-extern "C" JNIEXPORT jlong JNICALL Java_co_societyofmind_notebooks_AndroidSpeechNative_openEngine(JNIEnv* env,jclass,jstring file,jstring vad,jint threads,jboolean gpu){
-  try{return reinterpret_cast<jlong>(new Engine(str(env,file),str(env,vad),threads,gpu));}catch(...){reject(env);return 0;}
+extern "C" JNIEXPORT jboolean JNICALL SOM_JNI(gpuCompiled)(JNIEnv*,jclass){return som_speech::gpu_compiled();}
+extern "C" JNIEXPORT jlong JNICALL SOM_JNI(openEngine)(JNIEnv* env,jclass,jstring file,jstring vad,jint threads,jboolean gpu){
+  try{
+    std::unique_ptr<Engine> engine(new Engine(str(env,file),str(env,vad),threads,gpu));
+    if(gpu)engine->require_gpu(); // Loads the model now, on the graphics chip or not at all.
+    return reinterpret_cast<jlong>(engine.release());
+  }catch(...){reject(env);return 0;}
+}
+extern "C" JNIEXPORT jstring JNICALL SOM_JNI(gpuName)(JNIEnv* env,jclass,jlong handle){
+  try{std::string name=ptr(handle)->gpu_name(),plain;for(unsigned char c:name)if(c>=32&&c<127&&plain.size()<80)plain+=static_cast<char>(c);return env->NewStringUTF(plain.c_str());}catch(...){reject(env);return nullptr;}
 }
 namespace {
 std::vector<float> pcm16(JNIEnv* env,jbyteArray bytes,int required=0){
@@ -34,11 +50,11 @@ jbyteArray result_bytes(JNIEnv* env,const std::string& result){
  env->SetByteArrayRegion(out,0,static_cast<jsize>(result.size()),reinterpret_cast<const jbyte*>(result.data()));return out;
 }
 }
-extern "C" JNIEXPORT jbyteArray JNICALL Java_co_societyofmind_notebooks_AndroidSpeechNative_runEngine(JNIEnv* env,jclass,jlong handle,jbyteArray bytes,jstring language){
+extern "C" JNIEXPORT jbyteArray JNICALL SOM_JNI(runEngine)(JNIEnv* env,jclass,jlong handle,jbyteArray bytes,jstring language){
  try{return result_bytes(env,ptr(handle)->transcribe(pcm16(env,bytes),str(env,language)));}catch(...){reject(env);return nullptr;}
 }
-extern "C" JNIEXPORT jbyteArray JNICALL Java_co_societyofmind_notebooks_AndroidSpeechNative_probeEngine(JNIEnv* env,jclass,jlong handle,jbyteArray bytes){
+extern "C" JNIEXPORT jbyteArray JNICALL SOM_JNI(probeEngine)(JNIEnv* env,jclass,jlong handle,jbyteArray bytes){
  try{return result_bytes(env,ptr(handle)->probe_language(pcm16(env,bytes,8*16000)));}catch(...){reject(env);return nullptr;}
 }
-extern "C" JNIEXPORT void JNICALL Java_co_societyofmind_notebooks_AndroidSpeechNative_cancelEngine(JNIEnv*,jclass,jlong handle){if(handle)reinterpret_cast<Engine*>(handle)->cancel();}
-extern "C" JNIEXPORT void JNICALL Java_co_societyofmind_notebooks_AndroidSpeechNative_closeEngine(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<Engine*>(handle);}
+extern "C" JNIEXPORT void JNICALL SOM_JNI(cancelEngine)(JNIEnv*,jclass,jlong handle){if(handle)reinterpret_cast<Engine*>(handle)->cancel();}
+extern "C" JNIEXPORT void JNICALL SOM_JNI(closeEngine)(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<Engine*>(handle);}

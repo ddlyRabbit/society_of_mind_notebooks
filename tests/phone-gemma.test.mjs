@@ -32,7 +32,7 @@ test('a line is one line, a selection may be several',()=>{
  assert.equal(readingText(' None. '),'');assert.equal(readingText('None of them came'),'None of them came');
 });
 test('a phone that cannot run the model says why and offers no download',async()=>{
- for(const [platform,reason,words] of [['android','memory',/12 GB/],['ios','memory',/iPhone/],['android','version',/newer version/],['android','processor',/processor/],['android','odd',/could not be started/]]){
+ for(const [platform,reason,words] of [['android','memory',/12 GB/],['ios','memory',/ 8 GB/],['android','version',/newer system version/],['android','processor',/processor/],['android','odd',/could not be started/]]){
   const p=await probePhoneGemma({cap:cap({probe:async()=>({available:false,reason,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes})},platform)});
   assert.equal(p.available,false);assert.equal(p.create,undefined);assert.match(p.reason,words);
  }

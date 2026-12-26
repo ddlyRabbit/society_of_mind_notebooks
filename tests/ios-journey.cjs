@@ -1,7 +1,7 @@
 'use strict';
 // node tests/ios-journey.cjs seed|update|kept|speech|install|handwriting|meeting|restart|reopen …
 // The shared journey on the app that tests/ios-journey.sh built, in the booted Simulator.
-const {execFileSync}=require('node:child_process'),fs=require('node:fs'),assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),{Page,files}=require('./ios-page.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json',BUILT='/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app',SIM=process.env.SIM||'booted';
 const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:180000}).trim(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
@@ -14,12 +14,13 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='update'){sim('terminate',SIM,APP);sim('install',SIM,BUILT);await start();}
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
-   else if(step==='install'){
-    await page.evaluate(async()=>{const m=await import('./src/phone-gemma.js'),p=await m.probePhoneGemma();if(!p.available)throw Error('Gemma is not offered here: '+p.reason);const g=globalThis.journeyGemma={at:0};m.installPhoneGemma({progress:p=>{g.at=Math.floor(p.loaded/p.total*100);}}).then(r=>{g.done=r||true;},e=>{g.error=String(e?.message||e);});});
-    const t=Date.now();for(let last=-1;;){const g=await page.evaluate(()=>globalThis.journeyGemma);if(g.at-last>=10){last=g.at;J.log('  Gemma 4 '+g.at+'%');}if(g.error)throw Error('Gemma: '+g.error);if(g.done){J.log('PASS Gemma 4 downloaded, checked and tried on both jobs',JSON.stringify(g.done),Math.round((Date.now()-t)/1000)+' s');break;}await sleep(2000);}
-   }
+   else if(step==='speech')await J.speechArrives(page);
+   else if(step==='install')await J.installAI(page);
+   else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const home=sim('get_app_container',SIM,APP,'data'),kept=()=>execFileSync('find',[home,'-type','f','-size','+1000k'],{encoding:'utf8'});const left=kept();J.log('  on the device:',left.replaceAll(home,'').trim().replace(/\n/g,' '));assert.doesNotMatch(left,/gemma/i);assert.match(left,/whisper/i);});
+   else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='meeting')await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO));
+   else if(step==='drive-without-ai'){const drive='/tmp/shots/drive.json',Drive=require('./drive-stand-in.cjs');fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),drive);const keep=await Drive.onPhone(page,drive);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO),keep);}
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
    assert.deepEqual(await page.evaluate(()=>globalThis.journeyErrors||[]),[]);

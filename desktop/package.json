@@ -1,6 +1,6 @@
 {
   "name": "som-notebooks",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "A private notebook for handwriting, PDFs and meetings",
   "author": {
@@ -13,7 +13,8 @@
     "start": "electron .",
     "test": "node --test tests/*.test.cjs",
     "pack:linux": "electron-builder --linux deb --x64 --publish never",
-    "pack:win": "electron-builder --win nsis --x64 --publish never"
+    "pack:win": "electron-builder --win nsis --x64 --publish never",
+    "pack:mac": "electron-builder --mac dmg --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -109,6 +110,41 @@
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false
     },
-    "publish": null
+    "publish": null,
+    "mac": {
+      "appId": "co.societyofmind.notebooks.mac",
+      "target": [
+        "dmg"
+      ],
+      "icon": "resources/icon-mac.png",
+      "category": "public.app-category.productivity",
+      "artifactName": "Notebooks-${version}-mac-apple-silicon.dmg",
+      "minimumSystemVersion": "13.3",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "resources/mac.entitlements",
+      "entitlementsInherit": "resources/mac.entitlements",
+      "darkModeSupport": true,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Record a voice note or meeting only after you choose Record. The sound stays on this Mac and, if you connect it, in your own Google Drive.",
+        "NSCameraUsageDescription": "Take a photo for your notes only after you open the camera panel. Photos stay on this Mac and, if you connect it, in your own Google Drive.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "dmg": {
+      "title": "Notebooks",
+      "contents": [
+        {
+          "x": 140,
+          "y": 190
+        },
+        {
+          "x": 400,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   }
 }

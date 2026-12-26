@@ -28,7 +28,7 @@ export function createReliabilityUI({hiddenDoc=()=>false,library,ink,sync,cloud,
   if(!count)body.append(el('p','Trash is empty for your accessible storage accounts.'));
   modal('Trash',body);
  }
- async function moveDocument(doc){const authorize=await guard(doc);modal('Move to Trash?',el('p','You can restore this document and all its annotations from Trash.'),actions(button('Cancel',close),button('Move to Trash',async()=>{await authorize();await library.trashDocument(doc.id);if(getCurrent()?.id===doc.id)await clearCurrent();close();await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'danger')));}
+ async function moveDocument(doc){const authorize=await guard(doc);await authorize();await library.trashDocument(doc.id);if(getCurrent()?.id===doc.id)await clearCurrent();await refreshLibrary();scheduleSync();toast('Moved to Trash.');}
  async function showExport(doc){
   const authorize=await guard(doc),includeRecordings=el('input',undefined,{type:'checkbox'});includeRecordings.checked=true;
   const prepare=async mode=>progressTask('Preparing editable archive',async(signal,onProgress)=>{

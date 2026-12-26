@@ -1,3 +1,4 @@
+import {createPlayer} from './meeting-player.js';
 import {RECORDINGS,CHUNKS,TRANSCRIPT,SUMMARY,INK,DELETED,MAX_RECORD_MS,scopeHash,chunkId,sortedRecords,normalizeText,validId} from './meeting-model.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock} from './meeting-compose.js';
 import {MEETING_INFO,HEADER,mountMeetingHeader} from './meeting-header.js';
@@ -8,6 +9,7 @@ import {decodeMeetingImport,storeMeetingImport,nativeMeetingImportCapability,sel
 import {nativeMeetingImportCapability as androidMeetingImportCapability,chooseNativeMeetingImport,stopNativeMeetingImport} from './meeting-native-audio-import.js';
 import {onlineCaptureCapability,selectOnlineRecording} from './meeting-online-capture.js';
 import {meetingSpeechSelector} from './meeting-speech-selector.js';
+import {localAI,speechText,speechCanStart,sizeText} from './local-ai.js';
 import {getMeetingAIStatus,installMeetingAI,withMeetingText} from './meeting-ai-pack.js';
 import {transcriptToCopy,filePasted,suspicion,modelDoubts,firstLines} from './pasted-summary.js';
 import {copyText,readClipboard} from './clipboard.js';
@@ -24,24 +26,19 @@ function detail(title,open=true,...tools){const d=el('details',null,'meeting-det
 function askPerson(title,parts,choices){return new Promise(done=>{
  const d=el('dialog',null,'ask-dialog'),row=el('div',null,'ask-actions');let answer=null;for(const [label,value,primary] of choices)row.append(button(label,()=>{answer=value();d.close();},{primary}));
  d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
+const plainMic=e=>({NotAllowedError:'Allow the microphone for Notebooks, then try again.',NotFoundError:'No microphone found.',NotReadableError:'Another app is using the microphone.'})[e?.name]||String(e?.message||e);
 const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
-import {onPhone} from './phone-gemma.js';
-const handwritingModel=()=>import('../trocr-assets.mjs');
 export async function mount(root,ctx){
  root.replaceChildren(el('p','Checking meeting models…','meeting-loading'));
  installMeetingLifecycle();installMeetingProcessing();const signal=ctx.signal;if(signal?.aborted)return ()=>{};const authority=await ctx.authorize();const scope=await scopeHash(authority);if(ctx.refresh){await ctx.refresh();if(signal?.aborted||await scopeHash(await ctx.authorize())!==scope)return ()=>{};}
  const selector=await meetingSpeechSelector({enabled:ctx.allowLocalSpeech!==false&&ctx.embedded!==true});if(signal?.aborted)return ()=>{};
- let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:await getMeetingAIStatus({signal});if(signal?.aborted)return ()=>{};
- // null: this device cannot run it. Otherwise whether it is installed.
- // On a phone the notes model reads handwriting too, so there is nothing more to download.
- let reader=ctx.embedded===true||onPhone()?null:await handwritingModel().then(async m=>({ready:await m.modelReady(),bytes:m.DOWNLOAD_SIZE})).catch(()=>null);if(signal?.aborted)return ()=>{};
- async function installReader(){
-  const m=await handwritingModel();progress={label:'Downloading handwriting reader',download:0};render();
-  try{await m.loadAssets({allowDownload:true,signal,progress:(n,total)=>{if(!disposed){progress={label:'Downloading handwriting reader',download:n/total};drawProgress();}}});reader={...reader,ready:true};}finally{progress=null;}
- }
+ const ai=ctx.embedded===true?null:await localAI().catch(()=>null);
+ let aiStatus=ctx.embedded===true?{ready:false,available:false,reason:'Use Notebooks for Meeting AI.'}:null;
+ // Right after a download or an update the models are tried once, which can take a minute. The page does not wait for that.
+ const fullStatus=aiStatus?null:getMeetingAIStatus({signal}),CHECKING={ready:false,available:true,textAvailable:false,textState:'checking'};if(fullStatus)aiStatus=ai?await Promise.race([fullStatus,new Promise(r=>setTimeout(()=>r(CHECKING),1500))]):await fullStatus;if(signal?.aborted)return ()=>{};
  const installation=deviceKey();let auto={enabled:aiStatus.ready,pack:selector.preferred,language:'auto',includeNotes:true},autoTimer=null;
- let records=structuredClone(ctx.records||{}),selected=null,disposed=false,busy=false,playURL=null,playEpoch=0,liveStatus=null,timer=null,inkTimer=null,markers=[],seenChunks=new Set();
+ let records=structuredClone(ctx.records||{}),selected=null,disposed=false,busy=false,playEpoch=0,liveStatus=null,timer=null,inkTimer=null,markers=[],seenChunks=new Set();
  const assert=async(write=false)=>{if(disposed||signal?.aborted)throw Error('Notebook access changed');const a=await ctx.authorize({write});if(await scopeHash(a)!==scope)throw Error('Notebook access changed');return {...a,scope};};
  async function nativeWorkspace({create=false,expected=null,write=false}={}){
   const a=await assert(write);if(a.binding?.provider!=='native'||typeof ctx.getNativeAudioContext!=='function')throw Error('Select the original native cloud folder to access recording audio');
@@ -63,7 +60,9 @@ export async function mount(root,ctx){
  const wrap=el('section',null,'meeting-workspace'),status=el('p','','meeting-status'),body=el('div',null,'meeting-body');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
  wrap.append(el('h3',ctx.section.title,'meeting-title'),header.element,body);root.replaceChildren(wrap);header.sync();
- let sessionList=()=>items(RECORDINGS).map(([id,v])=>({...v,id})).sort((a,b)=>b.startedAt-a.startedAt);const current=()=>selected?get(RECORDINGS,selected):null;
+ // A recording that never got a microphone holds nothing, so it is no recording.
+ const began=s=>activeState(s.state)||s.elapsedMs>0||s.audioOmitted||s.processing?.state==='complete'||Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===s.id);
+ let sessionList=()=>items(RECORDINGS).map(([id,v])=>({...v,id})).filter(began).sort((a,b)=>b.startedAt-a.startedAt);const current=()=>selected?get(RECORDINGS,selected):null;
  selected=sessionList()[0]?.id||null;
  const baseCapture=captureCapability(),captureAllowed=ctx.allowRecording!==false&&ctx.embedded!==true,localSpeechAllowed=ctx.allowLocalSpeech!==false&&ctx.embedded!==true,capture={...baseCapture,available:baseCapture.available&&captureAllowed,background:captureAllowed?baseCapture.background:'Record or transcribe in Notebooks. Existing transcript and authorized audio playback remain available.'};
  const appleAudioImport=captureAllowed&&await nativeMeetingImportCapability();
@@ -97,7 +96,7 @@ export async function mount(root,ctx){
   if(syncJobs.has(id))return syncJobs.get(id);
   const task=(async()=>{try{await trackStorage(async()=>{await assert();const session=get(RECORDINGS,id);if(!session?.syncAudio||session.audioOmitted||get(DELETED,id))return;const {audio,cloud}=await audioCloud(id);const audioScope=audio.scope;if(await storage.deleted(audioScope,id))return;
     if(await cloud.checkDeleted(id)){await purgeNative(audioScope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});return;}
-    const chunks=await storage.list(audioScope,id);if(!chunks.length){if(!disposed)status.textContent='No local audio chunks available to sync.';return;}for(const chunk of chunks){if(disposed||signal?.aborted)return;await assert();await audioContext(id);const bytes=await storage.read(audioScope,id,chunk.index);if(bytes&&!await cloud.upload(id,chunk,bytes)){await purgeNative(audioScope,id);if(!get(DELETED,id))await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});if(!disposed)status.textContent='Audio was removed from another device.';return;}}
+    const chunks=await storage.list(audioScope,id);if(!chunks.length){if(!disposed&&session.deviceKey===installation)status.textContent='No local audio chunks available to sync.';return;}for(const chunk of chunks){if(disposed||signal?.aborted)return;await assert();await audioContext(id);const bytes=await storage.read(audioScope,id,chunk.index);if(bytes&&!await cloud.upload(id,chunk,bytes)){await purgeNative(audioScope,id);if(!get(DELETED,id))await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});if(!disposed)status.textContent='Audio was removed from another device.';return;}}
     if(!disposed)status.textContent='Audio saved in your selected private cloud.';
   });}catch(e){if(!disposed)status.textContent='Audio remains on this device. '+String(e.message||e).slice(0,140);}finally{syncJobs.delete(id);}})();
   syncJobs.set(id,task);return task;
@@ -113,14 +112,17 @@ export async function mount(root,ctx){
    const sources=mode==='online'?(preparedOnline?.native&&preparedOnline.microphoneEnabled===false?['remote']:['microphone','remote']):['microphone'];
    meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,syncAudio:!!syncRequested&&!!recordingAudio.binding,engine:capture.native?'native-aac':'browser-mediarecorder',bitrate:48000,consent:true,mode,sources,...(recordingAudio.workspaceId?{audioWorkspaceId:recordingAudio.workspaceId}:{}),processing:{state:'queued',pack:auto.pack,language:'auto',includeNotes:true,origin:installation}};
    await save(RECORDINGS,id,meta);captureJournal=await ctx.createCaptureJournal?.(id);const callbacks=attachCaptureCallbacks(null,id,captureJournal);await beginCapture({scope:recordingAudio.scope,id,docId:ctx.doc.id,sectionId:ctx.section.id,journal:captureJournal,consent:true,mode,preparedOnline,authorize:captureJournal?captureJournal.authorize:()=>audioContext(id,true),store:storage,...callbacks});
-  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});}catch{}throw e;}
+  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{if(Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===id))await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});else{const now=get(RECORDINGS,id);await ctx.deleteRecord(RECORDINGS,id,now);delete records[RECORDINGS][id];selected=sessionList()[0]?.id||null;}}catch{/* an empty one is not shown either way */}throw Error(plainMic(e));}
  }
+ // An imported recording is copied to the person's own Drive like a new one. An old
+ // sync folder files its audio under a workspace of its own, which imports do not have.
+ const syncsAudio=()=>['google','microsoft'].includes(authority.binding?.provider);
  async function importAudio(file){aiStatus=await getMeetingAIStatus({signal});if(!aiStatus.ready||!selector.preferred)throw Error(aiStatus.reason||'Download Meeting AI first.');auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};if(ctx.isUpdateRequired?.())throw Error('Update required before importing');await assert(true);if(sessionList().some(s=>activeState(s.state)))throw Error('Stop the active recording before importing');
   const controller=new AbortController(),abort=()=>controller.abort(),cancelButton=button('Cancel import',abort);signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();wrap.prepend(cancelButton);
   let decoded,id,meta;
   try{decoded=file?await decodeMeetingImport(file,{signal:controller.signal,authorize:()=>assert(true)}):await selectNativeMeetingImport({scope,signal:controller.signal,authorize:()=>assert(true)});await assert(true);if(controller.signal.aborted)throw new DOMException('Import cancelled','AbortError');
-   id=uid();selected=id;meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:Math.round(decoded.duration*1000),mode:'imported',sources:['imported-recording'],syncAudio:false,engine:'local-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
-   await save(RECORDINGS,id,meta);await storeMeetingImport(decoded,{id,scope,store:storage,signal:controller.signal,authorize:()=>assert(true),onChunk,onProgress:p=>status.textContent='Importing local audio '+Math.round(p*100)+'%'});await save(RECORDINGS,id,{...meta,state:'stopped'});if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported private recording. Original stays unchanged.';
+   id=uid();selected=id;meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:Math.round(decoded.duration*1000),mode:'imported',sources:['imported-recording'],syncAudio:syncsAudio(),engine:'local-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
+   await save(RECORDINGS,id,meta);await storeMeetingImport(decoded,{id,scope,store:storage,signal:controller.signal,authorize:()=>assert(true),onChunk,onProgress:p=>status.textContent='Importing local audio '+Math.round(p*100)+'%'});await save(RECORDINGS,id,{...meta,state:'stopped'});if(meta.syncAudio)void syncAudio(id);if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported.';
   }catch(e){if(id&&meta&&!disposed&&!signal?.aborted)await save(RECORDINGS,id,{...meta,state:'interrupted',reason:'Partial import; completed audio retained. '+normalizeText(e.message,120)});throw e;}finally{await decoded?.close?.();signal?.removeEventListener('abort',abort);cancelButton.remove();}
  }
  async function importNativeAudio(){
@@ -128,15 +130,16 @@ export async function mount(root,ctx){
   const authorize=async()=>{if(ctx.isUpdateRequired?.())throw Error('Update required before importing');await assert(true);};
   aiStatus=await getMeetingAIStatus({signal});if(!aiStatus.ready||!selector.preferred)throw Error(aiStatus.reason||'Download Meeting AI first.');auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};
   await authorize();if(sessionList().some(s=>activeState(s.state)))throw Error('Finish the active recording or local processing before importing');
-  const id=uid(),chosen=await chooseNativeMeetingImport({scope,id,signal,authorize});if(!chosen.selected)return;
-  const meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,mode:'imported',sources:['imported-recording'],syncAudio:false,engine:'native-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
+  const synced=syncsAudio(),id=uid(),chosen=await chooseNativeMeetingImport({scope,id,signal,authorize});if(!chosen.selected)return;
+  const meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,mode:'imported',sources:['imported-recording'],syncAudio:synced,engine:'native-file-import',consent:true,...(localSpeechAllowed&&auto.enabled?{processing:{state:'queued',pack:auto.pack,language:auto.language,includeNotes:auto.includeNotes===true,origin:installation}}:{})};
   const stop=button('Cancel import',()=>{stop.disabled=true;status.textContent='Stopping import; committed audio will be retained.';void chosen.stop().catch(report);});
   let journalStarted=false;
   try{
    await authorize();await save(RECORDINGS,id,meta);selected=id;wrap.prepend(stop);status.textContent='Opening selected local recording…';
    journalStarted=true;const result=await chosen.run({store:storage,onChunk:onImportedChunk,onProgress:p=>{if(!disposed)status.textContent=p.durationMs?'Importing local audio '+Math.round(p.fraction*100)+'%':'Opening selected local recording…';}});
    await authorize();await save(RECORDINGS,id,{...meta,state:result.state,elapsedMs:Number(result.elapsedMs)||0,reason:normalizeText(result.reason,160)});
-   if(result.state==='stopped'){if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported private recording. Original stays unchanged.';}
+   if(meta.syncAudio)void syncAudio(id);
+   if(result.state==='stopped'){if(ctx.createProcessingJournal)await enqueueMeetingProcessing(await ctx.createProcessingJournal(id));else scheduleAutomatic();status.textContent='Imported.';}
    else status.textContent=normalizeText(result.reason,160)||'Partial import; completed audio retained.';
   }catch(e){
    // Do not close the notebook journal early: recovery can still retrieve
@@ -188,7 +191,7 @@ export async function mount(root,ctx){
   const audio=await audioContext(id,action==='resume'),audioScope=audio.scope;if(active?.scope===audioScope&&active.id===id&&!active.capture.closed){if(action==='resume'&&ctx.isUpdateRequired?.())throw Error('Update required before resuming. Stop to save the recording.');await active.capture[action]();return;}
   await nativeCommand(audioScope,id,action);for(let i=0;i<10;i++){const n=await recoverNativeChunks(audioScope,id,storage,{signal,onChunk});if(n)await onState(id,n);if(!n||!activeState(n.state)||action!=='stop')break;await new Promise(r=>setTimeout(r,200));}
  }
- function resetPlayback(){playEpoch++;const node=body.querySelector('audio');if(node){node.pause();node.remove();}if(playURL){URL.revokeObjectURL(playURL);playURL=null;}}
+ let player=null;function resetPlayback(){playEpoch++;player?.close();player=null;body.querySelector('.meeting-recording')?.classList.remove('playing');}
  async function getBytes(id,record){
   const {audio,cloud}=await audioCloud(id);const audioScope=audio.scope;
   if(get(DELETED,id)||await storage.deleted(audioScope,id))throw Error('Recording audio was removed');
@@ -199,9 +202,8 @@ export async function mount(root,ctx){
  // Plays the whole meeting, part after part, from one button.
  async function play(host,from=null){
   const list=finished().filter(hasAudio).flatMap(s=>{const chunks=sortedRecords(records,CHUNKS,s.id),remote=chunks.some(c=>c.source==='remote');return chunks.filter(c=>!remote||c.source==='remote').map(c=>({id:s.id,c}));});
-  resetPlayback();const epoch=playEpoch,node=el('audio');node.controls=true;node.setAttribute('aria-label','Meeting playback');host.append(node);
-  const at=async i=>{if(!list[i])return;const {id,c}=list[i],bytes=await getBytes(id,c);if(disposed||playEpoch!==epoch)return;if(playURL)URL.revokeObjectURL(playURL);playURL=URL.createObjectURL(new Blob([bytes],{type:c.mime}));node.src=playURL;node.onended=()=>void at(i+1).catch(report);await node.play().catch(()=>{});};
-  await at(from?Math.max(0,list.findIndex(x=>x.id===from.id&&x.c.startMs+x.c.durationMs>from.ms)):0);
+  resetPlayback();if(!list.length)return;const epoch=playEpoch,mine=player=createPlayer({list,report,read:async(id,c)=>{const bytes=await getBytes(id,c);if(disposed||playEpoch!==epoch)throw Error('Stopped.');return bytes;}});host.append(mine.box);host.classList.add('playing');
+  const i=from?Math.max(0,list.findIndex(x=>x.id===from.id&&x.c.startMs+x.c.durationMs>from.ms)):0;await mine.start(i,from?Math.max(0,from.ms-list[i].c.startMs):0);
  }
  async function eraseAudio(id){
   if(ctx.embedded===true||(authority.binding&&get(RECORDINGS,id)?.syncAudio&&!canDeleteRemote(get(RECORDINGS,id))))throw Error('Delete synced recording audio from Notebooks.');const {audio,cloud}=await audioCloud(id,true),audioScope=audio.scope;
@@ -221,11 +223,24 @@ export async function mount(root,ctx){
   aiStatus=await installMeetingAI({signal,onProgress:p=>{if(!disposed){progress={label:'Downloading',download:p.loaded/Math.max(1,p.total)};drawProgress();}}}).finally(()=>{progress=null;});
   await assert(true);if(!aiStatus.ready)throw Error('The download could not be verified. Try again.');
   auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};status.textContent='';
-  // Meetings work without it, so a failure here must not undo the rest.
-  if(reader&&!reader.ready)await installReader().catch(report);
+ }
+ // A meeting recorded in the web app has sound but no transcript, because a browser has no
+ // models. The first device with the notebook open and transcription ready takes it, once
+ // all of its sound has come from Drive. Two devices doing so write the same records.
+ let adopting=null,adoptAgain=0,arriving='';
+ const fromWeb=s=>s.engine==='browser-mediarecorder'&&s.deviceKey!==installation&&s.syncAudio===true&&!s.audioOmitted&&!s.processing&&!get(DELETED,s.id)&&sortedRecords(records,CHUNKS,s.id).length>0&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length;
+ function adoptWebMeetings(){
+  if(adopting||!ai||!ctx.canWrite()||Date.now()<adoptAgain||!authority.binding)return;const s=sessionList().find(x=>['stopped','interrupted'].includes(x.state)&&fromWeb(x));if(!s)return;
+  adopting=(async()=>{
+   const {audio,cloud}=await audioCloud(s.id),chunks=sortedRecords(records,CHUNKS,s.id);let have=0;
+   for(const c of chunks){if(disposed)return;let bytes=await storage.read(audio.scope,s.id,c.index);if(!bytes){bytes=await cloud.read(s.id,c);if(bytes)await storage.put(audio.scope,s.id,c,bytes);}if(bytes)have++;
+    const now='Getting the recording from Drive · '+have+' of '+chunks.length;if(now!==arriving&&have<chunks.length){arriving=now;render();}if(!bytes)break;}
+   if(have<chunks.length){arriving='The rest of the recording is still on its way to Drive.';adoptAgain=Date.now()+30000;render();return;}
+   arriving='';if(!disposed&&fromWeb({...s,...get(RECORDINGS,s.id),id:s.id}))await transcribe(s.id,selector.preferred);
+  })().catch(()=>{adoptAgain=Date.now()+60000;arriving='The recording could not be read from Drive yet.';if(!disposed)render();}).finally(()=>{adopting=null;});
  }
  function scheduleAutomatic(){
-  if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;
+  if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;adoptWebMeetings();
   autoTimer=setTimeout(()=>{autoTimer=null;if(ctx.createProcessingJournal){void (async()=>{for(const session of sessionList().filter(s=>finalizedMeetingEligible(s)&&s.processing?.origin===installation&&['queued','running'].includes(s.processing.state)&&!get(DELETED,s.id)&&!isMeetingProcessing(scope,s.id))){try{await assert(true);const journal=await ctx.createProcessingJournal(session.id);await enqueueMeetingProcessing(journal);}catch(e){report(e);}}})();}},600);
  }
  // Three stages, one line. The fill eases between updates so it never jumps.
@@ -249,14 +264,15 @@ export async function mount(root,ctx){
    else if(active.engine==='native-file-import')bar.append(button('Cancel',()=>act(async()=>{await stopNativeMeetingImport(scope,active.id);}),{disabled:busy}));
    else bar.append(active.state==='paused'?button('Resume',()=>act(()=>control('resume')),{disabled:busy||!editable}):button('Pause',()=>act(()=>control('pause')),{disabled:busy||!editable}),button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));
   }else if(captureAllowed&&editable){
-   if(!aiStatus.ready){
-    if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+((aiStatus.requiredBytes+(reader&&!reader.ready?reader.bytes:0))/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
+   if(!aiStatus.ready&&ai&&aiStatus.available){
+    const s=ai.state.speech;bar.append(el('span',speechText(s),'muted meeting-speech'));if(speechCanStart(s))bar.append(button(s.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},{primary:true}));
+   }else if(!aiStatus.ready){
+    if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+(aiStatus.requiredBytes/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted'));
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
     const more=finished().length>0;bar.append(button(more?'● Resume':'● Record',()=>act(()=>start('in-person',sync)),{disabled:busy||!capture.available,primary:true}));
     if(online.supported)bar.append(button(more?'Resume online meeting':'Record online meeting',()=>act(async()=>{let prepared;try{prepared=await selectOnlineRecording({signal,microphone:true});await start('online',sync,prepared);}catch(e){prepared?.stop?.();throw e;}}),{disabled:busy}));
     const file=el('input');file.type='file';file.accept='audio/*,.m4a,.wav,.ogg,.webm,.mp3';file.hidden=true;file.onchange=()=>{const chosen=file.files?.[0];file.value='';if(chosen)void act(()=>importAudio(chosen));};
-    if(reader&&!reader.ready)bar.append(button('Read my handwriting · '+Math.round(reader.bytes/1e6)+' MB, once',()=>act(installReader),{disabled:busy}));
     bar.append(file,button('Import audio',()=>nativeImport.available?void act(importNativeAudio):appleAudioImport?void act(()=>importAudio(null)):file.click(),{disabled:busy}));
    }
   }
@@ -269,12 +285,15 @@ export async function mount(root,ctx){
   row.append(el('span',new Date(parts[0].startedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' · '+fmt(parts.reduce((n,s)=>n+(s.elapsedMs||0),0)),'muted'));
   if(audio.length){
    row.append(button('▶ Play',()=>void play(row).catch(report)));
-   if(ctx.canWrite()&&ctx.embedded!==true)row.append(button('Delete audio',()=>{if(globalThis.confirm('Delete this meeting’s audio everywhere? The transcript and summary stay.'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy}));
+   if(ctx.canWrite()&&ctx.embedded!==true)row.append(button('Delete audio',()=>{if(globalThis.confirm('Delete the audio for good?'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy}));
    const retry=audio.filter(s=>!isMeetingProcessing(scope,s.id)&&(!s.processing||s.processing.state==='failed'||s.processing.state==='complete'&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length||s.state==='interrupted'&&s.processing.state!=='complete'&&!s.processing.partialAccepted));
+   // A meeting recorded on a phone that cannot summarise: this device can, from the same transcript.
+   const last=audio.at(-1);if(!retry.length&&last&&writes()&&last.processing?.state==='complete'&&!get(SUMMARY,last.id)&&sortedRecords(records,TRANSCRIPT_BLOCKS,last.id).length&&!isMeetingProcessing(scope,last.id))retry.push(last);
    // A summary written by an earlier version can be written again from the same transcript.
-   const latest=audio.filter(s=>get(SUMMARY,s.id)?.schema>=2).sort((a,b)=>get(SUMMARY,b.id).generatedAt-get(SUMMARY,a.id).generatedAt)[0];if(!retry.length&&latest&&get(SUMMARY,latest.id).schema<SUMMARY_SCHEMA&&!isMeetingProcessing(scope,latest.id)&&aiStatus.ready&&ctx.canWrite())row.append(button('Update summary',()=>act(()=>transcribe(latest.id,selector.preferred)),{disabled:busy}));
+   const latest=audio.filter(s=>get(SUMMARY,s.id)?.schema>=2).sort((a,b)=>get(SUMMARY,b.id).generatedAt-get(SUMMARY,a.id).generatedAt)[0];if(!retry.length&&latest&&get(SUMMARY,latest.id).schema<SUMMARY_SCHEMA&&!isMeetingProcessing(scope,latest.id)&&aiStatus.ready&&writes()&&ctx.canWrite())row.append(button('Update summary',()=>act(()=>transcribe(latest.id,selector.preferred)),{disabled:busy}));
    if(retry.length&&aiStatus.ready&&ctx.canWrite())row.append(button('Create notes',()=>act(async()=>{for(const s of retry)await transcribe(s.id,selector.preferred);}),{disabled:busy}));
   }
+  if(arriving&&parts.some(fromWeb))row.append(el('span',arriving,'muted'));
   for(const s of parts)if(problem(s)||s.reason)row.append(el('span',problem(s)||s.reason,'muted'));
   return row;
  }
@@ -282,11 +301,21 @@ export async function mount(root,ctx){
  function transcriptLines(){const out=[];let at=0;for(const x of finished()){for(const b of sortedRecords(records,TRANSCRIPT_BLOCKS,x.id))out.push({atMs:at+b.startMs,text:b.text});at+=x.elapsedMs||0;}return out;}
  async function copyTranscript(){
   const lines=transcriptLines(),info=get(MEETING_INFO,HEADER)||{},read=info.read||{};
-  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Transcript copied. Paste it into Claude, copy the answer, then click Paste summary.';
+  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, instructions included.';
  }
+ // A device that records and transcribes but does not summarise says so in one line.
+ const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{const box=el('div',null,'meeting-help muted'),state=aiStatus.textState,s=ai?.state;
+  if(state==='checking'){box.append(el('p','Checking…'));return box;}
+  if(state==='download'&&s){
+   if(s.progress)box.append(el('p','Downloading Gemma 4 · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%. You can record meanwhile.'));
+   else box.append(button('Download Gemma 4 · '+sizeText(s.remaining||s.bytes),()=>{void ai.download().catch(report);},{primary:true,disabled:busy}));
+   if(s.problem)box.append(el('p',s.problem));return box;
+  }
+  box.append(el('p',(state==='off'?'Local AI is off on this device.':aiStatus.textReason)+' Use Copy transcript for ChatGPT or Claude.'));
+  if(transcriptLines().length)box.append(button('Copy transcript',()=>void act(copyTranscript,{rendered:false}),{primary:true}));return box;};
  async function pasteSummary(){
   let text=await readClipboard();if(text===null){const box=el('textarea');box.rows=8;box.placeholder='Paste the summary here';box.setAttribute('aria-label','Summary to paste');text=await askPerson('Paste the summary',[box],[['Cancel',()=>null],['Use it',()=>box.value,true]]);if(text===null)return;}
-  if(!text.trim()){status.textContent='Nothing is copied yet. Copy the summary first, then click Paste summary.';return;}
+  if(!text.trim()){status.textContent='Copy the summary first.';return;}
   const target=finished()[finished().length-1],lines=transcriptLines(),transcript=lines.map(l=>l.text).join(' '),info=get(MEETING_INFO,HEADER)||{};if(!target)return;let doubt=suspicion(text,{transcript,title:info.title||''});
   const work=async generate=>{
    if(doubt&&generate&&/about this meeting/.test(doubt)&&!await modelDoubts(text,transcript,generate))doubt=null;
@@ -294,16 +323,16 @@ export async function mount(root,ctx){
    return filePasted(text,{generate,progress:p=>{status.textContent='Sorting the summary… '+(p.completed+1)+' of '+p.total;}});
   };
   // The local model is only opened when headings alone cannot settle it.
-  const needsModel=aiStatus.ready&&(/about this meeting/.test(doubt||'')||!/^\W*(key points|action items|open questions)\b/im.test(text));if(needsModel)status.textContent='Reading the summary…';
+  const needsModel=aiStatus.ready&&writes()&&(/about this meeting/.test(doubt||'')||!/^\W*(key points|action items|open questions)\b/im.test(text));if(needsModel)status.textContent='Reading the summary…';
   const lists=needsModel?await withMeetingText({signal},work).catch(e=>{if(signal?.aborted)throw e;return work(null);}):await work(null);if(!lists){status.textContent='';return;}
   if(!lists.keyPoints.length&&!lists.actions.length&&!lists.questions.length){status.textContent='No points were found in that text.';return;}
   await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,...lists});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
  }
  function renderSummary(){
   // The newest summary covers every part of the meeting.
-  const all=finished().map(s=>get(SUMMARY,s.id)).filter(x=>x?.schema>=2).sort((a,b)=>b.generatedAt-a.generatedAt).slice(0,1),paste=finished().length&&ctx.canWrite()?[button('Paste summary',()=>void act(pasteSummary),{disabled:busy})]:[];if(paste[0])paste[0].title='Fill these lists from a summary you copied, for example from Claude';
+  const all=finished().map(s=>get(SUMMARY,s.id)).filter(x=>x?.schema>=2).sort((a,b)=>b.generatedAt-a.generatedAt).slice(0,1),paste=finished().length&&ctx.canWrite()?[button('Paste summary',()=>void act(pasteSummary),{disabled:busy})]:[];if(paste[0])paste[0].title='Fill these lists from a summary you copied, for example from ChatGPT or Claude';
   const d=detail('Summary',true,...paste);
-  if(!all.length){d.append(el('p',sessionList().length?'The summary appears here when your notes are ready.':'Record a meeting to get a summary.','muted'));return d;}
+  if(!all.length){d.append(aiStatus.available&&!writes()?summaryHelp():el('p',sessionList().length?'The summary appears here when your notes are ready.':'Record a meeting to get a summary.','muted'));return d;}
   if(all.some(x=>x.partialAudio))d.append(el('p','Part of this recording is missing.','muted'));
   for(const [title,key,empty] of [['Key points','keyPoints','None.'],['Action items','actions','No action items.'],['Open questions','questions','No open questions.']]){
    const rows=all.flatMap(x=>x[key]||[]);d.append(el('h4',title));
@@ -313,7 +342,7 @@ export async function mount(root,ctx){
   return d;
  }
  function renderTranscript(){
-  const sessions=finished().map(s=>({s,blocks:sortedRecords(records,TRANSCRIPT_BLOCKS,s.id)})).filter(x=>x.blocks.length),copy=sessions.length?[button('Copy transcript',()=>void act(copyTranscript,{rendered:false}))]:[];if(copy[0])copy[0].title='Copy it with a short request, ready to paste into Claude';
+  const sessions=finished().map(s=>({s,blocks:sortedRecords(records,TRANSCRIPT_BLOCKS,s.id)})).filter(x=>x.blocks.length),copy=sessions.length?[button('Copy transcript',()=>void act(copyTranscript,{rendered:false}))]:[];if(copy[0])copy[0].title='Copy it with the instructions, ready to paste into ChatGPT or Claude';
   const d=detail('Transcript',false,...copy);
   if(!sessions.length){d.append(el('p',sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.','muted'));return d;}
   const text=el('div',null,'meeting-transcript'),offset=new Map();let elapsed=0;for(const s of finished()){offset.set(s.id,elapsed);elapsed+=s.elapsedMs||0;}
@@ -343,9 +372,12 @@ export async function mount(root,ctx){
  window.addEventListener('som-meeting-processing',processingEvent);const stopChanges=ctx.subscribeChanges?.(()=>{records=structuredClone(ctx.records||records);header.sync();render();});
  if(sessionList().some(s=>['queued','running'].includes(s.processing?.state)&&s.processing.origin===installation&&!activeState(s.state)))progress={stage:0,fraction:.02};
  render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();},1800);
+ // Models come and go beside sign-in while this meeting is open.
+ let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void follow(getMeetingAIStatus({signal}));},follow=p=>p.then(next=>{if(disposed)return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);
+ if(ai){seenAI=markAI();if(aiStatus===CHECKING)void follow(fullStatus);}const stopAI=ai?.onChange(onAI);
  const offlineSync=()=>{if(!disposed&&ctx.embedded!==true){for(const s of sessionList())if(s.syncAudio&&!activeState(s.state)){if(get(DELETED,s.id))void trackStorage(()=>audioCloud(s.id,true).then(({cloud})=>cloud.eraseRemote(s.id))).catch(report);else void syncAudio(s.id);}}};
  window.addEventListener('online',offlineSync);if(navigator.onLine)void offlineSync();
- const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();
+ const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();stopAI?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();
   if(active?.docId===ctx.doc.id&&active.id===selected){const journal=active.journal;if(journal&&markers.length){while(markers.length){const batch=markers.splice(0,20),first=batch[0];void journal.putInk(uid(),{recordingId:first.recordingId,startMs:first.atMs,markers:batch}).catch(()=>{});}}if(!journal&&!capture.native)void stopActive(active.scope,selected).catch(()=>{});}
   records={};markers=[];root.replaceChildren();
  };signal?.addEventListener('abort',cleanup,{once:true});return cleanup;

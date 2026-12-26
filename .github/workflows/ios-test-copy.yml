@@ -1,0 +1,47 @@
+# The test copy people put on their own iPhone with a free Apple account still builds.
+# Signing and installing need their Mac, so this stops before both.
+name: iPhone test copy
+on:
+  pull_request:
+    paths: ["scripts/install-on-iphone.sh", "scripts/ios-test-project.py", "ios/App/App.xcodeproj/**", "ios/App/App/*.plist", "ios/App/App/*.entitlements", ".github/workflows/ios-test-copy.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-test-copy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ios/App/NativeWhisper-SPM/whisper.xcframework
+            ios/App/NativeWhisper-SPM/.source-receipt
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh') }}
+      - run: bash scripts/install-on-iphone.sh --unsigned
+      - name: It has its own IDs, and the real project is untouched
+        run: |
+          app=ios/App/DerivedData/test-copy/Build/Products/Release-iphoneos/App.app
+          python3 - "$app" <<'PY'
+          import pathlib,plistlib,sys
+          app=pathlib.Path(sys.argv[1]);own=plistlib.loads((app/'Info.plist').read_bytes());status=plistlib.loads(next((app/'PlugIns').glob('*.appex/Info.plist')).read_bytes())
+          assert own['CFBundleIdentifier']=='co.societyofmind.notebooks.test' and own['CFBundleDisplayName']=='Notebooks Test',own
+          assert status['CFBundleIdentifier']=='co.societyofmind.notebooks.test.meeting-status',status
+          assert status['CFBundleVersion']==own['CFBundleVersion'],(status['CFBundleVersion'],own['CFBundleVersion'])
+          PY
+          git diff --exit-code
+      # With no Apple account and no iPhone, it has to say what is missing.
+      - name: It says what is missing
+        run: |
+          if bash scripts/install-on-iphone.sh > /tmp/said 2>&1; then cat /tmp/said; exit 1; fi
+          cat /tmp/said; grep -q 'No Apple account is in Xcode yet' /tmp/said
+          if NOTEBOOKS_TEAM=ABCDE12345 bash scripts/install-on-iphone.sh > /tmp/said 2>&1; then cat /tmp/said; exit 1; fi
+          cat /tmp/said; grep -q 'No iPhone or iPad' /tmp/said

@@ -3,7 +3,7 @@
 // 5563e37f29a36f7b85a5ab32d4974ade1030eb04a26887001e171ff5f80a7d30.
 // This is a policy, not a language classifier: only genuine model posterior
 // and exact local VAD probabilities may pass. No translation, no model hints,
-// no Qwen rewrite, no visible uncertainty badges. Raw source audio untouched.
+// no rewriting by a text model, no visible uncertainty badges. Raw source audio untouched.
 const RATE=16000,FRAME=512,PROBE=8*RATE,OVERLAP=1280,MAX=30*RATE;
 const finiteProbability=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
 const lang=x=>typeof x==='string'&&/^[a-z]{2,3}$/.test(x);

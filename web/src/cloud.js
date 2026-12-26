@@ -71,6 +71,48 @@ function base64url(bytes){let s='';for(let i=0;i<bytes.length;i+=16384)s+=String
 function decode64url(value){const s=value.replace(/-/g,'+').replace(/_/g,'/');return Uint8Array.from(atob(s.padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));}
 export async function sha256(bytes){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function random64(){return base64url(crypto.getRandomValues(new Uint8Array(32)));}
+// In Drive people see their own names: Notebooks/<their folders>/<title>, and Annotations/ for marks on
+// PDFs and everything else the app keeps. What a file really is stands in tags only the app reads, so
+// a name can change without anything being lost. Files without a tag carry it in their name (wk1-…).
+const FILE_TAG='somFile',FOLDER_TAG='somFolder',NOTEBOOKS='notebooks',ANNOTATIONS='annotations',FOLDER='application/vnd.google-apps.folder';
+const TREE_NAMES={[NOTEBOOKS]:'Notebooks',[ANNOTATIONS]:'Annotations'},listFields='id,name,size,shared,ownedByMe,parents,appProperties';
+export function identityOf(f){
+ const tag=f.appProperties;if(tag?.[FILE_TAG]!=='1')return parsePhysicalName(f.name||'');
+ try{validatedPath(tag.somPath);return /^[a-f0-9]{64}$/.test(tag.somHash||'')?{path:tag.somPath,hash:tag.somHash}:null;}catch{return null;}
+}
+const tagsFor=(path,hash)=>({[FILE_TAG]:'1',somPath:path,somHash:hash});
+export const driveName=(title,ending)=>(String(title||'').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,150)||'Untitled')+ending;
+// One look at the folders for each round of changes; made when first needed.
+const trees=new Map();
+async function driveTree(c,fresh=false){
+ const root=c.folderId||await verifyPrivateRoot(c),kept=trees.get(c.accountId);if(!fresh&&kept?.root===root&&Date.now()-kept.at<120000)return kept;
+ const byKey=new Map(),tree={root,byKey,at:Date.now()};
+ for(const f of (await googleList(c,`trashed = false and mimeType = '${FOLDER}' and appProperties has { key='${FOLDER_TAG}' and value='1' }`,'id,name,parents,ownedByMe,shared,appProperties')).sort((a,b)=>a.id<b.id?-1:1)){const key=f.appProperties?.somKey;if(!key||!f.ownedByMe||byKey.has(key))continue;byKey.set(key,{id:f.id,name:f.name,parent:f.parents?.[0]});}
+ trees.set(c.accountId,tree);return tree;
+}
+const making=new Map();
+async function driveFolder(c,key,name){
+ const tree=await driveTree(c),parent=TREE_NAMES[key]?tree.root:await driveFolder(c,NOTEBOOKS),want=TREE_NAMES[key]||driveName(name,''),old=tree.byKey.get(key);
+ if(old){if(old.name!==want||old.parent!==parent){await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(old.id)}`,{fields:'id',...(old.parent!==parent?{addParents:parent,removeParents:old.parent}:{})}),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:want})});old.name=want;old.parent=parent;}return old.id;}
+ const lock=c.accountId+'|'+key;if(!making.has(lock))making.set(lock,(async()=>{const f=await jsonApi(c,`${GOOGLE}/files?fields=id,name`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:want,mimeType:FOLDER,parents:[parent],appProperties:{[FOLDER_TAG]:'1',somKey:key}})});if(!f?.id)throw Error('Drive folder could not be made. Will retry.');tree.byKey.set(key,{id:f.id,name:want,parent});return f.id;})().finally(()=>making.delete(lock)));
+ return making.get(lock);
+}
+/** place: {name, folder: 'notebooks' | 'annotations' | {id,name}} */
+const folderOf=(c,place)=>typeof place?.folder==='object'?driveFolder(c,'folder-'+place.folder.id,place.folder.name):driveFolder(c,place?.folder||ANNOTATIONS);
+/** Gives every file its name and folder. entries come from listPrivate; places says where each belongs. */
+export async function arrangePrivate(provider,entries,placeOf,options={}){
+ if(assertProvider(provider)!=='google')return {moved:0};
+ return withConnection(provider,async c=>{
+  const root=await verifyPrivateRoot(c);await driveTree(c,true);let moved=0,next=0,failed=null;const jobs=[];
+  for(const e of entries){const place=placeOf(e.path),parent=await folderOf(c,place),name=place?.name||(e.tagged?e.name:physicalName(e.path,e.hash));for(const id of [e.id,...(e.alternateIds||[])])if(e.parent!==parent||e.name!==name||place&&!e.tagged)jobs.push([e,id,parent,name,place]);}
+  await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{while(next<jobs.length&&!failed){const [e,id,parent,name,place]=jobs[next++],r=await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(id)}`,{fields:'id',...(e.parent!==parent?{addParents:parent,...(e.parent?{removeParents:e.parent}:{})}:{})}),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,...(place&&!e.tagged?{appProperties:tagsFor(e.path,e.hash)}:{})})},true);if(!r.ok&&r.status!==404)failed=await errorResponse(r);else{moved++;Object.assign(e,{parent,name,tagged:e.tagged||!!place});}}}));
+  if(failed)throw failed;
+  // The folder's first name said nothing to the person who finds it in their Drive.
+  const f=await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(root)}`,{fields:'id,name'}));if(f.name===OLD_ROOT_NAME)await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(root)}`,{fields:'id'}),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:config.googleFolderName})});
+  return {moved};
+ },options);
+}
+const OLD_ROOT_NAME='Workspace private files';
 export async function makePkce(){const verifier=random64();return {verifier,challenge:base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(verifier)))),state:random64()};}
 export function verifyCallback(value,redirectUri,state){let actual,expected;try{actual=new URL(value);expected=new URL(redirectUri);}catch{throw Error('Invalid OAuth response');}
   if(actual.protocol!==expected.protocol||actual.host!==expected.host||actual.pathname!==expected.pathname||actual.username||actual.password||actual.hash)throw Error('Unexpected OAuth redirect');
@@ -130,11 +172,11 @@ function mapMicrosoft(f){return {id:f.id,name:f.name,isFolder:!!f.folder,mimeTyp
 export async function listFiles(provider,folderId=null,options={}){return withConnection(provider,async c=>{const selectedRoot=c.mode==='selected'&&c.provider==='microsoft'?await verifyPrivateRoot(c):null;const id=folderId||(selectedRoot||(c.mode==='selected'?await verifyPrivateRoot(c):'root'));if(selectedRoot&&folderId&&folderId!==selectedRoot){throw Error('Selected mode only browses the app folder. Use Files picker for other folders.');}if(c.provider==='google'){let files=await googleList(c,`trashed = false and '${escGoogle(id)}' in parents`);return files.map(mapGoogle);}return (await graphList(c,mkurl(id==='root'?`${GRAPH}/me/drive/root/children`:`${GRAPH}/me/drive/items/${idPart(id)}/children`,{'$select':mFields,'$top':200}))).map(mapMicrosoft);},options);}
 async function fetchUnsigned(url,maxBytes=config.maxCloudFileBytes,options={}){abortIfNeeded(options.signal);const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('Unsafe cloud download URL');let r;let target=u;for(let step=0;step<4;step++){r=await getFetch()(target.href,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'manual',responseType:'arraybuffer',signal:options.signal});if(![301,302,303,307,308].includes(r.status))break;const location=r.headers.get('location');if(!location)throw Error('Missing cloud download redirect');target=new URL(location,target);if(target.protocol!=='https:'||target.username||target.password||target.port)throw Error('Unsafe cloud download redirect');}if(!r.ok)throw await errorResponse(r);return checkedBytes(r,maxBytes,options);}
 async function checkedBytes(r,maxBytes,{signal,onProgress}={}){abortIfNeeded(signal);let len=Number(r.headers?.get?.('content-length')||0);if(len>maxBytes)throw Error('Cloud file exceeds size limit');if(r.body?.getReader){const reader=r.body.getReader();let chunks=[],total=0;try{while(true){abortIfNeeded(signal);let {done,value}=await reader.read();if(done)break;total+=value.length;if(total>maxBytes){await reader.cancel();throw Error('Cloud file exceeds size limit');}chunks.push(value);onProgress?.({phase:"download",loaded:total,total:len});}}finally{if(signal?.aborted)await reader.cancel().catch(()=>{});reader.releaseLock();}let out=new Uint8Array(total),offset=0;for(let c of chunks){out.set(c,offset);offset+=c.length;}return out;}let bytes=new Uint8Array(await r.arrayBuffer());abortIfNeeded(signal);onProgress?.({phase:"download",loaded:bytes.length,total:bytes.length});if(bytes.length>maxBytes)throw Error('Cloud file exceeds size limit');return bytes;}
-async function downloadFrom(c,id,privateRoot=null,options={}){abortIfNeeded(options.signal);if(c.provider==='google'){let f=await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(id)}`,{fields:'id,size,mimeType,trashed,parents,ownedByMe,shared'}));if(privateRoot&&(!f.parents?.includes(privateRoot)||!f.ownedByMe||f.shared))throw Error('Private cloud file is outside the verified folder or shared');if(f.trashed||f.mimeType?.startsWith('application/vnd.google-apps.')||Number(f.size||0)>config.maxCloudFileBytes)throw Error('File unavailable or unsupported');return checkedBytes(await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(id)}`,{alt:'media'}),{responseType:'arraybuffer',signal:options.signal}),config.maxCloudFileBytes,options);}
+async function downloadFrom(c,id,privateRoot=null,options={}){abortIfNeeded(options.signal);if(c.provider==='google'){let f=await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(id)}`,{fields:'id,name,size,mimeType,trashed,parents,ownedByMe,shared,appProperties'}));if(privateRoot&&(!identityOf(f)||!f.ownedByMe||f.shared&&f.appProperties?.[FILE_TAG]!=='1'))throw Error('Private cloud file is outside the verified folder or shared');if(f.trashed||f.mimeType?.startsWith('application/vnd.google-apps.')||Number(f.size||0)>config.maxCloudFileBytes)throw Error('File unavailable or unsupported');return checkedBytes(await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(id)}`,{alt:'media'}),{responseType:'arraybuffer',signal:options.signal}),config.maxCloudFileBytes,options);}
   let f=await jsonApi(c,mkurl(`${GRAPH}/me/drive/items/${idPart(id)}`,{'$select':'id,size,file,parentReference,shared,@microsoft.graph.downloadUrl'}));if(privateRoot&&(f.parentReference?.id!==privateRoot||f.shared))throw Error('Private cloud file is outside the verified folder or shared');if(!f.file||Number(f.size||0)>config.maxCloudFileBytes||!f['@microsoft.graph.downloadUrl'])throw Error('File unavailable or unsupported');return fetchUnsigned(f['@microsoft.graph.downloadUrl'],config.maxCloudFileBytes,options);
 }
 export async function download(provider,id,options={}){return withConnection(provider,async c=>downloadFrom(c,id,c.provider==='microsoft'&&c.mode==='selected'?await verifyPrivateRoot(c):null,options),options);}
-async function privateEntries(c,prefix=''){const root=await verifyPrivateRoot(c);const prefixBytes=encoder.encode(prefix);const encodedPrefix=base64url(prefixBytes.subarray(0,prefixBytes.length-prefixBytes.length%3));const filter=encodedPrefix?` and name contains 'wk1-${escGoogle(encodedPrefix)}'`:' and name contains \'wk1-\'';let files=c.provider==='google'?await googleList(c,`trashed = false and '${escGoogle(root)}' in parents${filter}`,'id,name,size,shared,ownedByMe'):await graphList(c,mkurl(`${GRAPH}/me/drive/items/${idPart(root)}/children`,{'$select':'id,name,size,file,folder,shared','$top':200}));let out=new Map();for(let f of files){let p=parsePhysicalName(f.name);if(!p||!p.path.startsWith(prefix))continue;if(f.shared||(c.provider==='google'&&!f.ownedByMe))throw Error('A private workspace file has been shared or is not owned by you. Sync stopped.');let old=out.get(p.path);if(old&&old.hash!==p.hash)throw Error(`Conflicting immutable cloud files: ${p.path}`);const candidate={...p,id:f.id,size:Number(f.size||0)};
+async function privateEntries(c,prefix=''){const root=await verifyPrivateRoot(c);const prefixBytes=encoder.encode(prefix);const encodedPrefix=base64url(prefixBytes.subarray(0,prefixBytes.length-prefixBytes.length%3));const filter=encodedPrefix?` and name contains 'wk1-${escGoogle(encodedPrefix)}'`:' and name contains \'wk1-\'';const tagged=['n/','p/'].some(x=>x.startsWith(prefix)||prefix.startsWith(x)),own=filter.replace(' and ','');let files=c.provider==='google'?await googleList(c,`trashed = false and ${tagged?`(${own} or appProperties has { key='${FILE_TAG}' and value='1' })`:own}`,listFields):await graphList(c,mkurl(`${GRAPH}/me/drive/items/${idPart(root)}/children`,{'$select':'id,name,size,file,folder,shared','$top':200}));let out=new Map();for(let f of files){let p=c.provider==='google'?identityOf(f):parsePhysicalName(f.name);if(!p||!p.path.startsWith(prefix))continue;/* a notebook or PDF someone chose to share in Drive stays theirs and keeps syncing */if(f.shared&&f.appProperties?.[FILE_TAG]!=='1'||(c.provider==='google'&&!f.ownedByMe))throw Error('A private workspace file has been shared or is not owned by you. Sync stopped.');let old=out.get(p.path);if(old&&old.hash!==p.hash)throw Error(`Conflicting immutable cloud files: ${p.path}`);const candidate={...p,id:f.id,size:Number(f.size||0),...(c.provider==='google'?{name:f.name,parent:f.parents?.[0]||null,tagged:f.appProperties?.[FILE_TAG]==='1'}:{})};
  if(!old)out.set(p.path,candidate);
  else if(c.provider==='google'&&/^p\/pdf-[a-f0-9]{40}\/[a-f0-9]{64}\.pdf$/.test(p.path)){
   if(old.size!==candidate.size)throw Error('Conflicting duplicate private PDF sizes; check your private Drive files');
@@ -143,8 +185,8 @@ async function privateEntries(c,prefix=''){const root=await verifyPrivateRoot(c)
   out.set(p.path,{...old,id:ids[0],alternateIds:ids.slice(1)});
  }}return [...out.values()].sort((a,b)=>a.path.localeCompare(b.path));}
 export async function listPrivate(provider,prefix='',options={}){if(typeof prefix!=='string')throw Error('Invalid cloud path prefix');return withConnection(provider,c=>privateEntries(c,prefix),options);}
-async function googleResumable(c,root,name,bytes){
- const init=await rawApi(c,mkurl(`${UPLOAD}/files`,{uploadType:'resumable',fields:'id,name,size,shared,ownedByMe'}),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(bytes.length)},body:JSON.stringify({name,parents:[root],mimeType:'application/octet-stream'})});
+async function googleResumable(c,root,name,bytes,appProperties){
+ const init=await rawApi(c,mkurl(`${UPLOAD}/files`,{uploadType:'resumable',fields:'id,name,size,shared,ownedByMe'}),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(bytes.length)},body:JSON.stringify({name,parents:[root],mimeType:'application/octet-stream',...(appProperties?{appProperties}:{})})});
  const session=init.headers.get('location');if(!session)throw Error('Drive did not return an upload session');trustedUrl(session,'google');
  const partSize=256*1024*12;let start=0,stalled=0;
  while(start<bytes.length){let end=Math.min(start+partSize,bytes.length);let r=await rawApi(c,session,{method:'PUT',headers:{'Content-Type':'application/octet-stream','Content-Range':`bytes ${start}-${end-1}/${bytes.length}`},body:bytes.subarray(start,end)},true);
@@ -153,7 +195,7 @@ async function googleResumable(c,root,name,bytes){
   if(next<start||next>end||next>=bytes.length)throw Error('Invalid resumable Drive offset');if(next===start&&++stalled>2)throw Error('Drive upload stalled; local copy retained');if(next>start)stalled=0;start=next;
  }throw Error('Drive upload incomplete');
 }
-async function googleUpload(c,root,name,bytes){if(bytes.byteLength>5*1024*1024)return googleResumable(c,root,name,bytes);let boundary=`workspace_${random64()}`;const first=encoder.encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[root],mimeType:'application/octet-stream'})}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`);const end=encoder.encode(`\r\n--${boundary}--`);let body=new Blob([first,bytes,end]);const r=await rawApi(c,mkurl(`${UPLOAD}/files`,{uploadType:'multipart',fields:'id,name,size,shared,ownedByMe'}),{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});return r.json();}
+async function googleUpload(c,root,name,bytes,appProperties){if(bytes.byteLength>5*1024*1024)return googleResumable(c,root,name,bytes,appProperties);let boundary=`workspace_${random64()}`;const first=encoder.encode(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[root],mimeType:'application/octet-stream',...(appProperties?{appProperties}:{})})}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`);const end=encoder.encode(`\r\n--${boundary}--`);let body=new Blob([first,bytes,end]);const r=await rawApi(c,mkurl(`${UPLOAD}/files`,{uploadType:'multipart',fields:'id,name,size,shared,ownedByMe'}),{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});return r.json();}
 async function microsoftUpload(c,root,name,bytes){if(!bytes.length)throw Error('Cannot sync empty payload');const s=await jsonApi(c,`${GRAPH}/me/drive/items/${idPart(root)}:/${idPart(name)}:/createUploadSession`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({item:{'@microsoft.graph.conflictBehavior':'fail',name}})});let url=new URL(s.uploadUrl);if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error('Invalid OneDrive upload session');const partSize=320*1024*10;for(let start=0;start<bytes.length;start+=partSize){assertExternalContext(c);let end=Math.min(start+partSize,bytes.length);let r=await getFetch()(url.href,{method:'PUT',headers:{'Content-Type':'application/octet-stream','Content-Range':`bytes ${start}-${end-1}/${bytes.length}`},body:bytes.subarray(start,end),credentials:'omit',redirect:'error'});assertExternalContext(c);if(!r.ok)throw await errorResponse(r);if(r.status===200||r.status===201)return r.json();if(r.status!==202)throw Error('Unexpected upload response');}throw Error('OneDrive upload did not complete');}
 async function readVerifiedEntry(c,entry,options={}){
  abortIfNeeded(options.signal);
@@ -168,14 +210,34 @@ async function readVerifiedEntry(c,entry,options={}){
  if(mismatch)throw Error('Stored cloud file failed integrity check');
  throw Error('Private file unavailable');
 }
-export async function uploadPrivate(provider,path,bytes,options={}){validatedPath(path);bytes=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);if(!bytes.byteLength||bytes.byteLength>config.maxCloudFileBytes)throw Error('Cloud file exceeds size limit or is empty');const hash=await sha256(bytes),name=physicalName(path,hash);return withConnection(provider,async c=>{let existing=options.knownAbsent?null:(await privateEntries(c,path)).find(f=>f.path===path);if(existing){if(existing.hash!==hash)throw Error(`Immutable cloud path already contains different bytes: ${path}`);const verified=await readVerifiedEntry(c,existing);return {...existing,id:verified.id};}let root=options.knownAbsent?await verifyPrivateRoot(c):c.folderId;
-    try{const uploaded=c.provider==='google'?await googleUpload(c,root,name,bytes):await microsoftUpload(c,root,name,bytes);
-      if(uploaded?.id&&uploaded.name===name&&Number(uploaded.size)===bytes.length&&!uploaded.shared&&(c.provider!=='google'||uploaded.ownedByMe===true))return {path,hash,id:uploaded.id,size:bytes.length};
-    }catch(e){if(e.status!==409&&e.status!==412)throw e;}
+export async function uploadPrivate(provider,path,bytes,options={}){validatedPath(path);bytes=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);if(!bytes.byteLength||bytes.byteLength>config.maxCloudFileBytes)throw Error('Cloud file exceeds size limit or is empty');const hash=await sha256(bytes);let name=physicalName(path,hash);return withConnection(provider,async c=>{let existing=options.knownAbsent?null:(await privateEntries(c,path)).find(f=>f.path===path);if(existing){if(existing.hash!==hash)throw Error(`Immutable cloud path already contains different bytes: ${path}`);const verified=await readVerifiedEntry(c,existing);return {...existing,id:verified.id};}let root=options.knownAbsent?await verifyPrivateRoot(c):c.folderId;
+    const place=c.provider==='google'?options.place:null,parent=c.provider==='google'?await folderOf(c,place):root;if(place)name=place.name;
+    try{const uploaded=c.provider==='google'?await googleUpload(c,parent,name,bytes,place?tagsFor(path,hash):undefined):await microsoftUpload(c,root,name,bytes);
+      if(uploaded?.id&&uploaded.name===name&&Number(uploaded.size)===bytes.length&&(!uploaded.shared||place)&&(c.provider!=='google'||uploaded.ownedByMe===true))return {path,hash,id:uploaded.id,size:bytes.length,name,parent,tagged:!!place};
+    }catch(e){if(e.status===404)trees.delete(c.accountId);/* a folder was removed: look again next time */if(e.status!==409&&e.status!==412)throw e;}
     let match=(await privateEntries(c,path)).find(f=>f.path===path);if(!match||match.hash!==hash)throw Error('Cloud upload was not visible or conflicted; keep local changes and retry');return match;},options);}
 export async function readPrivate(provider,path,options={}){validatedPath(path);return withConnection(provider,async c=>{let f=options.entry;if(f){if(f.path!==path||typeof f.id!=='string'||!c.folderId||!/^[a-f0-9]{64}$/.test(f.hash))throw Error('Invalid cloud listing entry');}else f=(await privateEntries(c,path)).find(x=>x.path===path);if(!f)return null;return (await readVerifiedEntry(c,f,options)).bytes;},options);}
 // Destructive storage operation restricted to generated, session-owned meeting
 // audio records. No arbitrary file IDs, prefixes, notes, originals or metadata.
+/** The person takes back their agreement: only its own small records go, nothing else. */
+export async function deleteAgreement(provider){
+ if(assertProvider(provider)!=='google')throw Error('Not available');
+ return withConnection(provider,async c=>{for(let i=0;i<20;i++){const found=(await privateEntries(c,'accepted/')).filter(f=>/^accepted\/(terms|privacy)-[\w.-]+\.json$/.test(f.path));if(!found.length)return {ok:true};
+  for(const f of found){const r=await rawApi(c,`${GOOGLE}/files/${idPart(f.id)}`,{method:'DELETE'},true);if(r.status!==204&&r.status!==404)throw await errorResponse(r);}}throw Error('Try again.');});
+}
+// The small records a notebook file replaces. Only after Drive itself confirms the new file's
+// checksum: earlier notebook files go for good, the older small files go to Drive's Trash.
+export async function removePrivate(provider,{keep,replaced=[],small=[]},options={}){
+ if(assertProvider(provider)!=='google')throw Error('Not available');
+ if(!/^n\/[-\w]{1,80}\/[a-f0-9]{32}\.bin$/.test(keep?.path||'')||!keep.id||replaced.some(f=>!/^n\/[-\w]{1,80}\/[a-f0-9]{32}\.bin$/.test(f.path)||f.id===keep.id)||small.some(f=>!/^(?:m|i|f\/v1)\/[-\w]{1,80}\/[-\w./]+$/.test(f.path)))throw Error('Refused to remove a file that is not a notebook record');
+ return withConnection(provider,async c=>{
+  await verifyPrivateRoot(c);const f=await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(keep.id)}`,{fields:'id,name,size,trashed,parents,ownedByMe,shared,appProperties,sha256Checksum'})),is=identityOf(f);
+  if(is?.path!==keep.path||is.hash!==keep.hash||f.trashed||!f.ownedByMe||f.shared&&f.appProperties?.[FILE_TAG]!=='1'||(f.sha256Checksum?f.sha256Checksum!==keep.hash:await sha256((await readVerifiedEntry(c,keep)).bytes)!==keep.hash))throw Error('The new notebook file could not be confirmed. Nothing was removed.');
+  const jobs=[...replaced.map(x=>[x,{method:'DELETE'}]),...small.map(x=>[x,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'}])];let next=0,failed=null;
+  await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{while(next<jobs.length&&!failed){const [x,init]=jobs[next++],r=await rawApi(c,`${GOOGLE}/files/${idPart(x.id)}?fields=id`,init,true);if(!r.ok&&r.status!==404)failed=await errorResponse(r);}}));
+  if(failed)throw failed;return {removed:jobs.length};
+ },options);
+}
 export async function deletePrivateAudioSession(provider,{scope,id}={},options={}){
  if(!/^[a-f0-9]{64}$/.test(scope||'')||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id||'')||!options.accountId)throw Error('Invalid scoped audio deletion request');
  provider=assertProvider(provider);const expectedEpoch=epoch(provider),prefix='r/'+scope+'/'+id+'/',tombstonePath=prefix+'deleted.json';
@@ -184,12 +246,14 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
  return withConnection(provider,async c=>{
   const current=async()=>{if(epoch(provider)!==expectedEpoch||c.accountId!==options.accountId)throw Error('Cloud account changed; audio deletion stopped');assertExternalContext(c);};
   await current();const root=await verifyPrivateRoot(c);
+  // Recordings lie in Annotations, or straight in the app's folder from an earlier version. Nowhere else is touched.
+  const places=c.provider==='google'?[root,(await driveTree(c,true)).byKey.get(ANNOTATIONS)?.id].filter(Boolean):[root];
   const tomb=(await privateEntries(c,tombstonePath)).find(f=>f.path===tombstonePath);
   if(!tomb||tomb.hash!==digest||(await sha256((await readVerifiedEntry(c,tomb)).bytes))!==digest)throw Error('Audio deletion marker is missing or invalid');
   const inventory=async()=>{
    await current();
    // List every matching physical object, including same-hash duplicates, rather than collapsing them.
-   const rows=c.provider==='google'?await googleList(c,`trashed = false and '${escGoogle(root)}' in parents and name contains 'wk1-'`,'id,name,size,shared,ownedByMe,mimeType'):
+   const rows=c.provider==='google'?(await Promise.all(places.map(p=>googleList(c,`trashed = false and '${escGoogle(p)}' in parents and name contains 'wk1-'`,'id,name,size,shared,ownedByMe,mimeType')))).flat():
       await graphList(c,mkurl(`${GRAPH}/me/drive/items/${idPart(root)}/children`,{'$select':'id,name,size,file,folder,shared','$top':200}));
    return rows.filter(f=>pathPattern.test(parsePhysicalName(f.name)?.path||''));
   };
@@ -199,7 +263,7 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
     await current();const f=c.provider==='google'?await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(original.id)}`,{fields:'id,name,size,mimeType,trashed,parents,ownedByMe,shared'})):
       await jsonApi(c,mkurl(`${GRAPH}/me/drive/items/${idPart(original.id)}`,{'$select':'id,name,size,file,folder,parentReference,shared'}));
     if(f.id!==original.id||f.name!==original.name||!pathPattern.test(parsePhysicalName(f.name)?.path||'')||f.shared||
-       (c.provider==='google'?(!f.ownedByMe||f.trashed||!f.parents?.includes(root)||f.mimeType!=='application/octet-stream'):
+       (c.provider==='google'?(!f.ownedByMe||f.trashed||!f.parents?.some(p=>places.includes(p))||f.mimeType!=='application/octet-stream'):
        (!f.file||f.folder||f.parentReference?.id!==root)))throw Error('Refused to delete a file outside the exact private recording scope');
     await current();
     // Google DELETE is permanent. MS /permanentDelete is required rather than recycling.
@@ -215,4 +279,4 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
 }
 
 // Test seam only. It does not permit overriding runtime fetch or credential storage.
-export function configureCloudForTests(overrides){config=Object.freeze({...cloudConfig,...overrides});connectionCache.clear();inflight.clear();generation.clear();disconnecting.clear();}
+export function configureCloudForTests(overrides){config=Object.freeze({...cloudConfig,...overrides});connectionCache.clear();inflight.clear();trees.clear();generation.clear();disconnecting.clear();}

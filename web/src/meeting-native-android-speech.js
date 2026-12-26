@@ -2,13 +2,14 @@
 // helper. Native candidate capability is not installed/device runtime proof.
 import {mergeUtteranceSegments} from './meeting-language.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
+import {noteSpeechChip} from './speed-log.js';
 export const ANDROID_NATIVE_SPEECH_PACK='native-thewhisper-turbo-q5_0';
 export const ANDROID_NATIVE_MODEL_BYTES=574040862;
 export const ANDROID_NATIVE_MODEL_SHA='fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3';
 export const ANDROID_NATIVE_VAD_BYTES=885098;
 export const ANDROID_NATIVE_VAD_SHA='2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987';
 export const ANDROID_NATIVE_SPEECH_BYTES=ANDROID_NATIVE_MODEL_BYTES+ANDROID_NATIVE_VAD_BYTES;
-const ENGINE='thewhisper.cpp turbo q5_0',VAD_VERSION='6.2.0';
+const ENGINE='thewhisper.cpp turbo q5_0',VAD_VERSION='6.2.0',CHIPS=['native-cpu','native-gpu'];
 export const ANDROID_NATIVE_SPEECH_PACKS=Object.freeze({
  [ANDROID_NATIVE_SPEECH_PACK]:Object.freeze({label:'TheWhisper Turbo (on-device)',bytes:ANDROID_NATIVE_SPEECH_BYTES,modelBytes:ANDROID_NATIVE_MODEL_BYTES,sha256:ANDROID_NATIVE_MODEL_SHA,vadBytes:ANDROID_NATIVE_VAD_BYTES,vadVersion:VAD_VERSION,vadModelSHA256:ANDROID_NATIVE_VAD_SHA,engine:ENGINE})
 });
@@ -19,10 +20,10 @@ function readiness(p){if(!identity(p))throw Error('Unexpected native selected sp
  return {installed:ready,verified:ready,runtimeVerified:ready,vadVerified:ready,sustainedSwitchVerified:ready&&p.sustainedSwitchVerified===true,pack:ANDROID_NATIVE_SPEECH_PACK,vadVersion:VAD_VERSION,vadModelSHA256:ANDROID_NATIVE_VAD_SHA};}
 export async function androidNativeSpeechCapabilities(cap=globalThis.Capacitor){
  const plugin=nativePlugin(cap);if(!plugin)return {available:false};
- try{const p=await plugin.probe();if(p?.available!==true||p.runtimeCandidate!==true||!identity(p)||p.backend!=='native-cpu'||p.npu!==false||p.gpuVerified!==false||!Array.isArray(p.packs)||p.packs.length!==1)return {available:false};
+ try{const p=await plugin.probe();if(p?.available!==true||p.runtimeCandidate!==true||!identity(p)||!CHIPS.includes(p.backend)||p.npu!==false||p.gpuVerified!==(p.backend==='native-gpu')||!Array.isArray(p.packs)||p.packs.length!==1)return {available:false};
   const entry=p.packs[0];if(entry.id!==ANDROID_NATIVE_SPEECH_PACK||entry.bytes!==ANDROID_NATIVE_SPEECH_BYTES||entry.modelBytes!==ANDROID_NATIVE_MODEL_BYTES||entry.sha256!==ANDROID_NATIVE_MODEL_SHA)return {available:false};
   const ready=readiness(p).installed;
-  return {available:true,runtimeCandidate:true,runtimeVerified:ready,vadVerified:ready,vadVersion:VAD_VERSION,vadModelSHA256:ANDROID_NATIVE_VAD_SHA,packs:[ANDROID_NATIVE_SPEECH_PACK],vulkanCompiled:p.vulkanCompiled===true,npu:false,gpuVerified:false};
+  return {available:true,runtimeCandidate:true,runtimeVerified:ready,vadVerified:ready,vadVersion:VAD_VERSION,vadModelSHA256:ANDROID_NATIVE_VAD_SHA,packs:[ANDROID_NATIVE_SPEECH_PACK],vulkanCompiled:p.vulkanCompiled===true,npu:false,gpuVerified:p.gpuVerified};
  }catch{return {available:false};}
 }
 // A public system accelerator enumeration must never imply graph placement.
@@ -41,7 +42,7 @@ export function encodeSpeechPCM(samples){
 // overlapping fixed bounded windows, never a heuristic/VAD utterance cut.
 function *wholeWindows(samples){const maximum=30*16000,overlap=4480;for(let offset=0;offset<samples.length;){const end=Math.min(samples.length,offset+maximum);yield {offset,part:samples.subarray(offset,end)};if(end===samples.length)break;offset=end-overlap;}}
 function validateResult(r,duration){
- if(r?.pack!==ANDROID_NATIVE_SPEECH_PACK||r.engine!==ENGINE||r.backend!=='native-cpu'||r.vadVerified!==true||r.vadVersion!==VAD_VERSION||r.vadModelSHA256!==ANDROID_NATIVE_VAD_SHA||
+ if(r?.pack!==ANDROID_NATIVE_SPEECH_PACK||r.engine!==ENGINE||!CHIPS.includes(r.backend)||r.vadVerified!==true||r.vadVersion!==VAD_VERSION||r.vadModelSHA256!==ANDROID_NATIVE_VAD_SHA||
    !Number.isFinite(r.vadMax)||r.vadMax<0||r.vadMax>1||!Number.isInteger(r.vadSegments)||r.vadSegments<0||r.vadSegments>1000||typeof r.silence!=='boolean'||r.silence!==(r.vadSegments===0&&r.vadMax<.2)||!Array.isArray(r.segments)||r.segments.length>250||(r.silence&&r.segments.length))throw Error('Unverified selected speech/VAD result');
  const languageCode=/^[a-z]{2,3}$/.test(r.languageCode||'')?r.languageCode:undefined;
  const languageConfidence=Number.isFinite(r.languageConfidence)&&r.languageConfidence>=0&&r.languageConfidence<=1?r.languageConfidence:undefined;
@@ -63,7 +64,7 @@ function validateResult(r,duration){
  return {segments,languageCode,languageConfidence,probabilities:exactTimeline?probabilities:null,
   qualityAvailable:!!qualityAvailable,meanTokenPosterior:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.meanTokenPosterior:undefined,
   noSpeechProbability:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.noSpeechProbability:undefined,
-  repeatedTrigramRatio:qualityAvailable?r.repeatedTrigramRatio:undefined,tokenCount:qualityAvailable&&Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?r.tokenCount:undefined,silence:r.silence};
+  repeatedTrigramRatio:qualityAvailable?r.repeatedTrigramRatio:undefined,tokenCount:qualityAvailable&&Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?r.tokenCount:undefined,silence:r.silence,backend:r.backend};
 }
 export class NativeAndroidSpeech{
  constructor({signal,decodeMono,cap}={}){
@@ -80,11 +81,11 @@ export class NativeAndroidSpeech{
   }finally{clearTimeout(timer);this.reject=null;this.busy=false;}
  }
  assertPack(pack){if(pack!==ANDROID_NATIVE_SPEECH_PACK)throw Error('Only the selected TheWhisper model is supported');}
- async status(pack){this.assertPack(pack);const status=readiness(await this.request('status',pack,{}));this.installed=status.installed;this.switchVerified=status.sustainedSwitchVerified;return status;}
+ async status(pack){this.assertPack(pack);const row=await this.request('status',pack,{}),status=readiness(row);noteSpeechChip(row);this.installed=status.installed;this.switchVerified=status.sustainedSwitchVerified;return status;}
  async install(pack,progress){
   this.assertPack(pack);this.assert();let listener;
   try{listener=await this.plugin.addListener('modelProgress',p=>{if(!this.closed&&p?.session===this.session&&p.total===ANDROID_NATIVE_SPEECH_BYTES&&Number.isSafeInteger(p.loaded)&&p.loaded>=0&&p.loaded<=p.total)progress?.({loaded:p.loaded,total:p.total});});
-   this.assert();const status=readiness(await this.request('install',pack,{confirmed:true},3600000));
+   this.assert();const row=await this.request('install',pack,{confirmed:true},3600000),status=readiness(row);noteSpeechChip(row);
    if(!status.installed)throw Error('Exact speech/VAD runtime self-test did not pass');this.installed=true;this.switchVerified=status.sustainedSwitchVerified;return status;
   }finally{await listener?.remove?.().catch?.(()=>{});}
  }
@@ -93,8 +94,8 @@ export class NativeAndroidSpeech{
   if(!this.installed&&!(await this.status(pack)).installed)throw Error('Download and verify the selected speech/VAD pack first');
   const samples=await this.decodeMono(bytes);this.assert();
   if(!(samples instanceof Float32Array)||!samples.length||samples.length>16000*301)throw Error('Invalid bounded speech recording');
-  let all=[],silence=true;
-  const decodeWindow=async part=>{this.assert();const r=await this.request('transcribe',pack,{pcm16:encodeSpeechPCM(part),language:'auto'});return validateResult(r,part.length/16000);};
+  let all=[],silence=true,backend='native-cpu';
+  const decodeWindow=async part=>{this.assert();const r=await this.request('transcribe',pack,{pcm16:encodeSpeechPCM(part),language:'auto'});const v=validateResult(r,part.length/16000);backend=v.backend;return v;};
   const probeWindow=async part=>{
    this.assert();if(part.length!==8*16000||typeof this.plugin.probeLanguage!=='function')throw Error('Actual eight-second native language probe unavailable');
    const r=await this.request('probeLanguage',pack,{pcm16:encodeSpeechPCM(part)});
@@ -117,7 +118,7 @@ export class NativeAndroidSpeech{
     all=[...mergeUtteranceSegments(all.filter(s=>s.end>s.start),segs.filter(s=>s.end>s.start),offset/16000,part.length/16000),...oldZero,...zero].sort((a,b)=>a.start-b.start||a.end-b.end);
    }
   }
-  return {segments:all,engine:ENGINE,silence,backend:'native-cpu',vadVerified:true};
+  return {segments:all,engine:ENGINE,silence,backend,vadVerified:true};
  }
  resetSpeakers(){this.assert();return Promise.resolve({ok:true});}
  stop(){

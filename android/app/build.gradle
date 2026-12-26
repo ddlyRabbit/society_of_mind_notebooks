@@ -22,18 +22,14 @@ if (!(nativeSpeech in ['off','cpu','vulkan'])) throw new GradleException('Invali
 def nativeSpeechSource = rootProject.file('speech-deps/whisper.cpp-96ec4d9823e9d0211944172da35f9f29134af990')
 if (nativeSpeech != 'off' && !new File(nativeSpeechSource,'include/whisper.h').isFile())
     throw new GradleException('Run scripts/prepare-android-speech.sh first')
-def speechVulkanArgs = []
-if (nativeSpeech == 'vulkan') {
-    def vkHeaders = findProperty('somSpeechVulkanHeaders')
-    def vkGlslc = findProperty('somSpeechVulkanGlslc')
-    def vkSpirv = findProperty('somSpeechSpirvConfig')
-    if (!vkHeaders || !file("${vkHeaders}/vulkan/vulkan.hpp").isFile() ||
-        !vkGlslc || !file(vkGlslc).isFile() || !vkSpirv || !file(vkSpirv).isDirectory())
-        throw new GradleException('Experimental Vulkan requires explicit host glslc, Vulkan C++ headers and SPIRV-Headers package config paths')
-    speechVulkanArgs = ["-DVulkan_INCLUDE_DIR=${file(vkHeaders).absolutePath}",
-                        "-DVulkan_GLSLC_EXECUTABLE=${file(vkGlslc).absolutePath}",
-                        "-DSPIRV-Headers_DIR=${file(vkSpirv).absolutePath}"]
-}
+// 'vulkan' is 'cpu' and, beside it, the same engine for the graphics chip. That library is
+// for real phones, so it is built for their processors only; the debug build of our tests
+// asks for x86_64, which a simulated phone has.
+def speechGpuAbis = (findProperty('somSpeechGpuAbis') ?: 'arm64-v8a').toString()
+def speechVulkanDeps = rootProject.file('speech-deps/vulkan')
+def speechGlslc = (System.getenv('PATH') ?: '').split(File.pathSeparator).collect { new File(it, 'glslc') }.find { it.canExecute() }
+if (nativeSpeech == 'vulkan' && (!new File(speechVulkanDeps, 'include/vulkan/vulkan.hpp').isFile() || speechGlslc == null))
+    throw new GradleException('Install glslc, spirv-headers and libvulkan-dev, then run scripts/prepare-android-speech.sh')
 android {
     if (nativeSpeech != 'off') {
         ndkVersion "28.2.13676358"
@@ -47,9 +43,8 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments "-DSOM_WHISPER_SOURCE=${nativeSpeechSource.absolutePath}",
-                              "-DSOM_SPEECH_VULKAN=${nativeSpeech == 'vulkan' ? 'ON' : 'OFF'}",
+                              "-DSOM_VULKAN_DEPS=${speechVulkanDeps.absolutePath}", "-DSOM_GLSLC=${speechGlslc ?: ''}",
                               '-DCMAKE_BUILD_TYPE=Release'
-                    arguments(*speechVulkanArgs)
                     abiFilters 'arm64-v8a', 'x86_64'
                 }
             }
@@ -98,6 +93,9 @@ android {
             signingConfig null // Direct APK uses its existing independent verified signer.
             matchingFallbacks = ['release']
         }
+    }
+    if (nativeSpeech == 'vulkan') buildTypes.configureEach { type ->
+        externalNativeBuild { cmake { arguments "-DSOM_SPEECH_GPU_ABIS=${type.name == 'debug' ? speechGpuAbis.replace(',', '|') : 'arm64-v8a'}" } }
     }
     sourceSets {
         if (nativeSpeech != 'off') main.assets.srcDir 'src/main/speechNotices'

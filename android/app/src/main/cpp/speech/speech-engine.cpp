@@ -74,11 +74,30 @@ TokenQuality confidence(whisper_context* c,int segment){
 }
 }
 bool gpu_compiled(){
-#ifdef SOM_SPEECH_VULKAN
+#if defined(SOM_SPEECH_VULKAN)||defined(SOM_SPEECH_METAL)
  return true;
 #else
  return false;
 #endif
+}
+// Where whisper's own list of graphics devices has the one to use, or -1. A
+// separate card is preferred to one that shares the processor's memory. The
+// model and its working space need about 1.1 GB.
+static int graphics_chip(std::string& name){
+ int index=0,best=-1;bool separate=false;
+ for(size_t i=0;i<ggml_backend_dev_count();i++){
+  auto* device=ggml_backend_dev_get(i);const auto type=ggml_backend_dev_type(device);
+  if(type!=GGML_BACKEND_DEVICE_TYPE_GPU&&type!=GGML_BACKEND_DEVICE_TYPE_IGPU)continue;
+  const int here=index++;size_t unused=0,total=0;ggml_backend_dev_memory(device,&unused,&total);
+  if(unused<(size_t(1100)<<20))continue;
+  const bool card=type==GGML_BACKEND_DEVICE_TYPE_GPU;
+  if(best<0||(card&&!separate)){best=here;separate=card;name=ggml_backend_dev_description(device);}
+ }
+ return best;
+}
+void Engine::require_gpu(){
+ if(!gpu_)throw std::runtime_error("This build has no graphics engine");
+ load_model();if(!gpu_)throw std::runtime_error("No graphics chip with room for the model");
 }
 Engine::Engine(const std::string& path,const std::string& vadPath,int threads,bool request_gpu)
  :threads_(std::clamp(threads,1,16)),gpu_(request_gpu&&gpu_compiled()),model_path_(path){
@@ -89,8 +108,8 @@ Engine::Engine(const std::string& path,const std::string& vadPath,int threads,bo
 }
 void Engine::load_model(){
  if(context_)return;if(cancelled())throw std::runtime_error("Native speech cancelled");
- if(gpu_){bool found=false;for(size_t i=0;i<ggml_backend_dev_count();i++){auto type=ggml_backend_dev_type(ggml_backend_dev_get(i));if(type==GGML_BACKEND_DEVICE_TYPE_GPU||type==GGML_BACKEND_DEVICE_TYPE_IGPU){found=true;break;}}gpu_=found;}
- auto cfg=whisper_context_default_params();cfg.use_gpu=gpu_;
+ if(gpu_){const int chip=graphics_chip(gpu_name_);if(chip<0)gpu_=false;else graphics_index_=chip;}
+ auto cfg=whisper_context_default_params();cfg.use_gpu=gpu_;cfg.gpu_device=graphics_index_;
 #ifdef SOM_SPEECH_WEB_FLASH_ATTN
  // Browser SIMD path uses the already-benchmarked memory-bounded attention
  // kernel. Native builds do not define this and retain their existing behavior.
@@ -134,7 +153,7 @@ std::string Engine::transcribe(const std::vector<float>& pcm,const std::string& 
  const bool silence=v.primary==0&&v.maximum<.2f;
  if(!silence)load_model();
  std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(9);
- out<<"{\"engine\":\"thewhisper.cpp turbo q5_0\",\"backend\":\""<<(gpu_?"vulkan-requested-unverified":"native-cpu")<<"\",\"vadMax\":"<<v.maximum<<",\"vadSegments\":"<<v.primary<<",\"silence\":"<<(silence?"true":"false");
+ out<<"{\"engine\":\"thewhisper.cpp turbo q5_0\",\"backend\":\""<<(gpu_?"native-gpu":"native-cpu")<<"\",\"chip\":"<<quoted(gpu_name_)<<",\"vadMax\":"<<v.maximum<<",\"vadSegments\":"<<v.primary<<",\"silence\":"<<(silence?"true":"false");
  out<<",\"vadProbabilities\":[";for(size_t i=0;i<v.probabilities.size();i++){if(i)out<<',';out<<v.probabilities[i];}out<<']';
  if(silence){out<<",\"segments\":[],\"qualityAvailable\":false}";return out.str();}
  auto args=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);

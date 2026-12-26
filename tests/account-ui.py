@@ -31,15 +31,23 @@ with sync_playwright() as p:
   }};
   """%repr(platform))
   page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
+  if platform=='ios':
+   # The first iPhone version has no account of ours: a window with links instead.
+   page.get_by_role('button',name='About',exact=True).click();page.get_by_role('heading',name='About Notebooks').wait_for()
+   assert page.locator('#dialog a').all_text_contents()==['Learn, our free courses','Privacy','Support'],page.locator('#dialog').inner_text()
+   assert not page.get_by_role('button',name='Sign in').count() and not page.get_by_role('button',name='Account',exact=True).count()
+   page.close();continue
   page.get_by_role('button',name='Account',exact=True).click()
-  page.get_by_role('button',name='Sign in with Apple').wait_for()
+  # Google is the only sign-in, on every platform.
+  page.get_by_role('button',name='Sign in with Google').wait_for()
+  assert not page.get_by_role('button',name='Apple').count()
   page.get_by_role('button',name='Sign in with Google').click()
   page.get_by_text('Signed in: Fixture').wait_for()
   assert page.evaluate('changes')==1
   assert page.evaluate('somAccount.getMembershipSession().then(x=>x.canonicalId)')=='ed6ca881-0d79-4aa8-bdb1-9358179aad21'
   assert page.evaluate("somAccount.requestMembership('/membership/v1/status')")=={'active':False}
   assert page.evaluate("somAccount.requestMembership('/outside').then(()=>false,()=>true)")
-  if platform=='ios': assert page.get_by_role('button',name='Link Apple sign-in').count()==1
+  assert not page.get_by_role('button',name='Apple').count()
   page.get_by_text('Delete account',exact=True).click()
   delete=page.get_by_role('button',name='Request permanent deletion');assert delete.is_disabled()
   page.get_by_label('Type DELETE MY ACCOUNT').fill('DELETE MY ACCOUNT')

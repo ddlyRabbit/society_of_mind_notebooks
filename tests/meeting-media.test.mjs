@@ -33,10 +33,10 @@ test('provider deletion checks exact private root, immutable tombstone, owner, c
  const conn={provider:'google',mode:'selected',accountId:'account1',folderId:'folder',accessToken:'mock-token',expiresAt:Date.now()+100000};
  globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async()=>({value:JSON.stringify(conn)}),setSecret:async()=>{},deleteSecret:async()=>{}}}};
  const mk=(id,name,data,parents=['folder'])=>({id,name,size:String(data.length),mimeType:'application/octet-stream',ownedByMe:true,shared:false,trashed:false,parents,data});
- const rows=new Map([['marker',mk('marker',tombstoneName,expected)],['a',mk('a',targetName,bytes)],['b',mk('b',targetName,bytes)],['other',mk('other',otherName,bytes)],['pdf',mk('pdf',physicalName('p/other/original.pdf',recHash),bytes)]]);
+ const rows=new Map([['marker',mk('marker',tombstoneName,expected)],['a',mk('a',targetName,bytes)],['b',mk('b',targetName,bytes,['marks'])],['other',mk('other',otherName,bytes)],['pdf',mk('pdf',physicalName('p/other/original.pdf',recHash),bytes)]]);
  const deleted=[];let moved=false;const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
  globalThis.fetch=async(raw,init)=>{const u=new URL(raw),method=init.method||'GET';assert.equal(init.headers.Authorization,'Bearer mock-token');
-  if(u.pathname==='/drive/v3/files'&&method==='GET'){if(u.searchParams.get('q').includes('appProperties'))return json({files:[{id:'folder',name:'private',ownedByMe:true,shared:false}]});return json({files:[...rows.values()].map(({data,...x})=>x)});}
+  if(u.pathname==='/drive/v3/files'&&method==='GET'){const q=u.searchParams.get('q'),place=/'([^']+)' in parents/.exec(q)?.[1];if(q.includes('soMWorkspacePrivateV1'))return json({files:[{id:'folder',name:'private',ownedByMe:true,shared:false}]});if(q.includes("key='somFolder'"))return json({files:[{id:'marks',name:'Annotations',parents:['folder'],ownedByMe:true,shared:false,appProperties:{somFolder:'1',somKey:'annotations'}}]});return json({files:[...rows.values()].filter(x=>!place||x.parents.includes(place)).map(({data,...x})=>x)});}
   const key=u.pathname.split('/').at(-1),row=rows.get(key);if(!row)return json({},404);
   if(method==='DELETE'){deleted.push(key);rows.delete(key);return new Response(null,{status:204});}
   if(u.searchParams.get('alt')==='media')return new Response(row.data);

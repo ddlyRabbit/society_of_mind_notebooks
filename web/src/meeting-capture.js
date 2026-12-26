@@ -18,7 +18,7 @@ export async function recoverNativeChunks(scope,id,store,{signal,onChunk}={}){
 }
 export async function nativeCommand(scope,id,method){const b=nativeBridge();if(!b||!['pause','resume','stop'].includes(method))throw Error('Native audio control unavailable');return b[method](args(scope,id));}
 export async function purgeNative(scope,id){const native=nativeBridge();if(native)await native.purge({...args(scope,id),confirmed:true});}
-function recorderSettings(){const choices=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];const mimeType=choices.find(x=>MediaRecorder.isTypeSupported?.(x));if(!mimeType)throw Error('No supported local recording format');return {mimeType,audioBitsPerSecond:48000};}
+function recorderSettings(){const choices=['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'];const mimeType=choices.find(x=>MediaRecorder.isTypeSupported?.(x));if(!mimeType)throw Error('No supported local recording format');return {mimeType,audioBitsPerSecond:48000};}
 function monotonic(){return performance.now();}
 class WebCapture{
  constructor({stream,scope,id,store,onChunk,onState,authorize,source,base,indexStart=0,indexStride=1,keepTracksOnPause=false}){this.authorize=authorize;this.stream=stream;this.scope=scope;this.id=id;this.store=store;this.onChunk=onChunk;this.onState=onState;this.base=base??monotonic();this.startedAt=Date.now();this.state='starting';this.rec=null;this.index=indexStart;this.indexStride=indexStride;this.source=source;this.keepTracksOnPause=keepTracksOnPause;this.reason='';this.pending=Promise.resolve();this.parts=[];this.bytes=0;this.timer=null;this.endReason=null;this.closed=false;this.restartEpoch=0;for(const t of stream.getAudioTracks())t.addEventListener('ended',()=>this.stop('interrupted',(this.source==='remote'?'Shared audio access ended':'Microphone access ended')).catch(()=>{}),{once:true});}
@@ -27,23 +27,28 @@ class WebCapture{
  emit(){this.onState?.(this.status());}
  async start(){if(this.closed)throw Error('Recording closed');this.begin();}
  begin(){
-  if(this.closed||this.elapsed()>=MAX_RECORD_MS||this.index>4095)throw Error('Recording duration or chunk limit');const settings=recorderSettings();const rec=new MediaRecorder(this.stream,settings);this.rec=rec;this.mime=audioMime(rec.mimeType||settings.mimeType);this.parts=[];this.bytes=0;this.chunkStart=this.elapsed();this.state='recording';this.endReason=null;
-  rec.ondataavailable=event=>{if(event.data?.size){this.bytes+=event.data.size;this.parts.push(event.data);if(this.bytes>MAX_CHUNK_BYTES){this.endReason=['interrupted','Browser audio buffering exceeded the safe chunk limit'];if(rec.state!=='inactive')rec.stop();}
-   else if(this.elapsed()-this.chunkStart>=CHUNK_MS&&rec.state==='recording')rec.stop();}};
-  rec.onerror=()=>{this.endReason=['interrupted','Browser microphone interrupted'];if(rec.state!=='inactive')rec.stop();else this.finishStopped();};
-  rec.onstop=()=>{clearTimeout(this.timer);const parts=this.parts.slice(),start=this.chunkStart,end=this.elapsed(),mime=this.mime,index=this.index,reason=this.endReason;this.index+=this.indexStride;this.rec=null;this.parts=[];this.bytes=0;
-   // Recheck the detached recorder's exact notebook authority before another
-   // microphone chunk. Explicit navigation need not stop an awake browser.
-   if(!reason&&!this.closed){const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(!this.closed&&this.restartEpoch===epoch&&this.state==='recording')this.begin();}).catch(e=>{if(this.restartEpoch===epoch&&!this.closed){this.closed=true;this.state='interrupted';this.reason=e.message;this.stopTracks();this.emit();}});}
-   this.pending=this.pending.then(async()=>{
-    if(parts.length){const blob=new Blob(parts,{type:mime}),bytes=new Uint8Array(await blob.arrayBuffer());
-     if(bytes.length>MAX_CHUNK_BYTES||!isAudioBytes(bytes,mime))throw Error('Invalid or oversized local audio chunk');
-     let durationMs=Math.max(1,end-start);const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(C){const context=new C();try{const decoded=await context.decodeAudioData(bytes.buffer.slice(0));if(decoded.duration>0)durationMs=Math.round(decoded.duration*1000);}catch{}finally{await context.close().catch(()=>{});}}const rec=chunkRecord({recordingId:this.id,index,startMs:start,durationMs,mime,size:bytes.length,sha256:await sha256(bytes),...(this.source?{source:this.source}:{})});
-     await this.store.put(this.scope,this.id,rec,bytes);await this.onChunk?.(rec);
-    }
-   }).catch(error=>{this.reason=error.message||'Audio storage failed';this.state='interrupted';this.closed=true;this.storageFailed=true;this.endReason=['interrupted',this.reason];if(this.rec?.state!=='inactive')try{this.rec?.stop();}catch{}this.stopTracks();}).then(()=>{if(reason&&!this.storageFailed){this.state=reason[0];this.reason=reason[1];if(reason[0]!=='paused'){this.closed=true;this.stopTracks();}this.emit();}else this.emit();});
+  if(this.closed||this.elapsed()>=MAX_RECORD_MS||this.index>4095)throw Error('Recording duration or chunk limit');
+  const settings=recorderSettings(),rec=new MediaRecorder(this.stream,settings),mime=audioMime(rec.mimeType||settings.mimeType),index=this.index,start=this.elapsed(),parts=[],before=this.pending;
+  let bytesSoFar=0,handed=false,turning=false,timer=0,settle;
+  rec.start(1000);this.pending=new Promise(ok=>settle=ok);this.index+=this.indexStride;this.rec=rec;this.mime=mime;this.chunkStart=start;this.state='recording';this.endReason=null;
+  // Hand over to the next recorder first, then finish this one.
+  const turn=()=>{if(turning||rec.state!=='recording')return;if(this.elapsed()>=MAX_RECORD_MS){this.endReason=['stopped','Maximum recording duration reached'];rec.stop();return;}
+   turning=true;const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(this.closed||this.restartEpoch!==epoch||rec.state!=='recording')return;try{this.begin();handed=true;}catch{/* a browser that allows one recorder at a time: start again after this one */}rec.stop();},e=>{if(this.restartEpoch===epoch&&!this.closed&&rec.state==='recording'){this.endReason=['interrupted',e.message];rec.stop();}});};
+  rec.ondataavailable=event=>{if(!event.data?.size)return;bytesSoFar+=event.data.size;parts.push(event.data);
+   if(bytesSoFar>MAX_CHUNK_BYTES&&!handed){this.endReason=['interrupted','Browser audio buffering exceeded the safe chunk limit'];if(rec.state!=='inactive')rec.stop();}
+   else if(this.elapsed()-start>=CHUNK_MS)turn();};
+  rec.onerror=()=>{if(!handed)this.endReason=['interrupted','Browser microphone interrupted'];if(rec.state!=='inactive')rec.stop();else{settle();if(!handed)this.finishStopped();}};
+  rec.onstop=()=>{clearTimeout(timer);const end=this.elapsed(),reason=handed?null:this.endReason;if(this.rec===rec)this.rec=null;
+   if(!handed&&!reason&&!this.closed){const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(!this.closed&&this.restartEpoch===epoch&&this.state==='recording')this.begin();}).catch(e=>{if(this.restartEpoch===epoch&&!this.closed){this.closed=true;this.state='interrupted';this.reason=e.message;this.stopTracks();this.emit();}});}
+   before.then(async()=>{
+    if(!parts.length)return;const blob=new Blob(parts,{type:mime}),bytes=new Uint8Array(await blob.arrayBuffer());
+    if(bytes.length>MAX_CHUNK_BYTES||!isAudioBytes(bytes,mime))throw Error('Invalid or oversized local audio chunk');
+    let durationMs=Math.max(1,end-start);const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(C){const context=new C();try{const decoded=await context.decodeAudioData(bytes.buffer.slice(0));if(decoded.duration>0)durationMs=Math.round(decoded.duration*1000);}catch{}finally{await context.close().catch(()=>{});}}
+    const row=chunkRecord({recordingId:this.id,index,startMs:start,durationMs,mime,size:bytes.length,sha256:await sha256(bytes),...(this.source?{source:this.source}:{})});
+    await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);
+   }).catch(error=>{this.reason=error.message||'Audio storage failed';this.state='interrupted';this.closed=true;this.storageFailed=true;this.endReason=['interrupted',this.reason];if(this.rec&&this.rec.state!=='inactive')try{this.rec.stop();}catch{}this.stopTracks();}).then(()=>{if(reason&&!this.storageFailed){this.state=reason[0];this.reason=reason[1];if(reason[0]!=='paused'){this.closed=true;this.stopTracks();}}this.emit();settle();});
   };
-  rec.start(1000);this.emit();this.timer=setTimeout(()=>{if(rec.state==='recording'){if(this.elapsed()>=MAX_RECORD_MS)this.endReason=['stopped','Maximum recording duration reached'];rec.stop();}},Math.min(CHUNK_MS,MAX_RECORD_MS-this.elapsed()));
+  this.emit();timer=setTimeout(turn,Math.min(CHUNK_MS,MAX_RECORD_MS-this.elapsed()));
  }
  stopTracks(){for(const t of this.stream.getTracks())t.stop();}
  finishStopped(){this.closed=true;this.state='interrupted';this.reason=this.endReason?.[1]||'Microphone capture ended';this.stopTracks();this.emit();}

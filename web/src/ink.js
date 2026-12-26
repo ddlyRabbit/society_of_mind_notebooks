@@ -32,6 +32,8 @@ export function materialize(ops){
 export async function sha256(input){const bytes=input instanceof Blob?await input.arrayBuffer():input;return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const request=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const transactionDone=t=>new Promise((res,rej)=>{t.oncomplete=()=>res();t.onabort=()=>rej(t.error||Error('Ink transaction aborted'));t.onerror=()=>rej(t.error)});
+// No finer than a pen writes (0.003 mm on a page), so a page of handwriting stays small.
+const fine=(v,n)=>typeof v==='number'?Math.round(v*n)/n:v;
 export class InkStore{
  static async open(){const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{const db=req.result;const ops=db.createObjectStore('ops',{keyPath:['doc','page','id']});ops.createIndex('byPage',['doc','page']);ops.createIndex('pending','pending');const history=db.createObjectStore('history',{keyPath:['doc','page','key']});history.createIndex('byPage',['doc','page']);};return new InkStore(await request(req))}
  constructor(db){this.db=db;}
@@ -63,7 +65,7 @@ export class InkStore{
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}
  _addOp(doc,page,stroke){
- const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:p.x,y:p.y,pressure:p.pressure??.5}))};validateStroke(op.stroke);return op;
+ const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:fine(p.x,65536),y:fine(p.y,65536),pressure:fine(p.pressure??.5,1024)}))};validateStroke(op.stroke);return op;
  }
  _change(doc,page,live,fragments,before){
  const ops=[];if(live.length)ops.push(this._op(doc,page,'erase',{targets:live.map(s=>s.id)}));

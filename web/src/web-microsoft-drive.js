@@ -109,5 +109,5 @@ export function createStandaloneMicrosoftDrive({provider,config,windowObj=global
 // provider into the native bridge, and never grant credentials to embedded Learn.
 export function combineWebCloud(provider,google,microsoft){
  const select=p=>{const a=p==='google'||p==='gdrive'?google:p==='microsoft'||p==='onedrive'?microsoft:null;if(!a?.available)throw Error('Storage provider is not configured here.');return a.adapter;};
- const result={listConnections:()=>provider.listConnections()};for(const name of ['connect','disconnect','listFiles','download','listPrivate','readPrivate','uploadPrivate','deletePrivateAudioSession'])result[name]=(p,...args)=>{const a=select(p);if(typeof a[name]!=='function')throw Error('This storage action is unavailable for the selected provider.');return a[name](p,...args);};return Object.freeze(result);
+ const result={listConnections:()=>provider.listConnections()};for(const name of ['connect','disconnect','listFiles','download','listPrivate','readPrivate','uploadPrivate','removePrivate','arrangePrivate','deletePrivateAudioSession'])result[name]=(p,...args)=>{const a=select(p);if(typeof a[name]!=='function')throw Error('This storage action is unavailable for the selected provider.');return a[name](p,...args);};return Object.freeze(result);
 }

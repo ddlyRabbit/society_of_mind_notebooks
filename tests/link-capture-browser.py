@@ -2,6 +2,7 @@
 import functools,http.server,json,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from ui_flow import returning,open_library
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*_): pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(Path(__file__).resolve().parents[1]/'web')))
@@ -34,64 +35,45 @@ try:
   binary=os.getenv('CHROMIUM') or ('/tmp/chromium' if os.path.isfile('/tmp/chromium') else '/usr/bin/chromium')
   browser=p.chromium.launch(executable_path=binary,args=['--no-sandbox','--disable-background-networking'])
   for profile in ['web','android','ios']:
-   mobile=profile!='web';page=browser.new_page(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile)
+   mobile=profile!='web';page=returning(browser.new_context(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile)).new_page()
    page.add_init_script(f'const PROFILE={json.dumps(profile)},HTML={json.dumps(html)};'+fixture)
    network=[];errors=[]
    def route(r):
     if r.request.url.startswith(base):r.continue_()
     else:network.append(r.request.url);r.abort()
    page.route('**/*',route);page.on('pageerror',lambda e:errors.append(str(e)));page.goto(base)
-   page.wait_for_function("Boolean(document.querySelector('#importUrl')?.onclick)")
-   def click(locator):
-    if mobile:locator.tap()
-    else:locator.click()
-   def preview(url):
-    click(page.get_by_role('button',name='Import from link'));page.get_by_label('Web address').fill(url);click(page.get_by_role('button',name='Preview',exact=True))
-   # Inert HTML fixture actual preview must not create a document, run script,
-   # load references from original page, or request any external service.
-   preview('https://example.com/article');page.get_by_role('heading',name='Preview private PDF').wait_for()
-   assert page.get_by_text('Readable webpage capture',exact=False).is_visible()
-   assert page.evaluate(read_state)==[]
-   assert page.locator('.link-pdf-preview').evaluate('(c)=>c.width>0&&c.height>0')
-   assert not page.evaluate('executed') and not network,network
-   # With the folder foundation present, a capture can be filed into a new
-   # account-scoped library folder in the same preview flow.
-   if profile=='web':
-    page.get_by_label('Notebook folder').select_option('@new')
-    page.get_by_label('New folder name').fill('Captured references')
-   click(page.get_by_role('button',name='Save private copy'));page.wait_for_function("!document.querySelector('#dialog').open")
-   docs=page.evaluate(read_state);assert len(docs)==1,docs
+   page.wait_for_function("Boolean(document.querySelector('#linkForm')?.onsubmit)")
+   open_library(page)
+   status=page.locator('#linkStatus')
+   def save(url):
+    page.locator('#linkAddress').fill(url);b=page.locator('#linkSave');b.tap() if mobile else b.click()
+   # A saved page becomes a PDF in the library. It must not run the page's
+   # scripts, load anything the page refers to, or follow its refresh.
+   save('https://example.com/article')
+   for _ in range(100):
+    if page.evaluate(read_state):break
+    page.wait_for_timeout(100)
+   docs=page.evaluate(read_state);assert len(docs)==1,(docs,status.inner_text())
    doc=docs[0];assert doc['title']=='Robotics field guide',doc;assert doc['source']['captureKind']=='html' and doc['source']['webUrl']=='https://example.com/article' and doc['source']['capturedAt'],doc
    for token in required:assert token in doc['text'],(token,doc)
    for token in forbidden:assert token not in doc['text'],(token,doc)
    assert doc['pages']>=1 and doc['size']>500 and 'https://example.org/reference' in doc['links'] and 'https://example.com/article' in doc['links'],doc
-   if profile=='web':
-    folders=page.evaluate("""async()=>{const {Library}=await import('/src/library.js'),{reduceFolders}=await import('/src/folder-model.js'),l=await new Library().open();return reduceFolders(await l.folderEvents(null))}""")
-    assert any(f['name']=='Captured references' and f['id']==doc['folderId'] and f['created'] and not f['deleted'] for f in folders),(folders,doc)
-
    if profile=='android':assert len(page.evaluate('nativeCalls'))==1 and not page.evaluate('requests')
    else:
     req=page.evaluate('requests');assert len(req)==1 and req[0]['credentials']=='omit' and req[0]['redirect']=='error' and req[0]['mode']=='cors' and req[0]['referrerPolicy']=='no-referrer',req
-   # A new preview is explicitly discardable without changing the library.
-   click(page.get_by_role('button',name='Show library')) if page.get_by_role('button',name='Show library').count() and not page.get_by_role('button',name='Import from link').is_visible() else None
-   if not page.get_by_role('button',name='Import from link').is_visible():click(page.locator('#libraryToggle'))
-   preview('https://example.com/article');page.get_by_role('heading',name='Preview private PDF').wait_for();click(page.get_by_role('button',name='Discard'));assert len(page.evaluate(read_state))==1
-   if not page.get_by_role('button',name='Import from link').is_visible():click(page.locator('#libraryToggle'))
-   if profile!='web':
-    preview('https://example.com/article');page.get_by_role('heading',name='Preview private PDF').wait_for();page.get_by_label('Save to').select_option('native');page.once('dialog',lambda d:d.accept());click(page.get_by_role('button',name='Save private copy'));page.wait_for_function("!document.querySelector('#dialog').open");
-    assert len(page.evaluate(read_state))==2 and page.evaluate('folderPicks')==1
-    proof=page.evaluate("""async()=>{const {Library,bytesBase64}=await import('/src/library.js'),{SyncEngine}=await import('/src/sync.js'),{InkStore}=await import('/src/ink.js'),l=await new Library().open(),ink=await InkStore.open(),sync=new SyncEngine(l,ink);const docs=await l.list();for(const d of docs){const binding=await sync.bindingFor(d.id);if(binding?.provider==='native')return {binding,original:bytesBase64(await l.bytes(d.id)),copies:Object.values(folderFiles)};}return null;}""")
-    assert proof and proof['binding']['name']=='Private fixture folder' and proof['copies'].count(proof['original'])==1,proof
-   if profile=='web':
-    for bad in ['https://example.com/paywall','https://example.com/login','https://example.com/too-large','https://example.com/cors']:
-     preview(bad);page.get_by_role('heading',name='Link capture unavailable').wait_for();assert page.get_by_text('Print > Save as PDF',exact=False).first.is_visible();click(page.get_by_role('button',name='Close dialog'))
-     assert len(page.evaluate(read_state))==1
-    before=len(page.evaluate('requests'));preview('https://127.0.0.1/private');page.get_by_text('Only public HTTPS links',exact=False).wait_for();assert len(page.evaluate('requests'))==before;click(page.get_by_role('button',name='Close dialog'))
+   # A page that can't be saved says so and leaves the library as it was.
+   def refused(url):
+    open_library(page)
+    save(url);page.wait_for_function("document.querySelector('#linkSave').textContent==='Import'&&document.querySelector('#linkStatus').textContent",timeout=15000)
+    assert len(page.evaluate(read_state))==1;return status.inner_text()
+   if profile!='android':
+    for bad in ['paywall','login','too-large','cors']:assert refused('https://example.com/'+bad),bad
+   before=len(page.evaluate('requests'));assert 'public HTTPS' in refused('https://127.0.0.1/private'),status.inner_text();assert len(page.evaluate('requests'))==before
    assert not network and not page.evaluate('executed') and not errors,(network,errors)
-   print(f'PASS {profile}: actual link preview/save/discard, source metadata, PDF text, no script or subresource execution',flush=True);page.close()
+   print(f'PASS {profile}: a link becomes a PDF, source kept, no script or subresource, refusals say why',flush=True);page.close()
   # Verify the browser's actual fetch path (not overridden JS) against explicit
   # CORS success, CORS rejection, and no cross-host redirect follow-up.
-  page=browser.new_page();external=[];other=[]
+  page=returning(browser.new_context()).new_page();external=[];other=[]
   def real_route(route):
    url=route.request.url
    if url.startswith(base):route.continue_();return
@@ -100,14 +82,12 @@ try:
    if url=='https://example.com/cors':external.append(url);route.fulfill(status=200,body=html,headers={'Content-Type':'text/html','Access-Control-Allow-Origin':'https://not-this-origin.example'});return
    if url=='https://example.com/redirect':external.append(url);route.fulfill(status=302,headers={'Location':'https://blocked.example/private','Access-Control-Allow-Origin':'*'});return
    other.append(url);route.abort()
-  page.route('**/*',real_route);page.goto(base);page.wait_for_function("Boolean(document.querySelector('#importUrl')?.onclick)")
+  page.route('**/*',real_route);page.goto(base);page.wait_for_function("Boolean(document.querySelector('#linkForm')?.onsubmit)")
   for source in ['article','cors','redirect']:
-   page.get_by_role('button',name='Import from link').click();page.get_by_label('Web address').fill('https://example.com/'+source);page.get_by_role('button',name='Preview',exact=True).click()
-   if source=='article':page.get_by_role('heading',name='Preview private PDF').wait_for();page.get_by_role('button',name='Discard').click()
-   else:
-    try:page.get_by_role('heading',name='Link capture unavailable').wait_for(timeout=10000)
-    except Exception:raise AssertionError((source,page.locator('#dialogTitle').inner_text(),page.locator('#dialogBody').inner_text(),external,other))
-    page.get_by_role('button',name='Close dialog').click()
+   open_library(page)
+   page.locator('#linkAddress').fill('https://example.com/'+source);page.locator('#linkSave').click()
+   page.wait_for_function("document.querySelector('#linkSave').textContent==='Import'&&(document.querySelector('#linkStatus').textContent||!document.querySelector('#linkAddress').value)",timeout=15000)
+   said=page.locator('#linkStatus').inner_text();assert bool(said)==(source!='article'),(source,said)
   assert external==['https://example.com/article','https://example.com/cors','https://example.com/redirect'] and not other,(external,other)
   print('PASS actual browser CORS success/rejection, blocked redirect, no external resource request',flush=True)
   browser.close()

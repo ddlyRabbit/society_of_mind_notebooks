@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {NativeSpeech,probeAppleNativeSpeech,nativeApplePackSize,nativeSummaryAvailable,selectNativeSummary,NATIVE_APPLE_SPEECH_PACKS} from '../web/src/meeting-native-inference.js';
+import {NativeSpeech,probeAppleNativeSpeech,nativeApplePackSize,NATIVE_APPLE_SPEECH_PACKS} from '../web/src/meeting-native-inference.js';
 const base='native-whisper-base-q5_1',small='native-whisper-small-q5_1';
 test('Native Apple availability is explicit and only verified known model IDs are selectable',async()=>{
  delete globalThis.Capacitor;assert.equal((await probeAppleNativeSpeech()).available,false);
@@ -15,13 +15,8 @@ test('bounded PCM bridge, consent, progress, honest backend, timestamp offset, c
  await x.install(base,p=>progress.push(p.loaded));assert.deepEqual(progress,[100]);assert.equal(listeners.size,0);
  const r=await x.transcribe(base,new Uint8Array([1]),'en');assert.equal(r.backend,'native-metal-selected');assert.equal(transcriptCalls.length,3);assert.deepEqual(r.segments.map(v=>v.start),[0,11.72,23.44]);assert.ok(transcriptCalls.every(q=>q.pcmBase64.length<=1280000));assert.ok(transcriptCalls.every(q=>q.language==='auto'));assert.notEqual(r.engine,NATIVE_APPLE_SPEECH_PACKS[base].model);
  hold=true;const held=x.transcribe(base,new Uint8Array([1]),'en');for(let i=0;i<20&&!releaseHeld;i++)await new Promise(r=>setTimeout(r,10));assert.ok(releaseHeld);x.stop();await assert.rejects(held,/cancel/i);releaseHeld();assert.ok(cancelled.length);assert.equal(releaseCount,1);
- assert.equal(await nativeSummaryAvailable(),false);await assert.rejects(selectNativeSummary({segments:[{id:'a',text:'Example'}]}),/Qwen3.5 2B unavailable/);
+ 
  delete globalThis.Capacitor;
-});
-test('Qwen-only summary contract refuses arbitrary or invented IDs and unverified result',async()=>{
- let result={modelId:'qwen3.5-2b',verified:true,backend:'native-coreml',ids:['a']};
- globalThis.Capacitor={getPlatform:()=> 'ios',Plugins:{MeetingInferenceNative:{summaryStatus:async()=>({available:true,verified:true,modelId:'qwen3.5-2b'}),cancel:async()=>{},selectSummary:async a=>{assert.deepEqual(JSON.parse(a.evidenceJSON),[{id:'a',text:'Synthetic note',source:'typed-note'}]);return result;}}}};
- const req={segments:[{id:'a',text:'Synthetic note',source:'typed-note'}]};assert.equal(await nativeSummaryAvailable(),true);assert.deepEqual((await selectNativeSummary(req)).ids,['a']);result={...result,ids:['invented']};await assert.rejects(selectNativeSummary(req),/valid source/);result={...result,ids:['a'],verified:false};await assert.rejects(selectNativeSummary(req),/valid source/);delete globalThis.Capacitor;
 });
 test('selected Apple model requires VAD capability, install receipt and whole context; no fabricated speaker',async()=>{
  const id='native-thewhisper-turbo-q5_0',calls=[];let ready=false,vad=false,proof=false;
