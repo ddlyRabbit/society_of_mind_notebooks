@@ -11,7 +11,7 @@ permissions:
   actions: read
 concurrency:
   group: ubuntu-app-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-24.04
