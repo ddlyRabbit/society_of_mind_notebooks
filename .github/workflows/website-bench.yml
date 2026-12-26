@@ -34,11 +34,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-15, name: r-mac15-safari, runs: '[{"browser":"safari","engine":"asyncify"},{"browser":"safari","engine":"gpu"}]'}
-          - {os: macos-26, name: r-mac26-safari, runs: '[{"browser":"safari","engine":"asyncify"},{"browser":"safari","engine":"gpu"}]'}
-          - {os: macos-15, name: r-mac15-firefox, runs: '[{"browser":"firefox","engine":"asyncify"}]'}
-          - {os: macos-15, name: r-mac15-webkit, runs: '[{"browser":"webkit","engine":"asyncify"}]'}
-          - {os: windows-2025, name: r-win-chrome, runs: '[{"browser":"chrome","engine":"asyncify"}]'}
+          - {os: macos-26, name: f-mac26, runs: '[{"browser":"chrome","engine":"fit","mins":2},{"browser":"safari","engine":"fit","mins":1},{"browser":"chrome","engine":"asyncify"}]'}
+          - {os: macos-15, name: f-mac15, runs: '[{"browser":"chrome","engine":"fit","mins":2},{"browser":"safari","engine":"fit","mins":1},{"browser":"chrome","engine":"asyncify"}]'}
+          - {os: macos-15, name: f-mac15-firefox, runs: '[{"browser":"firefox","engine":"fit","mins":2},{"browser":"firefox","engine":"asyncify"}]'}
+          - {os: macos-14, name: f-mac14, runs: '[{"browser":"chrome","engine":"fit","mins":2},{"browser":"chrome","engine":"asyncify"}]'}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     steps:
