@@ -1,10 +1,20 @@
 /*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+  Referrer-Policy: no-referrer
   X-Frame-Options: DENY
-
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/style.1c4fd9178e.css
+  Cache-Control: public, max-age=31536000, immutable
+/site.798ca1102d.js
+  Cache-Control: public, max-age=31536000, immutable
+/img/*
+  Cache-Control: public, max-age=86400
+/film/*
+  Cache-Control: public, max-age=86400
 https://:project.pages.dev/*
   X-Robots-Tag: noindex
-
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex

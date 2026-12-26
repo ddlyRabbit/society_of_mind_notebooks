@@ -1,0 +1,39 @@
+export const meta={title:'Your data in Notebooks: where it lives and who can see it',description:'Notes stay on your device, or in your own Google Drive if you connect it. See exactly what leaves the device, when, and where it goes.'};
+const row=(a,b,c)=>`<tr><th scope="row">${a}</th><td data-l="When">${b}</td><td data-l="Where it goes">${c}</td></tr>`;
+export const body=()=>`
+<section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>Your notes stay home</h1><p class="lede">You don’t need an account to write, record, read or export. We run no server for your notes, so there is no copy for us to read, sell or lose.</p></div></section>
+
+<section class="band night"><div class="wrap"><div class="facts">
+<div><h3>On your device</h3><p>Notes, ink, PDFs, recordings, transcripts and the search index are saved there first, and work with no internet.</p></div>
+<div><h3>No tracking</h3><p>The app has no ads and no usage analytics. It doesn’t report to us what you write or how often you open it.</p></div>
+<div><h3>AI that stays put</h3><p>Handwriting, transcripts and summaries are made by models running on your own hardware.</p></div>
+<div><h3>Yours to take</h3><p>Export all puts every notebook and PDF in one zip. That still works if you never pay.</p></div></div></div></section>
+
+<section class="band"><div class="wrap"><div class="head"><h2>What leaves the device</h2><p class="lede">This is the whole list. Each one starts with something you do, apart from the Android update check.</p></div>
+<table class="fold"><thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Where it goes</th></tr></thead><tbody>
+${row('Your notes, PDFs and recordings','Only after you sign in with Google Drive. From then on they sync by themselves, meeting audio included.','<strong>Your own Drive.</strong> Google stores them under its terms and could technically read them.')}
+${row('A request for an AI model','When you press Download.','Hugging Face, which hosts the model files. One small helper file comes from jsDelivr. They see your internet address, as any download site does. None of your notes are sent.')}
+${row('A web address','When you paste a link to save it.','That website. It is opened in a separate window with no sign-ins of yours.')}
+${row('A transcript','When you copy it and paste it into an AI service yourself.','The service you pick, under its terms.')}
+${row('A version check','When the Android app from our own download opens.','GitHub, which is asked for the newest version number.')}
+${row('Your sign-in','Only on phones, and only if you choose a Society of Mind account.','Our account service. It knows who you are, never what you wrote.')}
+${row('A scanned page','When you use Scan document on a phone.','The scan is processed on the phone. Google’s scanner may send Google technical data about how it ran.')}
+</tbody></table></div></section>
+
+<section class="band tint"><div class="wrap two"><div class="stack"><h2>If you connect Drive</h2><p class="lede">It is there to keep your devices in step, and it is off until you turn it on.</p></div>
+<div class="facts"><div><h3>It sees only its own files</h3><p>Google gives the app access to the files it made, or that you opened with it. The rest of your Drive stays closed to it.</p></div>
+<div><h3>You sign in with your browser</h3><p>The app never sees your Google password. On Ubuntu, the pass Google gives it is kept locked by your system’s keyring.</p></div>
+<div><h3>Files are not scrambled</h3><p>They sit in Drive as normal private files, not end-to-end encrypted. If that isn’t right for a notebook, stay signed out.</p></div>
+<div><h3>You can stop</h3><p>Disconnect in the app, or remove its access in your Google account. The files stay in your Drive until you delete them.</p></div></div></div></section>
+
+<section class="band"><div class="wrap"><div class="head"><h2>Three honest limits</h2></div><ol class="steps">
+<li><h3>A folder password is a door, not a safe</h3><p>It keeps a folder shut inside the app. It doesn’t encrypt the files, so use your device’s own disk encryption and screen lock for that.</p></li>
+<li><h3>Deleting has two parts when you use Drive</h3><p>Removing a notebook for good clears it from your devices. Older history files can stay in your Drive until you delete them there.</p></li>
+<li><h3>If you don’t use Drive, you hold the only copy</h3><p>That is the point, and also the risk. On Android the app keeps its data out of the phone’s cloud backup. Use Export all now and then and keep the zip somewhere safe.</p></li></ol></div></section>
+
+<section class="band night"><div class="wrap"><div class="head"><h2>What it asks your device for</h2></div><div class="facts">
+<div><h3>Microphone</h3><p>When you press Record. Deny it and the rest of the app works as before.</p></div>
+<div><h3>Camera</h3><p>When you take a photo for a page.</p></div>
+<div><h3>Notifications, on Android</h3><p>To show that a recording is running while you are in another app.</p></div>
+<div><h3>Not location or contacts</h3><p>The app never asks for either.</p></div></div>
+<p class="small gap">The formal version is in our <a href="https://learn.societyofmind.co/privacy/">privacy notice</a>.</p></div></section>`;

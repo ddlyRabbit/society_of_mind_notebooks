@@ -1,0 +1,91 @@
+// Builds the static site: node site-src/build.mjs
+// Pages are plain HTML in site-src/pages. Nothing is loaded from another site.
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
+const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json')),meeting=fs.existsSync(path.join(here,'meeting.json'))?JSON.parse(read('meeting.json')):null;
+const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css=read('style.css').replace(/\n+/g,'\n'),js=read('site.js'),cssName='style.'+hash(css)+'.css',jsName='site.'+hash(js)+'.js';
+for(const f of fs.readdirSync(out))if(/^(style|site)\.[0-9a-f]{10}\.(css|js)$|\.html$/.test(f))fs.rmSync(path.join(out,f));
+fs.writeFileSync(path.join(out,cssName),css);fs.writeFileSync(path.join(out,jsName),js);
+
+/** A screen of the app. Dark pictures are shown to people who use dark mode. */
+function pic(name,alt,sizesAttr='100vw',{eager=false}={}){
+ const set=n=>sizes[n].widths.map(w=>`/img/${n==='dark-parts'?'desk-parts-dark':n}-${w}.webp ${w}w`).join(', '),light=sizes[name+'-light']?name+'-light':name,dark=sizes[name+'-dark']?name+'-dark':null,m=sizes[light];
+ if(!m)throw Error('No picture '+name);
+ return `<picture>${dark?`<source media="(prefers-color-scheme:dark)" srcset="${set(dark)}" sizes="${sizesAttr}">`:''}<img src="/img/${light==='dark-parts'?'desk-parts-dark':light}-${m.widths[0]}.webp" srcset="${set(light)}" sizes="${sizesAttr}" width="${m.w}" height="${m.h}" alt="${esc(alt)}" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture>`;
+}
+const win=(name,alt,s='(max-width:1000px) 92vw, 800px')=>`<div class="win">${pic(name,alt,s)}</div>`;
+const film=(name,alt,cls='win')=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}return `<div class="${cls} film"><video muted loop playsinline preload="none" width="${m.w}" height="${m.h}" poster="/img/${name}.webp" aria-label="${esc(alt)}"><source src="/film/${name}.mp4" type="video/mp4"></video><button class="play" type="button">Play</button></div>`;};
+const stateText={testing:'In final testing',out:'Ready to download'};
+function release(key){const r=releases[key];
+ if(r.state!=='out')return `<p class="state">${stateText.testing}</p><p class="small">The download appears here on release day.</p>`;
+ if(!/^https:\/\/github\.com\/ddlyRabbit\//.test(r.url)||!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
+ return `<a class="btn" href="${esc(r.url)}">Download ${esc(r.version)}</a><p class="small">${esc(r.size)}</p>`;}
+const check=key=>{const r=releases[key];if(r.state!=='out')return '';return `<details class="check"><summary>Check the file</summary><p>This is the file’s SHA-256. The command prints the same line if your download is complete and unchanged.</p><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
+const nav=[['features','Features'],['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
+const anyOut=Object.values(releases).some(r=>r.state==='out');
+function layout(p,body){
+ const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;
+ return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
+${p.id==='404'?'<meta name="robots" content="noindex">':`<link rel="canonical" href="${url}">`}
+<meta name="theme-color" content="#F1DAC3" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#131419" media="(prefers-color-scheme:dark)">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Notebooks by Society of Mind"><meta property="og:title" content="${esc(p.share||p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${share}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Notebooks: one long notebook that stays yours, beside a hand-drawn Moon"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preload" href="/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/${cssName}">
+${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
+</head>
+<body data-cur="us" class="p-${bodyId}">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon-64.png" width="32" height="32" alt="">Notebooks</a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
+<main id="main" tabindex="-1">
+${body.trim()}
+</main>
+<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon-64.png" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. Every screen on this site is the real app, filled with made-up notes. This site sets no cookies and loads nothing from anyone else.</p></div>
+<ul aria-label="Pages">${[...nav,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
+<ul aria-label="Help"><li><a href="https://learn.societyofmind.co/support/">Support</a></li><li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li><li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Font licences</a></li></ul></div></footer>
+<script src="/${jsName}" defer data-root></script>
+</body>
+</html>
+`;}
+const us='<span class="us">',inn='<span class="in">',money=(a,b)=>`${us}${a}</span>${inn}${b}</span>`;
+const T={pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
+const pages=[];
+sizes['dark-parts']=sizes['desk-parts-dark'];
+for(const f of ['home','features','how-it-works','privacy','download','pricing','404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));
+ if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
+ fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push(p);}
+fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
+fs.writeFileSync(path.join(out,'licences.txt'),'Fonts on this site\n\n'+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
+fs.writeFileSync(path.join(out,'_headers'),`/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/${cssName}
+  Cache-Control: public, max-age=31536000, immutable
+/${jsName}
+  Cache-Control: public, max-age=31536000, immutable
+/img/*
+  Cache-Control: public, max-age=86400
+/film/*
+  Cache-Control: public, max-age=86400
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+`);
+console.log('built',pages.length,'pages');

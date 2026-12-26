@@ -1,0 +1,34 @@
+export const meta={title:'Features of Notebooks: ink, text, PDFs and meetings',description:'Pen, marker and lasso, typed text and tables, handwriting to text, PDF notes, on-device meeting notes, search, folders and full export.'};
+export const body=({pic,win,film})=>`
+<section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Everything a page can hold</h1><p class="lede">Notebooks is a paper notebook with the good parts of a computer added. Here is all of it.</p></div></section>
+
+<section class="band tint"><div class="wrap two flip"><div class="stack"><h2>Draw</h2><p class="lede">The line follows your pressure if you use a stylus. A mouse or a finger works too.</p></div>${win('desk-diagram','A hand-drawn diagram of light bouncing through a telescope, with labels in purple and orange','(max-width:1000px) 92vw, 780px')}</div>
+<div class="wrap gap2"><div class="facts">
+<div><h3>Pen and marker</h3><p>Five colours on the bar, and any other colour behind the last one. Marker sits under your words like a real one.</p></div>
+<div><h3>Lasso</h3><p>Circle a sketch or a line of writing, then move it, resize it or delete it.</p></div>
+<div><h3>Undo that goes far back</h3><p>Every stroke is its own step. Rubbed out the wrong thing? Undo it.</p></div>
+<div><h3>Ink to text</h3><p>Turns the handwriting on a page into text, on the device. Drawings and equations stay as ink.</p></div></div></div></section>
+
+<section class="band"><div class="wrap two"><div class="stack"><h2>Type and insert</h2><p class="lede">Text goes where you click, right beside the ink.</p><p>Three heading sizes, bullet and numbered lists, to-dos you can tick, tables, pictures and photos from the camera. There are 14 fonts, including a handwritten one.</p></div>${win('desk-parts','A table of telescope parts with costs, above a to-do list with two items ticked','(max-width:1000px) 92vw, 780px')}</div></section>
+
+<section class="band night"><div class="wrap"><div class="head"><h2>Meetings</h2><p class="lede">Add a meeting to any page and press Record. It becomes part of the notebook, next to what you wrote.</p></div>
+${film('film-meeting','The app recording a meeting, then writing its transcript and summary')}
+<div class="facts gap2"><div><h3>Three useful lists</h3><p>Key points, action items, and open questions with anything that is blocked. Every line can be edited.</p></div>
+<div><h3>Your notes steer it</h3><p>What you write or type under the meeting guides the summary, so your own words count.</p></div>
+<div><h3>15 languages</h3><p>English, Hindi, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Arabic, Turkish, Indonesian, Japanese, Korean and Chinese. Speech in another language is translated into yours.</p></div>
+<div><h3>Or use your own Claude</h3><p>Copy the transcript, paste it into the AI you already use, then paste the answer back. The lists fill themselves.</p></div></div>
+<p class="small gap">Meetings come to Ubuntu first. They reach phones once they pass our tests on real ones.</p></div></section>
+
+<section class="band"><div class="wrap two flip"><div class="stack"><h2>PDFs you can write on</h2><p class="lede">Open a handout, a paper or a form and use the same pens. Your marks are kept apart from the file, so the original never changes.</p><p>Export a copy with your notes on it when you want to share it.</p></div>${win('desk-pdf','A PDF about observing the Moon with a highlight, a red circle and handwritten notes','(max-width:1000px) 92vw, 780px')}</div></section>
+
+<section class="band tint"><div class="wrap"><div class="gallery"><figure class="big">${win('desk-library','The library with folders for astronomy, kitchen, reading and workshop','(max-width:1320px) 90vw, 1200px')}<figcaption><h3>Library</h3><p>Folders, sorting by name or date, and drag to move.</p></figcaption></figure></div>
+<div class="facts gap2"><div><h3>Search inside</h3><p>Titles, folders, typed notes, tables and the text in PDFs.</p></div>
+<div><h3>Folder passwords</h3><p>Keep a folder shut while others use your screen. It is a door, not encryption, and the app tells you so.</p></div>
+<div><h3>Save a web page</h3><p>Paste a link and the page is kept as a PDF, ready to write on.</p></div>
+<div><h3>Bring in Obsidian</h3><p>Import your notes, links and folders as notebooks.</p></div>
+<div><h3>Trash</h3><p>Deleted notebooks wait there until you restore them or remove them for good.</p></div>
+<div><h3>Export all</h3><p>Every notebook and PDF in one zip, whenever you like.</p></div></div></div></section>
+
+<section class="band"><div class="wrap two"><div class="stack"><h2>Easy on the eyes at night</h2><p class="lede">The app follows your device into dark mode. The paper stays light, so your ink keeps its colours.</p></div>${win('dark-parts','The app in dark mode with the paper still light','(max-width:1000px) 92vw, 780px')}</div></section>
+
+<section class="band night"><div class="wrap close"><h2>Curious what happens after you press Stop?</h2><a class="btn" href="/how-it-works">How it works</a></div></section>`;
