@@ -36,7 +36,7 @@ for test in wire reducers workspace pdf-test pen-test; do
   [[ "$test" == "reducers" ]] && binary=reducer-test
   g++ "${flags[@]}" "$root/tests/$test.cpp" "${core[@]}" "${libs[@]}" -o "$out/$binary"
 done
-g++ -DSOM_DRIVE_TEST "${flags[@]}" "$root/tests/drive-test.cpp" "$root/src/drive.cpp" "$out/moc_drive.cpp" "${core[@]}" "${libs[@]}" -o "$out/drive-test"
+g++ -DSOM_DRIVE_TEST "${flags[@]}" "$root/tests/drive-test.cpp" "$root/src/drive.cpp" "$root/src/drivesession.cpp" -lcrypto "$out/moc_drive.cpp" "${core[@]}" "${libs[@]}" -o "$out/drive-test"
 "$loader" --library-path "$lib" "$out/pen-test"
 node "$root/tests/interoperability.mjs" generate "$out/shared.wink"
 "$loader" --library-path "$lib" "$out/wire-test" "$out/shared.wink" "$out/roundtrip.wink"

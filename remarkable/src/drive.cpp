@@ -1,4 +1,5 @@
 #include "drive.h"
+#include "drivesession.h"
 #include "wire.h"
 #include "workspace.h"
 #include "reducer.h"
@@ -156,14 +157,56 @@ void verifyAuthority(const Catalog &catalog,const QString &path,const QByteArray
 }
 Drive::Drive(Workspace *w,const QString &base,QObject *parent):QObject(parent),workspace_(w),base_(base){
  QFile config(base+"/device-oauth.json");if(config.open(QIODevice::ReadOnly)){auto d=QJsonDocument::fromJson(config.readAll()).object();auto c=d["installed"].isObject()?d["installed"].toObject():d;clientId_=c["client_id"].toString();clientSecret_=c["client_secret"].toString();}
+ if(configured()){
+  const auto saved=DriveSession::load(base_,clientId_);
+  if(saved.valid()){
+   account_=saved.account;rootId_=saved.root;refresh_=saved.refresh;saved_=true;
+   // Reopen only the previously verified local namespace, including offline.
+   // Every network transfer still checks both Google identity and root.
+   workspace_->switchRoot(base_+"/account-"+Wire::hash((account_+"\n"+rootId_).toUtf8()));
+   status_="Restoring Drive…";
+   QTimer::singleShot(0,this,&Drive::sync);
+  }else if(QFile::exists(base_+"/drive-session.enc")){
+   status_="Saved sign-in unavailable. Sign in again.";
+  }
+ }
  connect(workspace_,&Workspace::pdfRequested,this,&Drive::downloadPdf);connect(workspace_,&Workspace::changed,this,[this]{auto now=workspace_->active();if(!lastActive_.isEmpty()&&now.isEmpty())QTimer::singleShot(1200,this,&Drive::sync);lastActive_=now;});timer_.setInterval(45000);connect(&timer_,&QTimer::timeout,this,&Drive::sync);timer_.start();
 }
 Drive::~Drive(){cancelled_.storeRelease(1);if(worker_){worker_->wait();delete worker_;}}
 void Drive::connectDrive(){if(!configured()||connected()||busy())return;start(true);}
 void Drive::downloadPdf(const QString &id){if(!connected()||busy()){status_="Connect the original private Drive to open this PDF.";emit changed();return;}start(false,id);}
 void Drive::sync(){if(connected()&&!busy()&&workspace_->active().isEmpty())start(false);}
-void Drive::disconnectDrive(){++generation_;cancelled_.storeRelease(1);disconnectPending_=true;if(!busy())finish();}
-void Drive::finish(){if(worker_){worker_->deleteLater();worker_=nullptr;}if(disconnectPending_){account_.clear();rootId_.clear();access_.clear();refresh_.clear();expiry_=0;code_.clear();url_.clear();disconnectPending_=false;status_="Disconnected. Account notebooks remain isolated.";workspace_->switchRoot(base_+"/local");}emit changed();}
+void Drive::remember(const QString &refresh){
+ if(saved_ && refresh_==refresh)return;
+ refresh_=refresh;
+ saved_=DriveSession{account_,rootId_,refresh_}.save(base_,clientId_);
+ if(!saved_)DriveSession::clear(base_);
+}
+void Drive::cancelSync(){
+ if(!busy())return;
+ ++generation_;cancelled_.storeRelease(1);code_.clear();url_.clear();
+ status_=connected()?"Sync cancelled":"Sign-in cancelled";
+ emit changed();
+}
+void Drive::disconnectDrive(){signOut("Disconnected. Account notebooks remain isolated.");}
+void Drive::signOut(const QString &reason){
+ ++generation_;cancelled_.storeRelease(1);disconnectPending_=true;
+ // Remove the grant synchronously, before any in-flight callback can finish.
+ saved_=false;
+ signOutReason_=DriveSession::clear(base_)?reason:"Could not delete saved sign-in. Check storage before exiting.";
+ if(!busy())finish();
+}
+void Drive::finish(){
+ if(worker_){worker_->deleteLater();worker_=nullptr;}
+ if(disconnectPending_){
+  account_.clear();rootId_.clear();access_.clear();refresh_.clear();expiry_=0;
+  code_.clear();url_.clear();disconnectPending_=false;status_=signOutReason_;
+  workspace_->switchRoot(base_+"/local");
+ }else if(connected()&&!saved_){
+  status_+=" · Session only. Sign in again after restart.";
+ }
+ emit changed();
+}
 void Drive::start(bool signIn,const QString &requestedPdf){
  const auto generation=++generation_;const auto expiryAt=expiry_;cancelled_.storeRelease(0);status_=signIn?"Preparing sign-in…":"Syncing private notebooks…";code_.clear();url_.clear();
  const QString oldAccount=account_,oldRoot=rootId_,oldAccess=access_,oldRefresh=refresh_,id=clientId_,secret=clientSecret_,base=base_;
@@ -173,8 +216,8 @@ void Drive::start(bool signIn,const QString &requestedPdf){
    Http h(cancelled_);QString token=oldAccess,refresh=oldRefresh,acct=oldAccount,folder=oldRoot;auto tokenExpires=expiryAt;
    if(signIn){
     auto code=h.form(QUrl("https://oauth2.googleapis.com/device/code"),{{"client_id",id},{"scope","openid email profile https://www.googleapis.com/auth/drive.file"}});
-    QString dc=code["device_code"].toString(),uc=code["user_code"].toString(),vu=code["verification_url"].toString();check(!dc.isEmpty()&&!uc.isEmpty()&&QUrl(vu).scheme()=="https"&&(QUrl(vu).host()=="www.google.com"||QUrl(vu).host()=="google.com"||QUrl(vu).host()=="accounts.google.com"),"Google device authorization failed");
-    post([this,uc,vu]{code_=uc;url_=vu;status_="Open the address on your phone; enter the code.";emit changed();});
+    QString dc=code["device_code"].toString(),uc=code["user_code"].toString(),vu=code["verification_url"].toString();check(!dc.isEmpty()&&!uc.isEmpty()&&uc.size()<=64&&vu.size()<=512&&QUrl(vu,QUrl::StrictMode).isValid()&&QUrl(vu).userInfo().isEmpty()&&QUrl(vu).port(443)==443&&QUrl(vu).scheme()=="https"&&(QUrl(vu).host()=="www.google.com"||QUrl(vu).host()=="google.com"||QUrl(vu).host()=="accounts.google.com"),"Google device authorization failed");
+    post([this,uc,vu]{code_=uc;url_=vu;status_="Enter the code on your phone.";emit changed();});
     int interval=qBound(5,code["interval"].toInt(5),60);auto expiry=QDateTime::currentMSecsSinceEpoch()+qint64(qBound(30,code["expires_in"].toInt(900),1800))*1000;
     while(QDateTime::currentMSecsSinceEpoch()<expiry&&!cancelled_.loadAcquire()){
       #ifdef SOM_DRIVE_TEST
@@ -187,7 +230,19 @@ void Drive::start(bool signIn,const QString &requestedPdf){
     }
     check(!token.isEmpty()&&!cancelled_.loadAcquire(),"Sign-in expired");
    }else if(!refresh.isEmpty()&&tokenExpires<QDateTime::currentMSecsSinceEpoch()+60000){
-    auto r=h.form(QUrl("https://oauth2.googleapis.com/token"),{{"client_id",id},{"client_secret",secret},{"refresh_token",refresh},{"grant_type","refresh_token"}});token=r["access_token"].toString();check(!token.isEmpty(),"Session expired; sign in again");tokenExpires=QDateTime::currentMSecsSinceEpoch()+qint64(qBound(60,r["expires_in"].toInt(3600),7200))*1000;
+    auto r=h.form(QUrl("https://oauth2.googleapis.com/token"),{{"client_id",id},{"client_secret",secret},{"refresh_token",refresh},{"grant_type","refresh_token"}});
+    if(r["error"]=="invalid_grant"){
+     post([this]{signOut("Google sign-in expired. Sign in again.");});
+     return;
+    }
+    token=r["access_token"].toString();
+    check(!token.isEmpty(),"Could not refresh Drive. Will retry.");
+    const auto rotated=r["refresh_token"].toString();
+    if(!rotated.isEmpty() && rotated!=refresh){
+     refresh=rotated;
+     post([this,refresh]{remember(refresh);});
+    }
+    tokenExpires=QDateTime::currentMSecsSinceEpoch()+qint64(qBound(60,r["expires_in"].toInt(3600),7200))*1000;
    }
    auto actual=account(h,token);check(acct.isEmpty()||actual==acct,"Google account changed; sync stopped");acct=actual;
    folder=root(h,token,folder);
@@ -220,7 +275,7 @@ void Drive::start(bool signIn,const QString &requestedPdf){
    if(signIn){
      adopt(base,scope);
      catalog=scanCatalog(dest,reducer);
-     post([this,acct,folder,token,refresh,dest,tokenExpires]{account_=acct;rootId_=folder;access_=token;refresh_=refresh;expiry_=tokenExpires;code_.clear();url_.clear();workspace_->switchRoot(dest);status_="Signed in; uploading private notes…";emit changed();});
+     post([this,acct,folder,token,refresh,dest,tokenExpires]{account_=acct;rootId_=folder;access_=token;remember(refresh);expiry_=tokenExpires;code_.clear();url_.clear();workspace_->switchRoot(dest);status_="Signed in; uploading private notes…";emit changed();});
    }
    // Assets/originals precede associated metadata. Ink paths follow metadata.
    QList<QStringList> filesToSend;QMap<QString,QList<QStringList>> pendingInk;
@@ -280,7 +335,7 @@ void Drive::start(bool signIn,const QString &requestedPdf){
     auto r=h.send(url("https://www.googleapis.com/upload/drive/v3/files",{{"uploadType","multipart"},{"fields","id,name,size,ownedByMe,shared"}}),"POST",body,token.toUtf8(),"multipart/related; boundary="+boundary);
     check(r.code==200||r.code==201,"Drive upload failed; local copy retained");auto receipt=object(r.body);check(receipt["name"].toString()==name&&receipt["ownedByMe"].toBool()&&receipt["shared"]==false&&receipt["size"].toString().toLongLong()==data.size(),"Drive receipt mismatch");
    }
-   post([this,acct,folder,token,refresh,dest,requestedPdf,tokenExpires]{account_=acct;rootId_=folder;access_=token;refresh_=refresh;expiry_=tokenExpires;code_.clear();url_.clear();status_="Private Drive synced";if(workspace_->rootPath()==dest)workspace_->reload();else workspace_->switchRoot(dest);if(!requestedPdf.isEmpty()){auto d=workspace_->documents();bool opened=false;for(const auto &v:d)if(v.toMap()["id"].toString()==requestedPdf){workspace_->open(requestedPdf);opened=true;break;}if(!opened)status_="PDF unavailable in the current private workspace.";}emit changed();});
+   post([this,acct,folder,token,refresh,dest,requestedPdf,tokenExpires]{account_=acct;rootId_=folder;access_=token;remember(refresh);expiry_=tokenExpires;code_.clear();url_.clear();status_="Private Drive synced";if(workspace_->rootPath()==dest)workspace_->reload();else workspace_->switchRoot(dest);if(!requestedPdf.isEmpty()){auto d=workspace_->documents();bool opened=false;for(const auto &v:d)if(v.toMap()["id"].toString()==requestedPdf){workspace_->open(requestedPdf);opened=true;break;}if(!opened)status_="PDF unavailable in the current private workspace.";}emit changed();});
 
   }catch(const std::exception &e){QString msg=QString::fromUtf8(e.what());post([this,msg]{status_=msg;code_.clear();url_.clear();if(connected())workspace_->reload();emit changed();});}
  });

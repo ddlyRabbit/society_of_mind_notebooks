@@ -1,4 +1,5 @@
 #include "drive.h"
+#include "drivesession.h"
 #include "drive-fixture.h"
 #include "workspace.h"
 #include "wire.h"
@@ -23,7 +24,9 @@ struct Record {QString id,name;QByteArray bytes;};
 struct Mock {
  QMutex mutex;QString next="A";QMap<QString,QMap<QString,Record>> records;QMap<QString,QString> folders{{"A","root-A"},{"B","root-B"}};
  QMap<QString,Record> pending;QMap<QString,QString> pendingAccount;
- bool wrongIdentity=false,sharedRoot=false;
+ bool wrongIdentity=false,sharedRoot=false,revoked=false,offline=false,rotate=false;
+ int authorizations=0,refreshes=0;
+ QString expectedGrant="refresh-A";
  std::atomic_int pdfDownloads{0},uploads{0},uploadStarted{0};std::atomic_bool stallNext{false};
  QJsonObject info(const QString &acct,const Record &r){return {{"id",r.id},{"name",r.name},{"size",QString::number(r.bytes.size())},{"parents",QJsonArray{folders[acct]}},{"ownedByMe",true},{"shared",false},{"trashed",false}};}
  void add(const QString &acct,const QString &path,const QByteArray &b){auto name=Wire::physical(path,Wire::hash(b));records[acct][name]={Wire::uuid(),name,b};}
@@ -31,8 +34,18 @@ struct Mock {
   Q_UNUSED(headers);
   if(url.host()=="oauth2.googleapis.com"){
    QUrlQuery form(QString::fromUtf8(data));if(url.path()=="/device/code"){
+    authorizations++;
     auto scopes=form.queryItemValue("scope",QUrl::FullyDecoded);require(scopes.contains("https://www.googleapis.com/auth/drive.file")&&!scopes.split(' ').contains("https://www.googleapis.com/auth/drive"),"scope widened");
     return {200,json({{"device_code","fake-code"},{"user_code","ABCD"},{"verification_url","https://www.google.com/device"},{"interval",5},{"expires_in",1800}}),{},{}};
+   }
+   if(form.queryItemValue("grant_type")=="refresh_token"){
+    refreshes++;
+    require(form.queryItemValue("refresh_token")==expectedGrant,"wrong refresh grant");
+    if(offline)return {503,json({{"error","temporarily_unavailable"}}),{},{}};
+    if(revoked)return {400,json({{"error","invalid_grant"}}),{},{}};
+    QJsonObject response{{"access_token","token-A"},{"expires_in",3600}};
+    if(rotate){expectedGrant="rotated-A";response["refresh_token"]=expectedGrant;}
+    return {200,json(response),{},{}};
    }
    QMutexLocker lock(&mutex);return {200,json({{"access_token","token-"+next},{"refresh_token","refresh-"+next},{"expires_in",3600}}),{},{}};
   }
@@ -111,6 +124,45 @@ int main(int argc,char **argv){
   drive.disconnectDrive();settle(drive);require(!drive.connected()&&w.documents().isEmpty(),"stale sync callback exposed account");
   mock.next="A";drive.connectDrive();settle(drive);require(drive.connected()&&!mock.containsTitle("A","Account B local private"),"pending upload leaked to another account");
   w.open(aid);require(w.strokes(page).size()==2,"saved ink lost");w.open("");drive.disconnectDrive();settle(drive);
+  const auto grantFile=base+"/drive-session.enc";
+  require(!QFile::exists(grantFile),"disconnect kept the old grant");
+  {
+   Workspace app1(base+"/local");Drive session(&app1,base);
+   session.connectDrive();settle(session);
+   require(session.connected()&&QFile::exists(grantFile),"sign-in did not persist");
+   QFile stored(grantFile);
+   require(stored.open(QIODevice::ReadOnly),"session read failed");
+   auto data=stored.readAll();stored.close();
+   require(!data.contains("refresh-A")&&!data.contains("token-A")&&!data.contains("test-secret"),"secret in cleartext");
+   require(!(stored.permissions()&(QFileDevice::ReadGroup|QFileDevice::ReadOther)),"session visible to other users");
+   require(!DriveSession::load(base,"other-client").valid(),"session reused by another client");
+   data[data.size()-1]=char(data.back()^1);write(grantFile,data);
+   require(!DriveSession::load(base,"test-client").valid(),"corrupt session accepted");
+   data[data.size()-1]=char(data.back()^1);write(grantFile,data);
+  }
+  const int grants=mock.authorizations;
+  mock.offline=true;
+  {
+   Workspace app2(base+"/local");Drive session(&app2,base);settle(session);
+   require(session.connected()&&mock.refreshes==1&&QFile::exists(grantFile),"transient failure lost the login");
+   app2.open(aid);require(app2.active()==aid&&app2.strokes(page).size()==2,"wrong offline cache");app2.open("");
+   mock.offline=false;mock.rotate=true;session.sync();settle(session);mock.rotate=false;
+   require(session.status()=="Private Drive synced"&&DriveSession::load(base,"test-client").refresh=="rotated-A","rotated grant not saved");
+  }
+  {
+   Workspace app3(base+"/local");Drive session(&app3,base);settle(session);
+   require(mock.authorizations==grants&&mock.refreshes==3&&session.status()=="Private Drive synced","restart required a second device code");
+  }
+  mock.revoked=true;
+  {
+   Workspace app4(base+"/local");Drive session(&app4,base);settle(session);
+   require(!session.connected()&&!QFile::exists(grantFile)&&app4.documents().isEmpty(),"revocation failed to isolate cache");
+  }
+  {
+   Workspace app5(base+"/local");Drive session(&app5,base);settle(session);
+   require(!session.connected()&&mock.refreshes==4,"revoked grant retried");
+  }
+  std::cout<<"Encrypted restart, offline retry, grant rotation, corruption, client mismatch and revocation passed.\n";
   std::cout<<"Simulated Google device flow, scoped account adoption, private lazy PDF download, root/identity mismatch, disconnect cancellation, and retained ink passed. No real account used.\n";return 0;
  }catch(const std::exception &e){std::cerr<<e.what()<<"\n";return 1;}
 }

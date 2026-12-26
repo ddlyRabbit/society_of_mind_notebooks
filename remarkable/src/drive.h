@@ -24,6 +24,7 @@ public:
  QString verificationUrl()const{return url_;}
  Q_INVOKABLE void connectDrive();
  Q_INVOKABLE void sync();
+ Q_INVOKABLE void cancelSync();
  Q_INVOKABLE void disconnectDrive();
  Q_INVOKABLE void downloadPdf(const QString &id);
 signals: void changed();
@@ -31,5 +32,9 @@ private:
  Workspace *workspace_; QString base_,clientId_,clientSecret_,status_,code_,url_,account_,rootId_,access_,refresh_;
  QThread *worker_=nullptr;QAtomicInt cancelled_=0;bool disconnectPending_=false;
  QTimer timer_;QString lastActive_;quint64 generation_=0; qint64 expiry_=0;
+ void remember(const QString &refresh);
+ void signOut(const QString &reason);
+ bool saved_=false;
+ QString signOutReason_;
  void start(bool signIn,const QString &requestedPdf={}); void finish();
 };

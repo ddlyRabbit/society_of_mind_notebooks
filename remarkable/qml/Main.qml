@@ -216,6 +216,7 @@ Window {
     function goToPage(index) {
         if (index < 0 || index >= pageModel.count)
             return;
+        pages.cancelFlick();
         pages.positionViewAtIndex(index, ListView.Beginning);
         selectedPage = pageModel.get(index).pageId;
     }
@@ -316,6 +317,7 @@ Window {
             paletteOpen = false;
             cancelSelection();
             showFolders = false;
+            pages.cancelFlick();
             pageModel.clear();
             selectedPage = "";
             pages.positionViewAtBeginning();
@@ -889,12 +891,15 @@ Window {
                 }
             }
             Line {}
-            Copy {
-                visible: drive.code !== ""
+            Loader {
                 Layout.fillWidth: true
-                text: drive.verificationUrl + "  ·  " + drive.code
-                font.pixelSize: Math.round(24 * win.u)
-                wrapMode: Text.WrapAnywhere
+                active: drive.code !== ""
+                visible: active
+                sourceComponent: DriveCode {
+                    verificationUrl: drive.verificationUrl
+                    userCode: drive.code
+                    unit: win.u
+                }
             }
             RowLayout {
                 spacing: 6 * win.u
@@ -921,7 +926,7 @@ Window {
                     visible: drive.connected || drive.busy
                     quiet: true
                     text: drive.busy ? "Cancel" : "Disconnect"
-                    onClicked: drive.disconnectDrive()
+                    onClicked: drive.busy ? drive.cancelSync() : drive.disconnectDrive()
                 }
                 TouchButton {
                     visible: drive.connected && !drive.busy
@@ -1241,8 +1246,40 @@ Window {
                 cacheBuffer: 0
                 interactive: !win.penDown && !penInput.inProximity
                 model: pageModel
+                // One finger turns a single page horizontally. The ListView retains
+                // vertical scrolling. Never turn pages on a cancelled drag or pen stroke.
+                DragHandler {
+                    target: null
+                    acceptedDevices: PointerDevice.TouchScreen
+                    enabled: pages.interactive && win.editing
+                    yAxis.enabled: false
+                    property int startIndex: -1
+                    property string documentId: ""
+                    onGrabChanged: function (transition, point) {
+                        if (transition === PointerDevice.GrabExclusive) {
+                            startIndex = win.pageNumber - 1;
+                            documentId = workspace.active;
+                        } else if (transition === PointerDevice.CancelGrabExclusive) {
+                            startIndex = -1;
+                        } else if (transition === PointerDevice.UngrabExclusive) {
+                            const index = startIndex;
+                            startIndex = -1;
+                            const dx = point.scenePosition.x - point.scenePressPosition.x;
+                            const dy = point.scenePosition.y - point.scenePressPosition.y;
+                            if (!enabled || index < 0 || documentId !== workspace.active ||
+                                    Math.abs(dx) < Math.max(42 * win.u, pages.width * 0.12) ||
+                                    Math.abs(dx) < 1.6 * Math.abs(dy))
+                                return;
+                            const next = index + (dx < 0 ? 1 : -1);
+                            if (next === pageModel.count && !workspace.isPdf && win.canWrite)
+                                workspace.grow(pageModel.get(index).pageId);
+                            pages.forceLayout();
+                            win.goToPage(next);
+                        }
+                    }
+                }
                 onContentYChanged: {
-                    if (moving && !workspace.isPdf && count > 0 && contentY + height > contentHeight - height * .23)
+                    if (draggingVertically && contentY > originY && !workspace.isPdf && count > 0 && contentY + height > contentHeight - height * .23)
                         workspace.grow(pageModel.get(count - 1).pageId);
                     let i = indexAt(width / 2, contentY + height / 2);
                     if (i >= 0 && i < pageModel.count)

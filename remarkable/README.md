@@ -17,6 +17,34 @@ paper style and PDF export. Tap the title (the three dots on narrow screens)
 to rename a notebook. The expand icon hides the toolbar. The small arrow in
 the top right restores it. The page stays at full width in both modes.
 
+Swipe left with one finger for the next page, or right for the previous page.
+A left swipe on the last editable notebook sheet creates one more sheet with
+the current paper style. PDFs stay within their original page count. Drag up
+or down for continuous scrolling. Both gestures also work in focus mode.
+
+## Google Drive sign-in
+
+Configure the limited-input Google client below. Tap **Sign in to Drive** and
+scan the QR or open the displayed URL on a phone. Enter the displayed code
+on Google's page. The QR is generated locally from the returned verification
+URL alone. It contains no tokens. The encoder in `qml/qr.mjs` is the MIT
+licensed `encode` export of uqr 0.1.3 bundled for ES2017.
+
+After account and private-root verification, the app saves the refresh grant
+and namespace with OpenSSL AES-256-GCM. The OAuth client ID is authenticated
+with the record. A random key lives in a separate owner-only directory under
+the app config location. Both the key and ciphertext are local files outside
+the sync journal. Anyone who can read both files can recover the grant.
+There is no hardware-backed keystore guarantee. Use only on a trusted device.
+The access token stays in memory.
+
+On restart the last verified account cache is available offline. Sync checks
+the Google account and private root before transferring files. Temporary
+network errors retain the session. Cancel stops a transfer. Disconnect removes
+the local grant and restores the local workspace. A revoked grant detected
+on refresh requires a new sign-in. A session-only warning indicates a missing
+refresh grant or a storage failure.
+
 ## Implemented
 
 * Local notebook library, folders, folder creation/rename/move, folder password
@@ -44,7 +72,7 @@ the top right restores it. The page stays at full width in both modes.
   recovery staging, folder records, content hash verification, lazy ordinary
   PDF originals and resumable upload sessions. No broad Drive access. Automatic sync runs when the library is visible, avoiding interruption of active writing. A new
   workspace must first be created in the current app on another device.
-  Connection credentials are held only in memory.
+  The tablet restores its encrypted sign-in on launch.
 
 ## Verification and remaining gates
 
@@ -55,11 +83,21 @@ the top right restores it. The page stays at full width in both modes.
   offline persistence, password-gated folder access, typed/meeting section
   projection, ordinary PDF reading, and rotated PDF vector annotation export
   preserving the original. The offscreen Qt UI opened both a notebook and a
-  real PDF and persisted test ink.
+  real PDF and persisted test ink. It also replays touchscreen page turns and vertical drags.
 * Native host ink preview regression uses 1,200 pressure samples and 300
   full-page CPU paints on a 1404×1872 canvas with 300 settled prior strokes.
   It checks byte-exact committed rendering, cancellation and marker opacity.
-  It is not a physical pen-to-panel measurement; real tablets are required.
+  Set `SOM_MEASURE_TURNS=1` when running `tools/test-host-ui.sh` to time
+  40 alternating page turns in each of a notebook and a local two-page PDF.
+  This measures release to the first Qt frame signal at 768×1024 offscreen.
+  Neither host timing measures physical pen-to-panel latency.
+* For a stock-app comparison, use the same tablet, firmware, pen, paper,
+  document, brightness and power mode. Alternate app order. Capture both
+  the tip and screen at 240 fps or faster. For at least 30 strokes per app,
+  count frames from contact to the first visible ink. Separately measure
+  finger release to the first new page content and to settled refresh.
+  Report median and p95 in milliseconds, camera frame interval, failed turns
+  and accidental marks. Repeat with a dense page and a cached multipage PDF.
 * The simulated Google provider fixture exercised scoped adoption, account identity and root mismatch, disconnect during upload, lazy PDF download, duplicate-ink batch retry, and preservation of local ink. This is not live authorization.
 * These are host and cross-build checks, **not physical-device results**.
   Verify actual panel update cadence, pen mapping/pressure, palm rejection,
@@ -67,8 +105,7 @@ the top right restores it. The page stays at full width in both modes.
 * A real limited-input Google client in the same project, test account, and
   two-device interoperability check are required before production use.
   Live Google sign-in is not yet verified. The client credentials are not
-  included in this repository. Session tokens are intentionally not persisted
-  without a verified platform secure store.
+  included in this repository. Check local key protection on each model.
 * Native device launcher/installation and a signed, atomic updater require
   verification on real hardware. The temporary session helper is a developer
   testing tool only, not a permanent launcher or consumer installer.
