@@ -24,10 +24,9 @@ These notes say why it does not here. Apple decides, and may disagree.
 - Without sign-in: everything in the first paragraph. The iPhone run of our tests does all of
   it without an account, except lock and share.
 - With sign-in: only copies in Google Drive and the same notebooks on other devices.
-- **The Society of Mind account.** The app also has an optional account window, signed in to
-  with Google. That is an account with us, so 4.8 can apply to it. It unlocks nothing until
-  payments arrive. The text above is only true if that window is left out of the first
-  iPhone and iPad version, or if Apple's sign-in is switched on for it.
+- **The Society of Mind account** is left out of the first iPhone and iPad version (`accountHere`
+  in `web/src/config.js`). It would be an account with us, so 4.8 could apply to it, and it
+  unlocks nothing until payments arrive. In its place there is an About window with links.
 
 ## If Apple refuses
 

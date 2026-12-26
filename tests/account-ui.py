@@ -31,6 +31,12 @@ with sync_playwright() as p:
   }};
   """%repr(platform))
   page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
+  if platform=='ios':
+   # The first iPhone version has no account of ours: a window with links instead.
+   page.get_by_role('button',name='About',exact=True).click();page.get_by_role('heading',name='About Notebooks').wait_for()
+   assert page.locator('#dialog a').all_text_contents()==['Learn, our free courses','Privacy','Support'],page.locator('#dialog').inner_text()
+   assert not page.get_by_role('button',name='Sign in').count() and not page.get_by_role('button',name='Account',exact=True).count()
+   page.close();continue
   page.get_by_role('button',name='Account',exact=True).click()
   # Google is the only sign-in, on every platform.
   page.get_by_role('button',name='Sign in with Google').wait_for()
