@@ -15,7 +15,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
  let failed;try{await start();
   for(const step of process.argv.slice(2)){J.log('—',step);
    if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
-   else if(step==='first')await J.firstStart(page);
+   else if(step==='first'){await J.firstStart(page);await J.skipTour(page);}
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
    else if(step==='offline'){adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');await sleep(3000);assert.equal(await page.evaluate(()=>Promise.race([fetch('https://huggingface.co',{mode:'no-cors'}).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),8000))])),false);J.log('no internet');}

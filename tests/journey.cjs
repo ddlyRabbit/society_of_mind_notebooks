@@ -11,17 +11,18 @@ async function firstStart(page){
  await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
 }
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
-async function library(page){for(let i=0;;i++){if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
+async function library(page){for(let i=0;;i++){await skipTour(page,1);if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
 /** The tour opens by itself with the first notebook. */
-async function skipTour(page){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<8;i++){if(await skip.isVisible()){await skip.click();return;}await page.waitForTimeout(300);}}
+async function skipTour(page,tries=8){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<tries;i++){if(await skip.isVisible()){await skip.click({timeout:3000}).catch(()=>{});return;}if(i+1<tries)await page.waitForTimeout(300);}}
 async function notebook(page,name){
- await library(page);await page.locator('#newNotebook').click();await skipTour(page);
+ for(let i=0;;i++)try{await library(page);await page.locator('#newNotebook').click({timeout:6000});break;}catch(e){if(i>3)throw e;}
+ await skipTour(page);
  await ready(page);await page.locator('#docName').fill(name);await page.locator('#docName').press('Enter');await page.waitForTimeout(400);
 }
 async function open(page,name){await library(page);const row=page.locator('#documents .document',{hasText:name}).first();
  // The list is drawn again when the library has been read; a row can be replaced under the pointer.
- for(let i=0;;i++)try{await row.scrollIntoViewIfNeeded();await row.click({timeout:8000});break;}catch(e){if(i>3)throw e;await page.waitForTimeout(500);}await ready(page);}
+ for(let i=0;;i++)try{await skipTour(page,1);await library(page);await row.scrollIntoViewIfNeeded();await row.click({timeout:8000});break;}catch(e){if(i>3)throw e;await page.waitForTimeout(500);}await ready(page);}
 /** Ink on the open page, saved the way the pen saves it. */
 async function write(page,lines,{color='#1b2a6b',name=null}={}){
  await page.evaluate(async({lines,color,name})=>{
@@ -86,4 +87,4 @@ async function meeting(page,pick,{minutes=60}={}){
  assert.match(notes[1],/bank/);assert.match(notes[1],/menu/);assert.match(notes[0]+notes[2],/shop|may/);assert.match(notes[0]+notes[1]+notes[2],/oven/);
  log('PASS recording, transcript and notes');return s;
 }
-module.exports={LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
