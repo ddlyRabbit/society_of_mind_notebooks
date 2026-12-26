@@ -1,6 +1,6 @@
 export const meta={title:'Notebooks: one long notebook that stays yours',description:'Write by hand, type, mark up PDFs and turn meetings into notes. Notebooks works offline and keeps everything on your own device.',
  ld:{'@context':'https://schema.org','@type':'SoftwareApplication',name:'Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:'Ubuntu, Web',url:'https://notebooks.societyofmind.co/',publisher:{'@type':'Organization',name:'Society of Mind',url:'https://societyofmind.co'}}};
-export const body=({computer,store,usb,facts,releases,pic,win,film,show,reel,films,money,anyOut})=>`
+export const body=({duo,computer,store,usb,facts,releases,pic,win,film,show,reel,films,money,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Offline, on your own device.</p>
@@ -37,11 +37,11 @@ ${show('film-link','A link to an arXiv paper pasted into the library, saved as a
 <figure>${win('desk-search','The word mirror typed in search, with one notebook found and the matching text shown','(max-width:760px) 90vw, 580px')}<figcaption><h3>Find the word, not the file</h3><p>Searches typed notes, tables and PDFs.</p></figcaption></figure>
 </div></div></section>
 
-<section class="band" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?'Ubuntu, Android, reMarkable and any browser. iPhone, iPad and Mac are coming.':'Ubuntu, reMarkable and any browser. Android, iPhone, iPad and Mac are coming.'}</p></div>
+<section class="band" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?'Ubuntu, Android phones and tablets, reMarkable and any browser. iPhone, iPad and Mac are coming.':'Ubuntu, reMarkable and any browser. Android phones and tablets, iPhone, iPad and Mac are coming.'}</p></div>
 ${facts.sync?show('film-sync','A line written by hand on a phone appears on a laptop, and a line typed on the laptop appears on the phone',[[films.sync.at[0],'Write on one','Saved there first, even offline.'],[films.sync.at[1],'It goes to your Drive','Not a server of ours.'],[films.sync.at[2],'It’s on the other','Ink, text, PDFs, recordings.']]):''}
 <div class="trio gap2"><figure>${win('desk-notebook','The notebook on an Ubuntu computer','(max-width:760px) 90vw, 700px')}<figcaption><h3>Computer</h3><div class="row">${computer()}${facts.web==='open'?'<a class="btn line" href="/app/">Open web app</a>':''}</div></figcaption></figure>
-<figure><div class="hand tab">${pic('tablet-notebook-top','The same notebook on a tablet','(max-width:760px) 60vw, 330px')}</div><figcaption><h3>iPhone and iPad</h3><div class="row">${store('ios')}</div></figcaption></figure>
-<figure>${film('film-phone','The same notebook being scrolled on a phone','hand')}<figcaption><h3>Android</h3><div class="row">${store('android')}</div></figcaption></figure></div>
+<figure>${duo('tablet-notebook-top','phone-notebook-top','The same notebook on an iPad and an iPhone')}<figcaption><h3>iPhone and iPad</h3><div class="row">${store('ios')}</div></figcaption></figure>
+<figure>${duo('tablet-moon-38','phone-notebook-b','The same notebook on an Android tablet and an Android phone')}<figcaption><h3>Android phones and tablets</h3><div class="row">${store('android')}</div></figcaption></figure></div>
 <div class="slate" id="remarkable"><div class="head"><h2>Now on reMarkable</h2><p class="lede">For reMarkable 1 and 2, in sync with everything else.</p></div>
 ${reel('film-remarkable','Notebooks on a reMarkable tablet, shown through six points: sync, PDFs, meetings, folders, writing and focus',films.remarkable.at,[
 ['Cross-platform sync','One library.<br>Across devices.','Connect Google Drive on your phone. Keep notebooks and annotated PDFs in sync.'],
