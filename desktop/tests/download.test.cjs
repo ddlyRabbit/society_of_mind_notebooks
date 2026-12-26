@@ -4,7 +4,7 @@ const {download}=require('../src/model-runtime.cjs');
 const body=crypto.randomBytes(90000),model={name:'m.bin',bytes:body.length,sha:crypto.createHash('sha256').update(body).digest('hex'),url:'https://huggingface.co/x'};
 /** A server that breaks off after `cut` bytes, then goes on from where it is asked. */
 const server=(cuts,{ranges=true,wrong=false}={})=>{const asked=[];return {asked,get:async(_u,_s,from)=>{asked.push(from);const start=ranges?from:0,cut=cuts.shift(),data=wrong?Buffer.alloc(body.length-start):body.subarray(start,cut);
- const r=Readable.from((async function*(){yield data;if(cut!==undefined)throw Object.assign(Error('read ECONNRESET'),{code:'ECONNRESET'});})());r.statusCode=start?206:200;r.headers={'content-length':String(body.length-start)};return r;}};};
+ const r=Readable.from((async function*(){yield data;await new Promise(r=>setTimeout(r,60));if(cut!==undefined)throw Object.assign(Error('read ECONNRESET'),{code:'ECONNRESET'});})());r.statusCode=start?206:200;r.headers={'content-length':String(body.length-start)};return r;}};};
 const inDir=async work=>{const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-dl-'));try{await work(dir);}finally{await fs.rm(dir,{recursive:true,force:true});}};
 test('a download that breaks off continues where it stopped',()=>inDir(async dir=>{
  const s=server([30000,60000]);for(let i=0;i<2;i++)await assert.rejects(download(dir,model,undefined,()=>{},s.get),/Check the connection.*continues where it stopped/);
