@@ -43,7 +43,7 @@ def compile_go(dest, system, arch, tablet=False):
 
 with tempfile.TemporaryDirectory() as tmp:
     src = Path(tmp)
-    for name in ["go.mod", "channel.go", "desktop.go", "tablet.go"]:
+    for name in ["go.mod", "channel.go", "desktop.go", "tablet.go", "shortcut.go"]:
         shutil.copy(name, src)
     kit = src / "kit"
     kit.mkdir()

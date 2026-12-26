@@ -101,6 +101,12 @@ func session() error {
 	if err := os.Chdir("/home/root/.som-app"); err != nil {
 		return err
 	}
+	if len(os.Args) == 2 && os.Args[1] == "watch" {
+		return monitor()
+	}
+	if len(os.Args) == 2 && os.Args[1] == "bind" {
+		return bindShortcut()
+	}
 	s, err := readState()
 	if err != nil {
 		return err

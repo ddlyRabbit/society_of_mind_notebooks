@@ -28,6 +28,66 @@ IFS= read -r ok
 d=/home/root/.som-app
 `
 
+const shortcutUnit = `[Unit]
+Description=Society of Mind Notebooks shortcut
+After=xochitl.service
+RequiresMountsFor=/home/root/.som-app
+ConditionPathExists=/home/root/.som-app/shortcut
+
+[Service]
+Type=exec
+ExecStart=/home/root/.som-app/launcher watch
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+`
+const servicePaths = `unit=som-shortcut.service
+persist=/etc/systemd/system/$unit
+runtime=/run/systemd/system/$unit
+`
+const disableShortcut = servicePaths + `for path in "$persist" "$runtime"; do
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    grep -qxF 'ExecStart=/home/root/.som-app/launcher watch' "$path" || exit 1
+    systemctl stop "$unit"
+    if [ "$path" = "$persist" ]; then systemctl disable "$unit"; fi
+    rm -f "$path"
+  fi
+done
+systemctl daemon-reload
+rm -f "$d/shortcut"
+`
+
+const enableShortcut = servicePaths + `systemctl is-active --quiet xochitl.service || { echo 'Exit Notebooks first.' >&2; exit 1; }
+for path in "$persist" "$runtime"; do
+  if [ -e "$path" ] || [ -L "$path" ]; then
+    grep -qxF 'ExecStart=/home/root/.som-app/launcher watch' "$path" || exit 1
+  fi
+done
+"$d/launcher" bind
+path=$persist
+if ! tmp=$(mktemp "$persist.XXXXXX" 2>/dev/null); then
+  path=$runtime
+  tmp=$(mktemp "$runtime.XXXXXX")
+  echo 'System partition read-only. Shortcut lasts until reboot. Use option 6 again after reboot.'
+fi
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp" <<'UNIT'
+` + shortcutUnit + `UNIT
+chmod 644 "$tmp"
+mv -f "$tmp" "$path"
+systemctl daemon-reload
+if [ "$path" = "$persist" ]; then systemctl enable "$unit"; fi
+systemctl restart "$unit"
+sleep 1
+systemctl is-active --quiet "$unit" || { echo 'Shortcut unavailable. Use option 2.' >&2; exit 1; }
+echo 'Open the blank Open Notebooks document. Hold two fingers for one second and release.'
+`
+
 const stop = `if systemctl is-active --quiet som-notebooks.service; then systemctl stop som-notebooks.service; fi
 systemctl start xochitl.service
 `
@@ -46,6 +106,7 @@ printf '%s  %s\n' "$app" "$stage/notebooks" "$helper" "$stage/launcher" | sha256
 chmod 700 "$stage/launcher" "$stage/notebooks"
 "$stage/launcher" prepare "$stage" "$m"
 mv -f "$stage/launcher" launcher
+if systemctl is-active --quiet som-shortcut.service; then systemctl restart som-shortcut.service; fi
 `
 
 func modelFor(line string) (string, error) {
@@ -94,7 +155,7 @@ func send(w io.Writer, app, helper []byte) error {
 	return tw.Close()
 }
 func session(action string) error {
-	scripts := map[string]string{"1": install + start, "2": start, "3": stop, "4": stop + "rm -rf /home/root/.som-app\n", "5": ":"}
+	scripts := map[string]string{"1": install + start, "2": start, "3": stop, "4": disableShortcut + stop + "rm -rf /home/root/.som-app\n", "5": ":", "6": enableShortcut, "7": disableShortcut}
 	script, ok := scripts[action]
 	if !ok {
 		return errors.New("cancelled")
@@ -164,9 +225,15 @@ Nothing appears while typing. No new key, administrator password or Developer Mo
 
 1  Install or repair and open (temporarily replaces the stock screen)
 2  Open installed Notebooks
-3  Return to the stock app
+3  Restart the built-in reMarkable interface (keeps your notes)
 4  Remove program files and return to stock (keep notes and account data)
 5  Check connection only
+6  Enable on-tablet shortcut (starts a helper at boot when supported)
+7  Disable shortcut and remove its helper service
+
+For 6, first install with 1 and exit. Create, open and close a blank notebook
+named Open Notebooks in reMarkable. The helper reads document titles during
+setup. Open that notebook, hold two fingers for 1 second and release to switch.
 Enter a number or press Return to cancel.`)
 	input.Scan()
 	choice := strings.TrimSpace(input.Text())

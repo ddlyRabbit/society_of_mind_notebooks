@@ -65,3 +65,36 @@ func TestRemote(t *testing.T) {
 		}
 	}
 }
+
+func TestShortcutService(t *testing.T) {
+	for _, persist := range []bool{true, false} {
+		dir := t.TempDir()
+		if persist {
+			if err := os.Mkdir(dir+"/etc", 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(dir+"/launcher", []byte("#!/bin/sh\n[ \"$1\" = bind ]"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		run := func(script string) {
+			s := strings.NewReplacer("/etc/systemd/system", dir+"/etc", "/run/systemd/system", dir).Replace(script)
+			cmd := exec.Command("sh", "-ec", "d="+dir+"\nsystemctl() { :; }\nsleep() { :; }\n"+s)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatal(string(out), err)
+			}
+		}
+		run(enableShortcut)
+		path := dir + "/som-shortcut.service"
+		if persist {
+			path = dir + "/etc/som-shortcut.service"
+		}
+		if b, err := os.ReadFile(path); err != nil || string(b) != shortcutUnit {
+			t.Fatal("unit", err)
+		}
+		run(disableShortcut)
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatal("failed removal")
+		}
+	}
+}

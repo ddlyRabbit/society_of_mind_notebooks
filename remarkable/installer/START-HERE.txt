@@ -50,11 +50,36 @@ SSH remembers the host key. This tool does not store the password.
 5. After the transfer
 Keep the cable connected until the tool finishes and you see Notebooks. Then
 unplug. Exit in the library returns to the stock app. A restart boots stock.
-Reconnect and choose 2 to reopen. Option 1 also repairs program files. Signed
+Choose 2 over USB to reopen, or enable the shortcut below. Option 1 also repairs program files. Signed
 releases offer Update in the library over tablet Wi-Fi. Wait while it restarts.
 Trial kits work offline and have no online updates.
 
-Trouble? Try another data cable and check local network permission. If the
+6. Optional on-tablet shortcut for reMarkable 1 and 2
+After installing with 1, exit Notebooks. In the built-in reMarkable library
+create a blank notebook named exactly Open Notebooks. Open it, close it and
+add it to Favorites if you like. Reopen the USB tool and choose 6 once.
+This starts a helper and enables it at boot when the system permits. If the
+system partition is read-only the tool reports a temporary shortcut. In
+that case repeat 6 after restarting. No system partition is remounted.
+
+Unlock your tablet. Open that blank notebook. As soon as the page appears,
+hold two fingers still on it for one second and lift both within six seconds.
+If it stays blank, close it, wait 15 seconds, then try once more. Use USB
+option 2 if the tablet does not report the opening or multitouch correctly.
+Exit returns to the built-in interface. Option 7 removes the shortcut helper.
+The blank notebook is yours to keep or delete. Re-enable after firmware
+updates only once compatibility has been checked.
+
+Setup reads local document metadata to find the title. The helper checks
+only the selected document for recent opens and queries active touch IDs
+briefly to confirm your gesture. It never edits the stock notebook.
+Keep the tablet with you. The stock lock screen and sync may be unavailable
+while Notebooks is running. Exit before putting your tablet away.
+
+7. Returning to reMarkable
+Recovery means starting the built-in interface again. It does not restore
+lost documents, reinstall firmware or factory-reset the tablet.
+Try another data cable and check local network permission. If the
 screen stalls, use 3 to return to stock or restart the tablet. Exit and
 disconnect Drive before using 4 to remove the program. Type REMOVE to confirm.
 Removal keeps notebooks, settings and any remaining local account data.

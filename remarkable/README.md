@@ -19,7 +19,20 @@ or private keys in GitHub.
 The installer checks the machine and VERSION_ID before any write. It stages
 only program files in /home/root/.som-app. A transient systemd session stops
 xochitl after launch and ExecStopPost requests its return on exit or crash.
-There is no boot hook. After exit or reboot, reopen over USB. Verify the
+Option 6 registers an optional on-device shortcut. The stock interface still
+starts normally. Create, open and close a blank **Open Notebooks** notebook
+in the stock library first. The helper binds its document ID and listens for
+metadata changes through inotify. Open the shortcut and hold two fingers for
+one second, then lift within six seconds. A recent lastOpened change and a
+fresh two-contact hold and release are both required. The helper uses
+EVIOCGMTSLOTS only during confirmation. It never writes stock documents.
+
+The separate som-shortcut.service is enabled under /etc/systemd/system when
+writable. On read-only systems it uses /run/systemd/system until reboot.
+Option 7 removes the service. Option 4 also removes program files. Exit
+returns to the built-in interface. USB option 3 requests the same recovery.
+Recheck after firmware changes. Test the timing of lastOpened writes, touch
+slots, lock screen, idle power and return from sleep on both models. Verify the
 service path, OS identifiers, SSH prompts, display and stock recovery on each
 physical model before enabling releases.
 
