@@ -22,6 +22,6 @@ for _ in $(seq 1 100); do kill -0 $! 2>/dev/null || { echo 'The emulator stopped
 [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
 adb shell settings put global window_animation_scale 0; adb shell wm density 420; adb shell input keyevent 82; adb shell cat /proc/meminfo | head -3; adb shell df -h /data | tail -1
 # Now and then the emulator starts without a working network.
-for i in $(seq 1 40); do adb shell ping -c 1 -W 2 huggingface.co > /dev/null 2>&1 && break; [[ $i -lt 40 ]] || { echo 'The emulator has no internet'; exit 1; }; [[ $((i % 10)) == 0 ]] && { adb shell svc wifi disable; adb shell svc data disable; sleep 2; adb shell svc wifi enable; adb shell svc data enable; }; sleep 2; done; echo "network after $i tries"
+for i in $(seq 1 40); do adb shell 'nc -w 3 huggingface.co 443 < /dev/null' > /tmp/net.txt 2>&1 && break; [[ $i -lt 40 ]] || { echo 'The emulator has no internet:'; cat /tmp/net.txt; adb shell 'ip addr; getprop | grep dns; ping -c 1 8.8.8.8'; exit 1; }; [[ $((i % 10)) == 0 ]] && { adb shell svc wifi disable; adb shell svc data disable; sleep 2; adb shell svc wifi enable; adb shell svc data enable; }; sleep 2; done; echo "network after $i tries"
 # Shared storage opens a little after the phone says it has started.
 for i in $(seq 1 20); do adb push /tmp/meeting.wav /sdcard/Download/harbor-cafe-meeting.wav && break; [[ $i -lt 20 ]]; sleep 3; done
