@@ -1,0 +1,20 @@
+// Prices: visitors in India see rupees, everyone else sees dollars, never both.
+// The built pages carry dollars. For a visit from India the amounts are swapped
+// here, before the page is sent. The country is read from the request Cloudflare
+// already labels, used once and kept nowhere. Runs only on the addresses listed
+// in site/_routes.json.
+const RUPEES = {month: '₹49', once: '₹1,500'};
+export const priced = (html, country) => country === 'IN'
+  ? html.replace(/(<span data-price="(month|once)">)[^<]*(<\/span>)/g, (_, a, k, z) => a + RUPEES[k] + z) : html;
+export async function onRequest({request, next}) {
+  // Always work from the whole page: a "not changed" answer could bring back a
+  // copy that was made for another country.
+  const headers = new Headers(request.headers);
+  for (const h of ['if-none-match', 'if-modified-since', 'range']) headers.delete(h);
+  const page = await next(new Request(request, {headers}));
+  if (page.status !== 200 || !/text\/html/.test(page.headers.get('content-type') || '')) return page;
+  const out = new Headers(page.headers);
+  for (const h of ['etag', 'last-modified', 'content-length', 'content-encoding', 'accept-ranges']) out.delete(h);
+  out.set('cache-control', 'private, no-cache');
+  return new Response(request.method === 'HEAD' ? null : priced(await page.text(), request.cf?.country), {status: 200, headers: out});
+}

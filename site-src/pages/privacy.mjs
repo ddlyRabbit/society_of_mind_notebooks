@@ -44,4 +44,4 @@ ${row('A scanned page','When you use Scan document on a phone.','The scan is pro
 <div><h3>Camera</h3><p>When you take a photo for a page.</p></div>
 <div><h3>Notifications, on Android</h3><p>To show that a recording is running while you are in another app.</p></div>
 <div><h3>Not location or contacts</h3><p>The app never asks for either.</p></div></div>
-<p class="small gap">The formal version is in our <a href="https://learn.societyofmind.co/privacy/">privacy notice</a>.</p></div></section>`;
+<p class="small gap">The formal version is in our <a href="https://learn.societyofmind.co/privacy/">privacy notice</a>. This website looks at which country a visit comes from to show the right price, and doesn’t keep it.</p></div></section>`;

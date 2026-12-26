@@ -83,9 +83,6 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
   tabs.forEach((t,i)=>{t.onclick=()=>open(t);t.onkeydown=e=>{const n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[e.key];if(n===undefined)return;e.preventDefault();const to=tabs[(n+tabs.length)%tabs.length];open(to);to.focus();};});open(tabs[0]);}
  for(const r of $$('.ba input'))r.oninput=()=>r.parentElement.style.setProperty('--x',r.value+'%');
 }
-{ // Prices: rupees for visitors whose clock is set to India, dollars for the rest.
- const p=$('[data-cur]');if(p){const set=c=>{p.dataset.cur=c;for(const i of $$('.cur input'))i.checked=i.value===c;};let zone='';try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone;}catch{}set(/^Asia\/(Kolkata|Calcutta)$/.test(zone)?'in':'us');for(const i of $$('.cur input'))i.onchange=()=>set(i.value);}
-}
 { // How sync behaves: each device adds small entries, and nothing is overwritten.
  const lab=$('.lab');if(lab){const LINES=['Red torches, not white','Ask about the car park lights','Ten minutes per group','Bring the spare eyepiece','Hot chocolate at nine','Moon sets just after midnight'];
   let next=0,clock=0;const drive=[],devs=$$('.dev',lab).map(n=>({n,name:n.dataset.name,on:true,has:[],wait:[]})),status=$('[role=status]',lab);

@@ -43,7 +43,7 @@ ${p.id==='404'?'<meta name="robots" content="noindex">':`<link rel="canonical" h
 <link rel="stylesheet" href="/${cssName}">
 ${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
 </head>
-<body data-cur="us" class="p-${bodyId}">
+<body class="p-${bodyId}">
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon-64.png" width="32" height="32" alt="">Notebooks</a>
 <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
@@ -58,14 +58,16 @@ ${body.trim()}
 </body>
 </html>
 `;}
-const us='<span class="us">',inn='<span class="in">',money=(a,b)=>`${us}${a}</span>${inn}${b}</span>`;
+// Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
+const PRICE={month:'$0.99',once:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
 const T={facts,pic,win,film,release,check,file,releases,anyOut,meeting,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','features','how-it-works','privacy','download','pricing','404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=layout(p,mod.body(T));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
- fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push(p);}
+ fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),exclude:[]})+'\n');
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),'Fonts on this site\n\n'+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 fs.writeFileSync(path.join(out,'_headers'),`/*
