@@ -86,7 +86,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {system: macos-latest, kit: Mac-Apple-Silicon, binary: Notebooks-USB}
+          - {system: macos-15, kit: Mac-Apple-Silicon, binary: Notebooks-USB}
           - {system: ubuntu-24.04, kit: Ubuntu-x64, binary: Notebooks-USB}
           - {system: windows-latest, kit: Windows-x64, binary: Notebooks-USB.exe}
     runs-on: ${{ matrix.system }}
@@ -111,7 +111,7 @@ jobs:
 
   publish-usb:
     needs: portable-smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.REMARKABLE_RELEASE_ENABLED == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.REMARKABLE_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -45,8 +45,8 @@ REMARKABLE_SIGNING_SEED. For example, pipe `openssl rand -base64 32` directly
 to `gh secret set REMARKABLE_SIGNING_SEED` once from the repository. Never
 commit the seed. Rotating this key requires replacing existing USB tools and
 tablet launchers. Set the repository variable REMARKABLE_RELEASE_ENABLED to
-`true` only after acceptance. The next relevant push to main runs five SDK
-builds, host regressions, USB tests and native startup smoke tests before
+`true` only after acceptance. The next relevant push to main, or a manual run of
+the workflow on main, runs five SDK builds, host regressions, USB tests and native startup smoke tests before
 publishing remarkable-v1.0.RUN_NUMBER. A failed or superseded build must
 never advance the channel. Check the release and channel separately after
 an interrupted publication. Keep GitHub release immutability disabled for
