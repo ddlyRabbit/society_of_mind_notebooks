@@ -28,7 +28,7 @@ jobs:
       # Speech is built here; Gemma's engine comes as a published package.
       - run: bash scripts/prepare-native-whisper-ios.sh
       - run: npx cap sync ios
-      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
+      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64 -derivedDataPath /tmp/notebooks-ios build
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
       - name: Both engines are in the app
         run: |

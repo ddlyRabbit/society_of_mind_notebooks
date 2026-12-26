@@ -57,8 +57,8 @@ async function handwriting(page,{name='Shop list',minutes=30}={}){
  const started=Date.now();let s,last='';
  for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>'');if(toast!==last){last=toast;log('  '+toast);}if(s.objects.length)break;if(/could not|unavailable|not enough|unchanged|Nothing was changed|No words/i.test(toast)&&Date.now()-started>5000)throw Error('Handwriting: '+toast);if(Date.now()-started>minutes*60000)throw Error('Handwriting took too long: '+toast);await page.waitForTimeout(1000);}
  await page.waitForTimeout(1500);s=await state(page,name);await shot(page,'handwriting-after');
- const got=s.objects.join('\n').split('\n'),want=LINES.map(l=>l.text);let errors=0,total=0;
- for(const w of want){const best=got.reduce((a,g)=>Math.min(a,distance(plain(g),plain(w))),plain(w).length);errors+=best;total+=plain(w).length;}
+ // The reader places the two halves of a widely spaced line separately, so the page is compared as a whole.
+ const got=s.objects.join('\n').split('\n'),want=LINES.map(l=>l.text),wanted=want.map(plain).join(' '),errors=distance(got.map(plain).join(' '),wanted),total=wanted.length;
  const rate=errors/total;log('handwriting',JSON.stringify({got,letterErrors:+rate.toFixed(3),seconds:Math.round((Date.now()-started)/1000)}));assert.ok(rate<.1,'Too many letters were misread');return {got,rate};
 }
 /** A recording becomes a transcript and notes. pick(page) gives the app the sound file. */

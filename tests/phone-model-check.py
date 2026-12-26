@@ -4,7 +4,7 @@ Runs on a Linux computer with Google's own runtime, the same version and the sam
 limits as in the phone apps. It shows the answers are right; it says nothing about
 speed or memory on a phone.  usage: phone-model-check.py model.litertlm cases.json
 """
-import base64, hashlib, io, json, re, resource, sys, time
+import base64, hashlib, io, json, os, re, resource, sys, time
 import litert_lm as lm
 from PIL import Image, ImageDraw
 model, cases = sys.argv[1], json.load(open(sys.argv[2]))
@@ -31,6 +31,7 @@ def distance(a, b):
 
 plain = lambda t: re.sub(r'[^\w ]', '', t.lower()).strip()
 start = time.time()
+os.makedirs('/tmp/gemma-cache', exist_ok=True)
 engine = lm.Engine(model, backend=lm.Backend.CPU(), vision_backend=lm.Backend.CPU(), max_num_tokens=8192, max_num_images=1, cache_dir='/tmp/gemma-cache') if hasattr(lm.Backend, 'CPU') else lm.Engine(model, backend=lm.CPU(), vision_backend=lm.CPU(), max_num_tokens=8192, max_num_images=1, cache_dir='/tmp/gemma-cache')
 print(f'opened in {time.time() - start:.0f} s')
 failed, letters, wrong = [], 0, 0

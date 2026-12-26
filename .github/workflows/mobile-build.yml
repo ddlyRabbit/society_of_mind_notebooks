@@ -11,7 +11,7 @@ permissions:
   contents: read
 concurrency:
   group: mobile-checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   web-tests:
     runs-on: ubuntu-latest
