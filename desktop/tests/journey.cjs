@@ -20,7 +20,7 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='record'||step==='record-again')await J.meeting(page,async page=>{
      const bar=page.locator('.meeting-bar').first();await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();J.log('  recording');await page.waitForTimeout(1000*Number(process.env.SECONDS||48));await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();
     },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet'});
-   else if(step==='reopen'){await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.open(page,'Harbor cafe meetings');const s=await page.locator('.meeting-bar').first().waitFor().then(()=>page.locator('body').textContent());assert.match(s,/bank/i);J.log('PASS the meeting is still here');}
+   else if(step==='reopen'){await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.reopened(page);}
    else throw Error('Unknown step '+step);
   }
   assert.deepEqual(errors,[]);

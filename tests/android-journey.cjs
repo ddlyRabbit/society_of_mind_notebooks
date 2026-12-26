@@ -38,7 +38,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
      // Android's own file picker.
      await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(/^harbor-cafe-meeting/,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(/^harbor-cafe-meeting/,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
     });memory();}
-   else if(step==='reopen'){await J.open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();assert.match(await page.locator('body').textContent(),/bank/i);J.log('PASS the meeting is still here');}
+   else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
   }
   assert.deepEqual(errors,[]);

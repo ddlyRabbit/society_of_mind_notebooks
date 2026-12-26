@@ -87,4 +87,6 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings'}={}){
  assert.match(notes[1],/bank/);assert.match(notes[1],/menu/);assert.match(notes[0]+notes[2],/shop|may/);assert.match(notes[0]+notes[1]+notes[2],/oven/);
  log('PASS recording, transcript and notes');return s;
 }
-module.exports={skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+/** After a restart the meeting and its notes are read back from storage, a moment after its notebook opens. */
+async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
+module.exports={reopened,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
