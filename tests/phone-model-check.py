@@ -9,6 +9,7 @@ import litert_lm as lm
 from PIL import Image, ImageDraw
 from litert_lm._ffi import LiteRtLmConstraintProviderType
 PROVIDER = LiteRtLmConstraintProviderType.LL_GUIDANCE
+KIND = {'system': 'You sort pictures from a notebook page.', 'user': 'Is this handwriting, meaning letters that spell words, or a drawing? Answer WORDS or DRAWING.', 'regex': 'WORDS|DRAWING'}
 model, cases = sys.argv[1], json.load(open(sys.argv[2]))
 digest = hashlib.sha256()
 with open(model, 'rb') as f:
@@ -50,7 +51,9 @@ with engine:
     for case in cases:
         parts = ([{'type': 'image', 'blob': picture(case['ink'])}] if 'ink' in case else []) + [{'type': 'text', 'text': case['user']}]
         t = time.time()
-        text = ask(case['system'], parts, case['regex'])
+        # The app asks the smaller file whether it sees words before it asks it to read them.
+        drawing = 'ink' in case and 'E2B' in model and ask(KIND['system'], parts[:1] + [{'type': 'text', 'text': KIND['user']}], KIND['regex']).strip() == 'DRAWING'
+        text = 'NONE' if drawing else ask(case['system'], parts, case['regex'])
         want, problems = case['expect'], []
         if 'text' in want:
             n = distance(plain(text), plain(want['text']))
@@ -60,8 +63,6 @@ with engine:
         problems += [f'should not say {w}' for w in want.get('none', []) if w.lower() in text.lower()]
         print(f"\n== {case['name']} · {time.time() - t:.1f} s {'· PROBLEM ' + '; '.join(problems) if problems else ''}\n{text.strip()}", flush=True)
         failed += [f"{case['name']}: {p}" for p in problems]
-        if 'ink' in case and 'E2B' in model: # would asking first keep drawings out?
-            print('kind:', ask('You sort pictures from a notebook page.', parts[:1] + [{'type': 'text', 'text': 'Is this handwriting, meaning letters that spell words, or a drawing? Answer WORDS or DRAWING.'}], 'WORDS|DRAWING'), flush=True)
 rate = wrong / max(1, letters)
 print(f'\nhandwriting: {wrong} of {letters} letters wrong ({rate:.1%}); most memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB')
 if rate > .1: failed.append('too many letters misread')
