@@ -1,0 +1,43 @@
+# Its own workflow, because a Mac can take long to come free.
+name: iPhone build checks
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "native/**", "scripts/**", "package*.json", "capacitor.config.json", ".github/workflows/ios-build.yml"]
+  pull_request:
+    branches: [main, 'dot/**']
+    paths: ["ios/**", "native/**", "scripts/**", "package*.json", "capacitor.config.json", ".github/workflows/ios-build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Speech is built here; Gemma's engine comes as a published package.
+      - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: npx cap sync ios
+      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
+      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
+      - name: Both engines are in the app
+        run: |
+          app=/tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app
+          test -f "$app/Frameworks/whisper.framework/whisper"; ls "$app/Frameworks"
+          test ! -e "$app/Frameworks/SomQwen.framework"
+          test "$(du -sm "$app" | cut -f1)" -lt 300
+          test -f "$app/PrivacyInfo.xcprivacy"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-qa
+          path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/

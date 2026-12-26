@@ -104,6 +104,17 @@ jobs:
             ! grep -iE '\.(gguf|ggml|litertlm)$|ggml-silero|digitalink|digital_ink|\.onnx$' <<< "$names"
           done
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 android/app/build/outputs/apk/sideload/*.apk | tail -1
+      # The version before this branch, signed with the same test key, so that the
+      # update over it can be tried.
+      - name: Build the earlier version
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin main && git worktree add -q /tmp/earlier FETCH_HEAD
+          cd /tmp/earlier && npm ci --no-audit --no-fund && npx cap sync android && cd android && ./gradlew -q assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/journey" && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/journey/earlier.apk"
+          cp "$GITHUB_WORKSPACE/android/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/journey/new.apk"
+      - uses: actions/upload-artifact@v4
+        with: {name: android-journey-apks, path: journey}
       - uses: actions/upload-artifact@v4
         with:
           name: android-unsigned-qa
@@ -114,30 +125,36 @@ jobs:
         with:
           name: android-unsigned-direct-qa
           path: android/app/build/outputs/apk/sideload/*.apk
-  ios:
-    runs-on: macos-15
-    timeout-minutes: 60
+  # The whole app on an Android 16 emulator: update over the earlier version with
+  # notes in it, then handwriting and a recording with the real models, offline too.
+  android-journey:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # Speech is built here; Gemma's engine comes as a published package.
-      - run: bash scripts/prepare-native-whisper-ios.sh
-      - run: npx cap sync ios
-      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios build
-      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
-      - name: Both engines are in the app
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: android-journey-apks, path: journey}
+      - run: |
+          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
+          sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
+          bash tests/make-meeting-audio.sh /tmp/meeting.wav; mkdir -p /tmp/shots; free -g; nproc
+      - name: Start the emulator
+        run: bash tests/android-emulator.sh start
+      - name: Notes from the earlier version survive the update
         run: |
-          app=/tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app
-          test -f "$app/Frameworks/whisper.framework/whisper"; ls "$app/Frameworks"
-          test ! -e "$app/Frameworks/SomQwen.framework"
-          test "$(du -sm "$app" | cut -f1)" -lt 300
-          test -f "$app/PrivacyInfo.xcprivacy"
+          adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
+          adb install -r journey/new.apk && node tests/android-journey.cjs first kept
+      - name: Handwriting to text with Gemma 4
+        run: node tests/android-journey.cjs install handwriting
+      - name: A recording becomes a transcript and notes
+        run: node tests/android-journey.cjs meeting restart reopen
+      - name: The same without any internet
+        run: node tests/android-journey.cjs offline restart kept reopen handwriting-again
+      - if: always()
+        run: bash tests/android-emulator.sh stop
       - uses: actions/upload-artifact@v4
-        with:
-          name: ios-unsigned-qa
-          path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/
+        if: always()
+        with: {name: android-journey, path: /tmp/shots}

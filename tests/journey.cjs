@@ -18,19 +18,22 @@ async function notebook(page,name){
 }
 async function open(page,name){await library(page);const row=page.locator('#documents .document',{hasText:name}).first();await row.scrollIntoViewIfNeeded();await row.click();await ready(page);}
 /** Ink on the open page, saved the way the pen saves it. */
-async function write(page,lines,color='#1b2a6b'){
- await page.evaluate(async({lines,color})=>{
-  const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),name=document.querySelector('#docName').value,doc=(await l.list()).find(d=>d.title===name),ink=await InkStore.open();
+async function write(page,lines,{color='#1b2a6b',name=null}={}){
+ await page.evaluate(async({lines,color,name})=>{
+  const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),title=name||document.querySelector('#docName').value,doc=(await l.list()).find(d=>d.title===title),ink=await InkStore.open();
   for(const line of lines)for(const s of line.strokes)await ink.addStroke(doc.id,doc.pages[0].id,{tool:'pen',color,width:.0035,points:s.map(([x,y])=>({x,y,pressure:.5}))});
- },{lines,color});
+ },{lines,color,name});
 }
 const state=(page,name)=>page.evaluate(async name=>{
  const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title===name);if(!doc)return null;const ink=await InkStore.open();
  return {objects:doc.objects.map(o=>o.text||o.kind),strokes:(await ink.getPage(doc.id,doc.pages[0].id)).length,pages:doc.pages.length};
 },name);
-/** Notes made in an earlier version, to be found again in the new one. */
-async function seed(page){
- await firstStart(page);await notebook(page,'Harbor cafe');await write(page,LINES.slice(0,2));
+/** Notes made in an earlier version, to be found again in the new one. An older
+ * version has other screens, so there the notes are saved the way it saves them. */
+async function seed(page,{older=false}={}){
+ if(older)await page.evaluate(async()=>{const {Library}=await import('./src/library.js');await (await new Library().open()).createNotebook('Harbor cafe','ruled');});
+ else{await firstStart(page);await notebook(page,'Harbor cafe');}
+ await write(page,LINES.slice(0,2),{name:'Harbor cafe'});
  await page.evaluate(async()=>{
   const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title==='Harbor cafe'),page=doc.pages[0].id;
   const add=async o=>l.addObject?l.addObject(doc.id,page,o):l.putObject(doc.id,page,o);

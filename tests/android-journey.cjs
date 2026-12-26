@@ -1,0 +1,38 @@
+'use strict';
+// node tests/android-journey.cjs seed-older|first|kept|install|handwriting|meeting|offline|restart|reopen …
+// Drives the installed test app through its own web view, with adb for the parts
+// that belong to Android. For a disposable emulator only.
+const {_android}=require('../desktop/node_modules/playwright-core'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),assert=require('node:assert/strict');
+process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
+const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ const [device]=await _android.devices();device.setDefaultTimeout(30000);let page;const errors=[];
+ const start=async()=>{adb('shell','am','force-stop',APP);adb('shell','am','start','-W','-n',APP+'/.MainActivity');for(let i=0;;i++)try{page=await (await device.webView({pkg:APP})).page();break;}catch(e){if(i>10)throw e;await sleep(1500);}
+  page.setDefaultTimeout(30000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached',timeout:60000});await sleep(1500);};
+ const memory=()=>{const m=/TOTAL PSS:\s*(\d+)/.exec(adb('shell','dumpsys','meminfo',APP));J.log('  memory in use',m?Math.round(m[1]/1024)+' MB':'?');};
+ let failed;try{await start();
+  for(const step of process.argv.slice(2)){J.log('—',step);
+   if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
+   else if(step==='first')await J.firstStart(page);
+   else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
+   else if(step==='restart')await start();
+   else if(step==='offline'){adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');await sleep(3000);assert.equal(await page.evaluate(()=>Promise.race([fetch('https://huggingface.co',{mode:'no-cors'}).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),8000))])),false);J.log('no internet');}
+   else if(step==='install'){
+    const t=Date.now();let last=-1;await page.exposeFunction('journeyProgress',n=>{if(n-last>=10){last=n;J.log('  Gemma 4 '+n+'%');}});
+    const r=await page.evaluate(async()=>{const m=await import('./src/phone-gemma.js');const p=await m.probePhoneGemma();if(!p.available)throw Error(p.reason);return m.installPhoneGemma({progress:p=>globalThis.journeyProgress(Math.floor(p.loaded/p.total*100))});},null,{timeout:0});
+    J.log('PASS Gemma 4 downloaded, checked and tried on both jobs',JSON.stringify(r),Math.round((Date.now()-t)/1000)+' s');memory();
+   }
+   else if(step==='handwriting'){await J.handwriting(page);memory();}
+   else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
+   else if(step==='meeting'){await J.meeting(page,async page=>{
+     await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
+     // Android's own file picker.
+     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});const file={text:/harbor-cafe-meeting/};if(!await device.wait(file,{timeout:4000}).then(()=>true,()=>false)){adb('shell','input','tap','70','170');await sleep(1200);await device.tap({text:'Downloads'});await sleep(1500);}await device.tap(file);await sleep(2000);
+    });memory();}
+   else if(step==='reopen'){await J.open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();assert.match(await page.locator('body').textContent(),/bank/i);J.log('PASS the meeting is still here');}
+   else throw Error('Unknown step '+step);
+  }
+  assert.deepEqual(errors,[]);
+ }catch(e){failed=e;try{await device.screenshot({path:'/tmp/shots/failed.png'});memory();}catch{}}
+ await device.close();if(failed)throw failed;
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>process.exit());
