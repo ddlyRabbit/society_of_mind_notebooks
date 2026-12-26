@@ -1,5 +1,6 @@
 // Society of Mind account is separate from optional cloud storage authorization.
 // Native vault owns bearer credentials; JS only receives user metadata.
+import {appleSignIn} from './config.js';
 const native=()=>globalThis.Capacitor?.isNativePlatform?.()?globalThis.Capacitor?.Plugins?.AccountNative:null;
 export function installAccountUI({entry,modal,actions,button,el,close,report}){
  const api={
@@ -11,7 +12,7 @@ export function installAccountUI({entry,modal,actions,button,el,close,report}){
  const changed=()=>window.dispatchEvent(new Event("som-account-change"));
  async function open(){
   const status=el('p','Checking account…',{role:'status'}),controls=el('div');
-  const paragraph=el('p','This optional Society of Mind account works with Learn and Notebooks. It is separate from Google Drive, Microsoft OneDrive and Apple Files access.');
+  const paragraph=el('p','This optional Society of Mind account works with Learn and Notebooks. It is separate from Google Drive and from folders you choose.');
   const links=el('p');for(const [text,url] of [['Learn, our free courses','https://learn.societyofmind.co/'],['Privacy','https://learn.societyofmind.co/privacy/#notebooks'],['Support','https://learn.societyofmind.co/support/'],['Delete account on web','https://learn.societyofmind.co/account/delete/']]){const a=el('a',text,{href:url,target:'_blank',rel:'noopener noreferrer'});a.onclick=e=>{const b=globalThis.Capacitor?.Plugins?.WorkspaceNative;if(b?.openExternalLink){e.preventDefault();b.openExternalLink({url}).catch(report);}};links.append(a,document.createTextNode(' · '));}
   modal('Society of Mind account',paragraph,status,controls,links,actions(button('Done',close,'primary')));
   if(!native()){status.textContent='Sign-in is available in the installed mobile apps. Local notebooks remain available.';return;}
@@ -21,11 +22,11 @@ export function installAccountUI({entry,modal,actions,button,el,close,report}){
   try{
    const session=await api.getMembershipSession();
    if(!session){status.textContent='Not signed in';controls.append(actions(
-    providerButton('apple',run(()=>native().signIn({provider:'apple'}))),providerButton('google',run(()=>native().signIn({provider:'google'})))));return;}
+    ...(appleSignIn?[providerButton('apple',run(()=>native().signIn({provider:'apple'})))]:[]),providerButton('google',run(()=>native().signIn({provider:'google'})))));return;}
    const user=session.user||{};status.textContent='Signed in: '+(user.login||'Society of Mind account');
    const platform=globalThis.Capacitor?.getPlatform?.();
    if(!user.googleSub)controls.append(button('Link Google sign-in',run(()=>native().signIn({provider:'google',link:true}))));
-   if(!user.appleLinked&&['ios','android'].includes(platform))controls.append(button('Link Apple sign-in',run(()=>native().signIn({provider:'apple',link:true}))));
+   if(appleSignIn&&!user.appleLinked&&['ios','android'].includes(platform))controls.append(button('Link Apple sign-in',run(()=>native().signIn({provider:'apple',link:true}))));
    controls.append(button('Sign out',run(()=>native().signOut())));
    const deletion=el('details');deletion.append(el('summary','Delete account'),el('p','Permanent deletion removes your shared account and hosted Learn progress, quizzes, annotations and PDF copies. Your private cloud files and device-local exports remain yours. Cancel your store subscription separately. If your account is deleted and recreated, restore requires verified ownership and support review. Signing out or reinstalling does not remove your lifetime entitlement. Export work first.'));
    const input=el('input','',{type:'text',placeholder:'DELETE MY ACCOUNT',autocomplete:'off','aria-label':'Type DELETE MY ACCOUNT'});

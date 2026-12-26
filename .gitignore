@@ -47,3 +47,8 @@ ios/App/NativeWhisper-SPM/.whisper-staging/
 /ios/App/App/diar-speech-selftest.f32
 
 __pycache__/
+
+# The test copy for your own iPhone and iPad, made by scripts/install-on-iphone.sh.
+/ios/App/Test.xcodeproj/
+/ios/App/App/Test-Info.plist
+/ios/App/App/Test.entitlements

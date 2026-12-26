@@ -6,8 +6,8 @@ Apple account and are done once.
 
 1. Join the [Apple Developer Program](https://developer.apple.com/programs/) (99 US dollars a year).
 2. In [App Store Connect](https://appstoreconnect.apple.com/), make a new app: iOS, bundle ID
-   `co.societyofmind.notebooks`. Register that ID first under Identifiers, with Sign in with
-   Apple and the increased memory limit switched on, and `co.societyofmind.notebooks.meeting-status` beside it.
+   `co.societyofmind.notebooks`. Register that ID first under Identifiers, with the
+   increased memory limit switched on, and `co.societyofmind.notebooks.meeting-status` beside it.
 3. Under Users and Access, Integrations, make a team key with the App Manager role and
    download its `.p8` file. Apple offers it once.
 4. In this repository, Settings, Environments, make `notebooks-ios-release`, allow only `main`,

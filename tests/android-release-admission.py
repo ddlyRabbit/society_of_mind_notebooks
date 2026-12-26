@@ -46,6 +46,8 @@ with tempfile.TemporaryDirectory() as d:
     with zipfile.ZipFile(apk,'w') as z:
         for abi in ['arm64-v8a','x86_64']:
             for name in ['libsom_native_speech.so','libsom_native_speech_fast.so','liblitertlm_jni.so']:z.writestr(f'lib/{abi}/{name}','synthetic bytes; not a native library')
+    assert check('true').returncode!=0 # the engine for graphics chips is missing
+    with zipfile.ZipFile(apk,'a') as z:z.writestr('lib/arm64-v8a/libsom_native_speech_gpu.so','synthetic bytes; not a native library')
     assert check('true').returncode==0 and check('false').returncode!=0
     with zipfile.ZipFile(apk,'w') as z:z.writestr('lib/x86_64/libsom_native_speech.so','incomplete')
     assert check('true').returncode!=0

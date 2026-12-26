@@ -14,14 +14,14 @@ A standalone local-first handwriting and PDF annotation application for Android,
 - Open PDFs from device storage, connected provider, or **Import from link**. A public PDF is imported byte-for-byte; permitted HTML pages become a text-focused, locally generated, annotatable PDF with headings, lists, tables, links and source date. Preview the copy before saving it locally or to the chosen private storage. No webpage scripts, cookies, external images, or server conversion. The source is unchanged. Android uses its bounded public-only native transport; iOS and web require permitted CORS for HTML. If a page requires authentication, interactive rendering, unsupported writing systems, or exact visual layout, open it in the system browser using your own permitted access, Print > Save as PDF, then Import PDF.
 - Export to a standard PDF without modifying source files. Notebook export rasterizes drawn pages, whereas existing PDF export retains the source page content and overlays ink.
 - Local-first IndexedDB journals; immutable per-page ink operations and document/page metadata events. No entire PDF binary changes are uploaded when ink changes.
-- Optional Google Drive connection (Android, Ubuntu), limited to the files the app makes; once connected, notebooks and meeting recordings are copied to the person's own Drive. OneDrive exists in the code but is not offered, and system folder selection (including iCloud Drive on iOS where enabled by the OS).
+- Optional Google Drive connection (Android, Ubuntu), limited to the files the app makes; once connected, notebooks and meeting recordings are copied to the person's own Drive. A local folder can be chosen instead. Google is the only sign-in on every platform; adapters for Apple sign-in and OneDrive remain in the source, switched off.
 - A connected provider's private app-controlled folder is used for annotations and originals; arbitrary folders selected through the system picker must be explicitly confirmed private by the user. No cloud-copy operation is routed through a developer server.
 
 ## Configuration and release
 
-The app does not ship a registered OAuth client or signing credentials. Register Google Android/iOS clients and a Microsoft public mobile client, then configure the app as described in docs/cloud.md and native release documentation. Google restricted whole-drive scope may require verification before distribution; folder-only OS picker access is a separate mechanism. Apple Files access does not provide full iCloud storage access on Android.
+The app does not ship a registered OAuth client or signing credentials. Register Google clients for Android, iOS and desktop, then configure the app as described in docs/cloud.md and native release documentation. Google restricted whole-drive scope may require verification before distribution; folder-only OS picker access is a separate mechanism. Apple Files access does not provide full iCloud storage access on Android.
 
-This source includes platform projects, PWA and release workflow preparation, not an assertion of App Store, Play or Mac signing approval. Physical device, live Google/Microsoft account, real cloud folder and store-review tests are **required** before declaring the application ready to ship.
+This source includes platform projects, PWA and release workflow preparation, not an assertion of App Store, Play or Mac signing approval. Physical device, live Google account, real cloud folder and store-review tests are **required** before declaring the application ready to ship.
 
 ## Privacy
 

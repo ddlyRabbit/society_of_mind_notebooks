@@ -1,5 +1,7 @@
 # Cloud provider integration and privacy
 
+**What people see:** Google is the only sign-in, on every platform, and Google Drive the only account to sync with. A local folder can be chosen instead. The OneDrive adapter described below stays in the source, switched off: it has no client ID and no button.
+
 The cloud adapters in `web/src/cloud.js` use the providers' direct APIs. No application server, proxy, database, or cross-account cloud storage is involved. The user can connect Google Drive and OneDrive concurrently. iCloud and other document-provider folders use the OS's selected-folder route instead of a third-party account token; iCloud Drive isn't offered on Android.
 
 ## Access modes
