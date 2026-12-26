@@ -178,3 +178,4 @@ main:focus{outline:0}.tall{min-height:calc(100svh - 66px);display:grid;align-ite
 .replies li{padding:18px 0;border-top:1px solid var(--rule);display:grid;gap:8px}.replies li:first-child{border-top:0}.finish{display:grid;gap:14px}.finish .row{align-items:center}.field{display:grid;gap:6px;max-width:340px}.tick{display:flex;gap:12px;align-items:flex-start;line-height:1.5}.tick input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--btn)}.tick a{color:var(--link)}.say:empty{display:none}.say{font-weight:600}.gsi{min-height:44px;color-scheme:light}
 @media(prefers-color-scheme:dark){.comm .ok{color:#8FD9A8}}
 @media(max-width:600px){.tools{grid-template-columns:minmax(0,1fr)}}
+.price .b .small a{color:inherit}.legal :is(p,li){max-width:none}.legal>ul,.legal nav ol{margin:0;padding-left:22px}
