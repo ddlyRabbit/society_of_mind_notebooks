@@ -1,4 +1,4 @@
-export const meta={title:'Download Notebooks for Ubuntu, or open it in a browser',description:'Get Notebooks for Ubuntu or use the web app. Also for reMarkable 1 and 2. Android, iPhone, iPad and Mac are coming.'};
+export const meta={title:'Download Notebooks for Android and Ubuntu, or open it in a browser',description:'Get Notebooks for Android phones and tablets or for Ubuntu, or use the web app. Also for reMarkable 1 and 2. iPhone, iPad and Mac are coming.'};
 export const body=({usb,source,facts,release,check,file,releases,anyOut,win,esc})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Downloads</h1><p class="lede">Free forever without sync.</p></div></section>
 <section class="band"><div class="wrap plat">
