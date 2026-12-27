@@ -228,7 +228,7 @@ function connect(){
 }
 // Refused unless the person says so: this may be a second or a reset tablet, or something else.
 function otherTablet(){
- show('changed',2,'02   /   A different tablet','This isn’t the tablet you used before.','<p>That is expected after a factory reset, or with a second tablet. If you did neither, choose <b>Back</b>, unplug it and disconnect other tablets and VPNs.</p><div class="note"><b>Fingerprint of this tablet</b><code id="fp"></code>Compare it with your own record, such as another computer that already knows this tablet.</div><label class="check"><input id="other" type="checkbox">This is my tablet, connected by USB, and I trust this fingerprint.</label>','Trust this tablet',()=>{
+ show('changed',2,'02   /   A different tablet','This isn’t the tablet you used before.','<p>That is expected after a factory reset, or with a second tablet. If you did neither, stop here: unplug it and disconnect other tablets and VPNs.</p><div class="note"><b>Fingerprint of this tablet</b><code id="fp"></code>Compare it with your own record, such as another computer that already knows this tablet.</div><label class="check"><input id="other" type="checkbox">This is my tablet, connected by USB, and I trust this fingerprint.</label>','Trust this tablet',()=>{
  if(!$('other').checked){$('error').textContent='Compare the fingerprint and confirm this is your tablet.';return}
  login()
  },connect)
