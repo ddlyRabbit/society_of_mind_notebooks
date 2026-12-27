@@ -1,8 +1,8 @@
 export const meta={title:'Notebooks for reMarkable 1 and 2, with Google Drive sync',description:'A notes app for reMarkable 1 and 2. Write, mark up and export PDFs, read your meeting notes, and keep it all in sync through your own Google Drive.',
  crumb:'reMarkable',app:'reMarkable OS',film:{name:'film-remarkable',title:'Notebooks on a reMarkable tablet',text:'A tour of Notebooks on reMarkable: connecting Google Drive, highlighting and exporting a PDF, reading a meeting summary, search, drawing with the Marker, and a clean page.'}};
-export const body=({usb,remarkableReel,faq,money})=>`
+export const body=({usb,remarkableReel,faq})=>`
 <section class="sheet pagehead"><div class="wrap"><h1>Notebooks for reMarkable 1 and 2</h1><p class="lede">Your notes and PDFs in one library, in sync with your phone and computer through your own Google Drive.</p></div></section>
-<section class="band tint" id="film"><div class="wrap"><div class="slate">${remarkableReel(true)}</div></div></section>
+<section class="band tint" id="film"><div class="wrap"><div class="head"><h2>A tour in 50 seconds</h2></div><div class="slate">${remarkableReel(true)}</div></div></section>
 <section class="band"><div class="wrap"><div class="head"><h2>What it adds to your tablet</h2></div><div class="facts">
 <div><h3>Google Drive sync</h3><p>Scan a code with your phone once. Notebooks, ink and marked-up PDFs then go to your own Drive and come back on your other devices.</p></div>
 <div><h3>PDFs you can write on</h3><p>Pen and highlighter straight on the page. Export a marked-up copy. The original stays as it was.</p></div>
@@ -15,7 +15,7 @@ export const body=({usb,remarkableReel,faq,money})=>`
 <div class="getit gap">${usb()}</div></div></section>
 <section class="band"><div class="wrap"><div class="head"><h2>Questions about Notebooks on reMarkable</h2></div>${faq([
 ['Which reMarkable tablets does it run on?','reMarkable 1 and reMarkable 2 with software 3.29.1. Setup checks this before it writes anything. Paper Pro, Paper Pro Move and Paper Pure are not supported.'],
-['Do I need a reMarkable subscription to sync?',`No. Notebooks syncs through your own Google Drive. Sync is free for three months, then ${money('month')} a month or ${money('once')} once. Without sync it is free forever.`],
+['Do I need a reMarkable subscription to sync?','No. Notebooks syncs through your own Google Drive. Sync is free for three months, then monthly or one payment for good. Without sync it is free forever. <a href="/pricing">See pricing</a>'],
 ['Does it replace the reMarkable software?','No. The tablet starts as usual, and your reMarkable notes stay where they are. Leave Notebooks and the built-in software is back. You can remove Notebooks with the same installer.'],
 ['Can it record meetings on the tablet?','The tablet has no microphone. Record on an Android phone, an Ubuntu computer or in the web app, and read the notes on the tablet.'],
 ['Who makes it?','Society of Mind, not reMarkable AS.']])}</div></section>`;
