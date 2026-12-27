@@ -1,0 +1,47 @@
+name: Drop check
+on: {push: {branches: [claude/drop-pdfs-check]}}
+permissions: {contents: read, actions: read}
+jobs:
+  events:
+    strategy: {fail-fast: false, matrix: {engine: [chromium, firefox, webkit]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --break-system-packages playwright && python3 -m playwright install --with-deps ${{ matrix.engine }}
+      - run: ENGINE=${{ matrix.engine }} python3 tests/file-drop-browser.py
+      - run: ENGINE=${{ matrix.engine }} python3 tests/tool-tabs-browser.py
+  real:
+    strategy: {fail-fast: false, matrix: {engine: [chromium, firefox, webkit]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          python3 -m pip install --break-system-packages playwright && python3 -m playwright install --with-deps ${{ matrix.engine }}
+          sudo apt-get update -qq; sudo apt-get install -yq xdotool openbox python3-gi gir1.2-gtk-3.0 imagemagick xvfb > /dev/null
+          (Xvfb :77 -screen 0 1500x950x24 &) ; sleep 2; export DISPLAY=:77 SHOTS=$RUNNER_TEMP/shots; (openbox &); (cd web && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &); sleep 1
+          timeout 240 python3 .check/real_drop.py ${{ matrix.engine }} http://127.0.0.1:8123/ || { import -window root $SHOTS/end.png; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'shots-${{ matrix.engine }}', path: '${{ runner.temp }}/shots'}
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: {GH_TOKEN: '${{ github.token }}', RUN: '52038916336'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          python3 -m pip install --break-system-packages playwright
+          sudo apt-get update -qq; sudo apt-get install -yq xdotool openbox python3-gi gir1.2-gtk-3.0 imagemagick xvfb > /dev/null
+          for i in $(seq 100); do id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts" --jq '.artifacts[]|select(.name=="ubuntu-deb").id'); [ -n "$id" ] && break; sleep 20; done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > deb.zip; unzip -q deb.zip -d deb; sudo apt-get install -yq ./deb/*.deb >/dev/null
+          (Xvfb :77 -screen 0 1500x950x24 &) ; sleep 2; export DISPLAY=:77 SHOTS=$RUNNER_TEMP/shots; (openbox &); sleep 1
+          (/opt/Notebooks/som-notebooks --remote-debugging-port=9333 --som-private-test-profile=$RUNNER_TEMP/prof > app.log 2>&1 &); sleep 10
+          timeout 240 python3 .check/real_drop.py cdp:9333 || { cat app.log | tail; import -window root $SHOTS/end.png; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: shots-package, path: '${{ runner.temp }}/shots'}
