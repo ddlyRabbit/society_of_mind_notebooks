@@ -32,6 +32,8 @@ const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','
 const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download for Android':'Google Play',link('android'),'btn line');
 const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!r[k])throw Error('No reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+/** The signed source. Say only what the signature does: apt checks it, a file opened by hand is not checked. */
+const source=key=>releases[key].source!==true?'':`<pre tabindex="0"><code>sudo wget -qO /etc/apt/sources.list.d/notebooks.sources ${HOST}/apt/notebooks.sources\nsudo apt update && sudo apt install som-notebooks</code></pre><p>Ubuntu checks our signature, and new versions come with your usual updates. If you open the downloaded .deb instead, Ubuntu may warn that it isn't from a trusted source.</p>`;
 // Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
 const marks=new Map(),stamp=h=>h.replace(/\/(?:img|film)\/[\w.-]+\.(?:webp|png|jpg|mp4|webm)/g,u=>{if(!marks.has(u))marks.set(u,hash(fs.readFileSync(path.join(here,'../site',u))));return u+'?'+marks.get(u);});
 const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
@@ -88,7 +90,7 @@ ${body.trim()}
 const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={duo,computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={source,duo,computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));
@@ -97,7 +99,9 @@ for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.c
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
 fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
 // The features page became part of the home page.
-fs.writeFileSync(path.join(out,'_redirects'),'/features / 301\n/features/ / 301\n');
+// Ubuntu's updates ask this site, and the files are on GitHub: scripts/ubuntu-source.sh.
+const GH='https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download',APT=[...['notebooks.sources','notebooks.asc'].map(f=>[f,f]),['dists/stable/InRelease','InRelease'],['dists/stable/main/binary-amd64/Packages','Packages'],['dists/stable/main/binary-amd64/by-hash/SHA256/:hash','Packages-:hash']];
+fs.writeFileSync(path.join(out,'_redirects'),['/features / 301','/features/ / 301',...APT.map(([a,b])=>`/apt/${a} ${GH}/notebooks-apt/${b} 302`),`/apt/pool/:release/:file ${GH}/:release/:file 302`,''].join('\n'));
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one

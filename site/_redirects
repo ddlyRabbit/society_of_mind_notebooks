@@ -1,2 +1,8 @@
 /features / 301
 /features/ / 301
+/apt/notebooks.sources https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-apt/notebooks.sources 302
+/apt/notebooks.asc https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-apt/notebooks.asc 302
+/apt/dists/stable/InRelease https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-apt/InRelease 302
+/apt/dists/stable/main/binary-amd64/Packages https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-apt/Packages 302
+/apt/dists/stable/main/binary-amd64/by-hash/SHA256/:hash https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-apt/Packages-:hash 302
+/apt/pool/:release/:file https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/:release/:file 302

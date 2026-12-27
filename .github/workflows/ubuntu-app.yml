@@ -223,7 +223,7 @@ jobs:
     needs: [build, journey]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions: {contents: write}
+    permissions: {contents: write, actions: write}
     env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
     steps:
       - uses: actions/download-artifact@v4
@@ -237,3 +237,6 @@ jobs:
           mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$deb" "../back/$deb"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           cd ..; curl -fsSL --retry 5 -o public.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deb"; cmp public.deb "new/$deb"
+      # Its own run, so that the release stands whatever happens to the list.
+      - name: Add it to the source Ubuntu updates from
+        run: gh workflow run ubuntu-source.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Ubuntu source" by hand'
