@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "versions": "all",
+  "waivedBy": "repository owner",
+  "date": "2026-12-28",
+  "ownerWords": "Waive for all releases.",
+  "deviceRun": "none",
+  "meaning": "From 1.0.1 on, no physical phone or tablet has to run a version before it is published. The owner tests it afterwards. The emulator, browser and unit tests are not a replacement for that and are not described as one. Delete this file to ask for the device run again."
+}

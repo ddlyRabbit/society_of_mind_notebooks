@@ -26,16 +26,19 @@ verify({k:v for k,v in first.items() if k!='phoneRun'},False,**v1)
 verify({**first,'activeQaSeconds':60},False,**v1)
 for key,value in [('memoryGB',8),('memoryGB','12'),('device',''),('testApkSha256','none'),('passed',phone['passed'][1:]),('passed',phone['passed']+['install']),('passed',None)]:verify({**first,'phoneRun':{**phone,key:value}},False,**v1)
 verify({**first,'runtime':{**review['runtime'],'receiptSha256':{'android-x86_64':'d'*64}}},False,**v1)
-# The owner waived the device run for 1.0.0 with version code 2. Nothing else gets through on it,
-# and it says that no device was used.
+# The owner waived the device run for 1.0.0 with version code 2, and on 28 December 2026 for all
+# releases after it. Everything else is still required, and it says that no device was used.
 def waived(expect,**extra):
     r=run(['python',script],env={**env,'ANDROID_QA_ADMISSION_JSON':'','VERSION_NAME':'1.0.0','VERSION_CODE':'2',**extra})
     assert (r.returncode==0)==expect,(r.stdout,r.stderr);assert not expect or 'No physical device tested this version' in r.stdout and 'PASS' not in r.stdout
 waived(True)
 # A named commit has to be the one that is checked out, whatever main has moved on to.
 waived(True,RELEASE_COMMIT=head,GITHUB_SHA='0'*40);waived(False,RELEASE_COMMIT='0'*40)
-for extra in [{'VERSION_NAME':'1.0.1'},{'VERSION_NAME':'1.0.2'},{'VERSION_CODE':'3'},{'GITHUB_SHA':'0'*40},{'RELEASE_CERT':''},{'NATIVE_MEETING':'false'}]:waived(False,**extra)
-verify(review,False,ANDROID_QA_ADMISSION_JSON='')
+waived(True,VERSION_NAME='1.0.1',VERSION_CODE='3');waived(True,VERSION_NAME='1.4.0',VERSION_CODE='30')
+for extra in [{'VERSION_NAME':'1.0.1'},{'VERSION_NAME':'next','VERSION_CODE':'3'},{'VERSION_CODE':'3'},{'GITHUB_SHA':'0'*40},{'RELEASE_CERT':''},{'NATIVE_MEETING':'false'}]:waived(False,**extra)
+for extra in [{'GITHUB_SHA':'0'*40},{'RELEASE_CERT':''},{'NATIVE_MEETING':'false'}]:waived(False,**{'VERSION_NAME':'1.0.1','VERSION_CODE':'3',**extra})
+# Evidence that is given is checked in full, waiver or not.
+verify({**review,'activeQaSeconds':60},False)
 verify(review,False,ANDROID_QA_ADMISSION_JSON='{"schema":0,"schema":1}')
 off={**review,'nativeMeeting':False};off.pop('runtime')
 verify(off,True,NATIVE_MEETING='false')

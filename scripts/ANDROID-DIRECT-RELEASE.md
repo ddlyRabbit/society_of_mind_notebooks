@@ -38,6 +38,15 @@ Required shape (illustrative placeholders, **not** an actual approval):
 }
 ```
 
+### The device run is waived for all releases
+
+**On 28 December 2026 the owner waived the device run for every release after 1.0.0**
+("Waive for all releases."). `scripts/android-device-waiver.json` records it. With
+`ANDROID_QA_ADMISSION_JSON` empty, the workflow asks for no device evidence, says in its log
+that no physical device tested the app, and keeps every other check, as described below for
+1.0.0. If the variable is set, its evidence is checked in full. Say in the release notes that
+no real phone ran the version. Deleting the file asks for the device run again.
+
 ### The first version, 1.0.0
 
 **On 27 December 2026 the owner waived the device run for 1.0.0** ("Don't wait on me
@@ -46,7 +55,7 @@ for any tests. I will test all 3 after release, anyway I am the only user right 
 workflow then needs no `ANDROID_QA_ADMISSION_JSON`, says in its log that no physical
 device tested the app, and keeps every other check: `main` only, the exact checkout, the
 signer, the unit tests and lint, the native parts, the signed install on an emulator and
-the comparison of the published files. It covers no later version.
+the comparison of the published files. That file covers no later version.
 
 The workflow can name an earlier commit of `main` (input `commit`), so that what was
 tested is what is released even when `main` has moved on. What follows is the
