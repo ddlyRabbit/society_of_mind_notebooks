@@ -29,7 +29,7 @@ const get=(label,url,cls='btn',data='')=>url?`<a class="${cls}" href="${esc(url)
 const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.stringify(Object.fromEntries(list.map(([os,...x])=>[os,x]))))}"`);
 const link=k=>releases[k].state==='out'?ours(releases[k].url):'';
 const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')],['windows','Download for Windows','']]);
-const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download for Android':'Google Play',link('android'),'btn line');
+const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download .apk':'Google Play',link('android'),'btn line');
 const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!r[k])throw Error('No reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
 const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
 /** The signed source. Say only what the signature does: apt checks it, a file opened by hand is not checked. */
