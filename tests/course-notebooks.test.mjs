@@ -51,6 +51,21 @@ test('section identity/path length and template guard',async()=>{
  const day={...context,topicId:undefined,topicTitle:undefined};await assert.rejects(d.courses.addPage(opened.document.id,day,opened.pageId),/different section/);
  const next=await d.courses.addPage(opened.document.id,day,null,'grid');const daySection=await courseSectionPageId(day);const dayIndex=next.pages.findIndex(p=>p.id===daySection);assert.equal(next.pages[dayIndex+1].template,'grid');assert.equal(next.pages[dayIndex+1].context.topicId,undefined);
 });
+test('a Learn notebook moved to Trash in Notebooks stays there when its lesson is opened again, and Restore brings everything back',async()=>{
+ const srv=server(),notes=await device('trash-notes',srv.adapter),learn=await device('trash-learn',srv.adapter),fresh=await device('trash-fresh',srv.adapter);
+ const opened=await learn.courses.open({...context,sections}),id=opened.document.id;
+ await learn.library.addObject(id,opened.pageId,{kind:'text',text:'Keep me',x:.1,y:.1,w:.3,h:.2,fontSize:.03,color:'#112233',fontFamily:'sans',bold:false,italic:false,align:'left'});
+ await learn.sync.sync('google');await notes.sync.sync('google');
+ await notes.library.trashDocument(id);await notes.sync.sync('google');
+ assert.deepEqual((await notes.library.list()).map(d=>d.id),[]);
+ // A device that hasn't heard yet can still write; the notebook stays in Trash all the same.
+ await learn.library.addObject(id,opened.pageId,{kind:'text',text:'Late',x:.2,y:.3,w:.3,h:.2,fontSize:.03,color:'#112233',fontFamily:'sans',bold:false,italic:false,align:'left'});
+ await learn.sync.sync('google');await fresh.sync.sync('google');
+ for(const d of [learn,fresh]){await assert.rejects(d.courses.open({...context,sections}),/in Trash/);assert.deepEqual((await d.courses.list()).map(x=>x.id),[]);}
+ await notes.sync.sync('google');await notes.library.restoreTrash(id);await notes.sync.sync('google');await learn.sync.sync('google');
+ const back=await learn.courses.open({...context,sections});assert.equal(back.document.id,id);
+ assert.deepEqual(back.document.objects.map(o=>o.text).sort(),['Keep me','Late']);
+});
 test('ordinary Drive notebooks appear across both apps, local or other-account notebooks do not',async()=>{
  const srv=server(),a=await device('ordinary-a',srv.adapter),b=await device('ordinary-b',srv.adapter);
  const local=await a.library.createNotebook('Local keep private');
