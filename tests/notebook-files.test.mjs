@@ -88,3 +88,19 @@ test('a heavy notebook is not sent again for every stroke: never more than two f
  assert(most<20000,'one stroke sends '+most+' bytes');for(let i=0;i<9;i++){noise();strokes++;await a.sync();assert(notebookFilesOf(d,note.id).length<=2);}assert(!notebookFilesOf(d,note.id).includes(main[0]),'enough changes are folded in');
  await b.sync();assert.equal(b.strokes(note.id,page),strokes);
 });
+/** What a phone keeps about one meeting: first the recording, then what it heard and the summary. */
+const meetingRecords=heavy=>{const recordingId=crypto.randomUUID(),session={recordingId,state:'stopped',startedAt:1,elapsedMs:60000,syncAudio:true,engine:'native-aac',processing:{state:'running',origin:'phone'}},each=f=>Array.from({length:4},(_,i)=>f(i,recordingId+'-'+i)),pad=()=>heavy?Buffer.from(crypto.getRandomValues(new Uint8Array(45000))).toString('base64'):'';
+ return {recordingId,recording:[['meetingSessions',recordingId,session],...each((i,k)=>['meetingChunks',k,{recordingId,index:i}])],
+  notes:[...Array.from({length:heavy?27:4},(_,i)=>['meetingTranscriptState',recordingId+'-'+i,{recordingId,complete:true,pad:pad()}]),...each((i,k)=>['meetingText',k,{recordingId,index:i,text:'Part '+i}]),['meetingSummary',recordingId,{recordingId,schema:3,keyPoints:[{text:'One'}]}],['meetingSessions',recordingId,{...session,processing:{state:'complete',origin:'phone'}}]]};};
+test('notes written after the recording was already synced reach every device, whoever writes them',async()=>{
+ for(const [heavy,step] of [[false,1],[false,5],[false,100],[true,9]]){
+  const d=drive(),phone=await device(d),computer=await device(d),start=await computer.library.createNotebook('Meetings','ruled');await computer.engine.bindDoc(start.id,'google');await computer.sync();await phone.sync();
+  for(const [from,to] of [[phone,computer],[computer,phone]]){
+   const auth=async()=>({binding:await from.library.cacheState('binding:'+start.id),lockTokens:[]}),now=await from.library.get(start.id),known=new Set((now.sections||[]).map(s=>s.id)),made=await from.library.createSection(start.id,{title:'Meeting',type:'meeting',afterPageId:now.pages.at(-1).id,replacePlaceholder:false},await auth()),id=made.sections.find(s=>s.type==='meeting'&&!known.has(s.id)).id;
+   const m=meetingRecords(heavy),put=async rows=>{for(let i=0;i<rows.length;i+=step){for(const r of rows.slice(i,i+step))await from.library.putSectionRecord(start.id,id,...r,await auth());await from.sync();await to.sync();}},there=async()=>(await to.library.get(start.id)).sections.find(s=>s.id===id).records;
+   await put(m.recording);assert.equal((await there()).meetingSummary,undefined);await put(m.notes);const got=await there();
+   assert.equal(got.meetingSummary[m.recordingId].keyPoints[0].text,'One');assert.equal(Object.keys(got.meetingText).length,4);assert.equal(got.meetingSessions[m.recordingId].processing.state,'complete');
+  }
+  assert.deepEqual((await phone.library.events(start.id)).map(e=>e.id).sort(),(await computer.library.events(start.id)).map(e=>e.id).sort(),'both hold every record');assert(notebookFilesOf(d,start.id).length<=2);
+ }
+});
