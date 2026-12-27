@@ -1,0 +1,152 @@
+// Builds the static site: node site-src/build.mjs
+// Pages are plain HTML in site-src/pages. Nothing is loaded from another site.
+import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
+const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
+const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css=read('style.css').replace(/\n+/g,'\n'),js=read('site.js'),cssName='style.'+hash(css)+'.css',jsName='site.'+hash(js)+'.js';
+for(const f of fs.readdirSync(out))if(/^(style|site|community)\.[0-9a-f]{10}\.(css|js)$|\.html$/.test(f))fs.rmSync(path.join(out,f));
+// The community page's own script, with its settings written in.
+const comm=read('community/page.js').replace(/^import .*settings\.js';\n/m,()=>read('community/settings.js').replace(/^export /gm,'')),commName='community.'+hash(comm)+'.js';
+fs.writeFileSync(path.join(out,commName),comm);
+fs.writeFileSync(path.join(out,cssName),css);fs.writeFileSync(path.join(out,jsName),js);
+
+/** A screen of the app. Dark pictures are shown to people who use dark mode. */
+function pic(name,alt,sizesAttr='100vw',{eager=false}={}){
+ const set=n=>sizes[n].widths.map(w=>`/img/${n==='dark-parts'?'desk-parts-dark':n}-${w}.webp ${w}w`).join(', '),light=sizes[name+'-light']?name+'-light':name,dark=sizes[name+'-dark']?name+'-dark':null,m=sizes[light];
+ if(!m)throw Error('No picture '+name);
+ return `<picture>${dark?`<source media="(prefers-color-scheme:dark)" srcset="${set(dark)}" sizes="${sizesAttr}">`:''}<img src="/img/${light==='dark-parts'?'desk-parts-dark':light}-${m.widths[0]}.webp" srcset="${set(light)}" sizes="${sizesAttr}" width="${m.w}" height="${m.h}" alt="${esc(alt)}" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture>`;
+}
+const win=(name,alt,s='(max-width:1000px) 92vw, 800px')=>`<div class="win">${pic(name,alt,s)}</div>`;
+const film=(name,alt,cls='win',first=false)=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}const t=sizes[name+'-tall'],q=' media="(max-width:600px)"';return `<div class="${cls} film${t?' has-tall':''}"><div class="scr"><picture>${t?`<source media="(max-width:600px)" srcset="/img/${name}-tall.webp" width="${t.w}" height="${t.h}">`:''}<img src="/img/${name}.webp" width="${m.w}" height="${m.h}" alt="" ${first?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture><video data-film="${name}" muted loop playsinline preload="none" width="${m.w}" height="${m.h}" aria-label="${esc(alt)}">${t?`<source${q} src="/film/${name}-tall.mp4" type="video/mp4"><source${q} src="/film/${name}-tall.webm" type="video/webm">`:''}<source src="/film/${name}.mp4" type="video/mp4"><source src="/film/${name}.webm" type="video/webm"></video></div><button class="play" type="button">Play</button></div>`;};
+function release(key){const r=releases[key];
+ if(r.state!=='out')return '<p class="state">Coming soon</p>';
+ if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
+ return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
+/** One button that becomes the right download for the computer it is seen on. Without an address it says Soon. */
+const ours=u=>{if(u&&!/^https:\/\/(github\.com\/ddlyRabbit\/|apps\.apple\.com\/|play\.google\.com\/)/.test(u))throw Error('Not one of our download addresses: '+u);return u||'';};
+const get=(label,url,cls='btn',data='')=>url?`<a class="${cls}" href="${esc(url)}"${data}>${label}</a>`:`<span class="${cls} soon"${data}>${label}</span>`;
+const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.stringify(Object.fromEntries(list.map(([os,...x])=>[os,x]))))}"`);
+const link=k=>releases[k].state==='out'?ours(releases[k].url):'';
+const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')],['windows','Download for Windows','']]);
+const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download for Android':'Google Play',link('android'),'btn line');
+const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!r[k])throw Error('No reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
+const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+// Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
+const marks=new Map(),stamp=h=>h.replace(/\/(?:img|film)\/[\w.-]+\.(?:webp|png|jpg|mp4|webm)/g,u=>{if(!marks.has(u))marks.set(u,hash(fs.readFileSync(path.join(here,'../site',u))));return u+'?'+marks.get(u);});
+const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
+/** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
+const show=(name,alt,steps,first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>`;};
+/** A film with one large point at a time beside it. The words move on with the film. */
+const reel=(name,alt,at,points,under='')=>{const f=film(name,alt);if(!f)return '';if(at.length!==points.length)throw Error('Every point of '+name+' needs a time');const n=i=>String(i+1).padStart(2,'0');return `<div class="reelshow"><div class="points"><ol>${points.map(([k,h,t],i)=>`<li data-at="${at[i]}"${i?'':' class="on"'}><p class="key">${n(i)} / ${k}</p><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol><div class="marks">${points.map(([k],i)=>`<button type="button" aria-label="${n(i)} ${k}"><i></i></button>`).join('')}</div>${under}</div>${f}</div>`;};
+const films=JSON.parse(read('films.json'));
+// "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
+const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
+const nav=[['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
+const open=facts.community?[['community','Community']]:[];
+delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
+// What syncs today, in one sentence, from what the released apps really do.
+facts.syncApp=facts.drive.ubuntu||android&&facts.drive.android;facts.sync=facts.syncApp||web;
+facts.driveLater=facts.drive.ubuntu?'':web?'Drive sync works in the web app today and comes to Ubuntu in its next update.':'Google Drive sync comes in the next update.';
+if(!android)facts.androidMeetings=false;
+const anyOut=Object.values(releases).some(r=>r.state==='out');
+// What only the owner can fill in. A gap shows as a gap, and never goes live unnoticed.
+const legal=JSON.parse(read('legal.json')),fill=(k,what)=>{if(legal[k])return esc(legal[k]);if(legal.ready)throw Error('legal.json says ready, but this is empty: '+k);return `<mark>[${esc(what)}]</mark>`;};
+function layout(p,body){
+ const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;
+ return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
+${p.id==='404'?'<meta name="robots" content="noindex">':`<link rel="canonical" href="${url}">`}
+<meta name="theme-color" content="#F1DAC3" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#131419" media="(prefers-color-scheme:dark)">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Notebooks by Society of Mind"><meta property="og:title" content="${esc(p.share||p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${share}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Notebooks: one long notebook that stays yours, beside a hand-drawn Moon"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preload" href="/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/${cssName}">
+${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
+</head>
+<body class="p-${bodyId}">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+<nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}${open.map(([h,t])=>`<a class="btn line" href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
+<main id="main" tabindex="-1">
+${body.trim()}
+</main>
+<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. No tracking.</p></div>
+<ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
+<ul aria-label="Help"><li><a href="mailto:${esc(legal.email)}">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy-policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Credits and licences</a></li></ul></div></footer>
+<script src="/${jsName}" defer data-root></script>${p.script==='community'?`<script type="module" src="/${commName}"></script>`:''}
+</body>
+</html>
+`;}
+// Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
+const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
+/** A tablet with a phone standing in front of it. */
+const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
+const T={duo,computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const pages=[];
+sizes['dark-parts']=sizes['desk-parts-dark'];
+for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));
+ if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
+ fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
+fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
+// The features page became part of the home page.
+fs.writeFileSync(path.join(out,'_redirects'),'/features / 301\n/features/ / 301\n');
+fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
+fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
+// The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
+// place the speech model comes from. Notes and speech have nowhere else to go.
+const APP_CSP=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client","style-src 'self' 'unsafe-inline'","img-src 'self' data: blob:","font-src 'self' data:","media-src 'self' blob: data:","connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/","frame-src 'self' blob: https://accounts.google.com/gsi/","worker-src 'self' blob:","object-src 'none'","base-uri 'self'","form-action 'none'","frame-ancestors 'none'"].join('; ');
+// The community page also needs Google's sign-in button, and nothing else.
+const COMM_CSP="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests";
+// no-transform keeps Cloudflare from adding its visitor counter to our pages. The two priced pages get it in functions/_middleware.js.
+fs.writeFileSync(path.join(out,'_headers'),`/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/${cssName}
+  Cache-Control: public, max-age=31536000, immutable
+/${jsName}
+  Cache-Control: public, max-age=31536000, immutable
+/img/*
+  Cache-Control: public, max-age=86400
+/film/*
+  Cache-Control: public, max-age=86400
+/app/*
+  ! Content-Security-Policy
+  ! Referrer-Policy
+  ! Permissions-Policy
+  ! X-Frame-Options
+  Content-Security-Policy: ${APP_CSP}
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(), interest-cohort=()
+  X-Frame-Options: DENY
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Cache-Control: public, max-age=0, must-revalidate
+${['/app/','/how-it-works','/privacy','/download',...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
+  Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
+`).join('')}${facts.community?`/${commName}
+  Cache-Control: public, max-age=31536000, immutable
+/community
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  ! Content-Security-Policy
+  ! Referrer-Policy
+  Content-Security-Policy: ${COMM_CSP}
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+`:''}https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+`);
+console.log('built',pages.length,'pages');

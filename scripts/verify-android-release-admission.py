@@ -13,6 +13,10 @@ HEX64=re.compile(r'[0-9a-f]{64}')
 # The owner chose one short run on a real phone for the first version only (26 December 2026).
 # Every later version needs the full four hours again.
 SHORT_RUN_VERSION='1.0.0'
+# On 27 December 2026 the owner waived the device run for 1.0.0 and tests it after release.
+# The waiver is a file in the repository, so everybody can see it. It covers this one version
+# and code, skips the device evidence and nothing else, and never stands for a device result.
+WAIVER=Path(__file__).resolve().parent/'android-1.0.0-device-waiver.json'
 PHONE_STEPS={'install','handwriting','meeting','offline','drive','local-ai'}
 def approved_model_url():
     gradle=Path(__file__).resolve().parent.parent/'android/app/build.gradle'
@@ -39,8 +43,23 @@ def short_phone_run(reviewed,seconds):
         and type(run['memoryGB']) is int and run['memoryGB']>=12 and type(run['testApkSha256']) is str and bool(HEX64.fullmatch(run['testApkSha256']))
         and type(run['passed']) is list and len(run['passed'])==len(PHONE_STEPS) and set(run['passed'])==PHONE_STEPS and seconds>=300)
 
+def device_run_waived(env):
+    """True only for the version the owner named, built from the exact checkout with the reviewed parts."""
+    if env['VERSION_NAME']!=SHORT_RUN_VERSION or not WAIVER.is_file(): return False
+    waiver=json.loads(WAIVER.read_text(),object_pairs_hook=unique_object)
+    require(waiver.get('schema')==1 and waiver.get('versionName')==SHORT_RUN_VERSION and waiver.get('waivedBy')=='repository owner' and waiver.get('deviceRun')=='none','The device waiver is not the one the owner gave')
+    if waiver.get('versionCode')!=int(env['VERSION_CODE']): return False
+    head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+    require(HEX40.fullmatch(head) and env['GITHUB_SHA']==head,'The waiver does not match the exact checkout')
+    require(bool(HEX64.fullmatch(env['RELEASE_CERT'].lower())),'Release signer is not set')
+    require(env['NATIVE_MEETING']=='true','The waiver is for the version with meetings')
+    approved_model_url()
+    print('DEVICE RUN WAIVED BY THE OWNER for '+SHORT_RUN_VERSION+' on '+waiver['date']+'. No physical device tested this version before release.')
+    return True
+
 def verify():
     env=os.environ
+    if device_run_waived(env): return
     proof=env['ANDROID_QA_ADMISSION_JSON']
     require(0<len(proof)<=16384,'Admission input size')
     reviewed=json.loads(proof,object_pairs_hook=unique_object)

@@ -1,0 +1,33 @@
+name: Website check
+on:
+  push:
+    branches: [website, website-check]
+permissions:
+  contents: write
+concurrency: {group: 'website-check-${{ github.ref }}', cancel-in-progress: true}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: light, run: node shots.cjs light}
+          - {name: dark, run: node shots.cjs dark}
+          - {name: check, run: node check.cjs}
+          - {name: speed, run: bash speed.sh}
+    defaults: {run: {working-directory: site-src/check}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node ../build.mjs && git diff --exit-code --stat -- ../../site
+      - run: npm install --no-save --no-package-lock playwright@1.55.0 @axe-core/playwright@4.10.2 lighthouse@12.8.2 && npx playwright install --with-deps chromium
+      - run: ${{ matrix.run }}
+        env: {OUT: '${{ runner.temp }}/out/${{ matrix.name }}'}
+      - if: always() && github.ref_name == 'website-check'
+        working-directory: .
+        run: |
+          git config --global user.name 'github-actions[bot]'; git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cd "$RUNNER_TEMP/out"; git init -q -b x; git add -A; git commit -qm "Website check: ${{ matrix.name }}"; git remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"; git push -qf origin "x:website-check-${{ matrix.name }}"

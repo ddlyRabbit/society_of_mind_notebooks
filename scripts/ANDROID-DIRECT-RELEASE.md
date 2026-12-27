@@ -40,6 +40,15 @@ Required shape (illustrative placeholders, **not** an actual approval):
 
 ### The first version, 1.0.0
 
+**On 27 December 2026 the owner waived the device run for 1.0.0** ("Don't wait on me
+for any tests. I will test all 3 after release, anyway I am the only user right now.").
+`scripts/android-1.0.0-device-waiver.json` records it. For version 1.0.0 with code 2 the
+workflow then needs no `ANDROID_QA_ADMISSION_JSON`, says in its log that no physical
+device tested the app, and keeps every other check: `main` only, the exact checkout, the
+signer, the unit tests and lint, the native parts, the signed install on an emulator and
+the comparison of the published files. It covers no later version. What follows is the
+short run the owner had chosen first; it still works for another version code.
+
 The owner chose one short run on a real phone in place of the four hours, for this
 version only. The record of that run is still required, and so is everything else
 above. `activeQaSeconds` is then the real length of the run, and this is added:

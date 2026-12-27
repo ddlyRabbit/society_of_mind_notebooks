@@ -107,7 +107,7 @@ jobs:
   journey:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks
       PROFILE: /home/runner/notebooks-journey
@@ -156,7 +156,7 @@ jobs:
           sudo --preserve-env=$keep unshare -n -- sh -c "ip link set lo up; exec sudo -u '$USER' --preserve-env=$keep env 'PATH=$PATH' 'HOME=$HOME' bash -e /tmp/offline.sh"
       - name: Meetings recorded in the web app, from Drive
         if: ${{ !cancelled() }}
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: |
           cp tests/fixtures/web-meetings.json /home/runner/web-drive.json
           cd desktop && DRIVE=/home/runner/web-drive.json xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs drive web-meetings

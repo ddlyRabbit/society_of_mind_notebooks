@@ -1,0 +1,2 @@
+export const meta={title:'Page not found: Notebooks',description:'That page isn’t in this notebook.'};
+export const body=()=>`<section class="sheet pagehead tall"><canvas class="ink" data-ink="scope" aria-hidden="true"></canvas><div class="wrap"><h1>Nothing here but sky</h1><p class="lede">That page isn’t in this notebook.</p><div class="row"><a class="btn" href="/">Back to the first page</a></div></div></section>`;
