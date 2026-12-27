@@ -13,7 +13,7 @@ with sync_playwright() as p:
     # Browser version does not install code.
     page=returning(browser.new_context()).new_page()
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
-    page.goto(base);page.get_by_role('button',name='Updates',exact=True).click()
+    page.goto(base);page.get_by_role('button',name='Account',exact=True).click();page.get_by_role('button',name='Updates',exact=True).click()
     page.get_by_text('This is the browser version.',exact=False).wait_for()
     assert page.get_by_role('button',name='Install update').count()==0
     page.close()

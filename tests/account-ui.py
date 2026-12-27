@@ -10,7 +10,7 @@ with sync_playwright() as p:
  browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox'])
  errors=[];page=returning(browser.new_context()).new_page();page.on('pageerror',lambda e:errors.append(str(e)))
  page.goto(f'http://127.0.0.1:{server.server_address[1]}/')
- page.get_by_role('button',name='Account',exact=True).click()
+ page.get_by_role('button',name='Account',exact=True).click();page.get_by_role('button',name='Society of Mind account').click()
  page.get_by_text('Sign-in is available in the installed mobile apps.',exact=False).wait_for()
  assert not page.get_by_role('button',name='Sign in with Google').count()
  page.close()
