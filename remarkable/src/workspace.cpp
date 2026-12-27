@@ -113,18 +113,11 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
  for(auto v:d["sections"].toArray()){
   auto s=v.toObject();if(s["type"]!="meeting")continue;auto pg=s["pageIds"].toArray();if(pg.isEmpty())continue;
   auto records=s["records"].toObject();auto position=records["blockLayout"].toObject()["position"].toObject();QString anchor=position["pageId"].toString();if(anchor=="@end")anchor=d["pages"].toArray().last().toObject()["id"].toString();if(anchor.isEmpty()||indexOf(d["pages"].toArray(),anchor)<0)anchor=pg.first().toString();if(anchor!=page)continue;
-  QJsonObject display;
-  try{display=reducer_.meetingDisplay(records);}
-  catch(const std::exception &){ // Keep the original text readable for malformed legacy speaker data.
-   display=records["meetingInfo"].toObject()["header"].toObject();
-   QJsonArray lines;for(auto row:records["meetingText"].toObject())lines.append(row);
-   display["lines"]=lines;
-  }
-  auto title=display["title"].toString();if(title.isEmpty())title=s["title"].toString();
-  auto participants=display["participants"].toString();
+  auto info=records["meetingInfo"].toObject()["header"].toObject();auto title=info["title"].toString(info["read"].toObject()["title"].toString(s["title"].toString()));
+  auto participants=info["participants"].toString(info["read"].toObject()["participants"].toString());
   auto sessions=records["meetingSessions"].toObject();QList<QPair<QString,QJsonObject>> finished;for(auto it=sessions.begin();it!=sessions.end();++it){auto r=it.value().toObject();if(!QStringList{"starting","recording","paused"}.contains(r["state"].toString()))finished.append({it.key(),r});}
   std::sort(finished.begin(),finished.end(),[](auto a,auto b){auto x=a.second["startedAt"].toDouble(),y=b.second["startedAt"].toDouble();return x==y?a.first<b.first:x<y;});
-  QJsonObject latest;QStringList transcript; qint64 elapsed=0;auto summaries=records["meetingSummary"].toObject();auto blocks=display["lines"].toArray();
+  QJsonObject latest;QStringList transcript; qint64 elapsed=0;auto summaries=records["meetingSummary"].toObject(),blocks=records["meetingText"].toObject();
   for(auto session:finished){
    auto summary=summaries[session.first].toObject();if(summary["schema"].toInt()>=2&&(latest.isEmpty()||summary["generatedAt"].toDouble()>latest["generatedAt"].toDouble()))latest=summary;
    QList<QJsonObject> lines;for(auto b:blocks){auto row=b.toObject();if(row["recordingId"].toString()==session.first)lines.append(row);}
@@ -268,26 +261,7 @@ void Workspace::grow(const QString &lastId){
  auto old=p.last().toObject();QJsonObject pg{{"id",Wire::uuid()},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return;pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
  event(active_,"page-add",{{"page",pg},{"afterId",lastId}});
 }
-void Workspace::changePaper(const QString &page,const QString &style,double spacing,const QString &color){
- auto pages=docs_.value(active_)["pages"].toArray();int index=indexOf(pages,page);
- if(!editable()||isPdf()||index<0||paperStyle(style)!=style)return;
- auto meta=pages[index].toObject()["paper"].toObject();
- // Keep the existing physical page size and margins. A new pattern replaces
- // custom background artwork only after confirmation in the paper sheet.
- meta.remove("backgroundId");
- if(meta.isEmpty()&&(spacing!=0||!color.isEmpty()))
-  meta={{"width",595.28},{"height",841.89},{"margin",37.2},{"spacing",12.4},{"color","#fffdf8"}};
- if(spacing!=0){
-  if(!(spacing>=5.85&&spacing<=16.9))return;
-  meta["spacing"]=spacing;
- }
- if(!color.isEmpty()){
-  if(!QStringList{"#ffffff","#fffdf8","#fff1dc","#eef5fc"}.contains(color))return;
-  meta["color"]=color;
- }
- QJsonObject rule{{"template",style},{"paper",meta.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(meta)}};
- event(active_,"patch",{{"notebookPaper",rule}});
-}
+void Workspace::changePaper(const QString &page,const QString &paper){auto d=docs_.value(active_);if(editable()&&!isPdf()&&indexOf(d["pages"].toArray(),page)>=0)event(active_,"page-template",{{"id",page},{"template",paperStyle(paper)}});}
 QString Workspace::inkKey(const QString &page)const{return active_+"/"+page;}
 QString Workspace::inkAuthority()const{return isPdf()?active_+":"+docs_.value(active_)["contentHash"].toString():active_;}
 void Workspace::cacheInk(const QString &key,const QJsonArray &ops){

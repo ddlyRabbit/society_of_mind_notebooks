@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include "workspace.h"
 #include "drive.h"
 #include "inkcanvas.h"
@@ -21,6 +22,11 @@ int main(int argc,char **argv){
  QGuiApplication app(argc,argv);
  if(argc<3)return 2;
  QTemporaryDir tmp;
+ // Show the account controls without making a network request.
+ QFile config(tmp.filePath("device-oauth.json"));
+ if(!config.open(QIODevice::WriteOnly))return 30;
+ config.write(R"({"client_id":"test.apps.googleusercontent.com","client_secret":"fixture"})");
+ config.close();
  Workspace w(tmp.filePath("local"));Drive drive(&w,tmp.path());LinuxPen penInput(tmp.path());qmlRegisterType<InkCanvas>("SoM.Ink",1,0,"InkCanvas");
  QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&penInput);
  QObject::connect(&engine,&QQmlApplicationEngine::warnings,&app,[&](const QList<QQmlError> &warnings){for(const auto &e:warnings)qWarning()<<e.toString();});
@@ -70,13 +76,7 @@ int main(int argc,char **argv){
          <<"p95 ms"<<times[37]<<"(host only)";
   return true;
  };
-   // Repeater delegates and popup content can have different QObject owners.
-   std::function<QQuickItem*(QQuickItem*,const char*)> findItem=[&](QQuickItem *root,const char *name)->QQuickItem*{
-    if(root->objectName()==name)return root;
-    for(auto *child:root->childItems())if(auto *item=findItem(child,name))return item;
-    return nullptr;
-   };
-   auto item=[&](const char *name){return findItem(win->contentItem(),name);};
+   auto item=[&](const char *name){return win->findChild<QQuickItem*>(name);};
    auto tap=[&](const char *name){
     auto key=item(name);
     if(!key||!key->isVisible()||!key->isEnabled())return false;
@@ -90,23 +90,18 @@ int main(int argc,char **argv){
     return true;
    };
  QTimer::singleShot(700,&app,[&]{
-  auto popup=[&](const char *name){
-   auto obj=win->findChild<QObject*>(name);
-   return obj&&obj->property("visible").toBool();
-  };
-  auto docs=item("documents");
-  if(!docs||docs->width()<win->width()*.90||!tap("chooseFolder")){app.exit(30);return;}
-  settle();
-  if(!popup("folderMenu")||!tap("closeFolders")){app.exit(31);return;}
-  settle();
-  if(popup("folderMenu")||!tap("accountsButton")){app.exit(32);return;}
-  settle();
-  if(!popup("accounts")||!tap("closeAccounts")){app.exit(33);return;}
-  win->resize(1024,768);settle();
-  if(popup("accounts")||item("chooseFolder")->isVisible()||docs->width()>=win->width()*.8||
-     !item("newFolder")||!item("newFolder")->isVisible()){app.exit(34);return;}
-  win->resize(768,1024);settle();
-  qInfo()<<"Portrait folders, landscape sidebar and account sheet passed.";
+  auto signIn=item("driveSignIn");
+  auto accounts=win->findChild<QObject*>("accounts");
+  for(const auto size:{QSize(420,740),QSize(1024,768),QSize(768,1024)}){
+   win->resize(size);settle();
+   if(!accounts||!signIn||signIn->isVisible()||!tap("accountsButton")){app.exit(31);return;}
+   settle();
+   if(!accounts->property("visible").toBool()||!signIn->isVisible()||!tap("closeAccounts")){app.exit(32);return;}
+   settle();
+   if(signIn->isVisible()||accounts->property("visible").toBool()){app.exit(33);return;}
+   if(item("newFolder")->isVisible()!=(size.width()>420)){app.exit(34);return;}
+  }
+  qInfo()<<"Accounts opens and closes, Drive controls stay inside it and the folder sidebar retains its original layout.";
   auto button=win->findChild<QObject*>("newNotebook");if(!button){app.exit(5);return;}
   QMetaObject::invokeMethod(button,"clicked");
   if(w.active().isEmpty()||w.pages().size()!=1){app.exit(6);return;}
@@ -143,19 +138,6 @@ int main(int argc,char **argv){
    }
    qInfo()<<"Full-width pages, compact toolbar, focus mode and Marker hit testing passed.";
    w.grow(w.pages().first().toMap()["id"].toString());settle();
-   if(!tap("tabPage")){app.exit(35);return;}
-   settle();
-   if(!tap("paperOptions")){app.exit(36);return;}
-   settle();
-   auto paper=win->findChild<QObject*>("paperDialog");
-   if(!paper||!paper->property("visible").toBool()||!tap("papergrid")){qWarning()<<"Paper controls unavailable"<<paper<<item("papergrid");app.exit(37);return;}
-   penInput.penPressed({.5,.5},.5,false);
-   penInput.penReleased();
-   QMetaObject::invokeMethod(paper,"accept");settle();
-   for(auto page:w.pages()){
-    auto p=page.toMap();
-    if(p["template"]!="grid"||!w.strokes(p["id"].toString()).isEmpty()){app.exit(38);return;}
-   }
    if(!measureTurns("Notebook")){app.exit(28);return;}
    swipe(240,0);swipe(-34,0);
    if(pageNo()!=1){qWarning()<<"Boundary or short swipe turned page";app.exit(19);return;}
@@ -169,15 +151,6 @@ int main(int argc,char **argv){
    if(after<=before+20){qWarning()<<"Vertical drag blocked"<<before<<after;app.exit(22);return;}
    swipe(0,220);
    if(view->property("contentY").toDouble()>=after){qWarning()<<"Reverse drag blocked";app.exit(23);return;}
-   swipe(0,-160);
-   if(!tap("jumpEnd")){qWarning()<<"Missing jump to end";app.exit(39);return;}
-   settle();
-   if(!view->property("atYEnd").toBool()||w.pages().size()!=2||!tap("jumpStart")){app.exit(40);return;}
-   settle();
-   if(!view->property("atYBeginning").toBool()||pageNo()!=1||!item("jumpEnd")->isVisible()){app.exit(41);return;}
-   for(int i=0;i<21;i++)settle();
-   if(item("jumpEnd")->isVisible()){app.exit(42);return;}
-   qInfo()<<"Notebook-wide paper and temporary scroll controls passed.";
    w.open("");w.create("UI smoke","ruled");settle();
    swipe(-230,0);
    if(w.pages().size()!=2||pageNo()!=2){qWarning()<<"Last sheet did not grow exactly once"<<pageNo()<<w.pages().size();app.exit(24);return;}

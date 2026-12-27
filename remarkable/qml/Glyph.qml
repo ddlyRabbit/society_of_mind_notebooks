@@ -28,8 +28,6 @@ Canvas {
         case "lock": ctx.path = "M5 11H19V21H5ZM8 11V8A4 4 0 0 1 16 8V11"; break
         case "pdf": ctx.path = "M6 3H14L19 8V21H6ZM14 3V9H19M9 14H16M9 17H15"; break
         case "account": ctx.path = "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M15.5 9A3.5 3.5 0 1 1 8.5 9A3.5 3.5 0 1 1 15.5 9M5.5 19.3C6 13.5 18 13.5 18.5 19.3"; break
-        case "start": ctx.path = "M5 4H19M12 21V8M6 14L12 8L18 14"; break
-        case "end": ctx.path = "M5 20H19M12 3V16M6 10L12 16L18 10"; break
         case "plus": ctx.path = "M12 5V19M5 12H19"; break
         case "search": ctx.path = "M17 10.5A6.5 6.5 0 1 1 4 10.5A6.5 6.5 0 1 1 17 10.5M16 16L21 21"; break
         case "close": ctx.path = "M6 6L18 18M6 18L18 6"; break

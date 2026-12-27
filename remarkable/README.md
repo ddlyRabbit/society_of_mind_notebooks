@@ -69,7 +69,7 @@ the mutable remarkable-channel prerelease.
 
 Stable installers verify the Ed25519 signature on remarkable-channel/stable.json
 and the signed SHA-256 digests of the model and launcher before transfer.
-The library’s **Accounts & settings → Check for updates** action exits the UI, checks the same channel,
+The tablet library's Update action exits the UI, checks the same channel,
 and restarts against the selected app. The previous executable remains for
 rollback on abnormal exit. USB repair refreshes the launcher. Installer ZIP
 digests are also in the signed index. This does not provide Apple notarization
@@ -78,10 +78,8 @@ launch, updates, rollback, uninstall, reboot, and restoration on real tablets.
 
 ## Using the tablet interface
 
-In portrait, tap the current folder name (initially **Unfiled**) to open the
-folder list. Wide landscape screens keep folders beside notebooks. Search
-covers notebooks and sections across folders. The profile icon opens **Accounts
-& settings** for Drive, Marker calibration, updates and **Exit to reMarkable**.
+The library shows folders beside documents. On narrow screens, tap the folder
+icon to switch folders. Search covers notebooks and sections across folders.
 Use the sort control to order the results by name, creation date or modification date.
 
 The editor keeps drawing tools in one row. Tap the ink swatch for named colours,
@@ -93,17 +91,12 @@ the top right restores it. The page stays at full width in both modes.
 Swipe left with one finger for the next page, or right for the previous page.
 A left swipe on the last editable notebook sheet creates one more sheet with
 the current paper style. PDFs stay within their original page count. Drag up
-or down for continuous scrolling. The temporary arrows jump to the start or
-end without adding pages. Both gestures also work in focus mode.
-
-Choose **Notebook paper** from the page control to set pattern, spacing and
-paper tone for existing and future pages. Replacing a background image
-requires an explicit selection. PDFs keep their original pages. Tone differences
-may be subtle on monochrome panels.
+or down for continuous scrolling. Both gestures also work in focus mode.
 
 ## Google Drive sign-in
 
-Configure the limited-input Google client below. Open **Accounts & settings → Sign in** and
+Configure the limited-input Google client below. Tap **Accounts** in the library
+footer, then **Sign in**. You can also sync or disconnect here. To sign in,
 scan the QR or open the displayed URL on a phone. Enter the displayed code
 on Google's page. The QR is generated locally from the returned verification
 URL alone. It contains no tokens. The encoder in `qml/qr.mjs` is the MIT
@@ -143,9 +136,7 @@ refresh grant or a storage failure.
   Exports never overwrite originals. Rendering and page ink are bounded for
   older tablet memory. The app does not write stock reMarkable notes.
 * Direct read-only Linux Marker digitizer adapter with four-point on-device calibration, pressure and eraser events, plus normal Qt-pointer fallback. Input is scoped to the foreground app; no keyboard recording or OS-wide input injection. A real-device calibration and palm-rejection test remain necessary. Native Marker frames bypass Qt duplicate tablet events. New touch contacts are suppressed while the Marker is in proximity; page scrolling is disabled during proximity/contact. The live stroke uses an incrementally growing 128px-tiled raster, dirty-rectangle updates and an append-only settled page cache; no full-stroke reconstruction per point. Original pressure samples and canonical final vector renderer are retained, including PDF export. If preview allocation fails, the exact vector renderer is used instead.
-* Meeting sections show synced speaker names and suggested titles and participants
-  while respecting handwritten and manually edited fields. They display the
-  combined transcript and the newest summary with
+* Meeting sections display combined transcript and the newest summary with
   Key points, Action items and Open questions. Recording and inference take
   place on the connected companion app; no speech models on the e-paper device.
 * Limited-input Google Drive device authorization, exact private root/account

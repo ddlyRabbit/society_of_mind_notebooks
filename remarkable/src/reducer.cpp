@@ -25,7 +25,6 @@ Reducer::Reducer(){
  auto init=engine_.evaluate(QString::fromUtf8(SoMReducersSource),"som-shared-reducers.js");
  if(init.isError())throw std::runtime_error(("Shared reducer initialization failed: "+init.toString()).toStdString());
  auto fn=[&](const QString &name){auto val=engine_.evaluate("(function(input){return JSON.stringify(SoMShared."+name+"(JSON.parse(input)));})");if(!val.isCallable())throw std::runtime_error("Cannot bind shared reducer");return val;};
- meeting_=fn("meetingDisplay");
  doc_=fn("reduceEvents");folders_=fn("reduceFolders");folderEvent_=fn("cleanFolderEvent");matches_=engine_.evaluate("(function(input,query){return SoMShared.matchesStudy(JSON.parse(input),query);})");if(!matches_.isCallable())throw std::runtime_error("Cannot bind shared search reducer");
 }
 QJsonValue Reducer::call(const QJSValue &function,const QJsonValue &arg){
@@ -47,9 +46,6 @@ QJsonObject Reducer::document(const QJsonArray &events){
  }
  QJsonArray filtered;for(auto e:unique)filtered.append(e);
  return call(doc_,filtered).toObject();
-}
-QJsonObject Reducer::meetingDisplay(const QJsonObject &records)const{
- return call(meeting_,records).toObject();
 }
 QJsonArray Reducer::folders(const QJsonArray &events){return call(folders_,events).toArray();}
 QJsonObject Reducer::folderEvent(const QJsonObject &event){return call(folderEvent_,event).toObject();}

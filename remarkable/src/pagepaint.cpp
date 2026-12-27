@@ -4,7 +4,6 @@
 #include <QDir>
 #include <QMap>
 #include <QtMath>
-#include <cmath>
 void PagePaint::registerFonts(){
  QDir dir(":/som-fonts");for(auto name:dir.entryList({"*.ttf"},QDir::Files))QFontDatabase::addApplicationFont(dir.filePath(name));
 }
@@ -12,35 +11,14 @@ void PagePaint::paper(QPainter &p,QSizeF size,const QString &style,const QVarian
  QColor background=meta.value("color",style=="blackboard"?"#27322f":"#fffdf8").toString();if(!background.isValid())background=Qt::white;
  p.fillRect(QRectF(QPointF(0,0),size),background);
  p.setPen(QPen(style=="blackboard"?QColor("#7b8c83"):QColor("#c2c8ce"),qMax(.4,size.width()/1000)));
- // Match the companion paper renderer. Fit an integer number of marks to
- // each sheet so that the grid stays aligned to ink near the bottom.
- const double w=size.width(),h=size.height();
- const double scale=w/qMax(1.,meta.value("width",595.28).toDouble());
- const double spacing=meta.value("spacing",595.28/48.).toDouble();
- const double mark=qMax(2.,scale*qMin(16.9,spacing));
- const double row=h/qMax(1,qRound(h/mark)),col=w/qMax(1,qRound(w/mark));
- if(style=="ruled"||style=="grid")for(double y=row/2;y<h;y+=row)p.drawLine(QPointF(0,y),QPointF(w,y));
- if(style=="grid")for(double x=col/2;x<w;x+=col)p.drawLine(QPointF(x,0),QPointF(x,h));
- if(style=="dot")for(double y=row/2;y<h;y+=row)for(double x=col/2;x<w;x+=col)p.drawPoint(QPointF(x,y));
- const double margin=meta.contains("margin")?scale*meta["margin"].toDouble():w/16;
- const double step=qMax(2.,meta.contains("spacing")?scale*spacing:w/24);
- if(style=="cornell"){
-  for(double y=margin;y<h-margin;y+=step)p.drawLine(QPointF(margin,y),QPointF(w-margin,y));
-  p.drawLine(QPointF(w*.29,margin),QPointF(w*.29,h*.8));
-  for(double y:{h*.8,margin*1.8})p.drawLine(QPointF(margin,y),QPointF(w-margin,y));
- }
+ double geometry=meta.value("width",595.28).toDouble();double step=size.width()*meta.value("spacing",595.28/48.).toDouble()/qMax(1.,geometry);step=qMax(2.,step);
+ const double w=size.width(),h=size.height(),margin=step*2;
+ if(style=="ruled"||style=="grid")for(double y=step/2;y<h;y+=step)p.drawLine(QPointF(0,y),QPointF(w,y));
+ if(style=="grid")for(double x=step/2;x<w;x+=step)p.drawLine(QPointF(x,0),QPointF(x,h));
+ if(style=="dot")for(double y=step/2;y<h;y+=step)for(double x=step/2;x<w;x+=step)p.drawPoint(QPointF(x,y));
+ if(style=="cornell"){for(double y=margin;y<h-margin;y+=step)p.drawLine(QPointF(margin,y),QPointF(w-margin,y));p.drawLine(QPointF(w*.29,margin),QPointF(w*.29,h*.8));p.drawLine(QPointF(margin,h*.8),QPointF(w-margin,h*.8));}
  if(style=="music")for(double y=margin+step;y<h-margin-2*step;y+=step*3.5)for(int i=0;i<5;i++)p.drawLine(QPointF(margin,y+i*step*.32),QPointF(w-margin,y+i*step*.32));
- if(style=="isometric"){
-  p.save();
-  p.setClipRect(QRectF(margin,margin,w-2*margin,h-2*margin),Qt::IntersectClip);
-  for(double y=margin;y<h+margin;y+=step*std::sqrt(3.)/2)p.drawLine(QPointF(margin,y),QPointF(w-margin,y));
-  const double offset=(h-2*margin)/std::sqrt(3.);
-  for(double x=-h;x<w+h;x+=step){
-   p.drawLine(QPointF(x,margin),QPointF(x+offset,h-margin));
-   p.drawLine(QPointF(x,margin),QPointF(x-offset,h-margin));
-  }
-  p.restore();
- }
+ if(style=="isometric"){for(double y=0;y<h;y+=step)p.drawLine(QPointF(0,y),QPointF(w,y));for(double x=-h;x<w+h;x+=step*1.732){p.drawLine(QPointF(x,0),QPointF(x+h*.577,h));p.drawLine(QPointF(x,0),QPointF(x-h*.577,h));}}
 }
 void PagePaint::stroke(QPainter &painter,QSizeF size,const QVariantMap &s){
  QPainter *p=&painter;auto width=[&]{return size.width();};auto height=[&]{return size.height();};

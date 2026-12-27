@@ -21,17 +21,8 @@ Window {
     readonly property string folderNameText: workspace.folders.find(f => f.id === workspace.selectedFolder)?.name || "Unfiled"
     property string updateNotice: Qt.application.arguments.includes("--notice") ? Qt.application.arguments[Qt.application.arguments.indexOf("--notice") + 1] : ""
     Timer { running: win.updateNotice !== ""; interval: 8000; onTriggered: win.updateNotice = "" }
-    Timer { id: syncNotice; interval: 8000 }
-    Connections {
-        target: drive
-        function onChanged() {
-            if (!drive.busy && drive.status && !accounts.visible)
-                syncNotice.restart();
-        }
-    }
     property string tab: "Draw"
-    readonly property bool foldFolders: compact || height >= width
-    onFoldFoldersChanged: if (!foldFolders) folderMenu.close()
+    property bool showFolders: false
     property bool paletteOpen: false
     property string sortKey: "Modified"
     readonly property var currentPage: pageNumber > 0 ? pageModel.get(pageNumber - 1) : null
@@ -55,7 +46,7 @@ Window {
             unlockDialog.open();
         } else {
             workspace.selectFolder(folder.id);
-            folderMenu.close();
+            showFolders = false;
         }
     }
     function openDocument(doc) {
@@ -167,7 +158,6 @@ Window {
     }
     component Sheet: Dialog {
         id: sheet
-        property bool canAccept: true
         anchors.centerIn: parent
         modal: true
 
@@ -196,7 +186,6 @@ Window {
                 onClicked: sheet.reject()
             }
             TouchButton {
-                enabled: sheet.canAccept
                 visible: sheet.standardButtons & Dialog.Ok
                 text: "Done"
                 primary: true
@@ -235,11 +224,9 @@ Window {
     }
     function inkAt(normalized) {
         // Raw Marker hits must respect the same clipping and modal sheets as touch.
-        for (const key of [restoreTools, jumpStart, jumpEnd]) {
-            if (key.visible && key.contains(key.mapFromItem(win.contentItem, normalized.x * win.width, normalized.y * win.height)))
-                return null;
-        }
-        if (paperDialog.visible || documentDialog.visible || typeDialog.visible || imageImport.visible || pdfExport.visible)
+        if (restoreTools.visible && restoreTools.contains(restoreTools.mapFromItem(win.contentItem, normalized.x * win.width, normalized.y * win.height)))
+            return null;
+        if (documentDialog.visible || typeDialog.visible || imageImport.visible || pdfExport.visible)
             return null;
         let viewport = pages.mapFromItem(win.contentItem, normalized.x * win.width, normalized.y * win.height);
         if (!pages.contains(viewport))
@@ -326,15 +313,13 @@ Window {
     }
     function refreshPages() {
         if (currentNotebook !== workspace.active) {
-            paperDialog.close();
             currentNotebook = workspace.active;
             focusMode = false;
             tab = "Draw";
             paletteOpen = false;
             cancelSelection();
-            folderMenu.close();
+            showFolders = false;
             pages.cancelFlick();
-            jumpTimeout.stop();
             pageModel.clear();
             selectedPage = "";
             pages.positionViewAtBeginning();
@@ -388,104 +373,10 @@ Window {
         defaultSuffix: "pdf"
         onAccepted: workspace.exportPdf(selectedFile)
     }
-    component FolderList: ColumnLayout {
-        spacing: 6 * win.u
-        RowLayout {
-            Copy {
-                Layout.fillWidth: true
-                text: "Folders"
-                font.bold: true
-                font.pixelSize: Math.round(20 * win.u)
-            }
-            TouchButton {
-                text: "New folder"
-                objectName: "newFolder"
-                symbol: "plus"
-                quiet: true
-                iconOnly: true
-                enabled: !drive.busy && !win.selecting
-                onClicked: {
-                    folderDialog.folderTarget = "";
-                    folderName.clear();
-                    folderDialog.open();
-                }
-            }
-            TouchButton {
-                visible: win.foldFolders
-                objectName: "closeFolders"
-                text: "Close folders"
-                symbol: "close"
-                iconOnly: true
-                quiet: true
-                onClicked: folderMenu.close()
-            }
-        }
-        Line {}
-        ListView {
-            id: folders
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 4 * win.u
-            boundsBehavior: Flickable.StopAtBounds
-            model: win.editing ? [] : [
-                {
-                    name: "Unfiled",
-                    id: "",
-                    locked: false
-                }
-            ].concat(workspace.folders.slice().sort((a, b) => a.name.localeCompare(b.name)))
-            ScrollIndicator.vertical: ScrollIndicator {}
-            delegate: TouchButton {
-                required property var modelData
-                width: folders.width
-                height: 54 * win.u
-                text: modelData.name
-                symbol: modelData.locked ? "lock" : "folder"
-                quiet: true
-                leftAligned: true
-                selected: !win.searching && workspace.selectedFolder === modelData.id
-                enabled: !drive.busy && !win.selecting
-                onClicked: win.chooseFolder(modelData)
-            }
-        }
-        TouchButton {
-            visible: workspace.selectedFolder !== "" && !win.searching
-            enabled: !drive.busy && !win.selecting
-            text: "Rename folder"
-            symbol: "pen"
-            quiet: true
-            onClicked: {
-                folderDialog.folderTarget = workspace.selectedFolder;
-                folderName.text = win.folderNameText;
-                folderDialog.open();
-            }
-        }
-    }
-    Popup {
-        id: folderMenu
-        objectName: "folderMenu"
-        parent: chooseFolder
-        y: chooseFolder.height
-        width: Math.min(win.width - 2 * win.gutter, 414 * win.u)
-        height: Math.min(win.height * .58, (182 + 58 * (workspace.folders.length + 1)) * win.u)
-        padding: 14 * win.u
-        modal: true
-        dim: false
-        background: Rectangle {
-            color: win.panel
-            radius: 12 * win.u
-            border.color: win.muted
-        }
-        contentItem: Loader {
-            active: folderMenu.visible
-            sourceComponent: FolderList {}
-        }
-    }
     Sheet {
         id: accounts
         objectName: "accounts"
-        title: "Accounts & settings"
+        title: "Accounts"
         standardButtons: Dialog.NoButton
         footer: RowLayout {
             Item { Layout.fillWidth: true }
@@ -513,6 +404,7 @@ Window {
                 }
                 TouchButton {
                     visible: drive.configured && !drive.connected && !drive.busy
+                    objectName: "driveSignIn"
                     text: "Sign in"
                     primary: true
                     onClicked: drive.connectDrive()
@@ -546,127 +438,6 @@ Window {
                 primary: true
                 onClicked: drive.sync()
             }
-            Line { Layout.topMargin: 10 * win.u }
-            TouchButton {
-                visible: penInput.available && penInput.calibrated
-                quiet: true
-                text: "Calibrate Marker"
-                symbol: "pen"
-                onClicked: {
-                    accounts.close();
-                    penInput.beginCalibration();
-                }
-            }
-            TouchButton {
-                visible: Qt.application.arguments.includes("--usb-updates")
-                enabled: !drive.busy
-                quiet: true
-                symbol: "end"
-                text: "Check for updates"
-                onClicked: Qt.exit(42)
-            }
-            TouchButton {
-                enabled: !drive.busy
-                text: "Exit to reMarkable"
-                symbol: "exit"
-                quiet: true
-                onClicked: Qt.quit()
-            }
-        }
-    }
-    Sheet {
-        id: paperDialog
-        objectName: "paperDialog"
-        title: "Notebook paper"
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        property string style
-        property real step
-        property string shade
-        property bool hasImage
-        canAccept: !hasImage || replaceImage.checked
-        function choose() {
-            const meta = JSON.parse(win.currentPage.paperJson);
-            style = win.currentPage.templateName;
-            step = meta.spacing || 12.4;
-            shade = meta.color || (style === "blackboard" ? "#27322f" : "#fffdf8");
-            replaceImage.checked = false;
-            hasImage = workspace.pages.some(page => !!page.paper?.backgroundId);
-            open();
-        }
-        onAccepted: {
-            if (!canAccept)
-                return;
-            workspace.changePaper(win.selectedPage, style,
-                step >= 5.85 && step <= 16.9 ? step : 0,
-                ["#ffffff", "#fffdf8", "#fff1dc", "#eef5fc"].includes(shade) ? shade : "");
-            win.paper = style;
-            win.tab = "Draw";
-        }
-        contentItem: ColumnLayout {
-            spacing: 10 * win.u
-            Copy {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: "Applies to all current and future pages."
-                color: win.muted
-            }
-            TouchButton {
-                id: replaceImage
-                visible: paperDialog.hasImage
-                checkable: true
-                symbol: checked ? "check" : ""
-                text: "Replace background images"
-                Layout.fillWidth: true
-            }
-            Copy { text: "Pattern"; font.bold: true }
-            GridLayout {
-                columns: win.compact ? 2 : 4
-                Layout.fillWidth: true
-                Repeater {
-                    model: [["blank","Plain"], ["ruled","Ruled"], ["grid","Grid"], ["dot","Dots"],
-                            ["cornell","Cornell"], ["music","Music"], ["isometric","Isometric"]]
-                    TouchButton {
-                        required property var modelData
-                        objectName: "paper" + modelData[0]
-                        Layout.fillWidth: true
-                        quiet: true
-                        selected: paperDialog.style === modelData[0]
-                        text: modelData[1]
-                        onClicked: paperDialog.style = modelData[0]
-                    }
-                }
-            }
-            Copy { text: "Spacing"; font.bold: true }
-            RowLayout {
-                enabled: !["blank","blackboard"].includes(paperDialog.style)
-                Layout.fillWidth: true
-                Repeater {
-                    model: [[8, "Tight"], [12.4, "Regular"], [16, "Wide"]]
-                    TouchButton {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        quiet: true
-                        selected: paperDialog.step === modelData[0]
-                        text: modelData[1]
-                        onClicked: paperDialog.step = modelData[0]
-                    }
-                }
-            }
-            Copy { text: "Paper tone"; font.bold: true }
-            RowLayout {
-                Layout.fillWidth: true
-                Repeater {
-                    model: [["#ffffff","White"], ["#fffdf8","Natural"], ["#fff1dc","Warm"], ["#eef5fc","Cool"]]
-                    TouchButton {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        quiet: true
-                        selected: paperDialog.shade === modelData[0]
-                        text: modelData[1]
-                        onClicked: paperDialog.shade = modelData[0]
-                    }
-                }
-            }
         }
     }
     Sheet {
@@ -680,7 +451,7 @@ Window {
             width: parent.width
         }
         onAccepted: {
-            folderMenu.close();
+            win.showFolders = false;
             if (folderTarget === "")
                 workspace.createFolder(folderName.text);
             else
@@ -886,12 +657,6 @@ Window {
                     enabled: !drive.busy && !win.selecting
                     onClicked: workspace.create("Untitled", win.paper)
                 }
-                ToolKey {
-                    objectName: "accountsButton"
-                    symbol: drive.busy ? "cloud" : "account"
-                    text: "Accounts & settings"
-                    onClicked: accounts.open()
-                }
             }
             RowLayout {
                 visible: win.compact
@@ -946,39 +711,105 @@ Window {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 18 * win.u
-                Loader {
-                    active: !win.foldFolders
-                    visible: active
-                    Layout.preferredWidth: 204 * win.u
+                ColumnLayout {
+                    visible: !win.compact || win.showFolders
+                    Layout.preferredWidth: win.compact ? -1 : 204 * win.u
+                    Layout.fillWidth: win.compact
                     Layout.fillHeight: true
-                    sourceComponent: FolderList {}
+                    spacing: 6 * win.u
+                    RowLayout {
+                        Copy {
+                            Layout.fillWidth: true
+                            text: "Folders"
+                            font.bold: true
+                            font.pixelSize: Math.round(20 * win.u)
+                        }
+                        TouchButton {
+                            text: "New folder"
+                            objectName: "newFolder"
+                            symbol: "plus"
+                            quiet: true
+                            iconOnly: true
+                            enabled: !drive.busy && !win.selecting
+                            onClicked: {
+                                folderDialog.folderTarget = "";
+                                folderName.clear();
+                                folderDialog.open();
+                            }
+                        }
+                        TouchButton {
+                            visible: win.compact
+                            text: "Close folders"
+                            symbol: "close"
+                            iconOnly: true
+                            quiet: true
+                            onClicked: win.showFolders = false
+                        }
+                    }
+                    Line {}
+                    ListView {
+                        id: folders
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 4 * win.u
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: win.editing ? [] : [
+                            {
+                                name: "Unfiled",
+                                id: "",
+                                locked: false
+                            }
+                        ].concat(workspace.folders.slice().sort((a, b) => a.name.localeCompare(b.name)))
+                        ScrollIndicator.vertical: ScrollIndicator {}
+                        delegate: TouchButton {
+                            required property var modelData
+                            width: folders.width
+                            height: 54 * win.u
+                            text: modelData.name
+                            symbol: modelData.locked ? "lock" : "folder"
+                            quiet: true
+                            leftAligned: true
+                            selected: !win.searching && workspace.selectedFolder === modelData.id
+                            enabled: !drive.busy && !win.selecting
+                            onClicked: win.chooseFolder(modelData)
+                        }
+                    }
+                    TouchButton {
+                        visible: workspace.selectedFolder !== "" && !win.searching
+                        enabled: !drive.busy && !win.selecting
+                        text: "Rename folder"
+                        symbol: "pen"
+                        quiet: true
+                        onClicked: {
+                            folderDialog.folderTarget = workspace.selectedFolder;
+                            folderName.text = win.folderNameText;
+                            folderDialog.open();
+                        }
+                    }
                 }
                 Rectangle {
-                    visible: !win.foldFolders
+                    visible: !win.compact
                     Layout.fillHeight: true
                     implicitWidth: Math.max(1, Math.round(win.u))
                     color: win.rule
                 }
                 ColumnLayout {
+                    visible: !win.compact || !win.showFolders
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     spacing: 6 * win.u
                     RowLayout {
                         TouchButton {
-                            id: chooseFolder
-                            objectName: "chooseFolder"
-                            visible: win.foldFolders && !win.selecting
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            leftAligned: true
-                            symbol: "down"
-                            text: win.searching ? "Search results" : win.folderNameText
-                            font.pixelSize: Math.round(19 * win.u)
+                            visible: win.compact
+                            enabled: !win.selecting
+                            symbol: "folder"
+                            text: "Folders"
+                            iconOnly: true
                             quiet: true
-                            onClicked: folderMenu.open()
+                            onClicked: win.showFolders = true
                         }
                         Copy {
-                            visible: !win.foldFolders || win.selecting
                             Layout.fillWidth: true
                             text: win.selecting ? win.selectedDocs.length + " selected" : win.searching ? "Search results" : win.folderNameText
                             font.bold: true
@@ -1016,7 +847,6 @@ Window {
                         Layout.fillHeight: true
                         ListView {
                             id: documents
-                            objectName: "documents"
                             anchors.fill: parent
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
@@ -1028,7 +858,7 @@ Window {
                                 readonly property bool chosen: win.selectedDocs.indexOf(modelData.id) !== -1
                                 readonly property int pageCount: modelData.pages?.length || 0
                                 width: documents.width
-                                height: 78 * win.u
+                                height: 88 * win.u
                                 enabled: !drive.busy && (!win.selecting || !modelData.course)
                                 Accessible.name: modelData.title
                                 onClicked: win.openDocument(modelData)
@@ -1038,12 +868,20 @@ Window {
                                 }
                                 contentItem: RowLayout {
                                     spacing: 14 * win.u
-                                    Glyph {
-                                        Layout.leftMargin: 8 * win.u
-                                        implicitWidth: 28 * win.u
-                                        implicitHeight: implicitWidth
-                                        symbol: doc.modelData.type === "pdf" ? "pdf" : "notebook"
-                                        ink: win.accent
+                                    Rectangle {
+                                        Layout.leftMargin: 6 * win.u
+                                        implicitWidth: 45 * win.u
+                                        implicitHeight: 52 * win.u
+                                        radius: 8 * win.u
+                                        color: doc.modelData.type === "pdf" ? "#ffffff" : win.tint
+                                        border.color: doc.modelData.type === "pdf" ? win.rule : "transparent"
+                                        Glyph {
+                                            anchors.centerIn: parent
+                                            width: 28 * win.u
+                                            height: width
+                                            symbol: doc.modelData.type === "pdf" ? "pdf" : "notebook"
+                                            ink: win.accent
+                                        }
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth: true
@@ -1121,12 +959,54 @@ Window {
                     }
                 }
             }
-            Copy {
-                Layout.fillWidth: true
-                visible: text !== "" && !accounts.visible
-                text: win.updateNotice || (drive.busy || syncNotice.running ? drive.status : "")
-                wrapMode: Text.Wrap
-                color: win.muted
+            Line {}
+            RowLayout {
+                spacing: 6 * win.u
+                Glyph {
+                    visible: drive.configured
+                    symbol: "cloud"
+                    ink: win.muted
+                    implicitWidth: 24 * win.u
+                    implicitHeight: implicitWidth
+                }
+                Copy {
+                    Layout.fillWidth: true
+                    color: win.muted
+                    text: win.updateNotice || (drive.configured && drive.status ? drive.status : "On this device")
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Math.round(15 * win.u)
+                }
+                TouchButton {
+                    objectName: "accountsButton"
+                    text: "Accounts"
+                    symbol: "account"
+                    iconOnly: win.compact
+                    quiet: true
+                    onClicked: accounts.open()
+                }
+                TouchButton {
+                    visible: penInput.available && penInput.calibrated
+                    quiet: true
+                    text: "Calibrate Marker"
+                    iconOnly: win.compact || drive.configured
+                    symbol: "pen"
+                    onClicked: penInput.beginCalibration()
+                }
+                TouchButton {
+                    visible: Qt.application.arguments.includes("--usb-updates")
+                    enabled: !drive.busy
+                    quiet: true
+                    text: "Update"
+                    onClicked: Qt.exit(42)
+                }
+                TouchButton {
+                    enabled: !drive.busy
+                    text: "Exit"
+                    symbol: "exit"
+                    iconOnly: win.compact
+                    quiet: true
+                    onClicked: Qt.quit()
+                }
             }
         }
         ColumnLayout {
@@ -1284,40 +1164,72 @@ Window {
                     }
                 }
             }
-            RowLayout {
+            GridLayout {
                 visible: win.tab === "Page" && !win.focusMode
+                columns: win.compact ? 1 : 3
+                rowSpacing: 0
+                columnSpacing: 4 * win.u
                 Layout.fillWidth: true
-                Layout.leftMargin: 4 * win.u
-                Layout.rightMargin: 4 * win.u
-                spacing: 2 * win.u
-                ToolKey {
-                    symbol: "back"
-                    text: "Previous page"
-                    enabled: win.pageNumber > 1
-                    onClicked: win.goToPage(win.pageNumber - 2)
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 2 * win.u
+                    ToolKey {
+                        symbol: "back"
+                        text: "Previous page"
+                        enabled: win.pageNumber > 1
+                        onClicked: win.goToPage(win.pageNumber - 2)
+                    }
+                    Copy {
+                        text: win.pageNumber + " / " + pageModel.count
+                        visible: win.compact || workspace.isPdf
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                    ToolKey {
+                        symbol: "next"
+                        text: "Next page"
+                        enabled: win.pageNumber < pageModel.count
+                        onClicked: win.goToPage(win.pageNumber)
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                        visible: !win.compact
+                    }
+                    TouchButton {
+                        visible: win.compact
+                        text: "Export PDF"
+                        symbol: "export"
+                        quiet: true
+                        onClicked: {
+                            win.tab = "Draw";
+                            pdfExport.open();
+                        }
+                    }
                 }
-                Copy {
-                    text: win.pageNumber + " / " + pageModel.count
-                    horizontalAlignment: Text.AlignHCenter
+                RowLayout {
+                    visible: win.tab === "Page" && !win.focusMode && !workspace.isPdf
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 4 * win.u
+                    Repeater {
+                        model: [["blank", "Plain"], ["ruled", "Ruled"], ["grid", "Grid"], ["dot", "Dots"]]
+                        TouchButton {
+                            required property var modelData
+                            objectName: "paper" + modelData[0]
+                            quiet: true
+                            selected: win.currentPage?.templateName === modelData[0]
+                            text: modelData[1]
+                            enabled: win.canWrite
+                            onClicked: {
+                                win.paper = modelData[0];
+                                workspace.changePaper(win.selectedPage, win.paper);
+                                win.tab = "Draw";
+                            }
+                        }
+                    }
                 }
-                ToolKey {
-                    symbol: "next"
-                    text: "Next page"
-                    enabled: win.pageNumber < pageModel.count
-                    onClicked: win.goToPage(win.pageNumber)
-                }
-                Item { Layout.fillWidth: true }
                 TouchButton {
-                    objectName: "paperOptions"
-                    visible: !workspace.isPdf
-                    enabled: win.canWrite
-                    text: win.compact ? "Paper" : "Notebook paper"
-                    symbol: win.compact ? "" : "pages"
-                    quiet: true
-                    onClicked: paperDialog.choose()
-                }
-                TouchButton {
-                    text: win.compact ? "Export" : "Export PDF"
+                    visible: !win.compact
+                    text: "Export PDF"
                     symbol: "export"
                     quiet: true
                     onClicked: {
@@ -1424,12 +1336,6 @@ Window {
                         }
                     }
                 }
-                onMovingVerticallyChanged: {
-                    if (movingVertically)
-                        jumpTimeout.stop();
-                    else if (win.editing)
-                        jumpTimeout.restart();
-                }
                 onContentYChanged: {
                     if (draggingVertically && contentY > originY && !workspace.isPdf && count > 0 && contentY + height > contentHeight - height * .23)
                         workspace.grow(pageModel.get(count - 1).pageId);
@@ -1456,19 +1362,9 @@ Window {
                         spacing: 4
                         Repeater {
                             model: pageItem.meetings
-                            delegate: Pane {
+                            delegate: Frame {
                                 required property var modelData
                                 width: pageColumn.width
-                                padding: win.gutter
-                                background: Rectangle {
-                                    color: win.panel
-                                    Rectangle {
-                                        anchors.bottom: parent.bottom
-                                        width: parent.width
-                                        height: Math.max(1, Math.round(win.u))
-                                        color: win.rule
-                                    }
-                                }
                                 ColumnLayout {
                                     width: parent.width
                                     Copy {
@@ -1486,8 +1382,6 @@ Window {
                                     }
                                     Copy {
                                         color: win.muted
-                                        visible: !modelData.transcript.length && !modelData.keyPoints.length &&
-                                                 !modelData.actions.length && !modelData.questions.length
                                         text: "Record and process on your connected phone or desktop."
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
@@ -1621,57 +1515,6 @@ Window {
                     text: "Dismiss"
                     onClicked: workspace.clearError()
                 }
-            }
-        }
-    }
-    // Two static redraws per gesture. Avoid continuous fades on e-paper.
-    Timer {
-        id: jumpTimeout
-        interval: 1800
-    }
-    component JumpButton: ToolKey {
-        implicitWidth: 48 * win.u
-        implicitHeight: implicitWidth
-        background: Rectangle {
-            radius: width / 2
-            color: parent.pressed ? win.tint : win.panel
-            border.width: Math.max(1, Math.round(win.u))
-            border.color: win.muted
-        }
-    }
-    Column {
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 16 * win.u
-        spacing: 10 * win.u
-        visible: win.editing && pages.interactive && workspace.error === "" &&
-                 (pages.movingVertically || jumpTimeout.running)
-        JumpButton {
-            id: jumpStart
-            objectName: "jumpStart"
-            text: "Go to start"
-            symbol: "start"
-            visible: !pages.atYBeginning
-            onClicked: {
-                if (!pageModel.count) return;
-                pages.cancelFlick();
-                pages.positionViewAtBeginning();
-                win.selectedPage = pageModel.get(0).pageId;
-                jumpTimeout.restart();
-            }
-        }
-        JumpButton {
-            id: jumpEnd
-            objectName: "jumpEnd"
-            text: "Go to end"
-            symbol: "end"
-            visible: !pages.atYEnd
-            onClicked: {
-                if (!pageModel.count) return;
-                pages.cancelFlick();
-                pages.positionViewAtEnd();
-                win.selectedPage = pageModel.get(pageModel.count - 1).pageId;
-                jumpTimeout.restart();
             }
         }
     }
