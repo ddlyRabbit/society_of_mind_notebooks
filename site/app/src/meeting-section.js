@@ -31,7 +31,7 @@ const plainMic=e=>globalThis.somWeb.plain(e);
 // The phone and tablet apps keep the plain block until they get a card of their own.
 const card=!['android','ios'].includes(globalThis.Capacitor?.getPlatform?.());
 /** Three rising bars, the mark of a meeting card. */
-function mark(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','meeting-mark');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d','M5 10v4M9.7 6.5v11M14.3 9v6M19 7.5v9');s.append(p);return s;}
+function badge(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','meeting-mark');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d','M5 10v4M9.7 6.5v11M14.3 9v6M19 7.5v9');s.append(p);return s;}
 const activeState=s=>['starting','recording','paused'].includes(s);
 function deviceKey(){try{const key='som-meeting-device';let value=localStorage.getItem(key);if(!value||!/^[-a-f0-9]{36}$/.test(value)){value=uid();localStorage.setItem(key,value);}return value;}catch{return uid();}}
 export async function mount(root,ctx){
@@ -65,7 +65,7 @@ export async function mount(root,ctx){
  const wrap=el('section',null,'meeting-workspace'+(card?' meeting-card':'')),status=el('p','','meeting-status'),body=el('div',null,'meeting-body');
  status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
  const title=el('h3',ctx.section.title,'meeting-title');
- if(card){const sheet=el('div',null,'meeting-sheet'),head=el('header',null,'meeting-head');title.prepend(mark());head.append(title,header.element);sheet.append(head,body);wrap.append(sheet);}else wrap.append(title,header.element,body);
+ if(card){const sheet=el('div',null,'meeting-sheet'),head=el('header',null,'meeting-head');title.prepend(badge());head.append(title,header.element);sheet.append(head,body);wrap.append(sheet);}else wrap.append(title,header.element,body);
  root.replaceChildren(wrap);header.sync();
  // A recording that never got a microphone holds nothing, so it is no recording.
  const began=s=>activeState(s.state)||s.elapsedMs>0||s.audioOmitted||s.processing?.state==='complete'||Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===s.id);
