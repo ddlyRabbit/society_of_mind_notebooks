@@ -128,10 +128,10 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             plutil -lint "Notebooks Setup.app/Contents/Info.plist"
             "Notebooks Setup.app/Contents/MacOS/Notebooks-USB" --version
-            # What a Mac makes of it after a real download. Told here, because it decides what the guide says.
+            # As after a real download. Without a whole signature a Mac calls it damaged and won't offer to open it.
             xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "Notebooks Setup.app"
             codesign --display --verbose=2 "Notebooks Setup.app" || true
-            codesign --verify --strict --verbose=2 "Notebooks Setup.app" && echo 'signature: whole' || echo 'signature: not whole'
+            codesign --verify --strict --verbose=2 "Notebooks Setup.app"
             spctl --assess --type execute --verbose=4 "Notebooks Setup.app" || true
           else
             ./"${{ matrix.binary }}" --version
@@ -143,6 +143,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -175,3 +176,8 @@ jobs:
             --target "$GITHUB_SHA" --prerelease --latest=false --title "reMarkable update channel" \
             --notes "Signed update metadata for Notebooks USB."
           gh release upload remarkable-channel stable/stable.json --clobber
+      # Its own run, so that the release stands whatever happens to the copy.
+      - name: Put the installers at the addresses the website links to
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

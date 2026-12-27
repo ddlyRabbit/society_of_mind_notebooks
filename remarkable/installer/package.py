@@ -12,6 +12,8 @@ import tarfile
 import tempfile
 import zipfile
 
+import macsign
+
 parser = argparse.ArgumentParser()
 parser.add_argument("inputs", type=Path)
 parser.add_argument("output", type=Path)
@@ -74,13 +76,18 @@ with tempfile.TemporaryDirectory() as tmp:
             z.write("LICENSE-Go.txt")
             if system == "darwin":
                 bundle = "Notebooks Setup.app/Contents/"
-                z.write(binary, bundle + "MacOS/" + binary.name)
-                z.writestr(bundle + "Info.plist", plistlib.dumps(dict(
+                info = plistlib.dumps(dict(
                     CFBundleName="Notebooks Setup", CFBundleExecutable=binary.name,
                     CFBundleIdentifier="co.societyofmind.notebooks.usb",
                     CFBundlePackageType="APPL", CFBundleVersion=str(args.stable or 1),
                     CFBundleShortVersionString="1.0." + str(args.stable or 0),
-                    LSUIElement=True, NSLocalNetworkUsageDescription="Connect to your reMarkable over its USB network.")))
+                    LSUIElement=True, NSLocalNetworkUsageDescription="Connect to your reMarkable over its USB network."))
+                if arch == "arm64":
+                    sealed = macsign.resources()
+                    binary.write_bytes(macsign.sign(binary.read_bytes(), "co.societyofmind.notebooks.usb", info, sealed))
+                    z.writestr(bundle + "_CodeSignature/CodeResources", sealed)
+                z.write(binary, bundle + "MacOS/" + binary.name)
+                z.writestr(bundle + "Info.plist", info)
             else:
                 z.write(binary, binary.name)
 
