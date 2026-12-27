@@ -17,5 +17,11 @@ export async function onRequest({request, next}) {
   const out = new Headers(page.headers);
   for (const h of ['etag', 'last-modified', 'content-length', 'content-encoding', 'accept-ranges']) out.delete(h);
   out.set('cache-control', 'private, no-cache, no-transform');
-  return new Response(request.method === 'HEAD' ? null : priced(await page.text(), request.cf?.country), {status: 200, headers: out});
+  if (request.method === 'HEAD') return new Response(null, {status: 200, headers: out});
+  const html = priced(await page.text(), request.cf?.country);
+  // "no-transform" keeps Cloudflare's visitor counter off the page, and its compression too. So we compress.
+  if (!/\bgzip\b/.test(request.cf?.clientAcceptEncoding ?? request.headers.get('accept-encoding') ?? '')) return new Response(html, {status: 200, headers: out});
+  out.set('content-encoding', 'gzip');
+  out.append('vary', 'Accept-Encoding');
+  return new Response(new Blob([html]).stream().pipeThrough(new CompressionStream('gzip')), {status: 200, headers: out, encodeBody: 'manual'});
 }

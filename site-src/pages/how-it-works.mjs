@@ -1,4 +1,4 @@
-export const meta={title:'How Notebooks works, from pen stroke to meeting notes',description:'What happens when you press Stop on a meeting or go offline with two devices, and which AI models run on your own hardware.'};
+export const meta={title:'How Notebooks works: offline AI notes on your own device',crumb:'How it works',description:'What happens when you press Stop on a meeting or go offline with two devices, and which AI models run on your own hardware.'};
 const dev=(n,k)=>`<div class="dev" data-name="${n}"><h3>${n}<span class="net">Online</span></h3><ul></ul><div class="row"><button type="button" class="add">Write a note</button><button type="button" class="flip off">Go offline</button></div></div>`;
 const row=(job,model,size,needs)=>`<tr><th scope="row">${job}</th><td data-l="Model">${model}</td><td data-l="Download">${size}</td><td data-l="Needs">${needs}</td></tr>`;
 export const body=({pic,win,film,show,films,facts:f})=>`

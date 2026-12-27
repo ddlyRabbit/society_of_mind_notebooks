@@ -42,11 +42,23 @@ const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-ubuntu-amd64.deb'
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>`;};
 /** A film with one large point at a time beside it. The words move on with the film. */
-const reel=(name,alt,at,points,under='')=>{const f=film(name,alt);if(!f)return '';if(at.length!==points.length)throw Error('Every point of '+name+' needs a time');const n=i=>String(i+1).padStart(2,'0');return `<div class="reelshow"><div class="points"><ol>${points.map(([k,h,t],i)=>`<li data-at="${at[i]}"${i?'':' class="on"'}><p class="key">${n(i)} / ${k}</p><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol><div class="marks">${points.map(([k],i)=>`<button type="button" aria-label="${n(i)} ${k}"><i></i></button>`).join('')}</div>${under}</div>${f}</div>`;};
+const reel=(name,alt,at,points,under='',first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';if(at.length!==points.length)throw Error('Every point of '+name+' needs a time');const n=i=>String(i+1).padStart(2,'0');return `<div class="reelshow"><div class="points"><ol>${points.map(([k,h,t],i)=>`<li data-at="${at[i]}"${i?'':' class="on"'}><p class="key">${n(i)} / ${k}</p><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol><div class="marks">${points.map(([k],i)=>`<button type="button" aria-label="${n(i)} ${k}"><i></i></button>`).join('')}</div>${under}</div>${f}</div>`;};
 const films=JSON.parse(read('films.json'));
+/** The reMarkable tour, on the home page and on its own page. */
+const remarkableReel=(first=false)=>reel('film-remarkable','Notebooks on a reMarkable tablet, shown through six points: sync, PDFs, meetings, folders and search, writing and focus',films.remarkable.at,[
+['Cross-platform sync','One library.<br>Every screen.','Scan a code with your phone to connect Google Drive. Notebooks and PDFs stay in step.'],
+['PDF annotation','Read. Mark.<br>Export.','Highlight right on the page, leaf through it, and save a marked‑up copy.'],
+['Meetings','Keep the<br>conversation.','Read the summary and the transcript of what you recorded on your phone or computer.'],
+['Organise','Name it. File it.<br>Find it.','Folders beside your notes, and results as you type.'],
+['Write','Made for the<br>Marker.','Draw, erase, undo. Six ink colours show in full on your other screens.'],
+['Focus','Just you<br>and the page.','Hide the toolbar for a clean canvas. Swipe sideways to turn pages.']],`<div class="getit">${usb()}${first?'':'<p class="small"><a href="/remarkable">More about Notebooks on reMarkable</a></p>'}</div>`,first);
+/** Questions and answers, on the page and in the page's own data for search engines. */
+let asked=[];const plain=t=>t.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim(),faq=list=>{asked=list;return `<div class="qa">${list.map(([q,a])=>`<div><h3>${q}</h3><p>${a}</p></div>`).join('')}</div>`;};
 // "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
 const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
 const nav=[['how-it-works','How it works'],['privacy','Your data'],['pricing','Pricing']];
+// Pages for people who look for one thing. They are linked from the foot of every page.
+const apps=[['remarkable','reMarkable'],['android','Android'],['linux','Linux'],['meeting-notes','Private meeting notes']];
 const open=facts.community?[['community','Community']]:[];
 delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
 // What syncs today, in one sentence, from what the released apps really do.
@@ -56,6 +68,17 @@ if(!android)facts.androidMeetings=false;
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 // What only the owner can fill in. A gap shows as a gap, and never goes live unnoticed.
 const legal=JSON.parse(read('legal.json')),fill=(k,what)=>{if(legal[k])return esc(legal[k]);if(legal.ready)throw Error('legal.json says ready, but this is empty: '+k);return `<mark>[${esc(what)}]</mark>`;};
+const ORG={'@type':'Organization','@id':HOST+'/#org',name:'Society of Mind',url:'https://societyofmind.co',logo:HOST+'/icon-512.png'};
+/** What the page is, for search engines. Only what the page itself says. */
+function data(p,url){
+ const page={'@type':'WebPage','@id':url,url,name:p.title,description:p.description,isPartOf:{'@id':HOST+'/#site'},inLanguage:'en'},g=[page];
+ const app=(os,more={})=>({'@type':'SoftwareApplication','@id':HOST+'/#app',name:'Notebooks',alternateName:'Society of Mind Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:os,url:HOST+'/',image:HOST+'/icon-512.png',screenshot:HOST+'/share.jpg',publisher:{'@id':HOST+'/#org'},offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},...more});
+ if(p.id==='home')g.push(ORG,{'@type':'WebSite','@id':HOST+'/#site',url:HOST+'/',name:'Notebooks',alternateName:'Notebooks by Society of Mind',publisher:{'@id':HOST+'/#org'}},app(['Ubuntu',android?'Android':'','reMarkable OS','Web'].filter(Boolean).join(', '),{downloadUrl:HOST+'/download',featureList:['Handwriting and typed notes on one page','PDF annotation','Meeting recording, transcripts and summaries on the device','Handwriting to text','Folders and search','Sync through your own Google Drive']}));
+ else{g.push({'@type':'BreadcrumbList',itemListElement:[['Notebooks',HOST+'/'],[p.crumb||p.title.split(':')[0],url]].map(([name,item],i)=>({'@type':'ListItem',position:i+1,name,item}))});if(p.app)g.push(ORG,app(p.app));}
+ if(p.film){const f=films[p.film.name.replace('film-','')];g.push({'@type':'VideoObject',name:p.film.title,description:p.film.text,thumbnailUrl:[`${HOST}/img/${p.film.name}.webp`],uploadDate:f.date+'T00:00:00Z',duration:`PT${Math.round(f.seconds)}S`,contentUrl:`${HOST}/film/${p.film.name}.mp4`,publisher:{'@id':HOST+'/#org'}});}
+ if(p.asked.length)g.push({'@type':'FAQPage',mainEntity:p.asked.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:plain(a)}}))});
+ return JSON.stringify({'@context':'https://schema.org','@graph':g}).replace(/</g,'\\u003c');
+}
 function layout(p,body){
  const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;
  return `<!DOCTYPE html>
@@ -71,7 +94,7 @@ ${p.id==='404'?'<meta name="robots" content="noindex">':`<link rel="canonical" h
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="preload" href="/fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/${cssName}">
-${p.ld?`<script type="application/ld+json">${JSON.stringify(p.ld)}</script>`:''}
+${p.id==='404'?'':`<script type="application/ld+json">${data(p,url)}</script>`}
 </head>
 <body class="p-${bodyId}">
 <a class="skip" href="#main">Skip to the page</a>
@@ -83,6 +106,7 @@ ${body.trim()}
 </main>
 <footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. No tracking.</p></div>
 <ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
+<ul aria-label="Notebooks for">${apps.map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Help"><li><a href="mailto:${esc(legal.email)}">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy-policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Credits and licences</a></li></ul></div></footer>
 <script src="/${jsName}" defer data-root></script>${p.script==='community'?`<script type="module" src="/${commName}"></script>`:''}
 </body>
@@ -92,13 +116,19 @@ ${body.trim()}
 const PRICE={month:'$0.99',once:'$14.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={source,duo,computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={remarkableReel,faq,source,duo,computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','how-it-works','privacy','download','pricing',...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};const html=stamp(layout(p,mod.body(T)));
+for(const f of ['home','how-it-works','privacy','download','pricing',...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
-fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.filter(p=>p.id!=='404').map(p=>`<url><loc>${HOST}${p.path}</loc></url>`).join('\n')}\n</urlset>\n`);
+// The day a page last changed in what it says. dates.json remembers it, so search engines are told the truth.
+const datesFile=path.join(here,'dates.json'),dates=fs.existsSync(datesFile)?JSON.parse(fs.readFileSync(datesFile,'utf8')):{},today=new Date().toISOString().slice(0,10);
+for(const p of pages){const says=hash(p.title+p.description+plain((/<main[\s\S]*<\/main>/.exec(p.html)||[''])[0])+(p.film?JSON.stringify(films[p.film.name.replace('film-','')]):''));if(dates[p.id]?.says!==says)dates[p.id]={says,date:today};}
+if(!process.env.SITE_OUT)fs.writeFileSync(datesFile,JSON.stringify(dates,null,1)+'\n');
+fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${pages.filter(p=>p.id!=='404').map(p=>{const f=p.film&&films[p.film.name.replace('film-','')];return `<url><loc>${HOST}${p.path}</loc><lastmod>${dates[p.id].date}</lastmod>${f?`<video:video><video:thumbnail_loc>${HOST}${stamp(`/img/${p.film.name}.webp`)}</video:thumbnail_loc><video:title>${esc(p.film.title)}</video:title><video:description>${esc(p.film.text)}</video:description><video:content_loc>${HOST}${stamp(`/film/${p.film.name}.mp4`)}</video:content_loc><video:duration>${Math.round(f.seconds)}</video:duration><video:publication_date>${f.date}</video:publication_date></video:video>`:''}</url>`;}).join('\n')}\n</urlset>\n`);
+// Bing, Yandex and others take a list of changed pages from whoever holds this key: site-src/tell-search.mjs.
+const KEY=read('indexnow.txt').trim();fs.writeFileSync(path.join(out,KEY+'.txt'),KEY);
 fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
 // The features page became part of the home page.
 // Ubuntu's updates ask this site, and the files are on GitHub: scripts/ubuntu-source.sh.
@@ -139,7 +169,7 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-${['/app/','/how-it-works','/privacy','/download',...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
+${['/app/','/how-it-works','/privacy','/download',...pages.filter(p=>apps.some(a=>a[0]===p.id)&&!/data-price=/.test(p.html)).map(p=>p.path),...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
   Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
 `).join('')}${facts.community?`/${commName}
   Cache-Control: public, max-age=31536000, immutable

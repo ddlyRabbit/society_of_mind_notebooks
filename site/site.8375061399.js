@@ -33,7 +33,7 @@ function play(strokes,paint,done,speed=1){
  requestAnimationFrame(step);return ()=>{stop=true;};
 }
 /* A film never competes with the page itself for a slow connection. */
-const loaded=new Promise(ok=>{if(document.readyState==='complete')ok();else addEventListener('load',ok,{once:true});});
+const loaded=new Promise(ok=>{const soon=()=>setTimeout(ok,500);if(document.readyState==='complete')soon();else addEventListener('load',soon,{once:true});});
 const seen=(el,fn,opt={threshold:.25})=>{const o=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){o.disconnect();fn();}},opt);o.observe(el);};
 const calm=()=>still.matches||document.documentElement.classList.contains('still');
 
@@ -70,6 +70,8 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 }
 { // Films play only on screen, never with reduced motion, and can always be stopped.
  for(const box of $$('.film')){const f=$('video',box),b=$('.play',box);let asked=null;const label=()=>{b.textContent=f.paused?'Play':'Pause';};f.addEventListener('play',label);f.addEventListener('pause',label);
+  // The picture stays until the film really moves: no flash, and nothing to wait for.
+  for(const moving of ['playing','seeked'])f.addEventListener(moving,()=>box.classList.add('rolling'),{once:true});
   b.onclick=()=>{asked=f.paused;if(f.paused)void f.play();else f.pause();};label();
   let near=false;const o=new IntersectionObserver(es=>{for(const e of es){near=e.isIntersecting;if(near)void loaded.then(()=>{if(near&&asked!==false&&(!calm()||asked))f.play().catch(()=>{});});else if(!f.paused)f.pause();}},{threshold:.45});o.observe(box);
   // The steps beside a film light up as it plays. A press on one jumps there.
