@@ -22,7 +22,8 @@
 <section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Downloads</h1><p class="lede">Free forever without sync.</p></div></section>
 <section class="band"><div class="wrap plat">
 <article id="ubuntu"><h2>Ubuntu</h2><div><p>24.04 or later, 64-bit Intel or AMD. Meetings need 5 GB of memory for transcripts and 12 GB for summaries.</p>
-<pre tabindex="0"><code>sudo apt install ./Notebooks-1.0.1-ubuntu-amd64.deb</code></pre><details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum Notebooks-1.0.1-ubuntu-amd64.deb
+<pre tabindex="0"><code>sudo wget -qO /etc/apt/sources.list.d/notebooks.sources https://notebooks.societyofmind.co/apt/notebooks.sources
+sudo apt update && sudo apt install som-notebooks</code></pre><p>Ubuntu checks our signature, and new versions come with your usual updates. If you open the downloaded .deb instead, Ubuntu may warn that it isn't from a trusted source.</p><details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum Notebooks-1.0.1-ubuntu-amd64.deb
 9ecb625040b1b5e5146773c7989de553a2cd0b3527821db5aa4e67a9d025e715</code></pre></details></div><div><a class="btn" href="https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-ubuntu-1.0.1/Notebooks-1.0.1-ubuntu-amd64.deb">Download .deb</a><p class="small">Version 1.0.1, 115 MB</p></div></article>
 <article id="android"><h2>Android</h2><div><p>Phones and tablets with Android 7.0 or later.</p></div><div><p class="state">Coming soon</p></div></article>
 <article id="ios"><h2>iPhone and iPad</h2><div><p>With Apple Pencil.</p></div><div><p class="state">Coming soon</p></div></article>
