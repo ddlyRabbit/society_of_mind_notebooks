@@ -1,0 +1,93 @@
+name: Account button check (temporary)
+on: {push: {branches: [claude/account-button-check]}}
+permissions: {contents: write}
+concurrency: {group: account-check, cancel-in-progress: true}
+jobs:
+  shared:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: dd77f08c, path: before}
+        continue-on-error: true
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          test -d before/web || { git fetch -q origin main && git worktree add before FETCH_HEAD; }
+          pip install -q playwright pillow && python -m playwright install --with-deps chromium >/dev/null; npm ci --no-audit --no-fund >/dev/null 2>&1 || true; mkdir -p out/shared
+          curl -sS -D - -o /dev/null 'https://lh3.googleusercontent.com/a/default-user=s96-c' | tee out/shared/host.txt
+      - run: |
+          cd "$GITHUB_WORKSPACE"; mkdir -p log; export SHOTS=
+          go() { n="$1"; shift; ( "$@" > "log/$n.txt" 2>&1; echo "exit $?" >> "log/$n.txt" ) & }
+          go unit npm test
+          go same env OUT=$PWD/out/shared python tests/tmp/same-drawer.py before/web web
+          go view python tests/account-view-browser.py
+          go tour python tests/tour-ui.py
+          wait
+          go everyday python tests/everyday-ui.py
+          go offer python tests/storage-offer.py
+          go ai python tests/local-ai-browser.py
+          go updates python tests/updates-ui.py
+          go account python tests/account-ui.py
+          go tabs python tests/tool-tabs-browser.py
+          wait
+          mkdir -p out/shared; for f in log/*.txt; do { echo "== $f"; tail -c 2500 "$f"; } >> out/shared/results.txt; done; cat out/shared/results.txt; ! grep -L '^exit 0' log/*.txt | grep .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: out-shared, path: out}
+  webapp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        part: [account, web, notes, status, signed-in, renew, open]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 >/dev/null && npx playwright install --with-deps ${{ matrix.engine }} >/dev/null
+        working-directory: site-src
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
+        env: {OUT: '${{ runner.temp }}/out/web-${{ matrix.part }}', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'out-${{ matrix.engine }}-${{ matrix.part }}', path: '${{ runner.temp }}/out'}
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json}
+      - uses: actions/cache/restore@v4
+        with:
+          path: desktop/native-bin
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+      - run: |
+          ls desktop/native-bin || true; mkdir -p out/ubuntu; cd desktop && npm ci --no-audit --no-fund >/dev/null && node node_modules/electron/install.js && npm test 2>&1 | tail -12
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          command -v xvfb-run || { sudo apt-get update -qq; sudo apt-get install -yqq xvfb >/dev/null; }
+      - run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/account.cjs 2>&1 | tee ../out/ubuntu/results.txt; exit ${PIPESTATUS[0]}
+        env: {PROFILE: '${{ runner.temp }}/account', SHOTS: '${{ github.workspace }}/out/ubuntu'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: out-ubuntu, path: out}
+  gather:
+    if: always()
+    needs: [shared, webapp, ubuntu]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'out-*', path: got, merge-multiple: true}
+      - run: |
+          cd got; echo '${{ toJSON(needs) }}' > needs.json; git config --global user.name 'github-actions[bot]'; git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git init -q -b x; git add -A; git commit -qm "Seen on ${{ github.sha }}"; git remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"; git push -qf origin x:claude/account-button-seen
