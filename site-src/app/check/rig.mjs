@@ -2,7 +2,7 @@
 // Google sign-in and Drive. No real account, no real files. The host names point
 // here through the test machine's own hosts file.
 import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createRequire} from 'node:module';
-import {onRequest} from '../../../functions/api/link.js';import {CLIENT_ID} from '../../community/settings.js';
+import {onRequest} from '../../../functions/api/link.js';import {onRequest as onPass} from '../../../functions/api/pass.js';import {CLIENT_ID} from '../../community/settings.js';
 const serve=createRequire(import.meta.url)('../../check/serve.cjs');
 export const G={person:'A',people:{A:{permissionId:'1001',displayName:'Asha Test',emailAddress:'asha@example.test'},B:{permissionId:'2002',displayName:'Bilal Test',emailAddress:'bilal@example.test'}},deny:false,life:3600,asked:[],calls:[],odd:[],files:new Map(),n:0,offline:false,models:null};
 const GSI=`window.google={accounts:{oauth2:{initTokenClient(c){return{requestAccessToken(o){
@@ -10,18 +10,26 @@ const GSI=`window.google={accounts:{oauth2:{initTokenClient(c){return{requestAcc
  const w=window.open(u,'g','width=480,height=600');if(!w){c.error_callback({type:'popup_failed_to_open'});return;}
  const on=e=>{if(e.origin!=='https://accounts.google.com')return;removeEventListener('message',on);clearInterval(t);e.data.error?c.error_callback({type:e.data.error}):c.callback(e.data);};addEventListener('message',on);
  const t=setInterval(()=>{if(w.closed){clearInterval(t);removeEventListener('message',on);c.error_callback({type:'popup_closed'});}},400);
-}};}}}};`;
+}};},initCodeClient(c){return{requestCode(){const t=window.google.accounts.oauth2.initTokenClient({...c,callback:v=>c.callback(v.error?v:{code:'c-'+v.access_token,scope:v.scope,state:v.state})});t.requestAccessToken({prompt:'code',login_hint:c.login_hint});}};}}}};`;
 export async function start({cert,key}){
  const site=await serve(),inner=new URL(site.url),cors={'access-control-allow-origin':'https://notebooks.societyofmind.co','access-control-allow-headers':'authorization,content-type,x-upload-content-length,x-upload-content-type,content-range','access-control-allow-methods':'GET,POST,PUT,DELETE,PATCH','access-control-expose-headers':'location,range'};
  const s=https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key)},(q,r)=>{const u=new URL(q.url,'https://'+q.headers.host),parts=[];q.on('data',x=>parts.push(x));q.on('end',()=>{const body=Buffer.concat(parts);try{route(u,q,r,body);}catch(e){G.odd.push(e.stack);r.writeHead(500,cors).end();}});});
  const js=(r,v,c=200)=>r.writeHead(c,{...cors,'content-type':'application/json'}).end(JSON.stringify(v));
  function route(u,q,r,body){
   if(G.offline){r.destroy();return;}
+  // Our own renewal server, with the secret G.secret, and a stand-in for Google's token address. G.keys: which keys still work.
+  if(u.hostname==='notebooks.societyofmind.co'&&u.pathname==='/api/pass'){G.keys??=new Map();G.renewals??=[];const J=(v,status=200)=>Response.json(v,{status});
+   const TEST_FETCH=async(x,o={})=>{if(G.noGoogle)throw Error('no internet');const w=new URL(x),f=new URLSearchParams(o.body);if(w.pathname==='/drive/v3/about'){const id=/^Bearer t-(.+)-\d+$/.exec(o.headers.authorization)[1];return J({user:{permissionId:id}});}
+    if(f.get('client_secret')!=='right')return J({error:'invalid_client'},401);const give=id=>({access_token:'t-'+id+'-'+(++G.n),token_type:'Bearer',expires_in:G.life,scope:'https://www.googleapis.com/auth/drive.file'});
+    if(f.get('grant_type')==='authorization_code'){const id=/^c-t-(.+)-\d+$/.exec(f.get('code'))?.[1];if(!id||f.get('redirect_uri')!=='https://notebooks.societyofmind.co')return J({error:'invalid_grant'},400);const key='k-'+id+'-'+(++G.n);G.keys.set(key,id);return J({...give(id),refresh_token:key});}
+    const id=G.keys.get(f.get('refresh_token'));if(!id)return J({error:'invalid_grant'},400);G.renewals.push(id);return J(give(id));};
+   void onPass({request:new Request(u.href,{method:q.method,headers:Object.fromEntries(Object.entries(q.headers).filter(([k])=>!k.startsWith(':')&&!/^(host|connection|content-length)$/.test(k))),...(body.length?{body}:{})}),env:{TEST_FETCH,...(G.secret?{GOOGLE_CLIENT_SECRET:G.secret}:{})}}).then(async x=>r.writeHead(x.status,Object.fromEntries(x.headers)).end(Buffer.from(await x.arrayBuffer())));return;}
   // Our own link server, on a stand-in internet with one paper in it.
   if(u.hostname==='notebooks.societyofmind.co'&&u.pathname==='/api/link'){const pdf=fs.readFileSync(new URL('../../capture/moon.pdf',import.meta.url));G.links??=[];
    const TEST_FETCH=async(x,o={})=>{const w=new URL(x);if(w.hostname==='oauth2.googleapis.com')return Response.json({aud:CLIENT_ID,expires_in:'3000'});if(w.hostname==='www.googleapis.com'){const id=/^Bearer t-(.+)-\d+$/.exec(o.headers.authorization)?.[1];return id?Response.json({user:{permissionId:id+G.n}}):new Response('',{status:401});}if(w.hostname==='cloudflare-dns.com')return Response.json({Answer:[{type:1,data:'93.184.216.34'}]});G.links.push(x);return w.pathname==='/moon.pdf'?new Response(pdf,{headers:{'content-type':'application/pdf','content-length':String(pdf.length)}}):new Response('<!doctype html><p>A page');};
    void onRequest({request:new Request(u.href,{method:q.method,headers:Object.fromEntries(Object.entries(q.headers).filter(([k])=>!k.startsWith(':')&&!/^(host|connection|content-length)$/.test(k))),body}),env:{TEST_FETCH}}).then(async x=>r.writeHead(x.status,Object.fromEntries(x.headers)).end(Buffer.from(await x.arrayBuffer())));return;}
   if(u.hostname==='notebooks.societyofmind.co'){const p=http.request({host:inner.hostname,port:inner.port,path:q.url,method:q.method,headers:q.headers},x=>{r.writeHead(x.statusCode,x.headers);x.pipe(r);});p.on('error',()=>r.destroy());p.end(body);return;}
+  if(G.noGoogle){r.destroy();return;}
   if(u.hostname==='accounts.google.com'){
    if(u.pathname==='/gsi/client'){r.writeHead(200,{'content-type':'text/javascript'}).end(GSI);return;}
    if(u.pathname==='/stand-in'){const a=Object.fromEntries(u.searchParams);G.asked.push(a);const who=G.people[G.person],v=G.deny?{error:'popup_closed'}:{access_token:'t-'+who.permissionId+'-'+(++G.n),scope:a.scope,state:a.state,token_type:'Bearer',expires_in:G.life};
@@ -31,7 +39,7 @@ export async function start({cert,key}){
   if(u.hostname==='huggingface.co'&&G.models)return G.models(u,q,r);
   if(u.hostname!=='www.googleapis.com'){G.odd.push(q.method+' '+u.href);r.writeHead(404,cors).end();return;}
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
-  const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
+  const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(G.revoked?.has(q.headers.authorization?.slice(7)))return js(r,{},401);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
   if(G.broken>0){G.broken--;return js(r,{error:{code:503}},503);}
   G.calls.push({id,m:q.method,p:u.pathname});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
   if(u.pathname==='/drive/v3/about')return js(r,{user:who});
