@@ -65,17 +65,21 @@ with sync_playwright() as p:
             press('#highlighter'); stroke(150); tab('insert'); tab('draw'); stroke(200)
             press('#pen'); stroke(250); tab('insert'); tab('page'); tab('draw'); stroke(300)
             strokes = page.evaluate(STROKES)
-            assert [s[:2] for s in strokes] == [['highlighter', '#ffcc00']] * 2 + [['pen', '#ff3b30']] * 2, strokes
-            assert strokes[0] == strokes[1] and strokes[2] == strokes[3], strokes
+            if hand == 'touch':
+                assert not strokes, 'A finger must only navigate, even before first pen contact'
+            else:
+                assert [s[:2] for s in strokes] == [['highlighter', '#ffcc00']] * 2 + [['pen', '#ff3b30']] * 2, strokes
+                assert strokes[0] == strokes[1] and strokes[2] == strokes[3], strokes
             # Insert really types where the page is pressed, and draws nothing.
             tab('insert'); stroke(350)
+            if hand == 'touch': assert not page.locator('.text-box').count(), 'Dragging must not start typing'
             box = page.locator('#inkCanvas').bounding_box()
             if hand == 'touch': page.touchscreen.tap(box['x'] + box['width'] * .3, box['y'] + 420)
             else: page.mouse.click(box['x'] + box['width'] * .3, box['y'] + 420)
             page.keyboard.type('typed here'); tab('draw'); assert on() == 'pen'; page.wait_for_timeout(400)
             typed = page.evaluate("async()=>{const {Library}=await import('/src/library.js');const l=await new Library().open(),d=await l.get(await l.cacheState('resume:library'));return JSON.stringify(d)}")
             assert 'typed here' in typed, 'the text is kept'
-            assert len(page.evaluate(STROKES)) == 4, 'Insert draws nothing'
+            assert len(page.evaluate(STROKES)) == len(strokes), 'Insert draws nothing'
             assert not errors, errors
             print('PASS', engine, size, hand); context.close()
     browser.close()

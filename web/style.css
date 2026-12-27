@@ -351,3 +351,6 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
  .android-notes .meeting-workspace .meeting-recording>.muted:first-child{flex-basis:100%;font-size:13px}
  .android-notes .meeting-workspace .meeting-recording button{min-height:40px}
 }
+.android-notes .recording-indicator:not([hidden]){left:50%;right:auto;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 16px);background:var(--paper);padding:6px 9px;gap:6px}
+.android-notes .recording-indicator button{min-height:40px;padding:4px 9px}
+.android-notes.recording-visible #pageArea{padding-bottom:calc(80px + env(safe-area-inset-bottom))}

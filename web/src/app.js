@@ -25,7 +25,7 @@ import {outlineNumbers} from './text-blocks.js';
 import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
 import {openFontMenu} from './font-menu.js';
-import {createTour} from './tour.js';
+import {createTour,TOUR} from './tour.js';
 import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
@@ -1490,8 +1490,17 @@ function showLanguage(){$('languageOpen').textContent=languageName(primaryLangua
 $('languageOpen').onclick=languageDialog;showLanguage();
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
-const tour=createTour({showTab,showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
-$('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
+const mobileTour=()=>{
+ const steps=TOUR.filter(step=>drawAvailable||step.tab!=='draw').map(step=>{
+  if(step.title==='Type and insert')return {...step,title:'Type a note',text:'Tap the page to type. Drag with a finger to scroll. Tap Text to see formatting and meeting tools.',targets:['[data-show=insert]']};
+  if(step.title==='Your library')return {...step,text:'Choose a folder from All notes in portrait. Use the menu beside a notebook to move it. Import brings in PDFs, scans and links.',targets:['.columns']};
+  if(step.title==='Keep it safe')return {...step,text:'Open Accounts to connect Google Drive, manage local AI or export your notebooks.',targets:['#accountsMenu']};
+  return step;
+ });
+ return steps;
+};
+const tour=createTour({steps:android?mobileTour():TOUR,showTab:name=>{if(android)bar.classList.remove('tools-folded');showTab(name);},showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
+$('tourOpen').onclick=()=>{if(android&&$('library').classList.contains('in-accounts'))$('accountsMenu').click();closeDrawer();tour.start($('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
 const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});

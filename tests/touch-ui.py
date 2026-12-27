@@ -19,3 +19,52 @@ with sync_playwright() as p:
  assert not errs,errs
  print('PASS: two physical browser touch contacts zoom without depositing unwanted ink; a phone on its side still lists and opens notebooks')
  browser.close()
+
+# Android phone, with a digitizer discovered later. Reopen at the title
+# even when a later page and zoom were remembered by an earlier version.
+with sync_playwright() as p:
+ browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox'])
+ ctx=returning(browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True,service_workers='block',user_agent='Mozilla/5.0 (Linux; Android 16) Mobile'))
+ page=ctx.new_page()
+ page.set_default_timeout(20000)
+ page.goto(base)
+ page.wait_for_function("Boolean(document.querySelector('#newNotebook')?.onclick)")
+ assert page.locator('#folderColumn').is_hidden() and page.locator('.storage-panel').is_hidden()
+ page.tap('#accountsMenu')
+ assert page.locator('.storage-panel').is_visible() and page.locator('#newNotebook').is_hidden()
+ page.tap('#accountsMenu')
+ page.tap('#folderPicker')
+ assert page.locator('#folderColumn').is_visible()
+ page.tap('#folderColumn .folder-row')
+ new_notebook(page,'Title stays visible')
+ page.evaluate("""async()=>{
+  const {Library}=await import('./src/library.js'),l=await new Library().open(),d=(await l.list())[0];
+  await l.addPage(d.id,'blank',d.pages[0].id);
+  const later=(await l.get(d.id)).pages.at(-1);
+  await l.setCacheState('resume:'+d.id,{pageId:later.id,zoom:2});
+ }""")
+ page.reload()
+ page_ready(page)
+ page.wait_for_timeout(500)
+ assert page.locator('#pageArea').evaluate('a=>a.scrollTop')==0
+ assert page.locator('#docName').bounding_box()['y']>=page.locator('.bar').bounding_box()['height']
+ assert page.locator('[data-show=draw]').is_hidden()
+ cdp=ctx.new_cdp_session(page)
+ def swipe():
+  y=page.locator('#inkCanvas').bounding_box()['y']+310
+  before=page.locator('#pageArea').evaluate('a=>a.scrollTop')
+  send('touchStart',[(1,160,y)])
+  for dy in (10,40,80,120):send('touchMove',[(1,160,y-dy)])
+  send('touchEnd',[])
+  assert page.locator('#pageArea').evaluate('a=>a.scrollTop')>before+60
+  assert not page.evaluate(INK) and not page.locator('.text-box').count()
+ swipe()
+ page.evaluate("window.dispatchEvent(new PointerEvent('pointerover',{pointerType:'pen'}))")
+ page.tap('[data-show=draw]')
+ swipe()
+ page.set_viewport_size({'width':844,'height':390})
+ open_library(page)
+ assert page.locator('#folderColumn').is_visible() and page.locator('#folderPicker').is_hidden()
+ print('PASS: Android accounts, folders, top of notebook, stylus detection, touch scrolling in Text and Draw')
+ browser.close()
+server.shutdown()
