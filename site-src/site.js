@@ -33,7 +33,7 @@ function play(strokes,paint,done,speed=1){
  requestAnimationFrame(step);return ()=>{stop=true;};
 }
 /* A film never competes with the page itself for a slow connection. */
-const loaded=new Promise(ok=>{if(document.readyState==='complete')ok();else addEventListener('load',ok,{once:true});});
+const loaded=new Promise(ok=>{const soon=()=>setTimeout(ok,500);if(document.readyState==='complete')soon();else addEventListener('load',soon,{once:true});});
 const seen=(el,fn,opt={threshold:.25})=>{const o=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){o.disconnect();fn();}},opt);o.observe(el);};
 const calm=()=>still.matches||document.documentElement.classList.contains('still');
 
