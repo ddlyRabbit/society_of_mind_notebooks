@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="./style.css">
+<style>html,body{height:auto;overflow:visible}body{padding:0;background:var(--bg)}#stage{position:relative;margin:0 auto}#stage>.page-inset{position:relative}</style></head><body><div id="stage"></div>
+<script type="module">
+const el=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x)n.textContent=x;return n;};
+const css=document.createElement('link');css.rel='stylesheet';css.href='./src/meeting-section.css';document.head.append(css);
+globalThis.show=async(records,opt={})=>{
+ globalThis.fix=opt.fix||{ai:{ready:true,available:true,textAvailable:true}};
+ if(fix.local)Object.assign(fix.local,{onChange:()=>()=>{},speech(){},download:async()=>{}});
+ const {mount}=await import('./src/meeting-section.js');
+ const stage=document.querySelector('#stage');stage.style.width=opt.width?opt.width+'px':'';stage.replaceChildren();
+ const root=el('div','page-inset'),host=el('div'),grip=el('div','block-grip','⠿'),rm=el('button','block-remove','×');root.append(grip,host,rm);stage.append(root);
+ globalThis.records=records;const listeners=new Set();
+ const ctx={doc:{id:'doc1'},section:{id:'sec1',title:opt.title||'Meeting · Tuesday, 12 January 2027 at 4:05 PM'},records,cloud:opt.cloud,allowRecording:opt.allowRecording,
+  canWrite:()=>opt.write!==false,authorize:async()=>({docId:'doc1',sectionId:'sec1',binding:opt.binding||null,lockTokens:[]}),
+  putRecord:async(c,id,v)=>{records[c]??={};records[c][id]=structuredClone(v);},deleteRecord:async(c,id)=>{delete records[c][id];},refresh:async()=>{},subscribeChanges:f=>{listeners.add(f);return()=>listeners.delete(f);}};
+ globalThis.changed=()=>listeners.forEach(f=>f());
+ await mount(host,ctx);await new Promise(r=>setTimeout(r,opt.wait??250));
+ if(opt.stage)dispatchEvent(new CustomEvent('som-meeting-processing',{detail:{docId:'doc1',sectionId:'sec1',...opt.stage}}));
+ return host.offsetHeight;
+};globalThis.ready=true;
+</script></body></html>

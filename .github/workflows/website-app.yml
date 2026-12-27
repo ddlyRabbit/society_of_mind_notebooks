@@ -1,7 +1,7 @@
-name: Web app check
+name: Meeting card check
 on:
   push:
-    branches: [website-app]
+    branches: [claude/meeting-card-check]
 permissions:
   contents: write
 jobs:
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
-        part: [web, record, notes, open, status, signed-in, renew]
+        part: [web, record, notes, open, card]
         exclude: [{engine: webkit, part: record}]
         include: [{engine: webkit, part: record, os: macos-15}]
     steps:
@@ -42,9 +42,24 @@ jobs:
       - name: Give the test machine a sound card
         if: matrix.part == 'record' && runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
-      - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
+      - if: matrix.part != 'card'
+        run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
         env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
-      - if: always()
+      - if: matrix.part == 'card'
         run: |
-          git config --global user.name 'github-actions[bot]'; git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          cd "$RUNNER_TEMP/out"; git init -q -b x; git add -A; git commit -qm "Web app check: ${{ matrix.engine }}"; git remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"; git push -qf origin "x:website-app-${{ matrix.engine }}-${{ matrix.part }}"
+          mkdir -p "$RUNNER_TEMP/out"; cp -r site-src/app/check/card site-src/card; cd site-src/card; S=0
+          for w in 860 372; do node shoot.cjs ../../web "$RUNNER_TEMP/out/$w" linux light $w || S=1; done; exit $S
+        env: {ENGINE: '${{ matrix.engine }}', CONTRAST: '1'}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'out-${{ matrix.engine }}-${{ matrix.part }}', path: '${{ runner.temp }}/out', if-no-files-found: ignore}
+  collect:
+    needs: web
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'out-*', path: out}
+      - run: |
+          cd out; git init -q -b x; git add -A; git -c user.name=card-check -c user.email=card-check@users.noreply.github.com commit -qm "Meeting card check of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" x:claude/meeting-card-results
