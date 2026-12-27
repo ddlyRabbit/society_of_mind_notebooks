@@ -46,6 +46,7 @@ try:
    open_library(page)
    status=page.locator('#linkStatus')
    def save(url):
+    if page.locator('#noteImport[aria-expanded="false"]').is_visible():page.locator('#noteImport').click()
     page.locator('#linkAddress').fill(url);b=page.locator('#linkSave');b.tap() if mobile else b.click()
    # A saved page becomes a PDF in the library. It must not run the page's
    # scripts, load anything the page refers to, or follow its refresh.

@@ -42,6 +42,28 @@ test('many edits, one file; another device reads it with one download',async()=>
  d.reads=0;await b.sync();assert.equal(d.reads,1);assert.equal((await b.library.get(note.id)).title,'Trip 11');assert.equal(b.strokes(note.id,page),12);
  const w=d.writes;d.reads=0;await a.sync();await b.sync();assert.equal(d.writes,w,'nothing new, nothing written');assert.equal(d.reads,0,'and nothing read again');
 });
+test('a large original PDF still uses one small annotation file across pages and devices',async()=>{
+ const {PDFDocument}=await import('../web/vendor/pdf-lib.mjs');
+ const pdf=await PDFDocument.create();pdf.addPage();pdf.addPage();
+ pdf.context.register(pdf.context.stream(new Uint8Array(2*1024*1024)));
+ const bytes=await pdf.save();assert(bytes.length>1024*1024);
+ const d=drive(),a=await device(d),b=await device(d),binding={provider:'google',accountId:d.account};
+ const destination={binding,check:async()=>assert.equal(d.account,binding.accountId)};
+ const doc=await a.library.importPdf('Handouts.pdf',bytes,{destination,pageCount:2}),key=inkDocumentId(doc);
+ assert.deepEqual(await a.library.cacheState('binding:'+doc.id),binding);
+ assert.deepEqual(doc.pages.map(p=>p.id),['pdf-1','pdf-2']);
+ a.ink.draw(key,'pdf-1');await a.sync();
+ const original=[...d.files.values()].find(f=>f.path.startsWith('p/'+doc.id+'/'));
+ assert.deepEqual(original.bytes,bytes);
+ a.ink.draw(key,'pdf-2');await a.sync();await b.sync();
+ assert.equal(b.strokes(key,'pdf-1'),1);assert.equal(b.strokes(key,'pdf-2'),1);
+ b.ink.draw(key,'pdf-2',.5);await b.sync();await a.sync();
+ assert.equal(a.strokes(key,'pdf-2'),2);
+ assert(d.files.has(original.id));assert.equal(d.paths().filter(p=>p.startsWith('p/')).length,1);
+ const packs=notebookFilesOf(d,doc.id);assert.equal(packs.length,1);
+ assert([...d.files.values()].find(f=>f.path===packs[0]).bytes.length<8192);
+ assert(!d.paths().some(p=>/^[mi]\//.test(p)));
+});
 test('the small files of an older version are joined, checked, then moved to Trash',async()=>{
  const old=drive({packs:false}),before=await device(old);let note=await before.library.createNotebook('Old','grid');await before.engine.bindDoc(note.id,'google');const page=note.pages[0].id;
  for(let i=0;i<30;i++){before.ink.draw(note.id,page,i/50);await before.library.update(note.id,{title:'Old '+i});await before.sync();}

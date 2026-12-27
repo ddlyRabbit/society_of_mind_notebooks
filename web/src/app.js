@@ -1064,13 +1064,14 @@ $('pdfInput').onchange=safe(async()=>{const files=[...$('pdfInput').files];$('pd
 /** One PDF opens once it is in; several only go into the folder. No folder given means the open one. */
 async function importPdfs(files,folder,others=0){
  if(busy||!await checkNewWorkspace()||busy)return;const many=files.length>1,failed=[];let done=0;
+ const destination=await pdfDestination();
  const controller=new AbortController(),{signal}=controller,progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');busy=true;
  try{
   for(const [i,f] of files.entries()){
    const step=many?i+1+' of '+files.length+' · ':'';
    try{
     if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');if(many)progress(step+f.name);const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(signal);
-    await importBytes(f.name,bytes,{signal,folder,open:!many,onProgress:p=>progress(step+phaseLabel(p),p.loaded,p.total)});done++;
+    await importBytes(f.name,bytes,{signal,folder,destination,open:!many,onProgress:p=>progress(step+phaseLabel(p),p.loaded,p.total)});done++;
    }catch(e){if(signal.aborted||!many)throw e;console.error(e);failed.push(f.name);}
   }
   toast((many?done+(done===1?' PDF':' PDFs')+' imported.'+(failed.length?' Could not import: '+failed.slice(0,5).join(', ')+(failed.length>5?' and '+(failed.length-5)+' more':'')+'.':''):'Private PDF imported. Original unchanged.')+(others?' Only PDFs can be added; the rest was left out.':''));
@@ -1092,14 +1093,25 @@ takeDroppedFiles({
   await importPdfs(pdfs,id,files.length-pdfs.length);
  })
 });
+// Capture the storage choice before reading bytes. A link can finish after
+// logout or an account switch. Never let automatic sync adopt it elsewhere.
+async function pdfDestination(){
+ const key=t=>t?.provider==='native'?'folder:'+t.folder.token:folderScope(t);
+ const target=await activeStorage(),scope=key(target);
+ return {
+  binding:target&&target.provider!=='native'?{provider:target.provider,accountId:target.accountId}:null,
+  async check(){if(key(await activeStorage())!==scope)throw Error('Storage changed. Please import the PDF again.');}
+ };
+}
 async function importBytes(name,bytes,options={}){
  if(!await checkNewWorkspace())throw Error('Membership is required to import a new PDF. Existing files remain available.');
  const {signal,onProgress}=options;abortIfNeeded(signal);const probe=await loadPdf(bytes,{signal,onProgress});const count=probe.numPages;let title=name.replace(/\.pdf$/i,'');
  try{if(options.webUrl){const meta=await probe.getMetadata().catch(()=>null);title=options.captureTitle||publicPdfTitle(name,options.webUrl,meta?.info?.Title||'');}}finally{await probe.destroy();}
- abortIfNeeded(signal);if(!await checkNewWorkspace())throw Error('Read-only workspace: new PDF not imported');const d=await library.importPdf(title,bytes,options);
+ abortIfNeeded(signal);if(!await checkNewWorkspace())throw Error('Read-only workspace: new PDF not imported');const d=await library.importPdf(title,bytes,{...options,pageCount:count});
  // Finish the initial page-ID manifest even if cancellation arrives in the
  // atomic commit; a committed private copy is never left with absent pages.
- const updated=await library.update(d.id,{pages:Array.from({length:count},(_,i)=>({id:'pdf-'+(i+1),template:null}))});abortIfNeeded(signal);
+ const updated=options.destination?.binding?d:await library.update(d.id,{pages:Array.from({length:count},(_,i)=>({id:'pdf-'+(i+1),template:null}))});abortIfNeeded(signal);
+ await options.destination?.check();
  if(options.quiet)return updated;if(options.folder===undefined)await fileIntoOpenFolder(updated.id);else if(options.folder){await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(updated.id,options.folder);}if(options.open!==false)await openDoc(updated.id);return updated;
 }
 async function selectedCloudAccount(provider,accountId){
@@ -1149,12 +1161,13 @@ async function importLink(){
  if(linkJob){linkJob.controller.abort();return;}let address=$('linkAddress').value.trim();if(!address)return;if(!/^[a-z][a-z0-9+.-]*:/i.test(address))address='https://'+address;
  if(busy||!await checkNewWorkspace())return;const folder=$('linkFolder').value,controller=new AbortController(),{signal}=controller,capture=globalThis.somDesktop?.capture;linkJob={controller};linkState('Opening the link…');
  try{
+  const destination=await pdfDestination();abortIfNeeded(signal);
   let copy;if(capture){
    const requestId=crypto.randomUUID(),off=capture.onProgress(p=>{if(p?.requestId===requestId)linkState(p.stage+(p.total?' · '+Math.round(p.loaded/p.total*100)+'%':'…'));});signal.addEventListener('abort',()=>void capture.cancel({requestId}).catch(()=>{}),{once:true});
    try{copy=await capture.capture({requestId,url:address});}finally{off();}
   }else copy=await prepareLink(checkedLink(address).href,{signal,onProgress:p=>linkState(phaseLabel(p))});
   abortIfNeeded(signal);linkState('Saving…');
-  await importBytes(copy.name,copy.bytes,{webUrl:copy.sourceUrl,captureTitle:copy.title||null,source:{captureKind:copy.kind,capturedAt:copy.capturedAt||new Date().toISOString()},signal,folder});
+  await importBytes(copy.name,copy.bytes,{destination,webUrl:copy.sourceUrl,captureTitle:copy.title||null,source:{captureKind:copy.kind,capturedAt:copy.capturedAt||new Date().toISOString()},signal,folder});
   $('linkAddress').value='';linkJob=null;linkState('');scheduleSync(true);toast('Imported.');
  }catch(e){linkJob=null;linkState(signal.aborted?'Import cancelled.':String(e?.message||'The link could not be imported.').replace(/^Error invoking remote method '[^']*': (?:Error: )?/,''));}
 }

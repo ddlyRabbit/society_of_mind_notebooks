@@ -381,8 +381,15 @@ export class Library {
     source?.provider!==provider||typeof source.id!=='string'||!idPattern.test(source.id)||
     !Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000||typeof authorize!=='function')throw Error('Invalid private cloud PDF import.');
   const guard=()=>{abortIfNeeded(signal);if(authorize()!==true)throw Error('Private storage account changed during import.');};
-  const owner={provider,accountId:binding.accountId},origin={provider,id:source.id};
   guard();bytes=validatePdf(bytes);const descriptor=await preparePdfOriginal(bytes,null,{signal,onProgress});guard();
+  return this._storeBoundPdf(name,bytes,descriptor,binding,{provider,id:source.id},pageCount,guard);
+ }
+ // Neither a Picker import nor a link download may appear in the library
+ // without its owner, even for a single background sync.
+ async _storeBoundPdf(name,bytes,descriptor,binding,origin,pageCount,guard){
+  const {provider,accountId}=binding,owner={provider,accountId};
+  if(!['google','microsoft'].includes(provider)||typeof accountId!=='string'||!accountId||
+     !Number.isSafeInteger(pageCount)||pageCount<1||pageCount>10000)throw Error('Invalid PDF destination or page count.');
   const id=uuid(),pages=Array.from({length:pageCount},(_,i)=>page('blank','pdf-'+(i+1)));
   return this._run(['events','docs','bytes','state'],'readwrite',async t=>{
    guard();const state=t.objectStore('state'),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
@@ -392,7 +399,13 @@ export class Library {
    await writeOriginal(t.objectStore('bytes'),id,bytes,descriptor);guard();return doc;
   });
  }
- async importPdf(name,bytes,{provider=null,source=null,webUrl=null,signal,onProgress}={}){bytes=validatePdf(bytes);if(webUrl)source={...(source||{}),webUrl:sourceUrl(webUrl)};const descriptor=await preparePdfOriginal(bytes,null,{signal,onProgress});abortIfNeeded(signal);return this._write('create',uuid(),{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider,source,contentHash:descriptor.contentHash,size:bytes.length,pages:[]},bytes,null,descriptor);}
+ async importPdf(name,bytes,{provider=null,source=null,webUrl=null,signal,onProgress,destination,pageCount}={}){
+  bytes=validatePdf(bytes);if(webUrl)source={...(source||{}),webUrl:sourceUrl(webUrl)};
+  const descriptor=await preparePdfOriginal(bytes,null,{signal,onProgress});
+  await destination?.check();abortIfNeeded(signal);
+  if(destination?.binding)return this._storeBoundPdf(name,bytes,descriptor,destination.binding,source,pageCount,()=>abortIfNeeded(signal));
+  return this._write('create',uuid(),{type:'pdf',title:safeTitle(name).replace(/\.pdf$/i,''),provider,source,contentHash:descriptor.contentHash,size:bytes.length,pages:[]},bytes,null,descriptor);
+ }
  async update(id,patch){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed)throw new Error('Document not found');const clean={};for(const key of ['title','provider','source'])if(key in patch)clean[key]=patch[key];if(doc.type==='pdf'&&'pages'in patch&&Array.isArray(patch.pages)&&doc.pages.length===0)clean.pages=patch.pages.map((p,i)=>({id:p.id||`pdf-${i+1}`,template:'blank'}));return this._write('patch',id,clean);}
  async addPage(id,template='blank',afterId=null,{context=null,pageId=uuid(),paper=null,lockTokens=null,sectionId=null}={}){
  const doc=await this.get(id);if(doc?.type!=='notebook'||doc.deleted||doc.trashed)throw new Error('Not a notebook');
