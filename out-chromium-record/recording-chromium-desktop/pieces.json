@@ -1,0 +1,62 @@
+[
+ {
+  "recordingId": "6a862252-c915-42d5-82c6-00d159a37ef5",
+  "index": 0,
+  "startMs": 0,
+  "durationMs": 15000,
+  "mime": "audio/webm",
+  "source": "microphone",
+  "size": 78832,
+  "sha256": "a88d9730ca5e9c7bffff3155aa53d1fcd3385aea85cf434f276056e1a2c97386"
+ },
+ {
+  "recordingId": "6a862252-c915-42d5-82c6-00d159a37ef5",
+  "index": 1,
+  "startMs": 15002,
+  "durationMs": 15000,
+  "mime": "audio/webm",
+  "source": "microphone",
+  "size": 82818,
+  "sha256": "6ffeaf40e1ce48b2cf4bc393421faa6ebdc5b64118bdf38bdbcc42cb1b06dca3"
+ },
+ {
+  "recordingId": "6a862252-c915-42d5-82c6-00d159a37ef5",
+  "index": 2,
+  "startMs": 30004,
+  "durationMs": 15000,
+  "mime": "audio/webm",
+  "source": "microphone",
+  "size": 83313,
+  "sha256": "d8f6e5445fd857d9bf64ce389defd37c1015632a444a08d6ee53ec953b2f45e6"
+ },
+ {
+  "recordingId": "6a862252-c915-42d5-82c6-00d159a37ef5",
+  "index": 3,
+  "startMs": 45005,
+  "durationMs": 8100,
+  "mime": "audio/webm",
+  "source": "microphone",
+  "size": 44620,
+  "sha256": "78d425d7be01fbb47809135dda6ca7c9aa09f34a4c244d3d470388bd8d5e59cf"
+ },
+ {
+  "recordingId": "6a862252-c915-42d5-82c6-00d159a37ef5",
+  "index": 4,
+  "startMs": 55837,
+  "durationMs": 15000,
+  "mime": "audio/webm",
+  "source": "microphone",
+  "size": 78832,
+  "sha256": "e36961ba84b326f1acc747cb9abf9a212035ab77c6725a536ae664f0f355711f"
+ },
+ {
+  "recordingId": "6a862252-c915-42d5-82c6-00d159a37ef5",
+  "index": 5,
+  "startMs": 70839,
+  "durationMs": 5100,
+  "mime": "audio/webm",
+  "source": "microphone",
+  "size": 28275,
+  "sha256": "f83b2ec0ec72018ee58124595c629de42fbf7b8ff26ba0d654fb47d938302882"
+ }
+]

@@ -1,0 +1,86 @@
+info firefox 162.0.1 on linux
+info desktop formats audio/webm;codecs=opus, audio/ogg;codecs=opus
+pass desktop a new meeting offers no AI
+pass desktop opens nothing in the way
+pass desktop says how to allow the microphone
+pass desktop claims nothing is saved when nothing was recorded
+pass desktop one press records, 482 ms
+pass desktop the level moves 0.931
+pass desktop fits while recording
+pass desktop the first piece is in Drive while still recording
+pass desktop keeps recording and sending from another notebook
+info desktop recorder {"none":false,"closed":false,"status":{"state":"recording","startedAt":1798347411083,"elapsedMs":30731,"reason":"","background":false,"mime":"audio/webm","bitrate":48000},"body":"drawer-beside","indicator":{"hidden":false,"shown":"flex","text":"● REC 00:00:30\nOpen\nPause\nStop\nFloat"}}
+pass desktop keeps recording with no internet
+pass desktop catches up once the internet is back
+info desktop paused at 0:52, later 0:54
+pass desktop says it is saved in Drive
+pass desktop points to the app for the transcript
+pass desktop links to the downloads Transcript and summary: in the Notebooks app. Get the app
+info desktop pieces 0:1+13314 audio/webm 79163, 1:15004+14994 audio/webm 94416, 2:30006+15034 audio/webm 92609, 3:45007+7674 audio/webm 47408, 4:55729+15014 audio/webm 90433, 5:70731+5134 audio/webm 31827
+info desktop gaps ms 1689, 8, -33, 3048, -12
+pass desktop nothing lost between pieces, worst 8 ms
+pass desktop every piece is in Drive: 6 of 6
+pass desktop plays back in the browser
+pass desktop the bar covers the whole meeting and starts at the start: {"v":0.6,"max":71.2,"on":true,"text":"0:00 / 1:11"} of 71.164
+pass desktop runs on from one piece to the next {"v":14.1,"max":71.2,"on":true,"text":"0:14 / 1:11"}
+pass desktop starts anywhere {"v":51,"max":71.2,"on":true,"text":"0:51 / 1:11"}
+pass desktop pauses {"v":51.1,"max":71.2,"on":false,"text":"0:51 / 1:11"}
+pass desktop stops at the end {"v":71.2,"max":71.2,"on":false,"text":"1:11 / 1:11"}
+pass desktop and starts again
+pass desktop handwriting to text points to the app
+pass desktop says when the browser stopped recording: Your browser stopped recording at 0:02 while hidden.
+pass desktop a closed tab still ends up in Drive: 2 pieces
+pass desktop a closed tab loses little: 21.0 of about 20 s
+pass desktop says what happened
+pass desktop reloading while recording opens the app at once
+pass desktop the recording is kept without Google: 16.6 of about 16 s
+pass desktop and is in Drive after one tap: 2 of 2 pieces
+pass desktop a blocked microphone is explained
+pass desktop plays on another device
+pass desktop offers no online recording where the browser cannot do it
+pass desktop talks only to this site and Google 
+pass desktop no odd requests 
+pass desktop console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://www.googleapis.com/drive/v3/files?q=trashed+%3D+false+and+%27root%27+in+parents+and+mimeType+%3D+%27application%2Fvnd.google-apps.folder%27+and+appProperties+has+%7B+key%3D%27soMWorkspacePrivateV1%27+and+value%3D%271%27+%7D&fields=nextPageToken%2Cfiles%28id%2Cname%2CownedByMe%2Cshared%29&pageSize=1000&spaces=drive. (Reason: CORS request did not succeed). Status code: (null)."]
+info phone formats audio/webm;codecs=opus, audio/ogg;codecs=opus
+pass phone a new meeting offers no AI
+pass phone opens nothing in the way
+pass phone says how to allow the microphone
+pass phone claims nothing is saved when nothing was recorded
+pass phone one press records, 477 ms
+pass phone the level moves 0.105
+pass phone fits while recording
+pass phone the first piece is in Drive while still recording
+pass phone keeps recording and sending from another notebook
+info phone recorder {"none":false,"closed":false,"status":{"state":"recording","startedAt":1798347596164,"elapsedMs":30620,"reason":"","background":false,"mime":"audio/webm","bitrate":48000},"body":"","indicator":{"hidden":false,"shown":"flex","text":"● REC 00:00:30\nOpen\nPause\nStop\nFloat"}}
+pass phone keeps recording with no internet
+pass phone catches up once the internet is back
+info phone paused at 0:53, later 0:54
+pass phone says it is saved in Drive
+pass phone points to the app for the transcript
+pass phone links to the downloads Transcript and summary: in the Notebooks app. Get the app
+info phone pieces 0:1+13294 audio/webm 79004, 1:15003+15014 audio/webm 94733, 2:30005+14994 audio/webm 92349, 3:45007+8034 audio/webm 49674, 4:56042+15014 audio/webm 90420, 5:71044+5114 audio/webm 31664
+info phone gaps ms 1708, -12, 8, 3001, -12
+pass phone nothing lost between pieces, worst 8 ms
+pass phone every piece is in Drive: 6 of 6
+pass phone plays back in the browser
+pass phone the bar covers the whole meeting and starts at the start: {"v":0.6,"max":71.5,"on":true,"text":"0:00 / 1:11"} of 71.464
+pass phone runs on from one piece to the next {"v":14.1,"max":71.5,"on":true,"text":"0:14 / 1:11"}
+pass phone starts anywhere {"v":51.1,"max":71.5,"on":true,"text":"0:51 / 1:11"}
+pass phone pauses {"v":51.3,"max":71.5,"on":false,"text":"0:51 / 1:11"}
+pass phone stops at the end {"v":71.5,"max":71.5,"on":false,"text":"1:11 / 1:11"}
+pass phone and starts again
+pass phone handwriting to text points to the app
+pass phone says when the browser stopped recording: Your browser stopped recording at 0:02 while hidden.
+pass phone a closed tab still ends up in Drive: 2 pieces
+pass phone a closed tab loses little: 21.0 of about 20 s
+pass phone says what happened
+pass phone reloading while recording opens the app at once
+pass phone the recording is kept without Google: 16.6 of about 16 s
+pass phone and is in Drive after one tap: 2 of 2 pieces
+pass phone a blocked microphone is explained
+pass phone plays on another device
+pass phone offers no online recording where the browser cannot do it
+pass phone talks only to this site and Google 
+pass phone no odd requests 
+pass phone console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://www.googleapis.com/drive/v3/files?q=trashed+%3D+false+and+%27root%27+in+parents+and+mimeType+%3D+%27application%2Fvnd.google-apps.folder%27+and+appProperties+has+%7B+key%3D%27soMWorkspacePrivateV1%27+and+value%3D%271%27+%7D&fields=nextPageToken%2Cfiles%28id%2Cname%2CownedByMe%2Cshared%29&pageSize=1000&spaces=drive. (Reason: CORS request did not succeed). Status code: (null)."]
+0 failures

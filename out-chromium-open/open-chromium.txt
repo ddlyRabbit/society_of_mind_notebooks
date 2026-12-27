@@ -1,0 +1,39 @@
+pass desktop a new notebook
+pass desktop a second new notebook
+pass desktop a third new notebook
+pass desktop a PDF just imported
+pass desktop opened from the list: Plain
+pass desktop opened from the list: With headings
+pass desktop opened from the list: With meeting
+pass desktop opened from the list: moon
+pass desktop opened from the list: With headings
+pass desktop opened from the list: Plain
+pass desktop after a reload
+pass desktop in a narrower window
+pass desktop and wide again
+pass desktop on another device, from Drive: With headings
+pass desktop on another device, from Drive: With meeting
+pass desktop on another device, from Drive: Plain
+pass desktop on another device, from Drive: moon
+pass desktop reading further down, the page stays put when the contents grow (300 to 460, moved 0 px)
+pass desktop and so does the heading when that is what is read
+pass phone a new notebook
+pass phone a second new notebook
+pass phone a third new notebook
+pass phone a PDF just imported
+pass phone opened from the list: Plain
+pass phone opened from the list: With headings
+pass phone opened from the list: With meeting
+pass phone opened from the list: moon
+pass phone opened from the list: With headings
+pass phone opened from the list: Plain
+pass phone after a reload
+pass phone in a narrower window
+pass phone and wide again
+pass phone on another device, from Drive: With headings
+pass phone on another device, from Drive: With meeting
+pass phone on another device, from Drive: Plain
+pass phone on another device, from Drive: moon
+pass phone reading further down, the page stays put when the contents grow (300 to 460, moved 0 px)
+pass phone and so does the heading when that is what is read
+0 failures
