@@ -1,0 +1,47 @@
+// A private copy of the web, for tests only: the built site plus a stand-in for
+// Google sign-in and Drive. No real account, no real files. The host names point
+// here through the test machine's own hosts file.
+import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createRequire} from 'node:module';
+import {onRequest} from '../../../functions/api/link.js';import {CLIENT_ID} from '../../community/settings.js';
+const serve=createRequire(import.meta.url)('../../check/serve.cjs');
+export const G={person:'A',people:{A:{permissionId:'1001',displayName:'Asha Test',emailAddress:'asha@example.test'},B:{permissionId:'2002',displayName:'Bilal Test',emailAddress:'bilal@example.test'}},deny:false,life:3600,asked:[],calls:[],odd:[],files:new Map(),n:0,offline:false,models:null};
+const GSI=`window.google={accounts:{oauth2:{initTokenClient(c){return{requestAccessToken(o){
+ const u='https://accounts.google.com/stand-in?'+new URLSearchParams({prompt:o.prompt??'',hint:o.login_hint??'',scope:c.scope,state:c.state,client:c.client_id,origin:location.origin});
+ const w=window.open(u,'g','width=480,height=600');if(!w){c.error_callback({type:'popup_failed_to_open'});return;}
+ const on=e=>{if(e.origin!=='https://accounts.google.com')return;removeEventListener('message',on);clearInterval(t);e.data.error?c.error_callback({type:e.data.error}):c.callback(e.data);};addEventListener('message',on);
+ const t=setInterval(()=>{if(w.closed){clearInterval(t);removeEventListener('message',on);c.error_callback({type:'popup_closed'});}},400);
+}};}}}};`;
+export async function start({cert,key}){
+ const site=await serve(),inner=new URL(site.url),cors={'access-control-allow-origin':'https://notebooks.societyofmind.co','access-control-allow-headers':'authorization,content-type,x-upload-content-length,x-upload-content-type,content-range','access-control-allow-methods':'GET,POST,PUT,DELETE,PATCH','access-control-expose-headers':'location,range'};
+ const s=https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key)},(q,r)=>{const u=new URL(q.url,'https://'+q.headers.host),parts=[];q.on('data',x=>parts.push(x));q.on('end',()=>{const body=Buffer.concat(parts);try{route(u,q,r,body);}catch(e){G.odd.push(e.stack);r.writeHead(500,cors).end();}});});
+ const js=(r,v,c=200)=>r.writeHead(c,{...cors,'content-type':'application/json'}).end(JSON.stringify(v));
+ function route(u,q,r,body){
+  if(G.offline){r.destroy();return;}
+  // Our own link server, on a stand-in internet with one paper in it.
+  if(u.hostname==='notebooks.societyofmind.co'&&u.pathname==='/api/link'){const pdf=fs.readFileSync(new URL('../../capture/moon.pdf',import.meta.url));G.links??=[];
+   const TEST_FETCH=async(x,o={})=>{const w=new URL(x);if(w.hostname==='oauth2.googleapis.com')return Response.json({aud:CLIENT_ID,expires_in:'3000'});if(w.hostname==='www.googleapis.com'){const id=/^Bearer t-(.+)-\d+$/.exec(o.headers.authorization)?.[1];return id?Response.json({user:{permissionId:id+G.n}}):new Response('',{status:401});}if(w.hostname==='cloudflare-dns.com')return Response.json({Answer:[{type:1,data:'93.184.216.34'}]});G.links.push(x);return w.pathname==='/moon.pdf'?new Response(pdf,{headers:{'content-type':'application/pdf','content-length':String(pdf.length)}}):new Response('<!doctype html><p>A page');};
+   void onRequest({request:new Request(u.href,{method:q.method,headers:Object.fromEntries(Object.entries(q.headers).filter(([k])=>!k.startsWith(':')&&!/^(host|connection|content-length)$/.test(k))),body}),env:{TEST_FETCH}}).then(async x=>r.writeHead(x.status,Object.fromEntries(x.headers)).end(Buffer.from(await x.arrayBuffer())));return;}
+  if(u.hostname==='notebooks.societyofmind.co'){const p=http.request({host:inner.hostname,port:inner.port,path:q.url,method:q.method,headers:q.headers},x=>{r.writeHead(x.statusCode,x.headers);x.pipe(r);});p.on('error',()=>r.destroy());p.end(body);return;}
+  if(u.hostname==='accounts.google.com'){
+   if(u.pathname==='/gsi/client'){r.writeHead(200,{'content-type':'text/javascript'}).end(GSI);return;}
+   if(u.pathname==='/stand-in'){const a=Object.fromEntries(u.searchParams);G.asked.push(a);const who=G.people[G.person],v=G.deny?{error:'popup_closed'}:{access_token:'t-'+who.permissionId+'-'+(++G.n),scope:a.scope,state:a.state,token_type:'Bearer',expires_in:G.life};
+    r.writeHead(200,{'content-type':'text/html'}).end(`<!doctype html><title>Stand-in</title><p>Stand-in sign-in<script>setTimeout(()=>{opener.postMessage(${JSON.stringify(v)},${JSON.stringify(a.origin)});close();},150)</script>`);return;}
+  }
+  if(u.pathname==='/favicon.ico'){r.writeHead(204).end();return;}
+  if(u.hostname==='huggingface.co'&&G.models)return G.models(u,q,r);
+  if(u.hostname!=='www.googleapis.com'){G.odd.push(q.method+' '+u.href);r.writeHead(404,cors).end();return;}
+  if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
+  const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
+  G.calls.push({id,m:q.method,p:u.pathname});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
+  if(u.pathname==='/drive/v3/about')return js(r,{user:who});
+  if(u.pathname==='/drive/v3/files'&&q.method==='GET'){const w=u.searchParams.get('q')||'';const tag=[...w.matchAll(/appProperties has \{ key='([^']+)' and value='([^']+)' \}/g)].map(m=>f=>f.app?.[m[1]]===m[2]),named=/name contains '([^']+)'/.exec(w)?.[1];if(tag.length&&!named)return js(r,{files:mine.filter(tag[0]).map(pub)});if(named)return js(r,{files:mine.filter(f=>f.name?.startsWith(named)||w.includes(' or ')&&tag.some(t=>t(f))).map(pub)});const p=/'([^']+)' in parents/.exec(w)?.[1];if(!p||p==='root'){G.odd.push('wide listing '+w);return js(r,{files:[]});}return js(r,{files:mine.filter(f=>f.parent===p).map(pub)});}
+  if(u.pathname==='/drive/v3/files'&&q.method==='POST'){const v=JSON.parse(body);return js(r,pub(add({name:v.name,mimeType:v.mimeType,app:v.appProperties,parent:v.parents[0]})));}
+  if(u.pathname==='/upload/drive/v3/files'&&q.method==='POST'){
+   if(u.searchParams.get('uploadType')==='resumable'){const v=JSON.parse(body),f={name:v.name,parent:v.parents[0],mimeType:v.mimeType,app:v.appProperties,size:Number(q.headers['x-upload-content-length'])};const k='u'+(++G.n);G.up??={};G.up[k]={f,got:Buffer.alloc(0)};r.writeHead(200,{...cors,location:'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id='+k}).end();return;}
+   const b=q.headers['content-type'].split('boundary=')[1],t=body.toString('latin1'),v=JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(t)[1]),m='Content-Type: application/octet-stream\r\n\r\n',a=t.indexOf(m)+m.length,z=t.lastIndexOf('\r\n--'+b+'--');return js(r,pub(add({name:v.name,parent:v.parents[0],mimeType:v.mimeType,app:v.appProperties,body:body.subarray(a,z)})));}
+  if(u.pathname==='/upload/drive/v3/files'&&q.method==='PUT'){const x=G.up[u.searchParams.get('upload_id')];x.got=Buffer.concat([x.got,body]);if(x.got.length<x.f.size){r.writeHead(308,{...cors,range:'bytes=0-'+(x.got.length-1)}).end();return;}x.f.body=x.got;return js(r,pub(add(x.f)));}
+  const f=G.files.get(u.pathname.split('/').at(-1));if(f&&f.owner===id){if(q.method==='DELETE'){G.files.delete(f.id);r.writeHead(204,cors).end();return;}if(q.method==='PATCH'){const v=JSON.parse(body);if(v.trashed)f.trashed=true;if(v.name)f.name=v.name;if(v.appProperties)f.app={...f.app,...v.appProperties};if(u.searchParams.get('addParents'))f.parent=u.searchParams.get('addParents');return js(r,{id:f.id});}if(u.searchParams.get('alt')==='media'){r.writeHead(200,{...cors,'content-type':'application/octet-stream','content-length':f.body.length}).end(f.body);return;}return js(r,pub(f));}
+  G.odd.push(id+' asked for '+q.method+' '+u.pathname);js(r,{},404);
+ }
+ await new Promise(ok=>s.listen(Number(process.env.TLS_PORT||8443),ok));return ()=>{s.closeAllConnections();s.close();site.close();};
+}
