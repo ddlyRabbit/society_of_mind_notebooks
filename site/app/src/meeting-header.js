@@ -1,3 +1,4 @@
+import {suggestedFields} from './meeting-details.js';
 // Title and participants of a meeting. Type with keyboard or touch, or write
 // with a pen: pen strokes are kept as ink and also read into text on-device.
 import {renderInk} from './ink.js';
@@ -8,8 +9,14 @@ const pack=points=>points.map(p=>[p.x,p.y,p.pressure].map(n=>Math.round(n*1e4)).
 const unpack=text=>String(text).split(';').map(t=>{const [x,y,p]=t.split(',').map(n=>Number(n)/1e4);return {x,y,pressure:p};}).filter(p=>[p.x,p.y,p.pressure].every(Number.isFinite));
 const strokeOf=points=>({tool:'pen',color:'#202020',width:.045,points});
 /** Typed text wins; otherwise what was read from the handwriting. */
-export function meetingInfo(records){const h=records?.[MEETING_INFO]?.[HEADER]||{};return {title:(h.title||h.read?.title||'').trim(),participants:(h.participants||h.read?.participants||'').trim()};}
-export function mountMeetingHeader({get,save,canWrite,signal,report}){
+// Derived defaults stay on the summary. They never write over a header
+// edited on another device or cover unrecognised handwriting.
+export function meetingInfo(records){
+ const h=records?.[MEETING_INFO]?.[HEADER]||{},auto=suggestedFields(records||{});
+ const value=k=>(h[k]||h.read?.[k]||(!h.ink?.[k]?.length&&!h.manual?.[k]&&auto[k])||'').trim();
+ return {title:value('title'),participants:value('participants')};
+}
+export function mountMeetingHeader({get,defaults=()=>({}),save,canWrite,signal,report}){
  const host=document.createElement('div');host.className='meeting-fields';const draws=[];
  const change=async(field,patch)=>{const old=get()||{};await save({...old,...patch(old)});};
  for(const [key,label,hint] of FIELDS){
@@ -18,9 +25,9 @@ export function mountMeetingHeader({get,save,canWrite,signal,report}){
   pad.append(input,canvas,clear);row.append(name,pad);host.append(row);
   let live=null,timer=0;const ink=()=>get()?.ink?.[key]||[];
   const draw=()=>{const w=pad.clientWidth,h=pad.clientHeight,r=Math.min(3,devicePixelRatio||1);if(!w)return;if(canvas.width!==Math.round(w*r)){canvas.width=Math.round(w*r);canvas.height=Math.round(h*r);}const c=canvas.getContext('2d');c.clearRect(0,0,canvas.width,canvas.height);renderInk(c,[...ink().map(t=>strokeOf(unpack(t))),...(live?[strokeOf(live)]:[])],canvas.width,canvas.height);const has=ink().length>0||!!live;clear.hidden=!has||!canWrite();input.placeholder=has?'':hint;};
-  const sync=()=>{if(document.activeElement!==input)input.value=get()?.[key]||'';draw();};draws.push(sync);
+  const sync=()=>{if(document.activeElement!==input)input.value=get()?.[key]||(ink().length?'':defaults()[key]||'');draw();};draws.push(sync);
   // Saved shortly after the last letter, so Contents follows and closing the page loses nothing.
-  let typed=0;const keep=()=>{clearTimeout(typed);const text=input.value.trim();if(!canWrite()||signal?.aborted||text===(get()?.[key]||''))return;void change(key,()=>({[key]:text})).catch(report);};
+  let typed=0;const keep=()=>{clearTimeout(typed);const text=input.value.trim();if(!canWrite()||signal?.aborted||text===(get()?.[key]||defaults()[key]||''))return;void change(key,old=>({[key]:text,manual:{...old.manual,[key]:true}})).catch(report);};
   input.oninput=()=>{clearTimeout(typed);typed=setTimeout(keep,600);};input.onchange=keep;signal?.addEventListener('abort',()=>clearTimeout(typed),{once:true});input.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')input.blur();};
   const read=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const strokes=ink().map(t=>strokeOf(unpack(t)));if(!strokes.length||signal?.aborted)return;let engine=null;try{engine=await searchRecognizer('en-US',signal);const r=await engine?.recognize(strokes,{pageWidth:100*RATIO,pageHeight:100});const text=String(r?.text||'').trim();if(text&&!signal?.aborted)await change(key,old=>({read:{...(old.read||{}),[key]:text}}));}catch{/* The ink itself is saved; reading it is optional. */}finally{engine?.stop?.();}},1500);};
   clear.onclick=e=>{e.preventDefault();clearTimeout(timer);void change(key,old=>({ink:{...(old.ink||{}),[key]:[]},read:{...(old.read||{}),[key]:''}})).then(draw).catch(report);};

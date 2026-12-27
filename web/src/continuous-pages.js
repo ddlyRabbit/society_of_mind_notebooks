@@ -113,11 +113,21 @@ export class ContinuousPages{
  /** A normalized page box in notebook pixels. */
  boxOf(id,b){const row=this.rowAt(id,b.y);return row?{left:(this.layoutWidth-row.w)/2+b.x*row.w,top:row.top+(b.y-row.start)*row.fullH,width:b.w*row.w,height:b.h*row.fullH}:null;}
  /** Where a block would go if dropped at this distance from the top. */
- spotAt(y){
-  const last=this.rows.at(-1);if(!last)return null;if(y>=last.top+last.h)return {pageId:'@end',y:0,top:last.top+last.h};
-  const row=this.rows.find(r=>y<r.top+r.h)||last,at=Math.max(row.top,y),n=row.start+(at-row.top)/row.fullH;
+ // Drag hit testing uses a stable copy of the layout with the grabbed
+ // block removed. Its moving gap must never become its own drop target.
+ withoutInset(key){
+  const byPage=new Map();
+  for(const [id,v] of this.insets)if(id!==key){
+   if(!byPage.has(v.pageId))byPage.set(v.pageId,[]);
+   byPage.get(v.pageId).push(v);
+  }
+  return continuousLayout(this.doc.pages,this.dimensions,{width:Math.max(100,this.area.clientWidth),zoom:this.zoom,gap:0,blocks:id=>byPage.get(id)||[],dpr:window.devicePixelRatio||1}).rows;
+ }
+ spotAt(y,rows=this.rows){
+  const last=rows.at(-1);if(!last)return null;if(y>=last.top+last.h)return {pageId:'@end',y:0,top:last.top+last.h};
+  const row=rows.find(r=>y<r.top+r.h)||last,at=Math.max(row.top,y),n=row.start+(at-row.top)/row.fullH;
   // Within a hair of a page edge means the edge, never a sliver of page.
-  if((n-0)*row.fullH<6)return {pageId:row.id,y:0,top:row.start?at:row.top-row.inset};if((1-n)*row.fullH<6){const next=this.rows.find(r=>r.index===row.index+1);return next?{pageId:next.id,y:0,top:next.top-next.inset}:{pageId:'@end',y:0,top:last.top+last.h};}
+  if((n-0)*row.fullH<6)return {pageId:row.id,y:0,top:row.start?at:row.top-row.inset};if((1-n)*row.fullH<6){const next=rows.find(r=>r.index===row.index+1);return next?{pageId:next.id,y:0,top:next.top-next.inset}:{pageId:'@end',y:0,top:last.top+last.h};}
   return {pageId:row.id,y:Math.round(n*1e4)/1e4,top:at};
  }
  fit(w,h,zoom=this.zoom){return fitContinuous(w,h,this.area.clientWidth,zoom,window.devicePixelRatio||1);}

@@ -34,6 +34,16 @@ const page=(template='blank',id=uuid(),context=null,paper=null)=>({id,template:t
 const storedPage=p=>{if(!p||typeof p.id!=='string'||!/^[-\w]{1,80}$/.test(p.id))throw new Error('Invalid page ID');return applyPageMeta(page(p.template,p.id,p.context,p.paper),cleanPageMeta({id:p.id,...('bookmarked'in p?{bookmarked:p.bookmarked}:{}),...('outlineTitle'in p?{outlineTitle:p.outlineTitle}:{})}));};
 const sortEvents=(a,b)=>a.clock-b.clock||a.id.localeCompare(b.id);
 function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','course-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');if(e.kind==='patch'&&'pageMeta'in e.payload)cleanPageMeta(e.payload.pageMeta);return validateSectionEvent(lockEvent(validTrashEvent(validateStudyEvent(validateObjectEvent(e)))));}
+// One patch covers pages created offline, added to sections or restored later.
+// Keep only one image manifest in the event and share the content-addressed bytes.
+function notebookPaper(template,paper,background){
+ if(!allowedTemplate.has(template))throw Error('Invalid paper style');
+ const base=withoutBackground(paper);
+ if(!background)return {template,paper:base};
+ if(!base)throw Error('Missing paper geometry');
+ const image=cleanObject({...background,id:'paper',pageId:'paper',kind:'image',x:0,y:0,w:1,h:1,paperBackground:true});
+ return {template,paper:base,background:image};
+}
 export function reduceEvents(events){
  const sorted=[...events].map(safeEvent).sort(sortEvents), create=sorted.find(e=>e.kind==='create');
  if(!create)return null;
@@ -79,7 +89,18 @@ export function reduceEvents(events){
   }
  }
  }
- const backgrounds=new Map(doc.pages.filter(p=>p.paper?.backgroundId).map(p=>[p.id,p.paper.backgroundId]));doc.objects=reduceObjects(sorted,doc.pages).filter(o=>!o.paperBackground||backgrounds.get(o.pageId)===o.id);
+ const rule=doc.type==='notebook'&&sorted.findLast(e=>e.kind==='patch'&&e.payload.notebookPaper)?.payload.notebookPaper;
+ const images=[];
+ if(rule){
+  doc.sharedPaper=true;
+  const {template,paper,background}=notebookPaper(rule.template,rule.paper,rule.background);
+  for(const pg of doc.pages){
+   const id='paper-'+pg.id;
+   if(background)images.push({...background,id,pageId:pg.id});
+   applyPageMeta(pg,{id:pg.id,template,paper:background?{...paper,backgroundId:id}:paper});
+  }
+ }
+ const backgrounds=new Map(doc.pages.filter(p=>p.paper?.backgroundId).map(p=>[p.id,p.paper.backgroundId]));doc.objects=images.concat(reduceObjects(sorted,doc.pages).filter(o=>!o.paperBackground||(!rule&&backgrounds.get(o.pageId)===o.id)));
  doc.study=reduceStudy(sorted);
  doc.study.references=doc.study.references.filter(ref=>!removed.has(ref.pageId));
  const locks=reduceNotebookLock(sorted);if(locks.length){doc.lockTokens=locks;doc.locked=true;}
@@ -243,7 +264,15 @@ export class Library {
    let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1),all=[];
    const add=async(kind,payload)=>{const e={id:uuid(),docId:id,clock:clock++,kind,payload};await req(events.add(safeEvent(e)));all.push(e);};
    await add('create',{type:snapshot.type,title:snapshot.title,pages,provider:null,...(snapshot.archiveCourse?{archiveCourse:cleanCourseContext(snapshot.archiveCourse)}:{}),...(bytes?{contentHash:hash,size:bytes.length}:{})});
-   for(const object of objects)await add('object-add',{object});
+   // Archives contain materialized pages. Restore their shared default too,
+   // without changing archives from versions that allowed mixed paper.
+   const shared=snapshot.type==='notebook'&&snapshot.sharedPaper===true;
+   if(shared){
+    const {template,paper}=pages[0],image=paper?.backgroundId&&objects.find(o=>o.paperBackground&&o.pageId===pages[0].id&&o.id===paper.backgroundId);
+    if(paper?.backgroundId&&!image)throw Error('Archive paper image missing');
+    await add('patch',{notebookPaper:notebookPaper(template,paper,image)});
+   }
+   for(const object of objects)if(!shared||!object.paperBackground)await add('object-add',{object});
    await add('study-organize',cleanOrganization(snapshot.organization));
    for(const reference of refs)await add('study-add',{reference});
    let afterId=null;
@@ -298,7 +327,7 @@ export class Library {
    const previous=sectionForPage(latest,anchor.id);
    if(replacePlaceholder&&previous?.placeholder&&!previous.course&&previous.pageIds.length===1&&previous.pageIds[0]===anchor.id)return [{kind:'patch',payload:{sectionV1:{v:1,op:'replace',id:previous.id,title,type}}}];
    const last=latest.pages.find(p=>p.id===previous?.pageIds.at(-1))||anchor;
-   const sectionId=uuid(),pg=page('ruled',uuid(),latest.course?anchor.context:null,null);
+   const sectionId=uuid(),pg=page(anchor.template,uuid(),latest.course?anchor.context:null,withoutBackground(anchor.paper));
    return [{kind:'page-add',payload:{page:pg,afterId:last.id,sectionV1:{v:1,op:'create',id:sectionId,title,type,pageId:pg.id,afterId:previous?.id||null}}}];
   });
  }
@@ -307,7 +336,7 @@ export class Library {
    const section=sectionsFor(doc).find(s=>s.id===sectionId);if(!section||section.pageIds.length)throw Error('Section changed. Reopen it.');
    const source=prior.find(e=>e.payload?.sectionV1?.op==='create'&&e.payload.sectionV1.id===sectionId)?.payload?.page;
    if(doc.course&&!source?.context)throw Error('Restore the original course page in Trash to recover this section.');
-   const pg=page('ruled',uuid(),doc.course?source.context:null,null);
+   const anchor=doc.pages[0]||source,pg=page(anchor?.template||'ruled',uuid(),doc.course?source.context:null,withoutBackground(anchor?.paper));
    return [{kind:'page-add',payload:{page:pg,afterId:doc.pages.at(-1)?.id||null,sectionV1:{v:1,op:'assign',id:sectionId,pageId:pg.id}}}];
   });
  }
@@ -419,6 +448,20 @@ export class Library {
  // Backgrounds reuse normal content-addressed image objects. The patch and
  // immutable asset write are atomic; concurrent choices retain non-selected
  // source objects in history but only the current background is presented.
+ async setNotebookPaper(id,template,paper,asset=null){
+  const doc=await this.get(id);
+  if(doc?.type!=='notebook'||doc.deleted||doc.trashed)throw Error('Not a notebook');
+  let media=null,background=null;
+  if(asset){
+   const bytes=validateAsset(asBytes(asset.bytes),asset.object);
+   if(await sha256(bytes)!==asset.object.assetHash)throw Error('Paper image hash mismatch');
+   background=asset.object;media={hash:background.assetHash,bytes};
+  }else if(paper?.backgroundId){
+   background=doc.objects.find(o=>o.paperBackground&&o.id===paper.backgroundId);
+   if(!background)throw Error('Paper image changed. Reopen the notebook.');
+  }
+  return this._write('patch',id,{notebookPaper:notebookPaper(template,paper,background)},null,media,null,doc.lockTokens||[]);
+ }
  async setPaperBackground(id,pageId,paper,asset=null,template=null){
   let base=withoutBackground(paper)||{...NOTE_SIZE,color:'#fffdf8',margin:NOTE_SIZE.width/16,spacing:DEFAULT_SPACING},value=null,bytes=null;
   if(asset){bytes=validateAsset(asBytes(asset.bytes),asset.object);if(await sha256(bytes)!==asset.object.assetHash)throw Error('Paper image hash mismatch');value=cleanObject({...asset.object,id:uuid(),pageId,kind:'image',x:0,y:0,w:1,h:1,paperBackground:true});base=cleanPaper({...base,backgroundId:value.id});}

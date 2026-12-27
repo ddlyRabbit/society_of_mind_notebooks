@@ -74,3 +74,12 @@ test('unproven probe receipt or weak metadata cannot initiate speculative split'
  const {cap}=fake({status:async()=>({...ready,sustainedSwitchVerified:false}),probeLanguage:async()=>{probes++;throw Error('Unexpected probe')},transcribe:async()=>({...voice,qualityAvailable:true,vadProbabilities:Array(Math.ceil(pcm.length/512)).fill(.99),meanTokenPosterior:.95,noSpeechProbability:.01,repeatedTrigramRatio:0})});
  const e=new NativeAndroidSpeech({cap,decodeMono:async()=>pcm});await e.transcribe(pack,new Uint8Array([1]));assert.equal(probes,0);e.stop();
 });
+
+test('opt-in meeting labels use local audio, clear on reset and leave silence unassigned',async()=>{
+ const {cap}=fake(),pcm=Float32Array.from({length:16000},(_,i)=>.2*Math.sin(i*2*Math.PI*140/16000));
+ const engine=new NativeAndroidSpeech({cap,decodeMono:async()=>pcm});
+ const listen=async()=> (await engine.transcribe(pack,new Uint8Array([1]),'auto',{suggest:true})).segments[0];
+ const hint=await listen();assert.equal(hint.speaker,'Speaker 1');assert.ok(hint.speakerSuggested);
+ await engine.resetSpeakers();assert.deepEqual(engine.tracker.centers,[]);
+ pcm.fill(0);assert.equal((await listen()).speakerSuggested,false);engine.stop();
+});

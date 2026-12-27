@@ -1,7 +1,10 @@
+import {summaryEditor,speakerDialog} from './meeting-editor.js';
+import {speakerOf,labelledText,suggestions} from './meeting-details.js';
+import {SPEAKERS} from './meeting-speakers.js';
 import {createPlayer} from './meeting-player.js';
 import {RECORDINGS,CHUNKS,TRANSCRIPT,SUMMARY,INK,DELETED,MAX_RECORD_MS,scopeHash,chunkId,sortedRecords,normalizeText,validId} from './meeting-model.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock} from './meeting-compose.js';
-import {MEETING_INFO,HEADER,mountMeetingHeader} from './meeting-header.js';
+import {MEETING_INFO,HEADER,meetingInfo,mountMeetingHeader} from './meeting-header.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {activeCapture,beginCapture,captureCapability,installMeetingLifecycle,nativeCommand,readNativeStatus,recoverNativeChunks,purgeNative,stopActive,trackCaptureJournalWrite,captureJournalBusy} from './meeting-capture.js';
@@ -23,13 +26,12 @@ const el=(name,text,cls)=>{const x=document.createElement(name);if(text!=null)x.
 function button(label,handler,{disabled=false,primary=false}={}){const b=el('button',label,primary?'primary':'');b.type='button';b.disabled=disabled;b.addEventListener('click',handler);return b;}
 function detail(title,open=true,...tools){const d=el('details',null,'meeting-detail');d.open=open;const head=el('summary');head.append(el('span',title));for(const b of tools){b.addEventListener('click',e=>e.preventDefault());b.classList.add('meeting-tool');head.append(b);}d.append(head);return d;}
 /** A small question over the page. Resolves to the chosen value, or null. */
-function askPerson(title,parts,choices){return new Promise(done=>{
+function askPerson(title,parts,choices,signal){return new Promise(done=>{
  const d=el('dialog',null,'ask-dialog'),row=el('div',null,'ask-actions');let answer=null;for(const [label,value,primary] of choices)row.append(button(label,()=>{answer=value();d.close();},{primary}));
- d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
+ d.append(el('h2',title),...parts,row);const dismiss=()=>d.close();signal?.addEventListener('abort',dismiss,{once:true});d.addEventListener('close',()=>{signal?.removeEventListener('abort',dismiss);d.remove();done(answer);});document.body.append(d);d.showModal();});}
 const plainMic=e=>globalThis.somWeb.plain(e);
-// The one switch for the look of a meeting: a rounded card on the web and on computers.
-// The phone and tablet apps keep the plain block until they get a card of their own.
-const card=!['android','ios'].includes(globalThis.Capacitor?.getPlatform?.());
+// The web, desktop and Android use the same card and recording controls.
+const card=globalThis.Capacitor?.getPlatform?.()!=='ios';
 /** Three rising bars, the mark of a meeting card. */
 function badge(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','meeting-mark');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d','M5 10v4M9.7 6.5v11M14.3 9v6M19 7.5v9');s.append(p);return s;}
 const activeState=s=>['starting','recording','paused'].includes(s);
@@ -58,12 +60,12 @@ export async function mount(root,ctx){
  const canDeleteRemote=session=>session?.audioWorkspaceId?typeof ctx.getNativeAudioContext==='function':!!ctx.cloud?.deletePrivateAudioSession;
 
  const get=(col,id)=>records[col]?.[id];const items=col=>Object.entries(records[col]||{});
- const save=async(col,id,value)=>{await assert(true);if(disposed)throw Error('Notebook closed');const kept=await ctx.putRecord(col,validId(id),value,get(col,id)??null);if(disposed)return;records[col]??={};records[col][id]=structuredClone(kept??value);};
+ const save=async(col,id,value,expected=get(col,id)??null)=>{await assert(true);if(disposed)throw Error('Notebook closed');const kept=await ctx.putRecord(col,validId(id),value,expected);if(disposed)return;records[col]??={};records[col][id]=structuredClone(kept??value);};
  const refreshRecords=async()=>{await assert(true);await ctx.refresh?.();await assert(true);records=structuredClone(ctx.records||records);};
  const report=e=>{if(!disposed&&!signal?.aborted)status.textContent=globalThis.somWeb.plain(e).slice(0,220);};
  async function act(fn,{rendered=true}={}){if(busy||disposed)return;busy=true;status.textContent='';try{await fn();}catch(error){report(error);}finally{busy=false;if(rendered&&!disposed)render();}}
  const wrap=el('section',null,'meeting-workspace'+(card?' meeting-card':'')),status=el('p','','meeting-status'),body=el('div',null,'meeting-body');
- status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({defaults:()=>meetingInfo(records),get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
  const title=el('h3',ctx.section.title,'meeting-title');
  if(card){const sheet=el('div',null,'meeting-sheet'),head=el('header',null,'meeting-head');title.prepend(badge());head.append(title,header.element);sheet.append(head,body);wrap.append(sheet);}else wrap.append(title,header.element,body);
  root.replaceChildren(wrap);header.sync();
@@ -102,6 +104,13 @@ export async function mount(root,ctx){
   if(ctx.embedded===true)return;
   if(syncJobs.has(id))return syncJobs.get(id);
   const task=(async()=>{try{await trackStorage(async()=>{await assert();const session=get(RECORDINGS,id);if(!session?.syncAudio||session.audioOmitted||get(DELETED,id))return;const {audio,cloud}=await audioCloud(id);const audioScope=audio.scope;if(await storage.deleted(audioScope,id))return;
+    if(audio.binding?.provider==='google'&&ctx.syncDriveAudio){
+     const result=await ctx.syncDriveAudio(id);
+     if(disposed||signal?.aborted)return;
+     if(result==='deleted'){await purgeNative(audioScope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});}
+     else if(result==='pending')status.textContent='Waiting for audio. Sync the original device, then retry playback.';
+     return;
+    }
     if(await cloud.checkDeleted(id)){await purgeNative(audioScope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});return;}
     const chunks=await storage.list(audioScope,id);if(!chunks.length){if(!disposed&&session.deviceKey===installation)status.textContent='No local audio chunks available to sync.';return;}const got=await globalThis.somWeb.sentSoFar(audioScope,id);if(!disposed)status.textContent=!got.ms?'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.':got.left?'Saved in your Google Drive up to '+fmt(got.ms)+'.':'Saved in your Google Drive.';
   });}catch(e){if(!disposed)status.textContent='The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.';}finally{syncJobs.delete(id);}})();
@@ -109,11 +118,16 @@ export async function mount(root,ctx){
  }
  async function start(mode,syncRequested,preparedOnline){
   await assert(true);resetPlayback();if(ctx.isUpdateRequired?.())throw Error('Update required before recording');if(mode==='online'&&!preparedOnline)throw Error('Select an online audio source');if(!capture.available)throw Error('Recording unavailable on this device');
-  aiStatus=await getMeetingAIStatus({signal});await assert(true);if(!aiStatus.ready||!selector.preferred)throw Error(aiStatus.reason||'Download and verify Meeting AI before recording.');auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};
   if(sessionList().some(s=>activeState(s.state)))throw Error('Finish the existing recording before starting another');await pauseMeetingProcessingForCapture();
-  const id=uid();selected=id;let recordingAudio={...authority,scope,cloud:ctx.cloud},meta;
+  const id=uid();let recordingAudio={...authority,scope,cloud:ctx.cloud},meta;
   try{
+   // Release the transcriber before probing its model. A busy engine does not
+   // mean the installation was lost. Keep Resume available if the probe fails.
    await assert(true);
+   const ready=await getMeetingAIStatus({signal});await assert(true);
+   if(!ready.ready||!selector.preferred)throw Error(ready.reason||'Download and verify Meeting AI before recording.');
+   aiStatus=ready;auto={enabled:true,pack:selector.preferred,language:'auto',includeNotes:true};
+   selected=id;liveStatus=null;
    if(syncRequested&&authority.binding?.provider==='native')recordingAudio=await nativeWorkspace({create:true,write:true});await assert(true);
    const sources=mode==='online'?(preparedOnline?.native&&preparedOnline.microphoneEnabled===false?['remote']:['microphone','remote']):['microphone'];
    meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,syncAudio:!!syncRequested&&!!recordingAudio.binding,engine:capture.native?'native-aac':'browser-mediarecorder',bitrate:48000,consent:true,mode,sources,...(recordingAudio.workspaceId?{audioWorkspaceId:recordingAudio.workspaceId}:{}),};
@@ -203,7 +217,7 @@ export async function mount(root,ctx){
   if(get(DELETED,id)||await storage.deleted(audioScope,id))throw Error('Recording audio was removed');
   let bytes=await storage.read(audioScope,id,record.index);await audioContext(id);
   if(!bytes&&audio.binding&&get(RECORDINGS,id)?.syncAudio){bytes=await cloud.read(id,record);await audioContext(id);if(bytes)await storage.put(audioScope,id,record,bytes);}
-  await audioContext(id);if(!bytes)throw Error('Audio chunk is not available on this device. Sync the original recording first.');return bytes;
+  await audioContext(id);if(!bytes)throw Error(get(RECORDINGS,id)?.syncAudio?'Waiting for audio. Sync the original device, then retry playback.':'Audio is local to the original device. Open the meeting there to sync audio.');return bytes;
  }
  // Plays the whole meeting, part after part, from one button.
  async function play(host,from=null){
@@ -273,7 +287,7 @@ export async function mount(root,ctx){
    if(!aiStatus.ready&&ai&&aiStatus.available){
     const s=ai.state.speech;bar.append(el('span',speechText(s),'muted meeting-speech'));if(speechCanStart(s))bar.append(button(s.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},{primary:true}));
    }else if(!aiStatus.ready){
-    if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+(aiStatus.requiredBytes/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted meeting-notice'));
+    if(aiStatus.available&&aiStatus.downloadRequired)bar.append(button('Download meeting models · '+(aiStatus.requiredBytes/1024**3).toFixed(1)+' GB, once',()=>act(setupMeetingAI),{disabled:busy,primary:true}));else if(!status.textContent||status.textContent!==aiStatus.reason)bar.append(el('span',aiStatus.reason||'Meeting notes are not available on this device.','muted meeting-notice'));
    }else{
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);
     const more=finished().some(s=>s.elapsedMs>0);bar.append(button(more?'● Resume':'● Record',()=>act(()=>start('in-person',sync)),{disabled:busy||!capture.available,primary:true}));
@@ -290,8 +304,30 @@ export async function mount(root,ctx){
   const row=el('div',null,'meeting-recording'),parts=finished(),audio=parts.filter(hasAudio);if(!parts.length)return row;
   const when=el('span',new Date(parts[0].startedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' · '+fmt(parts.reduce((n,s)=>n+(s.elapsedMs||0),0)),'muted meeting-when');if(!card||!audio.length)row.append(when);
   if(audio.length){
-   row.append(button('▶ Play',()=>void play(row).catch(report)));if(card)row.append(when);
-   if(ctx.canWrite()&&ctx.embedded!==true)row.append(button('Delete audio',()=>{if(globalThis.confirm('Delete the audio for good?'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy}));
+   const android=document.body.classList.contains('android-notes');
+   const listen=button(android?'Play':'▶ Play',()=>void play(row).catch(report));
+   listen.classList.add('meeting-listen');row.append(listen);if(card)row.append(when);
+   // Existing local-only sessions need explicit consent before uploading sound.
+   const local=audio.filter(s=>!s.syncAudio&&s.deviceKey===installation&&!s.audioWorkspaceId);
+   if(local.length&&ctx.canWrite()&&!ctx.embedded&&authority.binding?.provider==='google')
+    row.append(button('Sync audio to Drive',()=>act(async()=>{
+     for(const s of local){
+      await assert(true);const session=get(RECORDINGS,s.id);
+      if(!session||get(DELETED,s.id)||session.audioOmitted)continue;
+      await save(RECORDINGS,s.id,{...session,syncAudio:true});await syncAudio(s.id);
+     }
+    }),{disabled:busy}));
+   if(ctx.canWrite()&&ctx.embedded!==true){
+    const remove=button('Delete audio',()=>{if(globalThis.confirm('Delete the audio for good?'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy});
+    if(android){
+     remove.classList.add('meeting-delete');remove.title=remove.textContent;remove.setAttribute('aria-label',remove.title);
+     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(icon.namespaceURI,'path');
+     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+     path.setAttribute('d','M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7');
+     icon.append(path);remove.replaceChildren(icon);
+    }
+    row.append(remove);
+   }
    const retry=audio.filter(s=>!isMeetingProcessing(scope,s.id)&&(!s.processing||s.processing.state==='failed'||s.processing.state==='complete'&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length||s.state==='interrupted'&&s.processing.state!=='complete'&&!s.processing.partialAccepted));
    // A meeting recorded on a phone that cannot summarise: this device can, from the same transcript.
    const last=audio.at(-1);if(!retry.length&&last&&writes()&&last.processing?.state==='complete'&&!get(SUMMARY,last.id)&&sortedRecords(records,TRANSCRIPT_BLOCKS,last.id).length&&!isMeetingProcessing(scope,last.id))retry.push(last);
@@ -304,9 +340,9 @@ export async function mount(root,ctx){
   return row;
  }
  // The whole transcript, with times that run on across every part.
- function transcriptLines(){const out=[];let at=0;for(const x of finished()){for(const b of sortedRecords(records,TRANSCRIPT_BLOCKS,x.id))out.push({atMs:at+b.startMs,text:b.text});at+=x.elapsedMs||0;}return out;}
+ function transcriptLines(names=false){const out=[];let at=0;for(const x of finished()){for(const b of sortedRecords(records,TRANSCRIPT_BLOCKS,x.id))out.push({atMs:at+b.startMs,text:names?labelledText(b,records):b.text});at+=x.elapsedMs||0;}return out;}
  async function copyTranscript(){
-  const lines=transcriptLines(),info=get(MEETING_INFO,HEADER)||{},read=info.read||{};
+  const lines=transcriptLines(true),info=meetingInfo(records),read={};
   await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, instructions included.';
  }
  // A device that records and transcribes but does not summarise says so in one line.
@@ -332,7 +368,7 @@ export async function mount(root,ctx){
   const needsModel=aiStatus.ready&&writes()&&(/about this meeting/.test(doubt||'')||!/^\W*(key points|action items|open questions)\b/im.test(text));if(needsModel)status.textContent='Reading the summary…';
   const lists=needsModel?await withMeetingText({signal},work).catch(e=>{if(signal?.aborted)throw e;return work(null);}):await work(null);if(!lists){status.textContent='';return;}
   if(!lists.keyPoints.length&&!lists.actions.length&&!lists.questions.length){status.textContent='No points were found in that text.';return;}
-  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,...lists});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
+  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,suggestions:suggestions(lists,lines),...lists});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
  }
  function renderSummary(){
   // The newest summary covers every part of the meeting.
@@ -340,16 +376,18 @@ export async function mount(root,ctx){
   const d=detail('Summary',true,...paste);
   if(!all.length){d.append(aiStatus.available&&!writes()?summaryHelp():el('p',sessionList().length?'The summary appears here when your notes are ready.':'Record a meeting to get a summary.','muted'));return d;}
   if(all.some(x=>x.partialAudio))d.append(el('p','Part of this recording is missing.','muted'));
-  const parts=card?el('div',null,'meeting-parts'):d;if(card)d.append(parts);
-  for(const [title,key,empty] of [['Key points','keyPoints','None.'],['Action items','actions','No action items.'],['Open questions','questions','No open questions.']]){
-   const rows=all.flatMap(x=>x[key]||[]);let part=d;if(card){part=el('div',null,'meeting-part');part.dataset.part=key;parts.append(part);}part.append(el('h4',title));
-   if(!rows.length){part.append(el('p',empty,'muted'));continue;}
-   const list=el('ul');for(const r of rows)list.append(el('li',r.text));part.append(list);
-  }
+  const shown=all[0];
+  summaryEditor(shown,{parent:d,card,editable:ctx.canWrite(),report,save:async(next,expected)=>{
+   await save(SUMMARY,shown.recordingId,next,expected);
+   drawn=mark(records);
+  }});
   return d;
  }
  function renderTranscript(){
   const sessions=finished().map(s=>({s,blocks:sortedRecords(records,TRANSCRIPT_BLOCKS,s.id)})).filter(x=>x.blocks.length),copy=sessions.length?[button('Copy transcript',()=>void act(copyTranscript,{rendered:false}))]:[];if(copy[0])copy[0].title='Copy it with the instructions, ready to paste into ChatGPT or Claude';
+  const blocks=sessions.flatMap(s=>s.blocks);
+  const editSpeaker=block=>void act(()=>speakerDialog({block,blocks,records,ask:askPerson,save,signal}));
+  if(blocks.length&&ctx.canWrite())copy.unshift(button('Speakers',()=>editSpeaker(null)));
   const d=detail('Transcript',false,...copy);
   if(!sessions.length){d.append(el('p','','muted'));return d;}
   const text=el('div',null,'meeting-transcript'),offset=new Map();let elapsed=0;for(const s of finished()){offset.set(s.id,elapsed);elapsed+=s.elapsedMs||0;}
@@ -358,7 +396,13 @@ export async function mount(root,ctx){
     const p=el('p',b.text);p.dataset.block=b.id;if(b.untranslated){p.title='This part could not be translated.';p.classList.add('meeting-untranslated');}
     if(ctx.canWrite()){p.contentEditable='plaintext-only';p.spellcheck=false;p.setAttribute('role','textbox');p.setAttribute('aria-multiline','true');p.setAttribute('aria-label','Transcript at '+clock(offset.get(s.id)+b.startMs));
      p.onblur=()=>{const value=normalizeText(p.textContent,6000),old=get(TRANSCRIPT_BLOCKS,b.id);if(!old||!value||value===old.text){if(!value)p.textContent=old?.text||'';return;}void save(TRANSCRIPT_BLOCKS,b.id,{...old,text:value,edited:true}).then(()=>{drawn=mark(records);}).catch(e=>{p.textContent=old.text;report(e);});};}
-    const line=el('div',null,'meeting-line'),at=button(clock(offset.get(s.id)+b.startMs),()=>void play(body.querySelector('.meeting-recording'),{id:s.id,ms:b.startMs}).catch(report),{disabled:!hasAudio(s)});at.className='meeting-time';at.title='Play from here';line.append(at,p);text.append(line);
+    const line=el('div',null,'meeting-line'),at=button(clock(offset.get(s.id)+b.startMs),()=>void play(body.querySelector('.meeting-recording'),{id:s.id,ms:b.startMs}).catch(report),{disabled:!hasAudio(s)});at.className='meeting-time';at.title='Play from here';const who=speakerOf(b,records),words=el('div',null,'spoken-words');
+    if(ctx.canWrite()){
+     const label=button(who.name||'Unassigned',()=>editSpeaker(b));
+     label.className='speaker-label';label.title=who.suggested?'Suggested speaker. Tap to correct.':'Assign or rename speaker';
+     words.append(label);
+    }else if(who.name)words.append(el('strong',who.name,'speaker-label'));
+    words.append(p);line.append(at,words);text.append(line);
    }
   }
   d.append(text);return d;
@@ -366,7 +410,7 @@ export async function mount(root,ctx){
  // What is on the page, so that news which could not be drawn when it came is drawn later: it came while someone
  // edited the transcript or listened, or in the same moment as something saved here.
  let drawn='',owed=false,seenRevision=-1;
- const mark=r=>JSON.stringify([RECORDINGS,TRANSCRIPT_BLOCKS,SUMMARY,DELETED].map(c=>r[c]||{}).concat([[...new Set(Object.values(r[CHUNKS]||{}).map(c=>c.recordingId))]]));
+ const mark=r=>JSON.stringify([RECORDINGS,TRANSCRIPT_BLOCKS,SUMMARY,DELETED,SPEAKERS,MEETING_INFO].map(c=>r[c]||{}).concat([[...new Set(Object.values(r[CHUNKS]||{}).map(c=>c.recordingId))]]));
  const held=()=>body.contains(document.activeElement)&&document.activeElement?.isContentEditable||body.querySelector('audio')&&!body.querySelector('audio').paused;
  function catchUp(){
   if(disposed||busy)return;const revision=ctx.recordsRevision?.()??0;
@@ -377,7 +421,7 @@ export async function mount(root,ctx){
   if(disposed)return;
   // Never rebuild while the user is editing the transcript or listening.
   if(held()){owed=true;body.querySelector('.meeting-bar')?.replaceWith(renderRecorder());return;}
-  owed=false;drawn=mark(records);
+  owed=false;header.sync();drawn=mark(records);
   const open=[...body.querySelectorAll(':scope > details')].map(x=>x.open);
   body.replaceChildren(...(card?[renderRecorder(),renderPlayback(),renderSummary(),renderTranscript()]:[renderRecorder(),renderSummary(),renderTranscript(),renderPlayback()]));
   [...body.querySelectorAll(':scope > details')].forEach((d,i)=>{if(open[i]!=null)d.open=open[i];});
@@ -391,11 +435,16 @@ export async function mount(root,ctx){
  if(sessionList().some(s=>['queued','running'].includes(s.processing?.state)&&s.processing.origin===installation&&!activeState(s.state)))progress={stage:0,fraction:.02};
  render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();catchUp();},1800);
  // Models come and go beside sign-in while this meeting is open.
- let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void follow(getMeetingAIStatus({signal}));},follow=p=>p.then(next=>{if(disposed)return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);
+ let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void follow(getMeetingAIStatus({signal}));},follow=p=>p.then(next=>{if(disposed||aiStatus.ready&&!next.ready&&/busy/i.test(next.reason||''))return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);
  if(ai){seenAI=markAI();if(aiStatus===CHECKING)void follow(fullStatus);}const stopAI=ai?.onChange(onAI);
  const offlineSync=()=>{if(!disposed&&ctx.embedded!==true){for(const s of sessionList())if(s.syncAudio&&!activeState(s.state)){if(get(DELETED,s.id))void trackStorage(()=>audioCloud(s.id,true).then(({cloud})=>cloud.eraseRemote(s.id))).catch(report);else void syncAudio(s.id);}}};
  window.addEventListener('online',offlineSync);if(navigator.onLine)void offlineSync();
- const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();stopAI?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();
+ // Paint elapsed time independently of journal and cloud I/O.
+ const recordingClock=setInterval(()=>{
+  const a=activeCapture();if(!a||a.invalidated||a.id!==selected||a.docId!==ctx.doc.id||a.sectionId!==ctx.section.id)return;
+  const node=body.querySelector('.meeting-timer');if(node)node.textContent=fmt(a.capture.status().elapsedMs);
+ },400);
+ const cleanup=()=>{if(disposed)return;disposed=true;clearInterval(recordingClock);clearInterval(timer);clearTimeout(inkTimer);clearTimeout(autoTimer);clearTimeout(processingRefresh);window.removeEventListener('som-meeting-processing',processingEvent);stopChanges?.();stopAI?.();unsubscribeInk?.();window.removeEventListener('online',offlineSync);resetPlayback();const active=activeCapture();
   if(active?.docId===ctx.doc.id&&active.id===selected){const journal=active.journal;if(journal&&markers.length){while(markers.length){const batch=markers.splice(0,20),first=batch[0];void journal.putInk(uid(),{recordingId:first.recordingId,startMs:first.atMs,markers:batch}).catch(()=>{});}}if(!journal&&!capture.native)void stopActive(active.scope,selected).catch(()=>{});}
   records={};markers=[];root.replaceChildren();
  };signal?.addEventListener('abort',cleanup,{once:true});return cleanup;

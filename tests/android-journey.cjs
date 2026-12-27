@@ -3,7 +3,7 @@
 // Drives the installed test app through its own web view, with adb for the parts
 // that belong to Android. For a disposable emulator only.
 const {_android}=require('../desktop/node_modules/playwright-core'),{execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-process.env.SHOTS??='/tmp/shots';const Drive=require('./drive-stand-in.cjs'),DRIVE='/tmp/shots/drive.json';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
+process.env.ANDROID_SYSTEM_SHOTS='1';process.env.SHOTS??='/tmp/shots';const Drive=require('./drive-stand-in.cjs'),DRIVE='/tmp/shots/drive.json';const J=require('./journey.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json';
 const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  let device,page;const errors=[],within=(p,ms,what)=>Promise.race([p,sleep(ms).then(()=>{throw Error(what+' took too long');})]);

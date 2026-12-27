@@ -6,7 +6,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const LINES=JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/handwriting-lines.json'),'utf8'));
 const INK=()=>{const c=document.querySelector('#baseInkCanvas');return document.querySelector('#pageFrame')?.dataset.pageReady==='true'&&c?.width>0&&c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0);};
 const log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);
-async function shot(page,name){if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.png')}).catch(e=>log('no picture',name,String(e).slice(0,80)));}
+async function shot(page,name){
+ if(process.env.SHOTS&&process.env.ANDROID_SYSTEM_SHOTS==='1'){
+  const png=require('node:child_process').execFileSync('adb',['exec-out','screencap','-p'],{maxBuffer:32*1024*1024,timeout:20000});
+  assert.ok(png.length>100&&png.toString('ascii',1,4)==='PNG','Android screenshot missing');
+  fs.writeFileSync(path.join(process.env.SHOTS,name+'-system.png'),png);
+ }
+ if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.png')}).catch(e=>log('no picture',name,String(e).slice(0,80)));}
 async function firstStart(page){
  await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
 }

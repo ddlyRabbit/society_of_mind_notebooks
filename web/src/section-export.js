@@ -1,3 +1,4 @@
+import {latestSummary,labelledText} from './meeting-details.js';
 // Additional structured section content is printed explicitly, not silently
 // omitted from a notebook PDF. Original handwriting/pages are unchanged.
 import {PDFDocument,StandardFonts,rgb} from '../vendor/pdf-lib.mjs';
@@ -26,9 +27,9 @@ export function structuredSectionLines(section,now=Date.now()){
  const sessions=Object.entries(section.records?.meetingSessions||{}),deleted=section.records?.meetingAudioDeletion||{};
  if(sessions.length){result.push('Recordings');for(const [i,[id,session]] of sessions.entries()){const removed=session.audioDeleted||deleted[id]||Object.values(deleted).some(r=>r?.recordingId===id);const label=clean(session.title||'Recording '+(i+1)),retention=removed?'deleted':session.audioOmitted?'omitted from archive':'not embedded in a PDF';result.push(label+' — '+hh(session.elapsedMs??session.durationMs)+' (audio '+retention+')');}}
  const sessionsById=id=>section.records?.meetingSessions?.[id]?.startedAt||0,order=(a,b)=>sessionsById(a.recordingId)-sessionsById(b.recordingId)||(a.index||0)-(b.index||0);
- const summaries=values(section,'meetingSummary').filter(s=>s.schema>=2).sort(order);
+ const summaries=[latestSummary(section.records)].filter(Boolean);
  for(const [label,key] of [['Key points','keyPoints'],['Action items','actions'],['Open questions','questions']]){const rows=summaries.flatMap(s=>s[key]||[]);if(rows.length)result.push(label,...rows.map(r=>'- '+clean(r.text)));}
- const transcript=values(section,'meetingText').sort(order);if(transcript.length){const offset=new Map();let at=0;for(const s of values(section,'meetingSessions').sort((a,b)=>a.startedAt-b.startedAt)){offset.set(s.recordingId,at);at+=s.elapsedMs||0;}result.push('Transcript',...transcript.map(t=>'['+hh((offset.get(t.recordingId)||0)+(t.startMs||0))+'] '+clean(t.text)));}
+ const transcript=values(section,'meetingText').sort(order);if(transcript.length){const offset=new Map();let at=0;for(const s of values(section,'meetingSessions').sort((a,b)=>a.startedAt-b.startedAt)){offset.set(s.recordingId,at);at+=s.elapsedMs||0;}result.push('Transcript',...transcript.map(t=>'['+hh((offset.get(t.recordingId)||0)+(t.startMs||0))+'] '+clean(labelledText(t,section.records))));}
  const recognized=new Set(['tasks','timeEntries','meetingSessions','meetingTranscript','meetingText','meetingSummary','meetingChunks','meetingInk','meetingSettings','meetingAudioDeletion','meetingTranscriptState','blockLayout',MEETING_INFO,SPEAKERS]);
  for(const [key,records] of Object.entries(section.records||{}))if(!recognized.has(key)&&Object.keys(records).length){const strings=sectionSearchStrings({title:'',records:{[key]:records}}).filter(Boolean);if(strings.length)result.push(...strings);}
  return result;

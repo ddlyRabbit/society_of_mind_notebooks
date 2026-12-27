@@ -65,7 +65,8 @@ export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,
  if(!alive())return false;
  const raw=await readInk(doc,page);if(!alive())return false;
  const projection=projectPageCleanup((doc.objects||[]).filter(o=>o.pageId===page.id),raw);
- await drawObjects(ctx,doc,page.id,canvas.width,canvas.height,readAsset,{projection});if(!alive())return false;
+ const phoneWidth=size&&!raw.length&&canvas.closest?.('.phone-paper.no-pen .continuous-preview')?size.w:0;
+ await drawObjects(ctx,doc,page.id,canvas.width,canvas.height,readAsset,{projection,phoneWidth});if(!alive())return false;
  renderInk(ctx,projection.visible,canvas.width,canvas.height);return true;}finally{if(pdfPage&&releasePage(page.id))try{pdfPage.cleanup();}catch{}}
 }
 
@@ -112,11 +113,21 @@ export class ContinuousPages{
  /** A normalized page box in notebook pixels. */
  boxOf(id,b){const row=this.rowAt(id,b.y);return row?{left:(this.layoutWidth-row.w)/2+b.x*row.w,top:row.top+(b.y-row.start)*row.fullH,width:b.w*row.w,height:b.h*row.fullH}:null;}
  /** Where a block would go if dropped at this distance from the top. */
- spotAt(y){
-  const last=this.rows.at(-1);if(!last)return null;if(y>=last.top+last.h)return {pageId:'@end',y:0,top:last.top+last.h};
-  const row=this.rows.find(r=>y<r.top+r.h)||last,at=Math.max(row.top,y),n=row.start+(at-row.top)/row.fullH;
+ // Drag hit testing uses a stable copy of the layout with the grabbed
+ // block removed. Its moving gap must never become its own drop target.
+ withoutInset(key){
+  const byPage=new Map();
+  for(const [id,v] of this.insets)if(id!==key){
+   if(!byPage.has(v.pageId))byPage.set(v.pageId,[]);
+   byPage.get(v.pageId).push(v);
+  }
+  return continuousLayout(this.doc.pages,this.dimensions,{width:Math.max(100,this.area.clientWidth),zoom:this.zoom,gap:0,blocks:id=>byPage.get(id)||[],dpr:window.devicePixelRatio||1}).rows;
+ }
+ spotAt(y,rows=this.rows){
+  const last=rows.at(-1);if(!last)return null;if(y>=last.top+last.h)return {pageId:'@end',y:0,top:last.top+last.h};
+  const row=rows.find(r=>y<r.top+r.h)||last,at=Math.max(row.top,y),n=row.start+(at-row.top)/row.fullH;
   // Within a hair of a page edge means the edge, never a sliver of page.
-  if((n-0)*row.fullH<6)return {pageId:row.id,y:0,top:row.start?at:row.top-row.inset};if((1-n)*row.fullH<6){const next=this.rows.find(r=>r.index===row.index+1);return next?{pageId:next.id,y:0,top:next.top-next.inset}:{pageId:'@end',y:0,top:last.top+last.h};}
+  if((n-0)*row.fullH<6)return {pageId:row.id,y:0,top:row.start?at:row.top-row.inset};if((1-n)*row.fullH<6){const next=rows.find(r=>r.index===row.index+1);return next?{pageId:next.id,y:0,top:next.top-next.inset}:{pageId:'@end',y:0,top:last.top+last.h};}
   return {pageId:row.id,y:Math.round(n*1e4)/1e4,top:at};
  }
  fit(w,h,zoom=this.zoom){return fitContinuous(w,h,this.area.clientWidth,zoom,window.devicePixelRatio||1);}
@@ -146,7 +157,8 @@ export class ContinuousPages{
   let end=layout.height;for(const v of this.tail()){put(v,end,layout.rows[0]?.w||width);end+=v.height;}this.root.style.height=end+'px';
   if(!this.rows.some(r=>r.key===this.activeKey&&r.id===this.activeId))this.activeKey=this.sliceInView(this.activeId);
   this.placeFrame();
-  if(anchor){const top=anchorPosition(this.rows,anchor);if(top!==null&&Math.abs(top-this.area.scrollTop)>1)this.area.scrollTop=top;}
+  // At the top, fresh measurements of the title and meeting blocks must leave the title in view.
+  if(anchor&&this.area.scrollTop>0){const top=anchorPosition(this.rows,anchor);if(top!==null&&Math.abs(top-this.area.scrollTop)>1)this.area.scrollTop=top;}
   for(const [key,v] of [...this.views]){const row=this.rows.find(r=>r.key===key);if(!row||key===this.activeKey)this.dropView(key);else this.placeView(v,row);}
   clearTimeout(this.sharpenTimer);this.sharpenTimer=setTimeout(()=>this.sharpen(),160);
   this.schedule();this.onLayout();
@@ -182,7 +194,9 @@ export class ContinuousPages{
    const canvas=node('canvas');canvas.setAttribute('aria-hidden','true');element.append(canvas);
    const view={id:row.id,element,canvas,task:null,doc:this.doc,version:this.version};this.placeView(view,row);this.root.append(element);this.views.set(row.key,view);
    element.addEventListener('pointerdown',e=>{if(this.onPointer(row.id,e,row.key))e.preventDefault();});
-   element.addEventListener('click',e=>{if(e.detail===0)this.request(row.id,true,row.key);});
+   element.addEventListener('click',e=>{if(e.detail===0)this.request(row.id,true,row.key);
+    // The browser suppresses click after a scroll. Only a completed tap may focus text.
+    else if(e.pointerType==='touch')this.onPointer(row.id,{pointerType:'tap',button:0,clientX:e.clientX,clientY:e.clientY},row.key);});
    this.queue.push({key:row.key,view});
   }
   this.pump();

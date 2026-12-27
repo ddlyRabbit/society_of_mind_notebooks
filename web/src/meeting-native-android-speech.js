@@ -1,3 +1,4 @@
+import {suggestSpeakers} from './meeting-model.js';
 // Exact selected transcription model; one pack includes its verified Silero
 // helper. Native candidate capability is not installed/device runtime proof.
 import {mergeUtteranceSegments} from './meeting-language.js';
@@ -118,11 +119,17 @@ export class NativeAndroidSpeech{
     all=[...mergeUtteranceSegments(all.filter(s=>s.end>s.start),segs.filter(s=>s.end>s.start),offset/16000,part.length/16000),...oldZero,...zero].sort((a,b)=>a.start-b.start||a.end-b.end);
    }
   }
+  // Opt in only for the meeting pipeline. Keep uncertain / silent segments
+  // unassigned. No samples or acoustic features leave this session.
+  if(speakerOptions?.suggest&&!silence){
+   const tracker=this.tracker??={centers:[]};
+   all=suggestSpeakers(samples,16000,all,tracker).map((s,i)=>s.overlapUncertain||s.languageUncertain?all[i]:s);
+  }
   return {segments:all,engine:ENGINE,silence,backend,vadVerified:true};
  }
- resetSpeakers(){this.assert();return Promise.resolve({ok:true});}
+ resetSpeakers(){this.assert();this.tracker={centers:[]};return Promise.resolve({ok:true});}
  stop(){
-  if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);this.reject?.(invalid());
+  this.tracker=null;if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);this.reject?.(invalid());
   Promise.resolve().then(()=>this.plugin.close({session:this.session})).catch(()=>{});
  }
 }

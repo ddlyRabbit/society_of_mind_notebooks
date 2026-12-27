@@ -70,10 +70,14 @@ class OnlineWebCapture {
 }
 class NativeCapture{
  constructor(opt){Object.assign(this,opt);this.native=nativeBridge();this.startedAt=Date.now();this.state='starting';this.current={state:'starting',elapsedMs:0};this.closed=false;this.polling=false;this.timer=null;}
- status(){return this.current;}
- async start(){await this.native.start({...args(this.scope,this.id),consent:true,...(this.mode==='online'?{mode:'online',sourceToken:this.preparedOnline?.sourceToken,microphone:this.preparedOnline?.microphoneEnabled!==false}:{mode:'in-person'})});await this.tick();this.timer=setInterval(()=>this.tick().catch(()=>{}),1800);}
+ status(){
+  if(this.current.state!=='recording')return this.current;
+  const elapsedMs=Math.min(MAX_RECORD_MS,(this.current.elapsedMs||0)+Math.max(0,Math.floor(monotonic()-this.sampledAt)));
+  return {...this.current,elapsedMs};
+ }
+ async start(){await this.native.start({...args(this.scope,this.id),consent:true,...(this.mode==='online'?{mode:'online',sourceToken:this.preparedOnline?.sourceToken,microphone:this.preparedOnline?.microphoneEnabled!==false}:{mode:'in-person'})});await this.tick();if(!this.closed)this.timer=setInterval(()=>this.tick().catch(()=>{}),1800);}
  async tick(){if(this.polling||this.closed)return;this.polling=true;
-  try{const status=await recoverNativeChunks(this.scope,this.id,this.store,{onChunk:this.onChunk});this.current=status;this.state=status.state;this.onState?.(status);if(['stopped','interrupted','deleted','missing'].includes(status.state)){this.closed=true;clearInterval(this.timer);}}
+  try{const sampledAt=monotonic(),status=await recoverNativeChunks(this.scope,this.id,this.store,{onChunk:this.onChunk});this.sampledAt=sampledAt;this.current=status;this.state=status.state;this.onState?.(status);if(['stopped','interrupted','deleted','missing'].includes(status.state)){this.closed=true;clearInterval(this.timer);}}
   catch(error){this.onState?.({...this.current,reason:error.message||'Retry to retrieve finalized chunks'});}finally{this.polling=false;}
  }
  async pause(){await this.native.pause(args(this.scope,this.id));await this.tick();}
@@ -109,19 +113,31 @@ export function installMeetingLifecycle(){
 // notebook titles. Native background notification/microphone indicator is the
 // platform's own control. Browsers may still suspend or terminate capture.
 export function mountRecordingIndicator(root,{open,report=()=>{},canResume=()=>true}={}){
- if(!root)return ()=>{};let busy=false,pip=null,pipCapture=null,pipNodes=null,pipTimer=null;
+ if(!root)return ()=>{};
+ const native=nativeBridge();
+ if(native&&globalThis.Capacitor.getPlatform?.()==='android'){
+  // The foreground service owns controls, including while a permission dialog is open.
+  root.hidden=true;
+  const listener=Promise.resolve(native.addListener?.('openRecording',async event=>{
+   const current=activeCapture();
+   if(!current?.capture.native||current.capture.closed||event?.id!==current.id)return;
+   try{await open?.(current);}catch(e){report(e);}
+  })).catch(report);
+  return ()=>{void listener.then(handle=>handle?.remove()).catch(report);};
+ }
+ let busy=false,pip=null,pipCapture=null,pipNodes=null,pipTimer=null;
  const label=document.createElement('span'),go=document.createElement('button'),pause=document.createElement('button'),stop=document.createElement('button'),float=document.createElement('button');go.textContent='Open';stop.textContent='Stop';float.textContent='Float';go.setAttribute('aria-label','Open recording notebook');stop.setAttribute('aria-label','Stop active recording');pause.setAttribute('aria-label','Pause active recording');float.setAttribute('aria-label','Open floating recording controls over other apps');for(const b of [go,pause,stop,float])b.type='button';root.replaceChildren(label,go,pause,stop,float);
  const pipAPI=globalThis.documentPictureInPicture,pipSupported=!globalThis.Capacitor?.isNativePlatform?.()&&typeof pipAPI?.requestWindow==='function';if(!pipSupported)root.title='Floating status is not supported here. Use the in-app controls or system microphone indicator.';float.hidden=!pipSupported;
  const fmt=ms=>{const n=Math.max(0,Math.floor((Number(ms)||0)/1000));return [String(Math.floor(n/3600)).padStart(2,'0'),String(Math.floor(n%3600/60)).padStart(2,'0'),String(n%60).padStart(2,'0')].join(':');};
  function releasePip(closeWindow=false){const window=pip,timer=pipTimer;pip=null;pipCapture=null;pipNodes=null;pipTimer=null;if(timer!=null)try{window?.clearInterval(timer);}catch{}if(closeWindow)try{window?.close();}catch{}}
- function refresh(){const current=activeCapture(),status=current?.capture.status(),show=current&&!current.invalidated&&!current.capture.closed&&['starting','recording','paused'].includes(status?.state);root.hidden=!show;if(pip&&(!show||pipCapture!==current))releasePip(true);if(!show)return;label.dataset.state=status.state;label.textContent=(status.state==='paused'?'Ⅱ Paused ':status.state==='starting'?'Starting ':'● REC ')+fmt(status.elapsedMs);pause.textContent=status.state==='paused'?'Resume':'Pause';pause.setAttribute('aria-label',pause.textContent+' active recording');pause.disabled=busy||status.state==='starting'||status.state==='paused'&&!canResume();go.disabled=busy||!current.sectionId;stop.disabled=busy;float.disabled=busy||Boolean(pip);if(pipNodes){pipNodes.label.textContent=label.textContent;pipNodes.pause.textContent=pause.textContent;pipNodes.pause.disabled=pause.disabled;pipNodes.stop.disabled=stop.disabled;}}
+ function refresh(){const current=activeCapture(),status=current?.capture.status(),show=current&&!current.invalidated&&!current.capture.closed&&(!current.capture.native||status.state!=='starting')&&['starting','recording','paused'].includes(status?.state);root.hidden=!show;document.body.classList.toggle('recording-visible',!!show);if(pip&&(!show||pipCapture!==current))releasePip(true);if(!show)return;label.dataset.state=status.state;label.textContent=(status.state==='paused'?'Ⅱ Paused ':status.state==='starting'?'Starting ':'● REC ')+fmt(status.elapsedMs);pause.textContent=status.state==='paused'?'Resume':'Pause';pause.setAttribute('aria-label',pause.textContent+' active recording');pause.disabled=busy||status.state==='starting'||status.state==='paused'&&!canResume();go.disabled=busy||!current.sectionId;stop.disabled=busy;float.disabled=busy||Boolean(pip);if(pipNodes){pipNodes.label.textContent=label.textContent;pipNodes.pause.textContent=pause.textContent;pipNodes.pause.disabled=pause.disabled;pipNodes.stop.disabled=stop.disabled;}}
  const action=fn=>async()=>{if(busy)return;const current=activeCapture();if(!current||current.capture.closed||current.invalidated)return;busy=true;refresh();try{await fn(current);}catch(e){report(e);}finally{busy=false;refresh();}};
  go.onclick=action(a=>open?.(a));pause.onclick=action(async a=>{if(a.capture.status().state==='paused'&&!canResume())throw Error('Update required before resuming. Stop to save the recording.');try{await a.capture.authorize?.();if(a!==activeCapture()||a.invalidated)throw Error('Recording changed');if(a.capture.status().state==='paused')await a.capture.resume();else await a.capture.pause();}catch(e){if(a===activeCapture()&&!a.capture.closed)await a.capture.stop('interrupted','Recording authorization changed').catch(()=>{});throw e;}});stop.onclick=action(a=>stopActive(a.scope,a.id));
  // requestWindow must occur within this explicit click's user activation.
  // It creates a blank window first; only populate after exact capture authority
  // is rechecked, and never expose names, transcript, notes, account or IDs.
  float.onclick=async()=>{const a=activeCapture();if(!pipSupported||pip||busy||!a||a.invalidated||a.capture.closed)return;busy=true;refresh();let win;try{win=await pipAPI.requestWindow({width:300,height:92});await a.capture.authorize?.();if(a!==activeCapture()||a.invalidated||a.capture.closed||win.closed)throw Error('Recording changed');pip=win;pipCapture=a;const d=win.document,style=d.createElement('style');style.textContent=':root{color-scheme:light dark;font:14px system-ui,sans-serif}body{margin:0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:100vh}span{font-weight:700}button{font:inherit;padding:8px;border-radius:8px;cursor:pointer}';d.head.append(style);d.title='Recording controls';const status=d.createElement('span'),p=d.createElement('button'),s=d.createElement('button');p.type=s.type='button';s.textContent='Stop';p.onclick=()=>{if(pipCapture===activeCapture())void pause.onclick();};s.onclick=()=>{if(pipCapture===activeCapture())void stop.onclick();};d.body.replaceChildren(status,p,s);pipNodes={label:status,pause:p,stop:s};win.addEventListener('pagehide',()=>{if(pip===win){releasePip();refresh();}},{once:true});pipTimer=win.setInterval(refresh,400);}catch(e){try{win?.close();}catch{}report(e);}finally{busy=false;refresh();}};
- const timer=setInterval(refresh,400);refresh();return ()=>{clearInterval(timer);releasePip(true);root.hidden=true;root.replaceChildren();};
+ const timer=setInterval(refresh,400);refresh();return ()=>{clearInterval(timer);releasePip(true);root.hidden=true;document.body.classList.remove('recording-visible');root.replaceChildren();};
 }
 
 const captureJournalWrites=new Set();

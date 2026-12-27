@@ -205,7 +205,7 @@ body[data-release-required=true] .shell{height:calc(100dvh - 66px - env(safe-are
 .folder-row,.folder-new{display:flex;justify-content:space-between;gap:8px;min-height:38px;padding:7px 9px;border-color:transparent;background:none;font-weight:550;text-align:left;white-space:normal;overflow-wrap:anywhere}.folder-row small{color:var(--muted);font-weight:450}.folder-row[aria-selected=true]{background:var(--soft)}.folder-row.drop{outline:2px solid var(--accent);background:var(--soft)}.folder-new{color:var(--accent)}
 .folder-head{display:flex;gap:4px;align-items:center}.folder-head input{flex:1;min-width:0;border:1px solid transparent;border-radius:7px;background:none;font-weight:650;padding:6px 8px}.folder-head input:hover,.folder-head input:focus{border-color:var(--border);background:var(--bg)}.folder-head .icon{font-size:16px;min-width:36px;min-height:34px}
 .document-row .document{touch-action:pan-y}.drag-ghost{position:fixed;left:0;top:0;z-index:200;pointer-events:none;background:var(--panel);border:1px solid var(--accent);border-radius:8px;padding:6px 11px;box-shadow:var(--shadow);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.block-grip{position:absolute;left:1.2%;top:14px;width:30px;height:34px;display:grid;place-items:center;font-size:20px;color:var(--muted);cursor:grab;touch-action:none;border-radius:6px;z-index:1}.block-grip:hover,.block-grip:focus-visible{background:var(--soft)}.page-inset.moving{opacity:.55}.page-inset.moving .block-grip{cursor:grabbing}
+.block-grip{position:absolute;left:1.2%;top:14px;width:30px;height:34px;display:grid;place-items:center;font-size:20px;color:var(--muted);cursor:grab;touch-action:none;border-radius:6px;z-index:1}.block-grip:hover,.block-grip:focus-visible{background:var(--soft)}.page-inset.moving{z-index:12;will-change:transform;cursor:grabbing;filter:drop-shadow(0 8px 14px #19132b24)}.page-inset.moving .block-grip{cursor:grabbing}
 .drop-line{position:absolute;left:0;right:0;height:4px;margin-top:-2px;background:#4d418d;z-index:9;pointer-events:none;border-radius:2px}
 
 body.meeting-in-view .recording-indicator{display:none}
@@ -426,3 +426,21 @@ dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-heigh
 .phone-paper .bar.tabbed .phone-format:after{content:"";width:14px;flex:none}
 .phone-paper #removePage{display:none}
 .phone-paper .bar.tabbed .phone-format :is(#textSmaller,#textLarger){min-width:38px}
+
+/* Controls use the app palette independently of the writing surface. */
+@media(prefers-color-scheme:dark){
+ .android-notes #library,.android-notes .bar{background:var(--panel);color:var(--ink)}
+ .phone-paper .bar.tabbed{--panel:#1c1e26;--ink:#e4d9cf;--accent:#c6b7d8;--muted:#bfb9b4;--border:#454451;background:var(--panel);color:var(--ink);box-shadow:0 1px var(--border)}
+ .android-notes #library .search input::placeholder{color:var(--muted);opacity:1}
+}
+#paperWarmth{padding-inline:8px}
+#dialog:has([aria-label="Paper warmth"]){margin:auto auto max(16px,env(safe-area-inset-bottom));width:min(400px,94vw)}
+#dialog:has([aria-label="Paper warmth"])::backdrop{background:#17152d18}
+#dialog input[aria-label="Paper warmth"]{width:100%;accent-color:var(--accent);margin:5px 0 0;padding:0}
+.light-labels{display:flex;justify-content:space-between}
+.light-labels button{padding:3px;font-size:13px}
+#pageArea.tinted :is(#pageFrame,.continuous-preview){isolation:isolate}
+#pageArea.tinted :is(#pageFrame,.continuous-preview)::after{
+ content:"";position:absolute;inset:0;pointer-events:none;background:var(--paper-light);
+ mix-blend-mode:darken;clip-path:var(--slice,none);z-index:3
+}

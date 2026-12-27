@@ -50,3 +50,10 @@ test('turning local AI off while the summary is written keeps the transcript and
  await s.manager.enqueue(s.journal);await s.manager.idle();
  assert.equal(s.records[RECORDINGS][id].processing.state,'complete');assert.match(Object.values(s.records.meetingText)[0].text,/Alice will send the report/);assert.equal(s.records[SUMMARY]?.[id],undefined);
 });
+test('generated notes carry a title, introduced participants and separate speaker turns',async()=>{
+ const s=setup({segments:[{text:'My name is Nina.',start:0,end:.4,speaker:'Speaker 1',speakerSuggested:true},{text:'Alice will send the report by Friday.',start:.4,end:.8,speaker:'Speaker 2',speakerSuggested:true}]});
+ await s.manager.enqueue(s.journal);await s.manager.idle();
+ const hint=s.records[SUMMARY][id].suggestions;
+ assert.ok(hint.title);assert.deepEqual(hint.participants,['Nina']);
+ assert.deepEqual(Object.values(s.records.meetingText).map(row=>row.speakerLabel),['Speaker 1','Speaker 2']);
+});

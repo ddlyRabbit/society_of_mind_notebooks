@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="eb77dcc42519167fd0a8";
+const SHELL_VERSION="f9d568d5c02388df4130";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -73,6 +73,8 @@ const SHELL_FILES=[
  "src/meeting-audio-import.js",
  "src/meeting-capture.js",
  "src/meeting-compose.js",
+ "src/meeting-details.js",
+ "src/meeting-editor.js",
  "src/meeting-header.js",
  "src/meeting-model.js",
  "src/meeting-native-audio-import.js",
@@ -105,6 +107,7 @@ const SHELL_FILES=[
  "src/pdf-byte-source.js",
  "src/pdf-export-core.js",
  "src/pdf-export-worker.js",
+ "src/phone-editor.js",
  "src/phone-gemma.js",
  "src/preset-authority.js",
  "src/primary-language.js",

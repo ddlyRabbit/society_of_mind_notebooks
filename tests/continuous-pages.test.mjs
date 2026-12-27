@@ -82,3 +82,43 @@ test('pages sit on whole screen dots, and a computer draws every one of them',as
   globalThis.Capacitor={getPlatform:()=>'android'};assert.ok(pageRatio(1280,1810,true)<2);assert.equal(pageRatio(400,566,true),2);
  }finally{globalThis.window=before;globalThis.Capacitor=shell;}
 });
+
+test('one notebook paper choice covers existing, concurrent, section and future pages, with one image asset',async()=>{
+ const {sha256}=await import('../web/src/library.js');
+ const a=new Library({name:'whole-paper-a'}),b=new Library({name:'whole-paper-b'});
+ const {id,pages}=await a.createNotebook('Field notes','ruled'),first=pages[0].id;
+ await a.addPage(id,'blank',first);
+ await a.setPageMeta(id,first,{bookmarked:true,outlineTitle:'Field tests'});
+ await b.mergeEvents(await a.events(id));
+ await b.addPage(id,'dot',first);
+ const bytes=new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1S8AAAAASUVORK5CYII=','base64'));
+ const object={kind:'image',assetHash:await sha256(bytes),assetSize:bytes.length,mime:'image/png',pixelWidth:1,pixelHeight:1,name:'Synthetic'};
+ await a.setNotebookPaper(id,'blank',paper,{object,bytes});
+ await a.createSection(id,{title:'Meeting',type:'meeting',afterPageId:first,replacePlaceholder:false},{binding:null,lockTokens:[]});
+ await a.mergeEvents(await b.events(id));
+ const doc=await a.addPage(id,'grid',first);
+ assert.equal(doc.pages.length,5);
+ assert.equal(doc.pages[0].outlineTitle,'Field tests');assert.ok(doc.pages[0].bookmarked);
+ assert.equal(doc.objects.length,5);
+ for(const pg of doc.pages){
+  assert.equal(pg.template,'blank');
+  const image=doc.objects.find(o=>o.id===pg.paper.backgroundId);
+  assert.equal(image.pageId,pg.id);assert.equal(image.assetHash,object.assetHash);
+ }
+ assert.deepEqual(await a.asset(id,object.assetHash),bytes);
+ const updated=await a.setNotebookPaper(id,'blank',{...doc.pages[0].paper,spacing:11});
+ await b.mergeEvents(await a.events(id));
+ assert.deepEqual((await b.get(id)).pages,updated.pages);
+ assert.ok(updated.pages.every(pg=>pg.paper.spacing===11&&pg.paper.backgroundId));
+ const {InkStore}=await import('../web/src/ink.js');
+ const {createEditableArchive,importEditableArchive}=await import('../web/src/editable-archive.js');
+ const opts={library:a,ink:await InkStore.open()};
+ const copy=await importEditableArchive(await createEditableArchive(updated,opts),opts);
+ const more=await a.addPage(copy.id,'dot',copy.pages[0].id);
+ assert.ok(more.pages.every(pg=>pg.template==='blank'&&pg.paper.spacing===11&&pg.paper.backgroundId));
+ assert.equal(more.objects.length,6);
+ const cleared=await a.setNotebookPaper(id,'grid',paper);
+ assert.equal(cleared.objects.length,0);
+ assert.ok(cleared.pages.every(pg=>pg.template==='grid'&&pg.paper.width===792&&!pg.paper.backgroundId));
+ a.db.close();b.db.close();
+});

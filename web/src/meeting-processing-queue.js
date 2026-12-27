@@ -1,3 +1,4 @@
+import {suggestions,retainEdits} from './meeting-details.js';
 // Detached, device-scoped post-recording processing. Job state lives in the
 // existing notebook record journal; no audio/transcripts are stored in a new
 // server or global process state. Host journals re-authorize exact account,
@@ -73,9 +74,16 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
  // that text. Each paragraph is saved as soon as it is ready.
  async function writeNotes(job,records,session,signal,writes=true){
   const id=job.recordingId,language=getLanguage(),blocks=composeBlocks(sortedRecords(records,TRANSCRIPT,id),language),saved=()=>sortedRecords(records,TRANSCRIPT_BLOCKS,id);
+  const voice=b=>b.speakerId?{speakerId:b.speakerId}:b.speakerLabel?{speakerLabel:b.speakerLabel,speakerSuggested:b.speakerSuggested}:{};
+  // Respect completed paragraphs from earlier versions, even if new speaker
+  // boundaries would split them differently on a second device.
+  const previous=saved();
+  if(previous.length&&previous.at(-1).endMs>=blocks.at(-1)?.endMs){
+   blocks.splice(0,blocks.length,...previous.map(b=>({...b,source:b.text,translate:!!b.untranslated,spoken:b.language})));
+  }
   const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&old?.schema===SUMMARY_SCHEMA)return;
   // Without the notes model the transcript is kept in the words that were heard.
-  if(!writes){for(const [index,b] of blocks.entries()){const key=chunkId(id,index);if(!records[TRANSCRIPT_BLOCKS]?.[key])await putGenerated(job,TRANSCRIPT_BLOCKS,key,{recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(b.source,6000),language:b.translate?b.spoken:language,...(b.translate?{untranslated:true}:{})});}return;}
+  if(!writes){for(const [index,b] of blocks.entries()){const key=chunkId(id,index);if(!records[TRANSCRIPT_BLOCKS]?.[key])await putGenerated(job,TRANSCRIPT_BLOCKS,key,{...voice(b),recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(b.source,6000),language:b.translate?b.spoken:language,...(b.translate?{untranslated:true}:{})});}return;}
   await withText({signal},async generate=>{
    const texts=[];
    for(const [index,b] of blocks.entries()){
@@ -84,7 +92,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
     if(existing){texts.push(existing.text);continue;}
     let text=b.source,untranslated=false;
     if(b.translate){emit(job,{stage:'Translating',completed:index,total:blocks.length});try{text=await translateText(b.source,language,generate);}catch(e){signalCheck(signal);await guard(job);untranslated=true;}}
-    await putGenerated(job,TRANSCRIPT_BLOCKS,key,{recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(text,6000),language:untranslated?b.spoken:language,...(b.translate&&!untranslated?{translatedFrom:b.spoken}:{}),...(untranslated?{untranslated:true}:{})});texts.push(text);
+    await putGenerated(job,TRANSCRIPT_BLOCKS,key,{...voice(b),recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(text,6000),language:untranslated?b.spoken:language,...(b.translate&&!untranslated?{translatedFrom:b.spoken}:{}),...(untranslated?{untranslated:true}:{})});texts.push(text);
    }
    if(old?.schema===SUMMARY_SCHEMA)return;
    emit(job,{stage:'Writing summary'});const notes=job.journal.getSummaryNoteEvidence?await job.journal.getSummaryNoteEvidence({recordingId:id}):{items:[]};await guard(job);
@@ -95,8 +103,10 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    const whole=[...other.blocks,...texts.map((text,index)=>({recordingId:id,startMs:blocks[index].startMs,text}))].map(t=>({atMs:(offset.get(t.recordingId)||0)+t.startMs,text:t.text})).sort((a,b)=>a.atMs-b.atMs);
    const summary=await summarizeText(whole,language,generate,{notes:written,progress:p=>emit(job,{stage:'Writing summary',...p})});
    // A summary the person pasted meanwhile is theirs; leave it.
-   if((await read(job))[SUMMARY]?.[id]?.pasted)return;
-   const value={recordingId:id,schema:SUMMARY_SCHEMA,language,generatedAt:Date.now(),...summary,...(session.state==='interrupted'?{partialAudio:true}:{})};
+   const live=(await read(job))[SUMMARY]?.[id];if(live?.pasted||live?.edited)return;
+   const prior=job.journal.getOtherParts? (await job.journal.getOtherParts()).summary:null;
+   const kept=retainEdits(summary,prior);
+   const value={recordingId:id,schema:SUMMARY_SCHEMA,language,generatedAt:Date.now(),...kept,suggestions:suggestions(kept,whole),...(session.state==='interrupted'?{partialAudio:true}:{})};
    if(old)await put(job,SUMMARY,id,value,old);else await putGenerated(job,SUMMARY,id,value);
   });
  }
@@ -131,9 +141,9 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      emit(job,{stage:'Transcribing locally',completed,total:chunks.length});
      if(!Array.isArray(checkpoint.pendingSegments)){
       const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
-      let part=0;const language=getLanguage(),byClip=()=>transcribeByClip(window,{language,load:loadClip,transcribe:async clip=>{await guard(job);const heard=await speech.transcribe(chosen.pack,clip,'auto');part+=(window.clips.length-part)*.3;emit(job,{stage:'Transcribing locally',completed:completed+part,total:chunks.length});return heard;}});
-      const asked=clock();let data;try{data=mixed&&window.clips.length>1?await byClip():await speech.transcribe(chosen.pack,bytes,'auto');}
-      catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto');}
+      let part=0;const language=getLanguage(),byClip=()=>transcribeByClip(window,{language,load:loadClip,transcribe:async clip=>{await guard(job);const heard=await speech.transcribe(chosen.pack,clip,'auto',{suggest:true});part+=(window.clips.length-part)*.3;emit(job,{stage:'Transcribing locally',completed:completed+part,total:chunks.length});return heard;}});
+      const asked=clock();let data;try{data=mixed&&window.clips.length>1?await byClip():await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
+      catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
       if(!mixed&&needsClipLanguages(window,data,language)){mixed=true;data=await byClip();}
       heardMs+=clock()-asked;heardOn=data.backend||heardOn;heardFor+=window.clips.reduce((n,c)=>n+(c.durationMs||0),0)/1000;
       await guard(job,true);const staged={...checkpoint,...stageWindowSegments(job.recordingId,window,data),pack:chosen.pack};await put(job,TRANSCRIPT_STATE,id,staged,checkpoint);checkpoint=staged;

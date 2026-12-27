@@ -72,7 +72,7 @@ export async function createEditableArchive(doc,{library,ink,ensurePdf=id=>libra
   }
  }
  await authorize();for(const [pageId,ids] of inkVersions){abort(signal);check(JSON.stringify(ids)===JSON.stringify(await ink.operationIds(inkDocumentId(doc),pageId)),'Ink changed during export. Please retry.');}check(before===JSON.stringify(await library.events(doc.id)),'Document changed during export. Please retry.');
- const manifest={format:'som-notebook',version:1,document:{type:doc.type,title:doc.title,pages,objects,references:refs,organization:cleanOrganization(doc.study),...(doc.type==='notebook'?{sections,...(meetingAudio.length?{meetingAudio}:{})}:{}),...(doc.course||doc.archiveCourse?{archiveCourse:cleanCourseContext(doc.course||doc.archiveCourse)}:{}),trash:[...(doc.trashed?[{scope:'document'}]:[]),...(doc.trashPages||[]).map(p=>({scope:'page',id:p.id})),...(doc.trashReferences||[]).map(r=>({scope:'reference',id:r.id}))]},entries:descriptors};
+ const manifest={format:'som-notebook',version:1,document:{type:doc.type,title:doc.title,...(doc.sharedPaper?{sharedPaper:true}:{}),pages,objects,references:refs,organization:cleanOrganization(doc.study),...(doc.type==='notebook'?{sections,...(meetingAudio.length?{meetingAudio}:{})}:{}),...(doc.course||doc.archiveCourse?{archiveCourse:cleanCourseContext(doc.course||doc.archiveCourse)}:{}),trash:[...(doc.trashed?[{scope:'document'}]:[]),...(doc.trashPages||[]).map(p=>({scope:'page',id:p.id})),...(doc.trashReferences||[]).map(r=>({scope:'reference',id:r.id}))]},entries:descriptors};
  const data=utf8.encode(JSON.stringify(manifest));check(data.length<=MAX_MANIFEST,'Archive metadata exceeds size limit');
  return packStoredZip([{name:'manifest.json',bytes:data},{name:'manifest.sha256',bytes:utf8.encode(await sha256(data))},...entries]);
 }
@@ -98,7 +98,7 @@ export async function inspectEditableArchive(file,{signal,onProgress=()=>{}}={})
  }
  check(expected.size===entries.size&&assets.size===media.size&&audioBytes.size===audioFiles.size&&Boolean(bytes)===(d.type==='pdf'));
  if(d.type==='pdf')check(pages.every((p,i)=>p.id==='pdf-'+(i+1)&&p.template==='blank'),'Invalid PDF page order');
- return {type:d.type,title:d.title,pages,objects,references,sections,meetingAudio:meetingAudio.map(e=>({...e,bytes:audioBytes.get(e.sha256)})),organization:cleanOrganization(d.organization||{}),archiveCourse:d.archiveCourse?cleanCourseContext(d.archiveCourse):null,trash,bytes,assets,pageOps};
+ return {type:d.type,title:d.title,...(d.sharedPaper===true?{sharedPaper:true}:{}),pages,objects,references,sections,meetingAudio:meetingAudio.map(e=>({...e,bytes:audioBytes.get(e.sha256)})),organization:cleanOrganization(d.organization||{}),archiveCourse:d.archiveCourse?cleanCourseContext(d.archiveCourse):null,trash,bytes,assets,pageOps};
 }
 // Older than 24 hours: never clean an active multi-tab import. A published
 // document (even if subsequently trashed) is never removed by stage recovery.

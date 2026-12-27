@@ -1,3 +1,4 @@
+import {legacySpeakerLabel,speakerIdentity} from './meeting-speakers.js';
 // Turns raw speech segments into one readable transcript in the user's language
 // and a short summary. All text generation runs in Gemma 4, on the device.
 import {languageName} from './primary-language.js';
@@ -22,9 +23,10 @@ export function composeBlocks(segments,language){
  for(const s of rows){
   const text=clean(s.text),spoken=s.languageCode||language,translate=spoken!==language||scriptShare(text,language)<.6,last=out.at(-1);
   const limit=translate?MAX_SOURCE:MAX_BLOCK,ended=last&&/[.!?।？！。؟]["'”’)]*$/u.test(last.source);
-  if(last&&last.translate===translate&&last.spoken===spoken&&s.startMs-last.endMs<4000&&(last.source.length+text.length<limit||!ended&&last.source.length<limit*1.5)){
+  if(last&&speakerIdentity(last)===speakerIdentity(s)&&last.translate===translate&&last.spoken===spoken&&s.startMs-last.endMs<4000&&(last.source.length+text.length<limit||!ended&&last.source.length<limit*1.5)){
    last.source+=' '+text;last.endMs=Math.max(last.endMs,s.endMs);
-  }else out.push({startMs:s.startMs,endMs:s.endMs,source:text,spoken,translate});
+  }else out.push({startMs:s.startMs,endMs:s.endMs,source:text,spoken,translate,
+   ...(s.speakerId?{speakerId:s.speakerId}:legacySpeakerLabel(s)?{speakerLabel:legacySpeakerLabel(s),speakerSuggested:!!s.speakerSuggested}:{})});
  }
  return out;
 }
