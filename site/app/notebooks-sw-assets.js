@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="5a5925bd3eb12784cf88";
+const SHELL_VERSION="350ab6354084b878fe37";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -126,6 +126,7 @@ const SHELL_FILES=[
  "src/storage-action-ui.js",
  "src/stored-zip.js",
  "src/study.js",
+ "src/sync-schedule.js",
  "src/sync.js",
  "src/text-blocks.js",
  "src/text-models.js",

@@ -32,6 +32,7 @@ export async function start({cert,key}){
   if(u.hostname!=='www.googleapis.com'){G.odd.push(q.method+' '+u.href);r.writeHead(404,cors).end();return;}
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
   const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
+  if(G.broken>0){G.broken--;return js(r,{error:{code:503}},503);}
   G.calls.push({id,m:q.method,p:u.pathname});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
   if(u.pathname==='/drive/v3/about')return js(r,{user:who});
   if(u.pathname==='/drive/v3/files'&&q.method==='GET'){const w=u.searchParams.get('q')||'';const tag=[...w.matchAll(/appProperties has \{ key='([^']+)' and value='([^']+)' \}/g)].map(m=>f=>f.app?.[m[1]]===m[2]),named=/name contains '([^']+)'/.exec(w)?.[1];if(tag.length&&!named)return js(r,{files:mine.filter(tag[0]).map(pub)});if(named)return js(r,{files:mine.filter(f=>f.name?.startsWith(named)||w.includes(' or ')&&tag.some(t=>t(f))).map(pub)});const p=/'([^']+)' in parents/.exec(w)?.[1];if(!p||p==='root'){G.odd.push('wide listing '+w);return js(r,{files:[]});}return js(r,{files:mine.filter(f=>f.parent===p).map(pub)});}
