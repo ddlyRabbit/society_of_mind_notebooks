@@ -51,7 +51,7 @@ function scriptLoader(doc,url,ready){
  };
 }
 export function createStandaloneGoogleDrive({provider,config,windowObj=globalThis.window,documentObj=globalThis.document,
- origin=windowObj?.location?.origin,fetcher=globalThis.fetch,now=()=>Date.now(),makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{}}={}){
+ origin=windowObj?.location?.origin,fetcher=globalThis.fetch,now=()=>Date.now(),makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{},onKeep=()=>{},onLost=()=>{}}={}){
  const cfg=validateWebGoogleConfig(config,origin);
  if(!cfg)return Object.freeze({available:false,pickerAvailable:false});
  if(!provider||typeof provider.configureGoogleSessionRuntime!=='function')throw Error('Invalid private Drive provider');
@@ -74,7 +74,8 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
  }
  const active=(mode=record?.mode??grant?.mode)=>!!grant&&grant.mode===mode&&grant.expiresAt>now();
  function assertMode(mode){if(!scopeFor(mode)||mode==='full'&&!cfg.fullAccessEnabled)throw Error('Whole-drive Google access is not verified or configured for this website. Use limited Drive.file access.');if(record&&record.mode!==mode)throw Error('Disconnect the previous Google connection before changing its access mode.');}
- const invalidate=()=>{grant=null;pendingCreation=null;if(record)record={...record,accessToken:null,expiresAt:0};};
+ const dead=new Set();
+ const invalidate=()=>{if(grant){dead.add(grant.accessToken);onLost(grant.accessToken);}grant=null;pendingCreation=null;if(record)record={...record,accessToken:null,expiresAt:0};};
  function capture(){
   if(!record?.accountId||!record?.folderId)throw errorReconnect();
   return Object.freeze({context,epoch,mode:record.mode,accountId:record.accountId,folderId:record.folderId});
@@ -148,6 +149,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
     (record&&(record.mode!==c.mode||record.accountId!==c.accountId||record.folderId!==c.folderId)))throw Error('Google account or workspace changed.');
    record={provider:'google',mode:c.mode,learnOwner:context,learnEpoch:epoch,accountId:c.accountId,
     displayName:cleanName(c.displayName),folderId:c.folderId,accessToken:grant.accessToken,expiresAt:Math.min(c.expiresAt||0,grant.expiresAt)};
+   onKeep({id:record.accountId,name:record.displayName,folder:record.folderId,token:grant.accessToken,until:grant.expiresAt});
    pendingCreation=null;
   },
   clear:async()=>{
@@ -176,6 +178,15 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
    throw err;
   }finally{connecting=false;}
  }
+ const known=v=>accountPattern.test(v?.id||'')&&idPattern.test(v?.folder||'');
+ const runs=v=>typeof v?.token==='string'&&!!v.token&&v.token.length<=8192&&!dead.has(v.token)&&v.until>now()&&v.until<=now()+3600000;
+ // With expiresAt 0 the provider asks Google whose pass it is before it uses it.
+ const hold=v=>{grant={accessToken:v.token,grantedScopes:[SCOPE],expiresAt:v.until,accountId:record.accountId,displayName:record.displayName,mode:'selected'};record={...record,accessToken:null,expiresAt:0};};
+ function resume(v){if(record||grant||auth||connecting||!known(v))throw Error('Sign in again.');record={provider:'google',mode:'selected',learnOwner:context,learnEpoch:epoch,accountId:v.id,displayName:cleanName(v.name),folderId:v.folder,accessToken:null,expiresAt:0};if(runs(v))hold(v);}
+ /** A newer pass for the same account, from another tab. */
+ const take=v=>{if(!record||record.accountId!==v?.id||active()||auth||connecting||!runs(v))return false;hold(v);return true;};
+ /** Drops a pass that Google no longer accepts, or that is someone else's. */
+ async function verify(){const g=grant;if(!g)return;try{const r=await fetcher(ABOUT,{headers:apiHeaders(g.accessToken),credentials:'omit',redirect:'error',cache:'no-store'});if(!r.ok&&r.status!==401)return;const id=r.ok?(await r.json())?.user?.permissionId:null;if(grant===g&&id!==g.accountId)invalidate();}catch{/* offline: Drive is asked again before anything is sent */}}
  const onlyGoogle=p=>{if(p!=='google'&&p!=='gdrive')throw Error('This browser adapter supports Google Drive only.');};
  async function guardCall(p,fn,options={}){
   onlyGoogle(p);const b=capture();
@@ -261,5 +272,5 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
  }
  function assertSelection(result){const p=proofs.get(result);if(!p)throw Error('Invalid Google Picker selection.');assertBinding(p);return true;}
  return Object.freeze({available:true,pickerAvailable:!!cfg.picker,fullAccessEnabled:cfg.fullAccessEnabled,prepare,connect,adapter,choosePdf,assertSelection,
-  pass:()=>active()?grant.accessToken:null,needsAuthorization:()=>!active(),disconnect:()=>adapter.disconnect('google')});
+  known,resume,take,verify,pass:()=>active()?grant.accessToken:null,needsAuthorization:()=>!active(),disconnect:()=>adapter.disconnect('google')});
 }

@@ -1,5 +1,7 @@
 /* The sign-in screen of the web app, in the app's own colours. */
 #appBody[hidden]{display:none!important}
+/* Signed in already: the app opens at once. Only a slow start shows that it is opening. */
+.door:not(.ask)>div{opacity:0;animation:door-wait .2s .8s forwards}.door:not(.ask)>div>:not(.logo,#doorMessage){display:none}@keyframes door-wait{to{opacity:1}}
 .door{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:auto;padding:24px;background:var(--bg);color:var(--ink)}
 .door>div{width:min(420px,100%);display:grid;gap:18px;justify-items:start}
 .door img.logo{width:64px;height:64px;border-radius:15px}

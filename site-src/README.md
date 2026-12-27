@@ -98,7 +98,7 @@ Download each file signed out and compare its checksum before you link it.
 1. **The app doesn't match the price yet.** Its code turns a notebook read-only once the paid time ends. The site promises that everything keeps working without sync. Change the app before payments are switched on.
 2. **Rebuild the web app from `main`** once the app branches are merged. If `app/build.mjs` stops with "look at this edit again", the app already has that change, or moved it.
 3. **Screenshots show Ubuntu 1.0.1.** The logo and the library text change in 1.0.2. Push `website-screens` with `RELEASE` set to the new version, then run `site-src/capture/films.py` for the films (`meeting-cut.sh` first for the meeting) and `site-src/media.py` for the pictures. `media.py` clears the old pictures first, so give it a full set.
-4. **Signing in again after a reload takes one tap.** Google's browser sign-in lasts about an hour and isn't stored. Doing better needs a small server.
+4. **After an hour, syncing asks for one tap.** The web app stays signed in until someone logs out (`site-src/app/gate.js`): it opens from the copies in the browser, and Google's pass, kept in `localStorage` as `som-web-account`, lasts at most an hour.
 5. **A phone's browser stops recording when the screen locks.** The page keeps the screen on and says so. Only an installed app can do better.
 
 ## Things that will catch you out
