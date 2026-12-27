@@ -51,7 +51,7 @@ function scriptLoader(doc,url,ready){
  };
 }
 export function createStandaloneGoogleDrive({provider,config,windowObj=globalThis.window,documentObj=globalThis.document,
- origin=windowObj?.location?.origin,fetcher=globalThis.fetch,now=()=>Date.now(),makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{},onKeep=()=>{},onLost=()=>{}}={}){
+ origin=windowObj?.location?.origin,fetcher=globalThis.fetch,now=()=>Date.now(),makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{},onKeep=()=>{},onLost=()=>{},renew=async()=>null,codes=()=>false,trade=async r=>r}={}){
  const cfg=validateWebGoogleConfig(config,origin);
  if(!cfg)return Object.freeze({available:false,pickerAvailable:false});
  if(!provider||typeof provider.configureGoogleSessionRuntime!=='function')throw Error('Invalid private Drive provider');
@@ -109,13 +109,13 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
    };
    auth={state,cancel:()=>finish(Error('Google authorization cancelled.')),timer:setTimeout(()=>finish(Error('Google authorization timed out. Try again.')),120000)};
    try{
-    const client=windowObj.google.accounts.oauth2.initTokenClient({
+    const coded=mode==='selected'&&codes(),client=windowObj.google.accounts.oauth2[coded?'initCodeClient':'initTokenClient']({...(coded?{ux_mode:'popup',...(hint()?{login_hint:hint()}:{select_account:true})}:{}),
      client_id:cfg.clientId,scope,include_granted_scopes:false,state,
      callback:async response=>{
       if(auth?.state!==state||e!==epoch||started)return;
       started=true;
       try{
-       const candidate=checkGrant(response,state,now(),mode),identity=await identifyToken(candidate.accessToken,controller.signal);
+       const candidate=checkGrant(coded?await trade(response,state):response,state,now(),mode),identity=await identifyToken(candidate.accessToken,controller.signal);
        if(auth?.state!==state||e!==epoch)throw Error('Google connection changed during authorization.');
        if(record&&record.accountId!==identity.accountId)throw Error('Different Google account. Disconnect the previous account before switching.');
        grant={...candidate,...identity,mode};pendingCreation=null;finish(null,grant);
@@ -125,7 +125,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
     });
     // The caller is an explicit button action and GIS has been preloaded.
     // Never try prompt=none/background renewal or persistent refresh credentials.
-    const known=hint();client.requestAccessToken({prompt:mode==='full'?'select_account consent':known?'':'select_account',...(known?{login_hint:known}:{}),scope,include_granted_scopes:false,state});
+    const known=hint();if(coded)client.requestCode();else client.requestAccessToken({prompt:mode==='full'?'select_account consent':known?'':'select_account',...(known?{login_hint:known}:{}),scope,include_granted_scopes:false,state});
    }catch{finish(Error('Google sign-in could not open. Try again.'));}
   });
  }
@@ -135,6 +135,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
    const mode=Array.isArray(scopes)&&scopes.length===1?(scopes[0]===SCOPE?'selected':scopes[0]===FULL_SCOPE?'full':null):null;
    assertMode(mode);
    if(force||grant&&grant.mode!==mode)invalidate();
+   if(!active(mode)&&!interactive&&mode==='selected'&&record){const v=await renew();if(v&&record?.accountId===v.id&&!active(mode)&&runs(v))hold(v);}
    if(!active(mode)){
     if(!interactive)throw errorReconnect();
     await requestInteractive(mode);

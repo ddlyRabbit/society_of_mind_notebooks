@@ -2,23 +2,24 @@
 // is opened, until Google has signed someone in with access to this app's own
 // Drive files. That sign-in is kept in this browser until they sign out, so a
 // reload or a later visit opens the app at once. The pass Google gives with it
-// lasts at most an hour: after that the app still opens, from the copies saved
-// here, and one tap carries on syncing.
+// lasts at most an hour. Our server renews it (functions/api/pass.js), and where
+// it can't, the app still opens from the copies saved here and one tap carries
+// on syncing.
 //
 // This is a door in the browser. The notes themselves are guarded by Google
 // Drive and by the browser's own storage.
 import * as provider from './cloud.js';
-import {createStandaloneGoogleDrive} from './web-google-drive.js';
+import {createStandaloneGoogleDrive,checkGrant} from './web-google-drive.js';
 import {webCloudConfig,TERMS,PRIVACY} from './web-cloud-config.js';
 
-// Who is signed in: {email,name,id,folder,token,until}. Signing out removes all of it.
+// Who is signed in: {email,name,id,folder,token,until,renews}. Signing out removes all of it.
 const HINT='som-web-account';
 const $=id=>document.getElementById(id);
 const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 const remembered=()=>{try{const v=JSON.parse(localStorage.getItem(HINT)||'null');return typeof v?.email==='string'&&typeof v?.name==='string'?v:null;}catch{return null;}};
 const save=v=>{try{localStorage.setItem(HINT,JSON.stringify(v));}catch{/* then the next visit asks */}};
 /** Forgets the sign-in, unless another tab has signed in someone else since. */
-const forget=id=>{const v=remembered();if(id&&v?.id&&v.id!==id)return;try{localStorage.removeItem(HINT);}catch{}};
+const forget=id=>{const v=remembered();if(id&&v?.id&&v.id!==id)return false;try{localStorage.removeItem(HINT);}catch{}return true;};
 const LEAVING=location.hash==='#withdraw';
 const nativeOpen=IDBFactory.prototype.open,nativeDelete=IDBFactory.prototype.deleteDatabase;
 
@@ -34,18 +35,46 @@ async function separateStores(accountId){
 
 // stored: the account this page is open for is the one this browser remembers.
 let identity=null,fresh=false,stored=false,folderGone=false,entering=false,started=false;
+// ---- Renewing the pass. Our server can, with a key that only it can open and that
+// this browser keeps for it in a cookie. One tab asks; the others find the answer.
+const PASS='/api/pass',LEFT='som-web-leftover',HEAD={'x-requested-with':'XmlHttpRequest','content-type':'application/json'};
+let serverOn=false,gotKey=null,renewing=null,rest=0;
+const server=body=>fetch(PASS,{method:'POST',credentials:'same-origin',cache:'no-store',headers:HEAD,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)}),inTurn=fn=>navigator.locks?navigator.locks.request('som-web-pass',fn):fn();
+const askServer=()=>fetch(PASS,{cache:'no-store',signal:AbortSignal.timeout(4000)}).then(r=>r.ok?r.json():{}).then(v=>{serverOn=v?.on===true;},()=>{});
+async function trade(response,state){
+ if(response?.error||response?.state!==state||typeof response?.code!=='string')throw Error('Google sign-in didn’t work. Try again.');
+ return inTurn(async()=>{const r=await server({code:response.code}).catch(()=>null);if(!r?.ok){serverOn=false;throw Error('Google sign-in didn’t work. Try again.');}const v=await r.json();gotKey=v.renews===true;return {...v,state};});
+}
+const renewed=()=>renewing??=(async()=>{
+ const v=remembered();if(LEAVING||!v?.id||!v.renews)return null;
+ return inTurn(async()=>{
+  const now=remembered();if(now?.id!==v.id)return null;if(now.token&&now.until>Date.now()+60000)return now;if(!now.renews||Date.now()<rest||!navigator.onLine)return null;
+  try{
+   const r=await server({account:v.id});if([401,409].includes(r.status)){save({...remembered(),renews:false});return null;}if(!r.ok)throw 0;
+   const g=checkGrant({...await r.json(),state:'-'},'-'),at=remembered();if(at?.id!==v.id)return null;const next={...at,token:g.accessToken,until:g.expiresAt};save(next);return next;
+  }catch{rest=Date.now()+30000;return null;}
+ });
+})().catch(()=>null).finally(()=>{renewing=null;});
+const passNow=async()=>{if(!drive.pass()){const v=await renewed();if(v)drive.take(v);}return drive.pass();};
+/** Signing out takes the key away too; offline, that waits for the next visit. */
+async function dropKey(){
+ try{localStorage.setItem(LEFT,'1');}catch{}
+ const gone=inTurn(async()=>{const r=await fetch(PASS,{method:'DELETE',credentials:'same-origin',headers:HEAD,keepalive:true,signal:AbortSignal.timeout(4000)});if(r.ok)try{localStorage.removeItem(LEFT);}catch{}}).catch(()=>{});
+ await Promise.race([gone,new Promise(r=>setTimeout(r,5000))]);
+}
+const leftOver=()=>{try{return localStorage.getItem(LEFT)==='1';}catch{return false;}};
 function keep({id,name,folder,token,until}){
  const v=remembered();if(LEAVING||stored&&v?.id!==id)return;
- save({email:identity?.email||(v?.id===id?v.email:''),name,id,folder:folderGone?null:folder,token,until});stored=remembered()?.id===id;
+ save({email:identity?.email||(v?.id===id?v.email:''),name,id,folder:folderGone?null:folder,token,until,renews:gotKey??(v?.id===id&&v.renews===true)});gotKey=null;stored=remembered()?.id===id;
 }
 const drive=createStandaloneGoogleDrive({provider,config:webCloudConfig.google,
- hint:()=>fresh?null:remembered()?.email||null,onIdentity:u=>{identity=u;},onKeep:keep,
+ hint:()=>fresh?null:remembered()?.email||null,onIdentity:u=>{identity=u;},onKeep:keep,renew:renewed,codes:()=>serverOn&&!LEAVING,trade,
  onLost:token=>{const v=remembered();if(v?.token===token)save({...v,token:null,until:0});}});
 const door=$('door'),message=$('doorMessage'),go=$('doorGo'),other=$('doorOther');
 const say=(text,bad=false)=>{message.textContent=text;message.classList.toggle('bad',bad);};
 /** Until this is called the page only waits, so that someone who is signed in never sees a sign-in screen. */
 const showDoor=()=>door.classList.add('ask');
-async function signOut(id){await drive.adapter.disconnect('google');forget(id);location.reload();return new Promise(()=>{});}
+async function signOut(id){await drive.adapter.disconnect('google');if(forget(id))await dropKey();location.reload();return new Promise(()=>{});}
 
 async function signIn(){
  try{return await drive.connect({});}
@@ -70,17 +99,17 @@ async function agree(key){
 // Taking the yes back, from the link in the privacy policy: the same sign-in,
 // then every record of it goes, here and in Drive. Notes stay where they are.
 async function takeBack(key){
- if(!drive.pass())throw Error('Sign in again first.');
+ if(!await passNow())throw Error('Sign in again first.');
  await provider.deleteAgreement('google');const all=yeses();delete all[key];saveYeses(all);
 }
 async function withdraw(id){
- say('Removing your consent…');await takeBack(await separateStores(id));await drive.adapter.disconnect('google');forget(id);
+ say('Removing your consent…');await takeBack(await separateStores(id));await drive.adapter.disconnect('google');if(forget(id))await dropKey();
  go.hidden=other.hidden=true;say('Done. Your consent is withdrawn and you’re signed out. Your files stay in your own Drive.');
 }
 // A PDF from a pasted link. Our server fetches it, and first asks Google whether
 // this sign-in is real. Nothing is kept there.
 async function fetchLink(url,signal){
- const pass=drive.pass();if(!pass)throw Error('Sign in again, then press Import.');
+ const pass=await passNow();if(!pass)throw Error('Sign in again, then press Import.');
  let r;try{r=await fetch('/api/link',{method:'POST',credentials:'omit',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({url,pass}),signal});}catch(e){if(signal?.aborted)throw e;throw Error(navigator.onLine?'That didn’t work. Try again.':'You’re offline.');}
  if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'That didn’t work. Try again.');return r;
 }
@@ -118,8 +147,8 @@ async function comeBack(v){
 }
 /** The remembered sign-in, if the app can open with it now. A new version of the terms needs Drive first. */
 async function signedIn(){
- const v=remembered();if(LEAVING||!v||!drive.known(v))return null;
- const key=await keyOf(v.id);return !missing(key).length||v.token&&v.until>Date.now()||!navigator.onLine&&Object.keys(DOCS).every(doc=>yeses()[key]?.[doc])?v:null;
+ let v=remembered();if(LEAVING||!v||!drive.known(v))return null;
+ const key=await keyOf(v.id);if(missing(key).length&&v.renews&&!(v.until>Date.now()))v=await renewed()||v;return !missing(key).length||v.token&&v.until>Date.now()||!navigator.onLine&&Object.keys(DOCS).every(doc=>yeses()[key]?.[doc])?v:null;
 }
 
 // After an hour Google's pass runs out. Writing goes on and is saved in this
@@ -134,8 +163,9 @@ function watchSignIn(id){
  const look=()=>{
   if(closing)return;if(stored&&remembered()?.id!==id){closing=true;close();return;}
   if(drive.needsAuthorization()&&drive.take(remembered()))carryOn();
-  const need=drive.needsAuthorization()&&navigator.onLine;if(need)void drive.prepare().catch(()=>{});bar.hidden=!need;
+  if(drive.needsAuthorization()&&navigator.onLine&&remembered()?.renews&&Date.now()>=rest)void renewed().then(v=>{if(v&&drive.take(v))carryOn();show();});else show();
  };
+ const show=()=>{const need=drive.needsAuthorization()&&navigator.onLine;if(need&&bar.hidden){void drive.prepare().catch(()=>{});void askServer();}bar.hidden=!need;};
  look();setInterval(look,5000);for(const [on,name] of [[document,'visibilitychange'],[window,'storage'],[window,'pageshow'],[window,'online'],[window,'offline']])on.addEventListener(name,look);
  b.onclick=async()=>{b.disabled=true;try{await drive.prepare();await signIn();carryOn();}catch(e){const m=String(e?.message||'That did not work. Try again.');bar.firstChild.textContent=/^Different Google account/.test(m)?'That’s another Google account. Log out first to switch.':m;}b.disabled=false;look();};
 }
@@ -149,7 +179,7 @@ else{
  else{
   if(LEAVING)$('doorTitle').textContent='Withdraw your consent';$('doorGoText').textContent=known?'Continue as '+known.name:'Continue with Google';other.hidden=!known;
   go.disabled=other.disabled=true;say(navigator.onLine?'':'You’re offline.');
-  const ready=()=>drive.prepare().then(()=>{if(entering)return;go.disabled=other.disabled=false;say('');},e=>say(navigator.onLine?e.message:'You’re offline.',true));
+  const ready=()=>Promise.all([drive.prepare(),askServer(),leftOver()&&!known?dropKey():null]).then(()=>{if(entering)return;go.disabled=other.disabled=false;say('');},e=>say(navigator.onLine?e.message:'You’re offline.',true));
   void ready();window.addEventListener('online',()=>{if(!entering)void ready();});
   // Signed in from another tab meanwhile.
   window.addEventListener('storage',async()=>{const v=await signedIn();if(!entering&&v&&!missing(await keyOf(v.id)).length)location.reload();});
