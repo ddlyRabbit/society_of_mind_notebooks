@@ -7,8 +7,8 @@ tried on an emulator by tests/android-journey.cjs.
 import functools,http.server,os,subprocess,sys,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from ui_flow import new_notebook,page_ready,open_library
-PARTS=['switch','mobile','offline','cut','stuck','small','slow','browser']
+from ui_flow import returning,new_notebook,page_ready,open_library
+PARTS=['card','switch','mobile','offline','cut','stuck','small','slow','browser']
 if len(sys.argv)<2:
     # Each part is a phone of its own, so they run side by side.
     runs=[(n,subprocess.Popen([sys.executable,__file__,n],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)) for n in PARTS]
@@ -65,6 +65,62 @@ with sync_playwright() as p:
     says=lambda page,text,ms=8000:page.locator('#localAIPanel',has_text=text).wait_for(state='attached',timeout=ms)
     calls=lambda page:[c for c in page.evaluate("()=>JSON.parse(localStorage.getItem('calls')||'[]')") if c!='speech status']
     disk=lambda page:page.evaluate("()=>['speech','gemma'].filter(k=>localStorage.getItem('disk.'+k)==='1')")
+    if PART=='card':
+        # A synced meeting, opened with the same Android services as the setup tests.
+        ctx=returning(browser.new_context(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,service_workers='block'))
+        page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        page.add_init_script(PHONE+"""
+          localStorage.setItem('disk.gemma','1');localStorage.setItem('disk.speech','1');localStorage.setItem('som.localAI.v1','on');
+          Capacitor.Plugins.WorkspaceNative.takeIncomingShare=async()=>({});
+          Capacitor.Plugins.MeetingNative={
+            start:async()=>{await new Promise(r=>window.allowMic=r);window.started=performance.now()},
+            status:async()=>({state:'recording',startedAt:Date.now()-84000,elapsedMs:84000+Math.round(performance.now()-started),chunks:[]}),
+            invalidate:async()=>({})
+          };
+        """)
+        page.goto(base);page.wait_for_function("!!document.querySelector('#newNotebook')?.onclick")
+        page.evaluate("""async()=>{
+          const {Library}=await import('./src/library.js'),l=await new Library().open(),a={binding:null,lockTokens:[]};
+          const d=await l.createNotebook('Review','blank'),pageId=d.pages[0].id;
+          const doc=await l.createSection(d.id,{title:'Meeting · Sunday, December 27, 2026 at 2:45 PM',type:'meeting',afterPageId:pageId,replacePlaceholder:false},a);
+          const sec=doc.sections.find(s=>s.type==='meeting'),recordingId='session1';
+          const put=(k,key,v)=>l.putSectionRecord(d.id,sec.id,k,key,v,a);
+          await put('blockLayout','position',{pageId,y:0});
+          await put('meetingInfo','header',{title:'Locomotion review',participants:'Mira and Sam'});
+          await put('meetingSessions',recordingId,{recordingId,state:'stopped',startedAt:Date.now(),elapsedMs:15000,processing:{state:'complete'}});
+          await put('meetingChunks','session1-0',{recordingId,index:0,startMs:0,durationMs:15000,mime:'audio/mp4',size:40000,sha256:'a'.repeat(64)});
+          await put('meetingText','part',{recordingId,text:'Try gravel on Friday.',startMs:1200});
+          await put('meetingSummary',recordingId,{recordingId,schema:3,generatedAt:Date.now(),keyPoints:[{text:'Stable gait.'}],actions:[{text:'Repeat on gravel.'}],questions:[{text:'What about rain?'}]});
+        }""")
+        page.reload();page_ready(page);open_library(page)
+        page.locator('#documents .document',has_text='Review').first.click()
+        sheet=page.locator('.meeting-sheet').first
+        sheet.locator('.meeting-part[data-part=questions]').wait_for()
+        assert sheet.get_by_role('textbox',name='Title').input_value()=='Locomotion review'
+        for w,h in [(390,844),(870,1392),(1392,870),(320,700)]:
+            page.set_viewport_size({'width':w,'height':h})
+            page.wait_for_function("""stacked=>{
+              const y=part=>document.querySelector('.meeting-part[data-part='+part+']').getBoundingClientRect().top;
+              return (y('actions')<y('questions'))===stacked
+            }""",arg=w<500)
+            assert sheet.evaluate("""s=>[s,...s.querySelectorAll('div,summary,header')].every(e=>e.scrollWidth<=e.clientWidth+2)"""),w
+            assert sheet.get_by_role('button',name='Play',exact=True).is_visible()
+            assert sheet.get_by_role('button',name='Delete audio').is_visible()
+            shot(page,'meeting-'+str(w))
+        sheet.locator('.meeting-detail').last.locator('summary span').click()
+        sheet.locator('.meeting-transcript',has_text='Try gravel').wait_for()
+        sheet.get_by_role('button',name='● Resume').click()
+        page.wait_for_function("!!window.allowMic")
+        dock=page.locator('#recordingIndicator')
+        assert dock.is_hidden()
+        page.evaluate('allowMic()');dock.wait_for()
+        timer=sheet.locator('.meeting-timer');timer.wait_for()
+        page.wait_for_function("prev=>document.querySelector('.meeting-timer')?.textContent!==prev",arg=timer.inner_text())
+        assert dock.is_visible() and timer.is_visible()
+        assert sheet.get_by_role('button',name='Pause').bounding_box()['y']==sheet.get_by_role('button',name='Stop').bounding_box()['y']
+        assert page.locator('#pageArea').evaluate("e=>e.getBoundingClientRect().bottom<=document.querySelector('#recordingIndicator').getBoundingClientRect().top")
+        assert not errors,errors
+        ctx.close()
     if PART=='switch':
         # 1. Transcription comes by itself; Gemma waits for a tap.
         page=phone();says(page,'Transcription is ready');assert calls(page)==['speech download'],calls(page)

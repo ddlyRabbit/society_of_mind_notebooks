@@ -18,9 +18,7 @@
 @media(max-width:720px){.meeting-field{grid-template-columns:minmax(0,1fr);gap:0}}
 .meeting-player{display:flex;align-items:center;gap:12px;flex:1 1 320px;min-width:0}.meeting-recording.playing>button:first-of-type{display:none}.meeting-play{width:44px;min-height:40px;padding:0;flex:none;line-height:1}.meeting-player input[type=range]{flex:1;min-width:80px;height:24px;margin:0;accent-color:var(--btn);cursor:pointer}.meeting-player-time{font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted);white-space:nowrap}
 
-/* The meeting card: web and computers (the switch is "card" in meeting-section.js). Everything
-   below stays under .meeting-card, so the phone and tablet apps keep the plain block above.
-   Its colours are mixed from the theme's own, so they follow whatever theme surrounds it. */
+/* Shared meeting card. Its container follows the notebook page, including zoom and drawer changes. */
 .meeting-card{--tint:var(--soft);--tint2:color-mix(in srgb,var(--accent) 13%,var(--soft));--edge:color-mix(in srgb,var(--accent) 24%,var(--soft));--warm:color-mix(in srgb,#e39a5f 17%,var(--panel));--warm-edge:color-mix(in srgb,#e39a5f 42%,var(--panel));--warm-ink:color-mix(in srgb,#a4501c 72%,var(--ink));--live:#b3261e;--live-tint:color-mix(in srgb,var(--live) 8%,var(--panel));--live-edge:color-mix(in srgb,var(--live) 30%,var(--panel));container:meeting/inline-size;padding:14px 6.2% 18px;border:0}
 .meeting-sheet{border:1px solid var(--edge);border-radius:20px;background:var(--bg);box-shadow:0 1px 2px #2622350f,0 10px 28px #26223514;overflow:hidden;overflow:clip}
 .meeting-head{padding:16px 22px 14px;background:linear-gradient(105deg,var(--tint2),var(--tint) 45%,var(--warm));border-bottom:1px solid var(--edge)}
@@ -61,3 +59,59 @@
 .meeting-card .meeting-body{padding:12px 14px 10px}.meeting-card .meeting-body button{padding-inline:13px}.meeting-card .meeting-when{font-size:13.5px}.meeting-card .meeting-bar{gap:7px}.meeting-card .meeting-bar[data-state]{padding:9px 9px 9px 13px}.meeting-card .meeting-timer{font-size:19px}.meeting-parts{grid-template-columns:minmax(0,1fr)}.meeting-part{padding:11px 13px 12px}.meeting-sheet>button{margin:12px 14px 0}}
 /* On a page the paper stays light in every theme. Anywhere else the dark theme needs lighter signal colours. */
 @media(prefers-color-scheme:dark){.meeting-card:not(.page-inset *){--live:#ff9d94;--warm-ink:color-mix(in srgb,#ffb27a 74%,var(--ink))}}
+
+/* Android follows the available paper width, even with the library beside it. */
+.android-notes .meeting-card{padding-block:10px}
+.android-notes .meeting-head{padding-block:12px}
+.android-notes .meeting-card .meeting-fields{margin-top:8px;gap:6px}
+.android-notes .meeting-card .meeting-body{grid-template-columns:minmax(0,1fr);gap:8px;padding-block:10px}
+.android-notes .meeting-card .meeting-body button{min-height:44px}
+.android-notes .meeting-card .meeting-body .meeting-time{min-height:36px}
+.android-notes .meeting-card .meeting-detail>summary{padding:4px 0;gap:8px}
+.android-notes .meeting-card .meeting-detail+.meeting-detail{margin-top:0}
+.android-notes .meeting-card :is(.meeting-step,.meeting-notice,.meeting-status){overflow-wrap:anywhere}
+.android-notes .meeting-card .meeting-recording{padding:6px;gap:6px}
+.android-notes .meeting-listen::before{content:"";display:inline-block;border-block:6px solid transparent;border-left:9px solid currentColor;margin-right:7px}
+.android-notes .meeting-card .meeting-recording>.meeting-delete{width:44px;padding:0;display:grid;place-items:center}
+.android-notes .meeting-delete svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+@container meeting (min-width:500px){
+ .android-notes .meeting-card .meeting-field{grid-template-columns:94px minmax(0,1fr);gap:10px}
+ .android-notes .meeting-parts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container meeting (max-width:499.99px){
+ .android-notes .meeting-sheet{border-radius:16px}
+ .android-notes .meeting-head{padding:10px}
+ .android-notes .meeting-card .meeting-title{padding-inline:22px;gap:8px;font-size:14px}
+ .android-notes .meeting-mark{width:29px;height:29px;border-radius:9px;padding:5px}
+ /* Each pad already has a placeholder and an accessible name. */
+ .android-notes .meeting-field>span{display:none}
+ .android-notes .meeting-card .meeting-pad input{font-size:16px;padding-left:11px}
+ .android-notes .meeting-card .meeting-field:first-child input{font-size:18px}
+ .android-notes .meeting-card .meeting-body{padding:9px 10px 4px;gap:7px;line-height:1.45}
+ .android-notes .meeting-card .meeting-body button{padding-inline:12px;font-size:14px}
+ .android-notes .meeting-card .meeting-bar[data-state]{padding:5px 6px 5px 10px;gap:5px;font-size:13px}
+ .android-notes .meeting-card .meeting-timer{margin-left:0;font-size:16px}
+ .android-notes .meeting-card .meeting-bar[data-state]>button{padding-inline:10px}
+ .android-notes .meeting-card .meeting-when{flex:1 1 110px;font-size:13px;line-height:1.35}
+ .android-notes .meeting-card .meeting-player{gap:6px}
+ .android-notes .meeting-player input[type=range]{min-width:30px}
+ .android-notes .meeting-card .meeting-player-time{font-size:13px}
+ .android-notes .meeting-card .meeting-progress:not([hidden]){gap:8px;padding:9px 10px}
+ .android-notes .meeting-card .meeting-detail>summary{font-size:16px}
+ .android-notes .meeting-card .meeting-body .meeting-tool{font-size:13px;padding-inline:10px!important}
+ .android-notes .meeting-parts{gap:6px}
+ .android-notes .meeting-part{padding:9px 11px}
+ .android-notes .meeting-part h4{margin-bottom:3px}
+ .android-notes .meeting-card .meeting-line{gap:8px}
+}
+/* Keep the two controls together on small phones, including hour-long recordings. */
+@container meeting (max-width:355px){
+ .android-notes .meeting-card .meeting-bar[data-state]:has(>button:nth-of-type(2)){
+  display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 6px
+ }
+ .android-notes .meeting-bar[data-state]>:is(.meeting-live,.meeting-timer){grid-column:1}
+ .android-notes .meeting-bar[data-state]>button{grid-row:1/3}
+ .android-notes .meeting-bar[data-state]>button:first-of-type{grid-column:2}
+ .android-notes .meeting-bar[data-state]>button:nth-of-type(2){grid-column:3}
+ .android-notes .meeting-bar[data-state]>:is(.meeting-status,.meeting-progress){grid-column:1/-1}
+}

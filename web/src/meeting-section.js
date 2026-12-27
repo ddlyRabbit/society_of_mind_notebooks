@@ -27,9 +27,8 @@ function askPerson(title,parts,choices){return new Promise(done=>{
  const d=el('dialog',null,'ask-dialog'),row=el('div',null,'ask-actions');let answer=null;for(const [label,value,primary] of choices)row.append(button(label,()=>{answer=value();d.close();},{primary}));
  d.append(el('h2',title),...parts,row);d.addEventListener('close',()=>{d.remove();done(answer);});document.body.append(d);d.showModal();});}
 const plainMic=e=>({NotAllowedError:'Allow the microphone for Notebooks, then try again.',NotFoundError:'No microphone found.',NotReadableError:'Another app is using the microphone.'})[e?.name]||String(e?.message||e);
-// The one switch for the look of a meeting: a rounded card on the web and on computers.
-// The phone and tablet apps keep the plain block until they get a card of their own.
-const card=!['android','ios'].includes(globalThis.Capacitor?.getPlatform?.());
+// The web, desktop and Android use the same card and recording controls.
+const card=globalThis.Capacitor?.getPlatform?.()!=='ios';
 /** Three rising bars, the mark of a meeting card. */
 function badge(){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('class','meeting-mark');s.setAttribute('aria-hidden','true');const p=document.createElementNS(s.namespaceURI,'path');p.setAttribute('d','M5 10v4M9.7 6.5v11M14.3 9v6M19 7.5v9');s.append(p);return s;}
 const activeState=s=>['starting','recording','paused'].includes(s);
@@ -303,7 +302,9 @@ export async function mount(root,ctx){
   const row=el('div',null,'meeting-recording'),parts=finished(),audio=parts.filter(hasAudio);if(!parts.length)return row;
   const when=el('span',new Date(parts[0].startedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' · '+fmt(parts.reduce((n,s)=>n+(s.elapsedMs||0),0)),'muted meeting-when');if(!card||!audio.length)row.append(when);
   if(audio.length){
-   row.append(button('▶ Play',()=>void play(row).catch(report)));if(card)row.append(when);
+   const android=document.body.classList.contains('android-notes');
+   const listen=button(android?'Play':'▶ Play',()=>void play(row).catch(report));
+   listen.classList.add('meeting-listen');row.append(listen);if(card)row.append(when);
    // Existing local-only sessions need explicit consent before uploading sound.
    const local=audio.filter(s=>!s.syncAudio&&s.deviceKey===installation&&!s.audioWorkspaceId);
    if(local.length&&ctx.canWrite()&&!ctx.embedded&&authority.binding?.provider==='google')
@@ -314,7 +315,17 @@ export async function mount(root,ctx){
       await save(RECORDINGS,s.id,{...session,syncAudio:true});await syncAudio(s.id);
      }
     }),{disabled:busy}));
-   if(ctx.canWrite()&&ctx.embedded!==true)row.append(button('Delete audio',()=>{if(globalThis.confirm('Delete the audio for good?'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy}));
+   if(ctx.canWrite()&&ctx.embedded!==true){
+    const remove=button('Delete audio',()=>{if(globalThis.confirm('Delete the audio for good?'))void act(async()=>{for(const s of audio)await eraseAudio(s.id);});},{disabled:busy});
+    if(android){
+     remove.classList.add('meeting-delete');remove.title=remove.textContent;remove.setAttribute('aria-label',remove.title);
+     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(icon.namespaceURI,'path');
+     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+     path.setAttribute('d','M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7');
+     icon.append(path);remove.replaceChildren(icon);
+    }
+    row.append(remove);
+   }
    const retry=audio.filter(s=>!isMeetingProcessing(scope,s.id)&&(!s.processing||s.processing.state==='failed'||s.processing.state==='complete'&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length||s.state==='interrupted'&&s.processing.state!=='complete'&&!s.processing.partialAccepted));
    // A meeting recorded on a phone that cannot summarise: this device can, from the same transcript.
    const last=audio.at(-1);if(!retry.length&&last&&writes()&&last.processing?.state==='complete'&&!get(SUMMARY,last.id)&&sortedRecords(records,TRANSCRIPT_BLOCKS,last.id).length&&!isMeetingProcessing(scope,last.id))retry.push(last);
