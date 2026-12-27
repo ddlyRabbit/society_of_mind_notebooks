@@ -32,6 +32,8 @@ def waived(expect,**extra):
     r=run(['python',script],env={**env,'ANDROID_QA_ADMISSION_JSON':'','VERSION_NAME':'1.0.0','VERSION_CODE':'2',**extra})
     assert (r.returncode==0)==expect,(r.stdout,r.stderr);assert not expect or 'No physical device tested this version' in r.stdout and 'PASS' not in r.stdout
 waived(True)
+# A named commit has to be the one that is checked out, whatever main has moved on to.
+waived(True,RELEASE_COMMIT=head,GITHUB_SHA='0'*40);waived(False,RELEASE_COMMIT='0'*40)
 for extra in [{'VERSION_NAME':'1.0.1'},{'VERSION_NAME':'1.0.2'},{'VERSION_CODE':'3'},{'GITHUB_SHA':'0'*40},{'RELEASE_CERT':''},{'NATIVE_MEETING':'false'}]:waived(False,**extra)
 verify(review,False,ANDROID_QA_ADMISSION_JSON='')
 verify(review,False,ANDROID_QA_ADMISSION_JSON='{"schema":0,"schema":1}')

@@ -46,7 +46,10 @@ for any tests. I will test all 3 after release, anyway I am the only user right 
 workflow then needs no `ANDROID_QA_ADMISSION_JSON`, says in its log that no physical
 device tested the app, and keeps every other check: `main` only, the exact checkout, the
 signer, the unit tests and lint, the native parts, the signed install on an emulator and
-the comparison of the published files. It covers no later version. What follows is the
+the comparison of the published files. It covers no later version.
+
+The workflow can name an earlier commit of `main` (input `commit`), so that what was
+tested is what is released even when `main` has moved on. What follows is the
 short run the owner had chosen first; it still works for another version code.
 
 The owner chose one short run on a real phone in place of the four hours, for this

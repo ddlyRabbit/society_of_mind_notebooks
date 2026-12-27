@@ -43,6 +43,10 @@ def short_phone_run(reviewed,seconds):
         and type(run['memoryGB']) is int and run['memoryGB']>=12 and type(run['testApkSha256']) is str and bool(HEX64.fullmatch(run['testApkSha256']))
         and type(run['passed']) is list and len(run['passed'])==len(PHONE_STEPS) and set(run['passed'])==PHONE_STEPS and seconds>=300)
 
+def release_commit(env):
+    """The commit being released: the newest of main, or an earlier one of main that was named and tested."""
+    return env.get('RELEASE_COMMIT') or env['GITHUB_SHA']
+
 def device_run_waived(env):
     """True only for the version the owner named, built from the exact checkout with the reviewed parts."""
     if env['VERSION_NAME']!=SHORT_RUN_VERSION or not WAIVER.is_file(): return False
@@ -50,7 +54,7 @@ def device_run_waived(env):
     require(waiver.get('schema')==1 and waiver.get('versionName')==SHORT_RUN_VERSION and waiver.get('waivedBy')=='repository owner' and waiver.get('deviceRun')=='none','The device waiver is not the one the owner gave')
     if waiver.get('versionCode')!=int(env['VERSION_CODE']): return False
     head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-    require(HEX40.fullmatch(head) and env['GITHUB_SHA']==head,'The waiver does not match the exact checkout')
+    require(HEX40.fullmatch(head) and release_commit(env)==head,'The waiver does not match the exact checkout')
     require(bool(HEX64.fullmatch(env['RELEASE_CERT'].lower())),'Release signer is not set')
     require(env['NATIVE_MEETING']=='true','The waiver is for the version with meetings')
     approved_model_url()
@@ -66,7 +70,7 @@ def verify():
     head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
     tree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip()
     require(reviewed.get('schema')==1 and reviewed.get('repo')=='ddlyRabbit/society_of_mind_notebooks' and reviewed.get('channel')=='android-direct','Wrong release admission scope')
-    require(HEX40.fullmatch(head) and HEX40.fullmatch(tree) and env['GITHUB_SHA']==head and reviewed.get('commit')==head and reviewed.get('tree')==tree,'Admission does not match exact checkout')
+    require(HEX40.fullmatch(head) and HEX40.fullmatch(tree) and release_commit(env)==head and reviewed.get('commit')==head and reviewed.get('tree')==tree,'Admission does not match exact checkout')
     require(reviewed.get('versionName')==env['VERSION_NAME'] and type(reviewed.get('versionCode')) is int and reviewed['versionCode']==int(env['VERSION_CODE']),'Admission version mismatch')
     require(HEX64.fullmatch(env['RELEASE_CERT'].lower()) and reviewed.get('signerSha256')==env['RELEASE_CERT'].lower(),'Admission signer mismatch')
     seconds=reviewed.get('activeQaSeconds')
