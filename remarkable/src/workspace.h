@@ -32,7 +32,7 @@ public:
  Q_INVOKABLE void open(const QString &id);
  Q_INVOKABLE void rename(const QString &title);
  Q_INVOKABLE void grow(const QString &lastId);
- Q_INVOKABLE void changePaper(const QString &page,const QString &paper);
+ Q_INVOKABLE void changePaper(const QString &page,const QString &style,double spacing=0,const QString &color=QString());
  Q_INVOKABLE QVariantList strokes(const QString &page);
  Q_INVOKABLE bool addStroke(const QString &page,const QVariantMap &stroke);
  Q_INVOKABLE bool erase(const QString &page,const QStringList &ids);

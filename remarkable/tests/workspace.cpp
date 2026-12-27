@@ -24,9 +24,16 @@ int main(int argc,char **argv){
   w.grow(page);if(w.pages().size()!=2)return 5;
   second=w.pages()[1].toMap()["id"].toString();if(w.pages()[1].toMap()["template"]!="ruled")return 6;
   w.grow(page);if(w.pages().size()!=2)return 7;
-  w.changePaper(second,"grid");w.rename("My notebook");
+  w.changePaper(second,"grid");
+  if(w.pages()[0].toMap()["template"]!="grid")return 26;
+  w.changePaper(page,"dot",16,"#fff1dc");w.rename("My notebook");
  }
- {Workspace w(tmp.path());if(w.documents().size()!=1)return 8;w.open(doc);if(w.title()!="My notebook"||w.pages().size()!=2||w.strokes(page).size()!=1||w.pages()[1].toMap()["template"]!="grid")return 9;
+ {Workspace w(tmp.path());if(w.documents().size()!=1)return 8;w.open(doc);if(w.title()!="My notebook"||w.pages().size()!=2||w.strokes(page).size()!=1||w.pages()[1].toMap()["template"]!="dot")return 9;
+  w.grow(second);if(w.pages().size()!=3)return 27;
+  for(auto row:w.pages()){
+   auto pg=row.toMap(),paper=pg["paper"].toMap();
+   if(pg["template"]!="dot"||paper["spacing"].toDouble()!=16||paper["color"]!="#fff1dc")return 28;
+  }
   QTemporaryDir secondRoot;w.switchRoot(secondRoot.path());if(!w.documents().isEmpty()||!w.active().isEmpty())return 10;
   w.switchRoot(tmp.path());if(w.documents().size()!=1)return 11;
  }
