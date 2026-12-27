@@ -73,7 +73,8 @@ with sync_playwright() as p:
           localStorage.setItem('disk.gemma','1');localStorage.setItem('disk.speech','1');localStorage.setItem('som.localAI.v1','on');
           Capacitor.Plugins.WorkspaceNative.takeIncomingShare=async()=>({});
           Capacitor.Plugins.MeetingNative={
-            start:async()=>{await new Promise(r=>window.allowMic=r);window.started=performance.now()},
+            addListener:async(name,fn)=>{if(name==='openRecording')window.openRecording=fn;return {remove(){}}},
+            start:async({id})=>{window.liveId=id;await new Promise(r=>window.allowMic=r);window.started=performance.now()},
             status:async()=>({state:'recording',startedAt:Date.now()-84000,elapsedMs:84000+Math.round(performance.now()-started),chunks:[]}),
             invalidate:async()=>({})
           };
@@ -113,12 +114,18 @@ with sync_playwright() as p:
         page.wait_for_function("!!window.allowMic")
         dock=page.locator('#recordingIndicator')
         assert dock.is_hidden()
-        page.evaluate('allowMic()');dock.wait_for()
+        page.evaluate('allowMic()')
         timer=sheet.locator('.meeting-timer');timer.wait_for()
         page.wait_for_function("prev=>document.querySelector('.meeting-timer')?.textContent!==prev",arg=timer.inner_text())
-        assert dock.is_visible() and timer.is_visible()
+        assert dock.is_hidden() and timer.is_visible()
         assert sheet.get_by_role('button',name='Pause').bounding_box()['y']==sheet.get_by_role('button',name='Stop').bounding_box()['y']
-        assert page.locator('#pageArea').evaluate("e=>e.getBoundingClientRect().bottom<=document.querySelector('#recordingIndicator').getBoundingClientRect().top")
+        # Only a live notification can return to this meeting from the drawer.
+        open_library(page)
+        page.evaluate("openRecording({id:'stale'})")
+        assert page.locator('#library.open').is_visible()
+        page.evaluate('openRecording({id:liveId})')
+        page.locator('#library.open').wait_for(state='detached')
+        assert dock.is_hidden() and not page.evaluate("document.body.classList.contains('recording-visible')")
         assert not errors,errors
         ctx.close()
     if PART=='switch':

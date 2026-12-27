@@ -3,8 +3,6 @@ package co.societyofmind.notebooks;
 import android.Manifest;
 import android.os.Build;
 import android.util.Base64;
-import android.app.NotificationManager;
-import android.content.Context;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -79,24 +77,12 @@ public final class MeetingNative extends Plugin {
 
     private String scope(PluginCall c){String s=c.getString("scope"),id=c.getString("id");if(!MeetingRecorderService.valid(s,id))throw new IllegalArgumentException("Invalid private audio scope");return s;}
     @PluginMethod public void probe(PluginCall call){JSObject r=new JSObject();r.put("available",true);r.put("background",true);call.resolve(r);}
-    private JSObject overlayState(){JSObject r=new JSObject();r.put("available",MeetingRecordingOverlay.available());r.put("permissionGranted",MeetingRecordingOverlay.granted(getContext()));r.put("enabled",MeetingRecordingOverlay.enabled(getContext()));return r;}
-    @PluginMethod public void overlayStatus(PluginCall call){call.resolve(overlayState());}
-    @PluginMethod public void openOverlaySettings(PluginCall call){
-        if(!Boolean.TRUE.equals(call.getBoolean("confirmed"))){call.reject("Choose optional recording overlay first");return;}
-        getActivity().runOnUiThread(()->{try{
-            if(!getActivity().hasWindowFocus()||!MeetingRecordingOverlay.available())throw new IllegalStateException("Open Notebooks to manage optional recording controls");
-            if(!MeetingRecordingOverlay.granted(getContext())){
-                android.content.Intent settings=new android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,android.net.Uri.parse("package:"+getContext().getPackageName()));
-                getActivity().startActivity(settings);
-            }call.resolve(overlayState());
-        }catch(Exception e){call.reject("Android overlay settings unavailable; use the recording notification");}});
-    }
-    @PluginMethod public void setOverlayEnabled(PluginCall call){
-        Boolean enable=call.getBoolean("enabled");if(enable==null||(enable&&!Boolean.TRUE.equals(call.getBoolean("confirmed")))){call.reject("Explicit optional recording overlay choice required");return;}
-        getActivity().runOnUiThread(()->{try{
-            if(enable&&!getActivity().hasWindowFocus())throw new IllegalStateException("Open Notebooks to enable floating recording controls");
-            MeetingRecordingOverlay.setEnabled(getContext(),enable);MeetingRecorderService.overlayChanged();call.resolve(overlayState());
-        }catch(Exception e){call.reject("Floating control unavailable; recording notification still works");}});
+    @Override protected void handleOnNewIntent(android.content.Intent intent){
+        if(intent==null||!MeetingRecorderService.OPEN.equals(intent.getAction()))return;
+        // The web layer only opens its own live, authorized recording.
+        String id=intent.getStringExtra("id");
+        if(id==null||id.length()!=36)return;
+        JSObject data=new JSObject();data.put("id",id);notifyListeners("openRecording",data,true);
     }
     @PluginMethod public void start(PluginCall call){
         try{scope(call);if(!Boolean.TRUE.equals(call.getBoolean("consent")))throw new IllegalArgumentException("Explicit recording consent required");
@@ -110,12 +96,13 @@ public final class MeetingNative extends Plugin {
         if(Build.VERSION.SDK_INT>=33&&getPermissionState("notifications")!=PermissionState.GRANTED){requestPermissionForAlias("notifications",call,"notificationResult");return;}
         begin(call);
     }
-    @PermissionCallback private void notificationResult(PluginCall call){if(getPermissionState("notifications")!=PermissionState.GRANTED){pendingStart=null;call.reject("Recording requires a visible background recording notification");return;}begin(call);}
+    @PermissionCallback private void notificationResult(PluginCall call){if(getPermissionState("notifications")!=PermissionState.GRANTED){pendingStart=null;call.reject("Allow notifications for Notebooks to show recording controls.");return;}begin(call);}
     private void begin(PluginCall call){try{
         if(!call.getCallbackId().equals(pendingStart)){call.reject("Private recording authorization changed");return;}pendingStart=null;
         String s=scope(call),id=call.getString("id");
-        NotificationManager nm=(NotificationManager)getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-        if(!nm.areNotificationsEnabled())throw new IllegalStateException("Enable notifications to show the persistent recording control");
+        if(!MeetingRecorderService.notificationEnabled(getContext())){
+            call.reject("Enable Meeting recording in the Android notification settings for Notebooks.");return;
+        }
         MeetingRecorderService.prepare(getContext(),s,id);
         ContextCompat.startForegroundService(getContext(),MeetingRecorderService.command(getContext(),MeetingRecorderService.START,s,id));
         JSObject r=new JSObject();r.put("state","starting");call.resolve(r);

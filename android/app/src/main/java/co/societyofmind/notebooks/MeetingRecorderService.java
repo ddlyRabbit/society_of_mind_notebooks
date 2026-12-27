@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
  * represented in the timeline, not concealed. No file path or owner supplied by audio input.
  */
 public final class MeetingRecorderService extends Service {
+    static final String OPEN="co.societyofmind.notebooks.OPEN_RECORDING";
     static final String START="meeting.start", PAUSE="meeting.pause", RESUME="meeting.resume", STOP="meeting.stop";
     static final long MAX_MS=8L*60*60*1000, SEGMENT_MS=15_000;
     static final int MAX_CHUNK_BYTES=2*1024*1024, NOTIFICATION_ID=8213;
@@ -37,7 +38,6 @@ public final class MeetingRecorderService extends Service {
     static final Object GUARD=new Object();
     private static String liveScope,liveId,reservedScope,reservedId;
     private static MeetingRecorderService liveService;
-    private static boolean appVisible=true;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private MediaRecorder recorder;
     private String scope,id;
@@ -45,12 +45,6 @@ public final class MeetingRecorderService extends Service {
     private JSONObject state;
     private long baseElapsed,chunkStart;
     private boolean foreground=false,stopping=false;
-    private MeetingRecordingOverlay overlay;
-    private final Runnable overlayTick=new Runnable(){public void run(){synchronized(GUARD){if(stopping||overlay==null)return;refreshOverlay();handler.postDelayed(this,750);}}};
-    static void setAppVisible(boolean visible){synchronized(GUARD){appVisible=visible;overlayChanged();}}
-    static void overlayChanged(){synchronized(GUARD){if(liveService!=null){MeetingRecorderService service=liveService;service.handler.post(()->{synchronized(GUARD){service.refreshOverlay();}});}}}
-    private void refreshOverlay(){if(overlay!=null&&!stopping&&state!=null)overlay.update(appVisible,"paused".equals(state.optString("state")),timeline());}
-    private void overlayCommand(String action){synchronized(GUARD){if(stopping||liveService!=this)return;try{if(STOP.equals(action)){finish("stopped","");return;}if(PAUSE.equals(action)&&recorder!=null){finishChunk();state.put("state","paused");state.put("elapsedMs",timeline());save(dir,state);updateNotification(true);}else if(RESUME.equals(action)&&"paused".equals(state.optString("state"))){if(timeline()>=MAX_MS)finish("stopped","Maximum duration reached");else{beginChunk();updateNotification(false);}}refreshOverlay();}catch(Exception e){finish("interrupted","Microphone unavailable or interrupted; finalized chunks retained");}}}
     private final Runnable rotate=()->{synchronized(GUARD){if(recorder==null||stopping)return;try{finishChunk();if(timeline()>=MAX_MS){finish("stopped","Maximum recording duration reached");return;}beginChunk();}catch(Exception e){finish("interrupted","Recording interrupted; finalized chunks are retained");}}};
 
     static boolean valid(String scope,String id){return scope!=null&&scope.matches("[a-f0-9]{64}")&&id!=null&&id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}");}
@@ -156,8 +150,7 @@ public final class MeetingRecorderService extends Service {
                     baseElapsed=SystemClock.elapsedRealtime();
                     ServiceCompat.startForeground(this,NOTIFICATION_ID,notification(false),Build.VERSION.SDK_INT>=30?ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE:0);
                     foreground=true;liveScope=s;liveId=i;liveService=this;beginChunk();
-                    overlay=new MeetingRecordingOverlay(this,()->overlayCommand(PAUSE),()->overlayCommand(RESUME),()->overlayCommand(STOP));handler.post(overlayTick);
-                }else if(s.equals(scope)&&i.equals(id)&&state!=null){
+                }else if(s.equals(scope)&&i.equals(id)&&state!=null&&!stopping){
                     if(STOP.equals(action)){finish("stopped","");}
                     else if(PAUSE.equals(action)&&recorder!=null){finishChunk();state.put("state","paused");state.put("elapsedMs",timeline());save(dir,state);updateNotification(true);}
                     else if(RESUME.equals(action)&&"paused".equals(state.optString("state"))){if(timeline()>=MAX_MS)finish("stopped","Maximum duration reached");else{beginChunk();updateNotification(false);}}
@@ -191,20 +184,42 @@ public final class MeetingRecorderService extends Service {
         if(!temp.renameTo(finalized))throw new IllegalStateException("Failed to finalize audio file");
         chunks.put(chunk);state.remove("pendingFinalize");state.put("elapsedMs",elapsed);save(dir,state);
     }
+    static boolean notificationEnabled(Context context){
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        if(!manager.areNotificationsEnabled())return false;
+        if(Build.VERSION.SDK_INT<26)return true;
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Meeting recording",NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
+        return channel!=null&&channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+    }
     private Notification notification(boolean paused){
-        NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Meeting recording",NotificationManager.IMPORTANCE_LOW));
-        PendingIntent stop=PendingIntent.getService(this,1,command(this,STOP,scope,id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Intent home=new Intent(this,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent open=PendingIntent.getActivity(this,2,home,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent toggle=PendingIntent.getService(this,3,command(this,paused?RESUME:PAUSE,scope,id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        return new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(paused?"Meeting recording paused":"Microphone recording active")
-                .setUsesChronometer(!paused).setWhen(System.currentTimeMillis()-timeline())
-                .setContentText(paused?"Tap Stop to finish and retain captured audio":"Recording privately; tap Stop to finish").setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).addAction(paused?android.R.drawable.ic_media_play:android.R.drawable.ic_media_pause,paused?"Resume":"Pause",toggle).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop).build();
+        // A stale action from another recording must never target the new one.
+        int request=id.hashCode(),flags=PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent stop=PendingIntent.getService(this,request,command(this,STOP,scope,id),flags);
+        Intent home=new Intent(this,MainActivity.class).setAction(OPEN).putExtra("id",id)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent open=PendingIntent.getActivity(this,request,home,flags);
+        PendingIntent toggle=PendingIntent.getService(this,request,command(this,paused?RESUME:PAUSE,scope,id),flags);
+        long elapsed=timeline();
+        NotificationCompat.Builder builder=new NotificationCompat.Builder(this,CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle(paused?"Recording paused":"Recording meeting")
+                .setContentText(paused?android.text.format.DateUtils.formatElapsedTime(elapsed/1000)+" recorded · Tap to open meeting":"Tap to open meeting")
+                .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+                .setShowWhen(!paused).setUsesChronometer(!paused).setWhen(System.currentTimeMillis()-elapsed)
+                .addAction(paused?android.R.drawable.ic_media_play:android.R.drawable.ic_media_pause,paused?"Resume":"Pause",toggle)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop);
+        // Android owns the timer and the choice of status chip or ordinary notification.
+        if(Build.VERSION.SDK_INT>=36&&getSystemService(NotificationManager.class).canPostPromotedNotifications()){
+            builder.setRequestPromotedOngoing(true);
+            if(paused)builder.setShortCriticalText("Paused");
+        }
+        return builder.build();
     }
     private void updateNotification(boolean paused){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID,notification(paused));}
     private void finish(String result,String reason){
-        if(stopping)return;stopping=true;handler.removeCallbacks(rotate);handler.removeCallbacks(overlayTick);if(overlay!=null){overlay.remove();overlay=null;}
+        if(stopping)return;stopping=true;handler.removeCallbacks(rotate);
         try{if(state!=null){finishChunk();state.put("elapsedMs",timeline());state.put("state",result);if(!reason.isEmpty())state.put("reason",reason);save(dir,state);}}catch(Exception e){try{if(state!=null){state.put("state","interrupted");state.put("reason","Audio finalization interrupted; completed chunks retained");save(dir,state);}}catch(Exception ignored){}}
         finally{if(recorder!=null){try{recorder.release();}catch(Exception ignored){}recorder=null;}if(scope!=null&&scope.equals(liveScope)&&id!=null&&id.equals(liveId)){liveScope=null;liveId=null;liveService=null;}if(foreground){ServiceCompat.stopForeground(this,ServiceCompat.STOP_FOREGROUND_REMOVE);foreground=false;}stopSelf();}
     }

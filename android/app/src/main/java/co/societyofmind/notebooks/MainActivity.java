@@ -17,7 +17,5 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().getSettings().setAllowFileAccess(false);
         quickNote.install();quickNote.accept(getIntent());
     }
-    @Override public void onStart(){super.onStart();MeetingRecorderService.setAppVisible(true);}
-    @Override public void onStop(){super.onStop();MeetingRecorderService.setAppVisible(false);}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);quickNote.accept(intent);}
 }

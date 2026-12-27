@@ -1328,7 +1328,18 @@ const reliability=createReliabilityUI({hiddenDoc:d=>inLockedFolder(d),library,in
 const notebookLock=new NotebookLock({library,owner:async doc=>sha256(new TextEncoder().encode(JSON.stringify(await reliability.authority(doc)))),folderLocked:inLockedFolder,onRelock:id=>{cancelMeetingTemplate();maskedLockedIds.add(id);searchUI?.lockChanged(id);if($('dialog').open&&$('dialogBody').querySelector('.paper-custom'))close();if(current?.id===id){void clearCourseView();}invalidateMeeting('relock',id);docs=docs.map(d=>d.id===id?lockedSummary(d):d);renderLibrary();void refreshLibrary();},onUnlock:id=>{maskedLockedIds.delete(id);void refreshLibrary();if(!embedded)void scanMeetingProcessing();}});
 courses.canReadLocked=id=>notebookLock.canRead(id);
 if(!embedded){window.addEventListener('online',()=>void scanMeetingProcessing());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void scanMeetingProcessing();});}
-if(!embedded)mountRecordingIndicator($('recordingIndicator'),{report,canResume:()=>!meetingUpdateRequired(),open:async active=>{await active.capture.authorize?.();const d=await library.get(active.docId),anchor=sectionsFor(d).find(s=>s.id===active.sectionId)?.pageIds[0];if(!anchor)throw Error('Recording section unavailable');pageIndex=d.pages.findIndex(p=>p.id===anchor);if(!await openDoc(d.id,{keepPage:true}))return;if(current?.id===d.id&&currentPage()?.id!==anchor)await jumpToPageId(anchor);}});
+if(!embedded)mountRecordingIndicator($('recordingIndicator'),{report,canResume:()=>!meetingUpdateRequired(),open:async active=>{
+ await active.capture.authorize?.();
+ const d=await library.get(active.docId),anchor=sectionsFor(d).find(s=>s.id===active.sectionId)?.pageIds[0];
+ if(!anchor)throw Error('Recording section unavailable');
+ if(active!==activeCapture()||active.capture.closed)return;
+ if(android&&continuous.enabled&&current?.id===d.id&&continuous.insets.has('section:'+active.sectionId)){
+  closeDrawer();goToHeading({block:'section:'+active.sectionId});return;
+ }
+ pageIndex=d.pages.findIndex(p=>p.id===anchor);if(!await openDoc(d.id,{keepPage:true}))return;
+ if(current?.id===d.id&&currentPage()?.id!==anchor)await jumpToPageId(anchor);
+ if(android&&current?.id===d.id&&continuous.insets.has('section:'+active.sectionId))goToHeading({block:'section:'+active.sectionId});
+}});
 const folderUI=createFolderUI({library,sync,cloud,embedded,modal,close,el,button,field,input,select,actions,toast,report,getDocs:()=>docs,authorizeDoc:d=>reliability.authority(d),canRead:id=>notebookLock.canRead(id),canCreate:checkNewWorkspace,refresh:async()=>{await refreshLibrary();scheduleSync();},providerName,isVisible:id=>docs.some(d=>d.id===id&&!d.lockMasked)});
 async function libraryFolderSelect(){return folderUI.folderSelect();}
 async function assignImportedFolder(docId,choice){return folderUI.assignImported(docId,choice);}

@@ -113,7 +113,19 @@ export function installMeetingLifecycle(){
 // notebook titles. Native background notification/microphone indicator is the
 // platform's own control. Browsers may still suspend or terminate capture.
 export function mountRecordingIndicator(root,{open,report=()=>{},canResume=()=>true}={}){
- if(!root)return ()=>{};let busy=false,pip=null,pipCapture=null,pipNodes=null,pipTimer=null;
+ if(!root)return ()=>{};
+ const native=nativeBridge();
+ if(native&&globalThis.Capacitor.getPlatform?.()==='android'){
+  // The foreground service owns controls, including while a permission dialog is open.
+  root.hidden=true;
+  const listener=Promise.resolve(native.addListener?.('openRecording',async event=>{
+   const current=activeCapture();
+   if(!current?.capture.native||current.capture.closed||event?.id!==current.id)return;
+   try{await open?.(current);}catch(e){report(e);}
+  })).catch(report);
+  return ()=>{void listener.then(handle=>handle?.remove()).catch(report);};
+ }
+ let busy=false,pip=null,pipCapture=null,pipNodes=null,pipTimer=null;
  const label=document.createElement('span'),go=document.createElement('button'),pause=document.createElement('button'),stop=document.createElement('button'),float=document.createElement('button');go.textContent='Open';stop.textContent='Stop';float.textContent='Float';go.setAttribute('aria-label','Open recording notebook');stop.setAttribute('aria-label','Stop active recording');pause.setAttribute('aria-label','Pause active recording');float.setAttribute('aria-label','Open floating recording controls over other apps');for(const b of [go,pause,stop,float])b.type='button';root.replaceChildren(label,go,pause,stop,float);
  const pipAPI=globalThis.documentPictureInPicture,pipSupported=!globalThis.Capacitor?.isNativePlatform?.()&&typeof pipAPI?.requestWindow==='function';if(!pipSupported)root.title='Floating status is not supported here. Use the in-app controls or system microphone indicator.';float.hidden=!pipSupported;
  const fmt=ms=>{const n=Math.max(0,Math.floor((Number(ms)||0)/1000));return [String(Math.floor(n/3600)).padStart(2,'0'),String(Math.floor(n%3600/60)).padStart(2,'0'),String(n%60).padStart(2,'0')].join(':');};
