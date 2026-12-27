@@ -205,8 +205,8 @@ function addLabel(parent,title,control){const label=html('label',{class:'field'}
 function options(values,value){const select=html('select');for(const [v,label] of values){const option=html('option',{value:v},label);select.append(option);}select.value=String(value);return select;}
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},nextPage=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,nextPage,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},nextPage=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,nextPage,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.bar=html('div',{class:'object-controls',hidden:''});
@@ -557,7 +557,8 @@ export class ObjectEditor {
     if(updated&&empty&&e.original)this.history.record(e.doc,e.page,e.original,null);
    }catch(error){this.report(error);}
    finally{e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
-   if(updated)await this.onChange(updated);
+   // A box closed without a change still lets go of the page.
+   if(updated)await this.onChange(updated);else this.onClosed();
   })();return e.closing;
  }
  async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
