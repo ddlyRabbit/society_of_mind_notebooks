@@ -32,7 +32,7 @@ const good = t => typeof t?.access_token === 'string' && t.access_token.length >
 let seen = {};
 async function works(ask, secret) {
   if (seen.secret === secret && seen.until > Date.now()) return seen.on;
-  let on = false, sure = false; try { const {body} = await ask({grant_type: 'refresh_token', refresh_token: 'none'}); on = body?.error === 'invalid_grant'; sure = !!body?.error; } catch { /* ask again soon */ }
+  let on = false, sure = false; try { const {body} = await ask({grant_type: 'refresh_token', refresh_token: 'none'}); sure = !!body?.error; on = sure && !['invalid_client', 'unauthorized_client'].includes(body.error); } catch { /* ask again soon */ }
   seen = {secret, on, until: Date.now() + (sure ? 600e3 : 20e3)}; return on;
 }
 const pass = t => ({access_token: t.access_token, token_type: 'Bearer', expires_in: Math.min(Number(t.expires_in), 3600), scope: SCOPE});
