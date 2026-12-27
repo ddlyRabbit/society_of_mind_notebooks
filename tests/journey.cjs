@@ -102,7 +102,7 @@ async function localAIOff(page,gone){
  await library(page);await page.locator('#localAIPanel input').click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);assert.equal(await page.locator('dialog[open]').count(),0,'nothing is asked');await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
 }
 async function localAIOn(page,{minutes=60}={}){
- await library(page);assert.match(await aiText(page),/Off\. Meetings/);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
+ await library(page);await aiUntil(page,/Off\. Meetings/,1);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
  // On a connection that may cost money it waits for the button.
  const get=page.locator('#localAIPanel').getByRole('button',{name:/^Download · /});if(await get.isVisible())await get.click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
@@ -122,7 +122,7 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
  await shot(page,'meeting-ready');await pick(page);started=Date.now();
  const read=()=>meetingState(page,name);
  let s,shown='';last='';for(;;){s=await read();const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary||!writes&&s.sessions.some(x=>x[1]==='complete'))break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(!s.sessions.length&&Date.now()-started>300000)throw Error('The recording never arrived: '+await bar.textContent());const doing=(await bar.textContent().catch(()=>'')).replace(/\s+/g,' ').slice(0,160);if(doing!==shown){shown=doing;log('  '+doing);}if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(2000);}
- if(!writes){for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w);assert.equal(s.summary,null);const help=await page.locator('.meeting-help').first().textContent();assert.match(help,/need \d+ GB of memory|Local AI is off/);assert.match(help,/Copy transcript for ChatGPT or Claude/);assert.ok(await page.locator('.meeting-help').first().getByRole('button',{name:'Copy transcript'}).isVisible());await shot(page,'meeting-no-summary');log('PASS recording and transcript; the app says how to get the summary:',help);return s;}
+ if(!writes){for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w);assert.equal(s.summary,null);const help=await page.locator('.meeting-help').first().textContent();assert.match(help,/need \d+ GB of memory|Local AI is off/);assert.match(help,/Copy transcript for ChatGPT or Claude/);await page.locator('.meeting-help').first().getByRole('button',{name:'Copy transcript'}).waitFor({timeout:30000});await shot(page,'meeting-no-summary');log('PASS recording and transcript; the app says how to get the summary:',help);return s;}
  log('notes in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary),'\n  transcript:',s.transcript.slice(0,900));await page.waitForTimeout(800);await shot(page,'meeting-notes');
  checkNotes(s);log('PASS recording, transcript and notes');return s;
 }
