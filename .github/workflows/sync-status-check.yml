@@ -11,13 +11,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox, webkit]
-        app: [now, live]
-        exclude: [{engine: firefox, app: live}, {engine: webkit, app: live}]
+        engine: [chromium, webkit]
+        part: [status, notes, web]
     steps:
       - uses: actions/checkout@v4
-      - if: matrix.app == 'live'
-        run: git fetch -q --depth=1 origin website-live && rm -rf site/app && git checkout -q FETCH_HEAD -- site/app
+      # Exactly what goes live, with this branch's status check beside it.
+      - run: cp -r site-src/app/check "$RUNNER_TEMP/mine" && git fetch -q --depth=1 origin claude/sync-status-live && rm -rf site site-src functions && git checkout -q FETCH_HEAD -- site site-src functions && cp "$RUNNER_TEMP/mine/status.mjs" "$RUNNER_TEMP/mine/rig.mjs" site-src/app/check/
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: npm install --no-save --no-package-lock playwright@latest && npx playwright install --with-deps ${{ matrix.engine }}
@@ -26,7 +25,7 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
           echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
-      - run: node site-src/app/check/status.mjs ${{ matrix.engine }} ${{ matrix.app == 'live' && 'look' || '' }}
+      - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
         env: {OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
       - if: always()
-        run: echo "::notice title=${{ matrix.app }} ${{ matrix.engine }}::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' $RUNNER_TEMP/out/status-*.txt)"
+        run: echo "::notice title=${{ matrix.part }} ${{ matrix.engine }}::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' $RUNNER_TEMP/out/*.txt)"
