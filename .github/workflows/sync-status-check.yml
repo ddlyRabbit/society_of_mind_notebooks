@@ -1,0 +1,32 @@
+name: Sync status check
+on:
+  push:
+    branches: [claude/sync-status-check]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        app: [now, live]
+        exclude: [{engine: firefox, app: live}, {engine: webkit, app: live}]
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.app == 'live'
+        run: git fetch -q --depth=1 origin website-live && rm -rf site/app && git checkout -q FETCH_HEAD -- site/app
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest && npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site-src
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - run: node site-src/app/check/status.mjs ${{ matrix.engine }} ${{ matrix.app == 'live' && 'look' || '' }}
+        env: {OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
+      - if: always()
+        run: echo "::notice title=${{ matrix.app }} ${{ matrix.engine }}::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' $RUNNER_TEMP/out/status-*.txt)"
