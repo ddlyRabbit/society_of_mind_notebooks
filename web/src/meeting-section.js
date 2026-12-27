@@ -58,7 +58,7 @@ export async function mount(root,ctx){
  const canDeleteRemote=session=>session?.audioWorkspaceId?typeof ctx.getNativeAudioContext==='function':!!ctx.cloud?.deletePrivateAudioSession;
 
  const get=(col,id)=>records[col]?.[id];const items=col=>Object.entries(records[col]||{});
- const save=async(col,id,value)=>{await assert(true);if(disposed)throw Error('Notebook closed');await ctx.putRecord(col,validId(id),value,get(col,id)??null);if(disposed)return;records[col]??={};records[col][id]=structuredClone(value);};
+ const save=async(col,id,value)=>{await assert(true);if(disposed)throw Error('Notebook closed');const kept=await ctx.putRecord(col,validId(id),value,get(col,id)??null);if(disposed)return;records[col]??={};records[col][id]=structuredClone(kept??value);};
  const refreshRecords=async()=>{await assert(true);await ctx.refresh?.();await assert(true);records=structuredClone(ctx.records||records);};
  const report=e=>{if(!disposed&&!signal?.aborted)status.textContent=String(e?.message||e).slice(0,220);};
  async function act(fn,{rendered=true}={}){if(busy||disposed)return;busy=true;status.textContent='';try{await fn();}catch(error){report(error);}finally{busy=false;if(rendered&&!disposed)render();}}
@@ -358,16 +358,27 @@ export async function mount(root,ctx){
    for(const b of blocks){
     const p=el('p',b.text);p.dataset.block=b.id;if(b.untranslated){p.title='This part could not be translated.';p.classList.add('meeting-untranslated');}
     if(ctx.canWrite()){p.contentEditable='plaintext-only';p.spellcheck=false;p.setAttribute('role','textbox');p.setAttribute('aria-multiline','true');p.setAttribute('aria-label','Transcript at '+clock(offset.get(s.id)+b.startMs));
-     p.onblur=()=>{const value=normalizeText(p.textContent,6000),old=get(TRANSCRIPT_BLOCKS,b.id);if(!old||!value||value===old.text){if(!value)p.textContent=old?.text||'';return;}void save(TRANSCRIPT_BLOCKS,b.id,{...old,text:value,edited:true}).catch(e=>{p.textContent=old.text;report(e);});};}
+     p.onblur=()=>{const value=normalizeText(p.textContent,6000),old=get(TRANSCRIPT_BLOCKS,b.id);if(!old||!value||value===old.text){if(!value)p.textContent=old?.text||'';return;}void save(TRANSCRIPT_BLOCKS,b.id,{...old,text:value,edited:true}).then(()=>{drawn=mark(records);}).catch(e=>{p.textContent=old.text;report(e);});};}
     const line=el('div',null,'meeting-line'),at=button(clock(offset.get(s.id)+b.startMs),()=>void play(body.querySelector('.meeting-recording'),{id:s.id,ms:b.startMs}).catch(report),{disabled:!hasAudio(s)});at.className='meeting-time';at.title='Play from here';line.append(at,p);text.append(line);
    }
   }
   d.append(text);return d;
  }
+ // What is on the page, so that news which could not be drawn when it came is drawn later: it came while someone
+ // edited the transcript or listened, or in the same moment as something saved here.
+ let drawn='',owed=false,seenRevision=-1;
+ const mark=r=>JSON.stringify([RECORDINGS,TRANSCRIPT_BLOCKS,SUMMARY,DELETED].map(c=>r[c]||{}).concat([[...new Set(Object.values(r[CHUNKS]||{}).map(c=>c.recordingId))]]));
+ const held=()=>body.contains(document.activeElement)&&document.activeElement?.isContentEditable||body.querySelector('audio')&&!body.querySelector('audio').paused;
+ function catchUp(){
+  if(disposed||busy)return;const revision=ctx.recordsRevision?.()??0;
+  if(revision!==seenRevision){seenRevision=revision;if(mark(ctx.records||records)!==drawn){records=structuredClone(ctx.records||records);header.sync();owed=true;}}
+  if(owed&&!held())render();
+ }
  function render(){
   if(disposed)return;
   // Never rebuild while the user is editing the transcript or listening.
-  if(body.contains(document.activeElement)&&document.activeElement?.isContentEditable||body.querySelector('audio')&&!body.querySelector('audio').paused){body.querySelector('.meeting-bar')?.replaceWith(renderRecorder());return;}
+  if(held()){owed=true;body.querySelector('.meeting-bar')?.replaceWith(renderRecorder());return;}
+  owed=false;drawn=mark(records);
   const open=[...body.querySelectorAll(':scope > details')].map(x=>x.open);
   body.replaceChildren(...(card?[renderRecorder(),renderPlayback(),renderSummary(),renderTranscript()]:[renderRecorder(),renderSummary(),renderTranscript(),renderPlayback()]));
   [...body.querySelectorAll(':scope > details')].forEach((d,i)=>{if(open[i]!=null)d.open=open[i];});
@@ -379,7 +390,7 @@ export async function mount(root,ctx){
  };
  window.addEventListener('som-meeting-processing',processingEvent);const stopChanges=ctx.subscribeChanges?.(()=>{records=structuredClone(ctx.records||records);header.sync();render();});
  if(sessionList().some(s=>['queued','running'].includes(s.processing?.state)&&s.processing.origin===installation&&!activeState(s.state)))progress={stage:0,fraction:.02};
- render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();},1800);
+ render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();catchUp();},1800);
  // Models come and go beside sign-in while this meeting is open.
  let seenAI='',shownAI='';const markAI=()=>{const s=ai.state;return [s.on,s.textReady,s.ready,s.speech.ready,s.removing].join();},onAI=()=>{if(disposed)return;const now=markAI();if(now===seenAI){const at=[ai.state.progress,ai.state.speech.progress].map(p=>p?Math.floor(p.loaded/Math.max(1,p.total)*100):'').join()+ai.state.speech.waiting+ai.state.problem+ai.state.speech.problem;if(!busy&&at!==shownAI){shownAI=at;render();}return;}seenAI=now;void follow(getMeetingAIStatus({signal}));},follow=p=>p.then(next=>{if(disposed)return;aiStatus=next;auto={...auto,enabled:next.ready};render();scheduleAutomatic();}).catch(report);
  if(ai){seenAI=markAI();if(aiStatus===CHECKING)void follow(fullStatus);}const stopAI=ai?.onChange(onAI);

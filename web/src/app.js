@@ -270,17 +270,30 @@ async function ensureSectionPanel(){
  for(const section of wanted){
   const panel=sectionPanels.get(section.id);if(!panel){void mountSectionPanel(doc,section).catch(report);continue;}
   placePanel(doc,section,panel.root);
-  const signature=sectionSignature(section);if(signature!==panel.signature){panel.signature=signature;panel.setRecords?.(section.records||{});for(const f of panel.changeListeners)try{f();}catch(e){report(e);}}
+  tellPanel(panel,section);
  }
 }
+/** A block that is already on the page gets what has changed in it. */
+function tellPanel(panel,section){
+ const signature=sectionSignature(section);if(signature===panel.signature)return false;
+ panel.signature=signature;panel.setRecords?.(section.records||{});for(const f of panel.changeListeners)try{f();}catch(e){report(e);}return true;
+}
+/** An open text box holds the page as it is, for as long as it stays open. A meeting beside it still shows what came in. */
+async function refreshPanelsBesideText(){
+ const id=current?.id,updated=id&&await library.get(id);if(!updated||updated.deleted||updated.trashed||!await notebookLock.canRead(id)||current?.id!==id)return;
+ const box=objectEditor.editing?.box,top=box?.getBoundingClientRect().top;let told=false;
+ for(const panel of sectionPanels.values()){const section=panel.docId===id&&sectionsFor(updated).find(s=>s.id===panel.sectionId&&s.type===panel.type&&s.pageIds.length);if(section&&tellPanel(panel,section))told=true;}
+ // The notes push down what is below them; the line being typed stays where it is on the screen.
+ if(told&&box)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(objectEditor.editing?.box===box)$('pageArea').scrollTop+=box.getBoundingClientRect().top-top;}));
+}
 async function mountSectionPanel(doc,section){
- const controller=new AbortController(),root=el('div'),session={docId:doc.id,sectionId:section.id,type:section.type,signature:sectionSignature(section),controller,root,inkListeners:new Set(),changeListeners:new Set(),cleanup:null},owns=()=>!controller.signal.aborted&&sectionPanels.get(section.id)===session;
+ const controller=new AbortController(),root=el('div'),session={docId:doc.id,sectionId:section.id,type:section.type,signature:sectionSignature(section),revision:0,controller,root,inkListeners:new Set(),changeListeners:new Set(),cleanup:null},owns=()=>!controller.signal.aborted&&sectionPanels.get(section.id)===session;
  const host=el('div'),grip=el('div','⠿',{class:'block-grip',title:'Drag to move this meeting up or down','aria-label':'Move meeting. Use the up and down arrow keys.',role:'button',tabindex:'0'});const remove=button('×',()=>{const s=sectionsFor(current).find(x=>x.id===section.id);if(s&&true)return trashPages(s.pageIds,'Meeting moved to Trash.',{withBlock:true});},'block-remove');remove.title='Delete this meeting';remove.setAttribute('aria-label',remove.title);root.append(grip,host,remove);dragBlock(grip,session);
  sectionPanels.set(section.id,session);placePanel(doc,section,root);
  const initial=await sectionAuthority(doc.id,section.id);if(!owns())return;
  const check=async({write=false}={})=>{if(!owns())throw Error('This notebook was closed.');const now=await sectionAuthority(doc.id,section.id,{write});if(folderScope(now.binding)!==folderScope(initial.binding)||JSON.stringify(now.lockTokens)!==JSON.stringify(initial.lockTokens)||!owns())throw Error('Storage or lock changed. Reopen this notebook.');return now;};
  const records=structuredClone(section.records||{}),subscribe=(list,fn)=>{if(typeof fn!=='function')throw Error('Invalid section listener');list.add(fn);return ()=>list.delete(fn);};
- session.setRecords=next=>{for(const k of Object.keys(records))delete records[k];Object.assign(records,structuredClone(next));};
+ session.setRecords=next=>{session.revision++;for(const k of Object.keys(records))delete records[k];Object.assign(records,structuredClone(next));};
  function commit(updated){
   if(!owns())return;
   const live=sectionsFor(updated).find(s=>s.id===section.id);if(!live)return;
@@ -293,6 +306,8 @@ async function mountSectionPanel(doc,section){
   putRecord:async(collection,id,value,expected)=>{const a=await check({write:true});const updated=await library.putSectionRecord(doc.id,section.id,collection,id,value,a,expected);commit(updated);return structuredClone(recordCurrent(updated,section.id,collection,id));},
   deleteRecord:async(collection,id,expected)=>{const a=await check({write:true});const updated=await library.deleteSectionRecord(doc.id,section.id,collection,id,a,expected);commit(updated);return true;},
   refresh:async()=>{const a=await check();commit(a.doc);},
+  // Counts up each time records above are brought up to date, whoever wrote them.
+  recordsRevision:()=>session.revision,
   getSummaryNoteEvidence:({recordingId}={})=>collectSectionNoteEvidence({docId:doc.id,sectionId:section.id,recordingId,authorize:()=>check(),readInk:(d,id)=>ink.getPage(inkDocumentId(d),id),signal:controller.signal,language:cleanupLanguage,allowLocalOCR:!embedded}),
   createCaptureJournal:async recordingId=>{if(embedded)throw Error('Record in standalone Notebooks');const a=await check({write:true}),grant=editorWriteSession,epoch=meetingAuthorityEpoch,identity=membershipScope();
    const authorize=async()=>{if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||!grant?.writable||!grant.stillCurrent())throw Error('Recording account or permission changed');const live=await library.get(doc.id);if(!live||live.deleted||live.trashed||!sectionsFor(live).some(s=>s.id===section.id&&s.pageIds.length)||!await notebookLock.canRead(doc.id))throw Error('Recording notebook unavailable');const currentAuthority=await reliability.authority(live),binding=currentAuthority.local?null:currentAuthority;
@@ -356,7 +371,7 @@ function syncViewImpact(result){
  const id=current.id,page=currentPage().id;continuous.invalidate(changes.inkPages.concat(changes.assetPages).filter(x=>x.docId===id).map(x=>x.pageId));const matches=x=>x.docId===id&&String(x.pageId)===String(page),asset=changes.assetPages.some(matches);
  return {refresh:asset||changes.documents.includes(id)||changes.inkPages.some(matches),asset};
 }
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>replayDeferredView(),onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
 const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout()});
 let findBar=null;
 findBar=mountFindBar({bar:$('findBar'),area:$('pageArea'),continuous,getDoc:()=>current,getPdf:()=>pdf,readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),inkIds:doc=>ink.pageIds(inkDocumentId(doc)),panels:()=>[...sectionPanels.values()].map(p=>p.root),report});
@@ -1372,7 +1387,7 @@ function replayDeferredView(){continuous.replay();if(resizePending&&pencilReady&
 async function refreshCurrentFromSync({asset=false}={}){
  syncViewEpoch++;if(!current){syncViewPending=false;syncAssetRefreshKeys.clear();return;}
  if(asset&&currentPage())syncAssetRefreshKeys.add(viewKey(current.id,currentPage().id));
- if(syncViewRefreshing||viewRefreshBlocked()){syncViewPending=true;return;}
+ if(syncViewRefreshing||viewRefreshBlocked()){syncViewPending=true;if(objectEditor.editing)await refreshPanelsBesideText();return;}
  syncViewRefreshing=true;syncViewPending=false;
  try{
   const id=current.id,page=currentPage()?.id,version=renderVersion,previous=current;
