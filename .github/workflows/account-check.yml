@@ -8,15 +8,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: {ref: dd77f08c, path: before}
-        continue-on-error: true
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: |
-          test -d before/web || { git fetch -q origin main && git worktree add before FETCH_HEAD; }
+          git fetch -q --depth 1 origin main && git worktree add -q before FETCH_HEAD
           pip install -q playwright pillow && python -m playwright install --with-deps chromium >/dev/null; npm ci --no-audit --no-fund >/dev/null 2>&1 || true; mkdir -p out/shared
           curl -sS -D - -o /dev/null 'https://lh3.googleusercontent.com/a/default-user=s96-c' | tee out/shared/host.txt
       - run: |
@@ -38,6 +35,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: out-shared, path: out}
+  account:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        part: [account]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 >/dev/null && npx playwright install --with-deps ${{ matrix.engine }} >/dev/null
+        working-directory: site-src
+      - run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
+        env: {OUT: '${{ runner.temp }}/out/web-${{ matrix.part }}', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'out-${{ matrix.engine }}-${{ matrix.part }}', path: '${{ runner.temp }}/out'}
   webapp:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -45,7 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
-        part: [account, web, notes, status, signed-in, renew, open]
+        part: [web, notes, status, signed-in, renew, open]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -83,7 +103,7 @@ jobs:
         with: {name: out-ubuntu, path: out}
   gather:
     if: always()
-    needs: [shared, webapp, ubuntu]
+    needs: [shared, account, ubuntu]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
