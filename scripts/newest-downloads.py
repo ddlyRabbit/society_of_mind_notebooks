@@ -49,6 +49,8 @@ class GitHub:
     def delete(self,asset):self.run('api','-X','DELETE',f'repos/{REPO}/releases/assets/{asset}')
     def rename(self,asset,name):self.run('api','-X','PATCH',f'repos/{REPO}/releases/assets/{asset}','-f','name='+name)
     def public(self,name):return self.read(CHANNEL,name)
+    def latest(self):return self.api(f'repos/{REPO}/releases/latest')['tag_name']
+    def make_latest(self,tag):self.run('release','edit',tag,'--repo',REPO,'--latest')
 
 def newest(releases,prefix):
     """The highest version among the public releases of one app. Drafts and trial releases don't count."""
@@ -109,6 +111,12 @@ def main(gh,only_check=False):
             for name,path in files.items():print('new' if put(gh,name,path,assets) else 'same',name)
             record=Path(t)/'versions.json';record.write_text(json.dumps(versions,indent=1)+'\n');put(gh,'versions.json',record,assets)
         check(gh,versions)
+        # Installed Android apps look for updates at the repository's "latest" release, so that has to be Android's.
+        if 'android' in versions:
+            tag=APPS['android'][0]+versions['android']['version']
+            if gh.latest()!=tag:
+                if only_check:raise ValueError('"latest" is not the newest Android release, so installed Android apps find no updates')
+                gh.make_latest(tag);print('latest is',tag,'again')
         for app,info in versions.items():print(app,info['version'])
 
 if __name__=='__main__':main(GitHub(),sys.argv[1:]==['--check'])

@@ -4,7 +4,7 @@ from pathlib import Path
 spec=importlib.util.spec_from_file_location('newest',Path(__file__).resolve().parent.parent/'scripts/newest-downloads.py');N=importlib.util.module_from_spec(spec);spec.loader.exec_module(N)
 h=lambda b:hashlib.sha256(b).hexdigest()
 class Stand:
-    def __init__(self):self.rel={};self.n=0;self.log=[]
+    def __init__(self):self.rel={};self.n=0;self.top='notebooks-ubuntu-1.0.2';self.log=[]
     def add(self,tag,files,**flags):self.rel[tag]={'tag_name':tag,'draft':False,'prerelease':False,**flags,'files':dict(files)}
     def android(self,v,b=None,**k):b=b or v.encode();self.add('notebooks-android-'+v,{f'Notebooks-{v}.apk':b,'notebooks-update.json':json.dumps({'apkUrl':f'https://x/Notebooks-{v}.apk','sha256':h(b)}).encode()},**k)
     def ubuntu(self,v,**k):b=b'deb'+v.encode();f=f'Notebooks-{v}-ubuntu-amd64.deb';self.add('notebooks-ubuntu-'+v,{f:b,'SHA256SUMS':f'{h(b)}  {f}\n'.encode()},**k)
@@ -18,14 +18,18 @@ class Stand:
     def delete(self,i):self.log.append('del '+i);del self.rel[N.CHANNEL]['files'][i]
     def rename(self,i,name):f=self.rel[N.CHANNEL]['files'];assert name not in f;f[name]=f.pop(i)
     def public(self,name):return self.rel[N.CHANNEL]['files'][name]
+    def latest(self):return self.top
+    def make_latest(self,tag):self.log.append('latest '+tag);self.top=tag
     def now(self):return {a:v['version'] for a,v in json.loads(self.public('versions.json')).items()}
 g=Stand();g.android('1.0.0');g.ubuntu('1.0.1');g.ubuntu('1.0.2');g.tablet('1.0.20');g.tablet('1.0.16');g.add('remarkable-channel',{},prerelease=True);N.main(g)
 assert g.now()=={'android':'1.0.0','ubuntu':'1.0.2','remarkable':'1.0.20'}
 assert g.public('Notebooks-ubuntu-amd64.deb')==b'deb1.0.2' and g.public('Notebooks.apk')==b'1.0.0' and set(g.rel[N.CHANNEL]['files'])=={'Notebooks.apk','Notebooks-ubuntu-amd64.deb','versions.json',*N.KITS}
+# Installed Android apps look at "latest": another app's release may not keep that place.
+assert g.top=='notebooks-android-1.0.0'
 # Nothing new: nothing is touched. A new version replaces only its own file, and 1.0.10 is newer than 1.0.9.
 g.log.clear();N.main(g);assert g.log==[],g.log
 g.android('1.0.9');g.android('1.0.10');g.android('1.1.0',draft=True);g.android('2.0.0',prerelease=True);N.main(g)
-assert g.now()['android']=='1.0.10' and g.log==['up Notebooks.apk.new','del Notebooks.apk','up versions.json.new','del versions.json'],g.log
+assert g.now()['android']=='1.0.10' and g.log==['up Notebooks.apk.new','del Notebooks.apk','up versions.json.new','del versions.json','latest notebooks-android-1.0.10'],g.log
 def refused(g,words):
     before=dict(g.rel[N.CHANNEL]['files'])
     try:N.main(g)
