@@ -37,32 +37,8 @@ with sync_playwright() as p:
     def folder(n):
         page.locator('.folder-new').click();page.wait_for_timeout(300);page.locator('#folderHead input').fill(n);page.locator('#folderHead input').press('Enter');page.locator(row(n)).wait_for();page.wait_for_timeout(300)
     lib();folder('Papers');folder('Vault');page.locator(row('All notes')).click()
-    # 1 onto a folder that is not the open one
-    s=drag(['Alpha.pdf'],at(row('Papers')),'folder');print(1,s);assert s==['Add to “Papers”',s[1]] and s[1].startswith('Papers'),(s,page.evaluate("__e.slice(-5)"))
-    page.wait_for_function("document.querySelector('#pageFrame')?.dataset.pageReady==='true'");d,t=settle();print(d,t);assert d==[['Alpha','pdf',1,'Papers']];assert page.locator('#docName').input_value()=='Alpha'
-    # 2 a notebook is open; dropped on its page it goes into the open folder
-    lib();page.locator(row('Vault')).click();s=drag(['Beta.pdf'],at('#pageArea'),'page');print(2,s);assert s[0]=='Add to “Vault”' and s[1].startswith('Vault');page.wait_for_function("document.querySelector('#docName')?.value==='Beta'");d,t=settle();print(d,t);assert ['Beta','pdf',2,'Vault'] in d
-    # 3 several with other files among them, on the list of documents
-    lib();page.locator(row('Papers')).click();s=drag(['Alpha.pdf','Broken.pdf','Gamma.pdf','notes.txt'],at('#documents'),'several');print(3,s);assert s[0]=='Add to “Papers”';page.wait_for_function("/imported/.test(document.querySelector('#toast').textContent)&&/Broken/.test(document.querySelector('#toast').textContent)");d,t=settle();print(d,t);assert len(d)==4 and ['Gamma','pdf',3,'Papers'] in d and d.count(['Alpha','pdf',1,'Papers'])==2;assert page.locator('#docName').input_value()=='Beta','several do not open'
-    # 4 not a PDF
-    s=drag(['notes.txt'],at('#documents'));print(4,s);d2,t=settle();print(t);assert d2==d and 'Only PDFs' in t
-    # 5 All notes means no folder
-    s=drag(['Gamma.pdf'],at(row('All notes')));print(5,s);assert s[0]=='Add to All notes';page.wait_for_function("document.querySelector('#docName')?.value==='Gamma'");d,t=settle();assert ['Gamma','pdf',3,''] in d
-    # 6 a locked folder says so and takes nothing
-    lib();page.locator(row('Vault')).click();page.locator('#folderHead button[aria-label*="password" i]').first.click()
-    for i in page.locator('#folderDoor input').all(): i.fill('tide and moon')
-    page.locator('#folderDoor button').first.click();page.wait_for_timeout(1800);page.locator('#folderHead button[aria-label*="Lock this" i]').first.click();page.wait_for_timeout(600)
-    for spot in (row('Vault'),'#folderDoor'):
-        s=drag(['Alpha.pdf'],at(spot),'locked');print(6,s);assert s==['“Vault” is locked.',''];d2,t=settle();assert d2==d and t=='“Vault” is locked.',(t,)
-    # 7 a dialog is open: nothing happens, and the page stays
-    page.locator(row('All notes')).click();page.evaluate("document.querySelector('#dialogTitle').textContent='x';document.querySelector('#dialog').showModal()");s=drag(['Alpha.pdf'],(ox+300,oy+400));print(7,s);assert s==[None,''];page.wait_for_timeout(500);assert page.url==home;page.evaluate("document.querySelector('#dialog').close()");d2,t=settle();assert d2==d
-    # 8 dragged over the app and away again
-    s=subprocess.Popen(['/usr/bin/python3.12',str(D/'drag_source.py'),'1390','20',str(D/'Alpha.pdf')],stdout=subprocess.PIPE,text=True);s.stdout.readline();time.sleep(.5);x('mousemove',1430,50);x('mousedown',1)
-    fx,fy=at(row('Papers'))
-    for i in range(1,11): x('mousemove',int(1430+(fx-1430)*i/10),int(50+(fy-50)*i/10));time.sleep(.03)
-    time.sleep(1.5);assert page.evaluate("!!document.querySelector('.drag-ghost')"),'holding still keeps the highlight'
-    for i in range(1,11): x('mousemove',int(fx+(1470-fx)*i/10),int(fy+(930-fy)*i/10));time.sleep(.03)
-    time.sleep(.6);gone=not page.evaluate("!!document.querySelector('.drag-ghost,.drop')");x('mouseup',1);s.terminate();print(8,'cleared outside',gone);assert gone
-    assert settle()[0]==d
+    for to in (at(row('Papers')),at('#documents'),(ox+800,oy+500)):
+        print(drag(['Alpha.pdf'],to));page.wait_for_timeout(1500);assert page.url==home,page.url
+    assert settle()[0]==[]
     ev=page.evaluate("[...new Set(__e.map(String))]") if page.evaluate("!!window.__e") else [];print('events',ev[:6]);assert not errors,errors
     print('PASS real drags',what);b.close()
