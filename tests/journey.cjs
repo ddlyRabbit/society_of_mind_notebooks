@@ -129,8 +129,12 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 /** After a restart the meeting and its notes are read back from storage, a moment after its notebook opens. */
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
-async function connectDrive(page){
+async function connectDrive(page,{agreed=false}={}){
  await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
+ if(agreed){
+  // The yes given on another device is in the person's Drive, so nobody is asked twice.
+  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);return;
+ }
  // Two empty boxes at the first sign-in; ticking both goes on by itself.
  const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
