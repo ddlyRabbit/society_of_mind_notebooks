@@ -16,8 +16,10 @@ newer stable installation. The graphical installer opens a local browser wizard 
 loopback port. No command-line menu or system SSH client is required.
 A random per-launch token, exact Host and Origin checks protect local actions.
 The embedded SSH client verifies the fixed USB endpoint before authentication,
-checks existing known_hosts on first use and pins the verified fingerprint
-in the user config directory. It supports tablet passwords, not SSH key files.
+checks existing known_hosts on first use, asking the tablet for a key of the type
+saved there, and pins each confirmed fingerprint in the user config directory.
+Any other identity at that address is refused until the person confirms it on a
+page of its own. It supports tablet passwords, not SSH key files.
 The setup server exits on Finish or after ten idle minutes. Never put tablet passwords
 or private keys in GitHub.
 

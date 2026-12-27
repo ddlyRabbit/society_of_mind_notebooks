@@ -1,26 +1,33 @@
-Society of Mind Notebooks | Graphical USB setup
+Society of Mind Notebooks | USB setup for reMarkable 1 and 2
 
-These test kits support reMarkable 1 and 2 on OS 6.0.112 (software 3.29.1.0).
-Use a backed-up test device. Finish syncing and save your work before setup.
-Paper Pro, Move and Pure are excluded. Do not enable Developer Mode.
+For OS 6.0.112 (software 3.29.1.0). Setup checks this and stops on any other.
+Back up your notes, finish syncing and save your work first. Your computer
+needs internet to install or repair. Not for Paper Pro, Move or Pure, and
+Developer Mode is not needed. A file whose name starts with Trial is a test
+build for spare tablets, not this release.
 
 1. Open the installer
 
-Check that the download came from a trusted source. Extract the full ZIP.
+Download only from notebooks.societyofmind.co or the releases of
+ddlyRabbit/society_of_mind_notebooks on GitHub, where SHA256SUMS lists the
+checksum of each ZIP. Extract the full ZIP.
 You don't need a terminal, SSH tools, a developer account or a new SSH key.
 
 Mac — Apple menu > About This Mac identifies Apple silicon or Intel. Open the
-matching Notebooks Setup app. If macOS blocks a verified, unidentified app,
-look in System Settings > Privacy & Security for Open Anyway. Check the name
-and source first. Never disable Gatekeeper or grant Full Disk Access.
+matching Notebooks Setup app. It has no Apple developer signature, so macOS
+stops it the first time. Try to open it once, then use Open Anyway in System
+Settings > Privacy & Security. Check the name and source first. Never disable
+Gatekeeper or grant Full Disk Access.
 
-Windows x64 — Choose Extract all, then double-click Notebooks-USB.exe. Check
-the source if SmartScreen warns about the publisher. Respect security policy.
+Windows x64 — Choose Extract all, then double-click Notebooks-USB.exe. It has
+no publisher signature, so SmartScreen may warn. Check the source, then More
+info > Run anyway. Follow your organization's policy.
 
 Ubuntu x64 — In Files, right-click Notebooks-USB and check Properties >
 Permissions > Allow executing file as program. Double-click to run.
 
-Stop for damage, malware or policy warnings. The trial is unsigned.
+Stop for damage, malware or policy warnings. Setup itself checks our signature
+on the Notebooks files before it sends them to the tablet.
 
 2. Connect when the setup page opens
 
@@ -37,7 +44,10 @@ Select Find my tablet. The installer uses the fixed USB address automatically.
 
 Review the fingerprint against a trusted record if available. On first use
 you must trust the physical connection. Disconnect other tablets and VPNs.
-Stop if the identity changes unexpectedly. Use the tablet password from
+Setup remembers each tablet you confirm. If another one answers, it stops and
+asks. That is expected for a second tablet or after a factory reset: compare
+the fingerprint, then confirm. If you did neither, stop and unplug it. Use the
+tablet password from
 Menu > Settings > Help > Copyright and licenses > GPLv3 compliance. The local app
 uses it to sign in over SSH. It saves only the device fingerprint. Decline
 browser password saving. Never send this password to support.

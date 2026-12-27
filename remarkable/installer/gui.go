@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/subtle"
 	_ "embed"
@@ -39,6 +40,8 @@ type wizard struct {
 	percent                                           atomic.Int64
 	address, host, token, pinFile, fingerprint, model string
 	client                                            *ssh.Client
+	changed                                           bool     // not the tablet this computer knows
+	algorithms                                        []string // key types the tablet was asked for
 	done                                              chan struct{}
 	idle                                              *time.Timer
 }
@@ -54,6 +57,7 @@ type reply struct {
 	Percent     int64  `json:"percent"`
 	Error       string `json:"error,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+	Changed     bool   `json:"changed,omitempty"`
 	Model       string `json:"model,omitempty"`
 	Temporary   bool   `json:"temporary,omitempty"`
 	Trial       bool   `json:"trial,omitempty"`
@@ -66,40 +70,143 @@ func (w *wizard) disconnect() {
 	}
 	w.model = ""
 	w.fingerprint = ""
+	w.changed = false
+	w.algorithms = nil
 }
-func (w *wizard) checkHost(addr string, remote net.Addr, key ssh.PublicKey) error {
-	fp := ssh.FingerprintSHA256(key)
-	saved, err := os.ReadFile(w.pinFile)
-	if err == nil && string(saved) != fp {
-		return errors.New("The tablet identity has changed. Stop and verify the device before trying again.")
-	}
+
+// pins reads the tablets confirmed on this computer: a fingerprint and its key type on each line.
+// The first test builds saved one fingerprint without the type.
+func (w *wizard) pins() (map[string]string, error) {
+	raw, err := os.ReadFile(w.pinFile)
 	if err != nil && !os.IsNotExist(err) {
-		return errors.New("Could not read the saved tablet identity.")
+		return nil, errors.New("Could not read the saved tablet identity.")
 	}
-	if err == nil {
-		return nil
+	saved := map[string]string{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if part := strings.Fields(line); len(part) > 0 {
+			saved[part[0]] = strings.Join(part[1:], "")
+		}
 	}
-	home, err := os.UserHomeDir()
+	return saved, nil
+}
+
+// pin remembers one more tablet. Those confirmed earlier stay, so two tablets can take turns.
+func (w *wizard) pin(fingerprint, kind string) error {
+	saved, err := w.pins()
 	if err != nil {
 		return err
 	}
+	saved[fingerprint] = kind
+	var out strings.Builder
+	for fp, kind := range saved {
+		fmt.Fprintln(&out, strings.TrimSpace(fp+" "+kind))
+	}
+	if err = os.MkdirAll(filepath.Dir(w.pinFile), 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(w.pinFile), "tablet-host-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(out.String())
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), w.pinFile)
+}
+
+// knownKeys lists the keys that the computer's own SSH records hold for the tablet's address.
+func knownKeys(addr string, remote net.Addr) ([]ssh.PublicKey, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
 	path := filepath.Join(home, ".ssh", "known_hosts")
 	if _, err = os.Stat(path); os.IsNotExist(err) {
-		return nil
+		return nil, nil
 	}
-	cb, err := knownhosts.New(path)
+	check, err := knownhosts.New(path)
 	if err != nil {
-		return errors.New("Could not verify the computer’s known SSH devices.")
+		return nil, errors.New("Could not verify the computer’s known SSH devices.")
 	}
-	err = cb(addr, remote, key)
+	// A key nobody has makes the package name the ones it expected.
+	public, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	probe, err := ssh.NewPublicKey(public)
+	if err != nil {
+		return nil, err
+	}
 	var unknown *knownhosts.KeyError
-	if errors.As(err, &unknown) && len(unknown.Want) == 0 {
-		return nil
+	if err = check(addr, remote, probe); !errors.As(err, &unknown) {
+		return nil, errors.New("Could not verify the computer’s known SSH devices.")
 	}
+	var keys []ssh.PublicKey
+	for _, want := range unknown.Want {
+		keys = append(keys, want.Key)
+	}
+	return keys, nil
+}
+
+// expected names the key types to ask the tablet for. A tablet offers several keys, and only one
+// of the type that was saved can be compared. Without a record, any type will do.
+func (w *wizard) expected(addr string, remote net.Addr) ([]string, error) {
+	saved, err := w.pins()
 	if err != nil {
-		return errors.New("This key conflicts with your computer’s SSH records. Check the tablet identity.")
+		return nil, err
 	}
-	return nil
+	kinds := map[string]bool{}
+	for _, kind := range saved {
+		if kind != "" {
+			kinds[kind] = true
+		}
+	}
+	if len(saved) == 0 {
+		keys, err := knownKeys(addr, remote)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range keys {
+			kinds[key.Type()] = true
+		}
+	}
+	var algorithms []string
+	for _, kind := range []string{ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521} {
+		if kinds[kind] {
+			algorithms = append(algorithms, kind)
+		}
+	}
+	if kinds[ssh.KeyAlgoRSA] {
+		algorithms = append(algorithms, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA)
+	}
+	return algorithms, nil
+}
+
+// checkHost reports whether a key differs from what this computer knows about the tablet's address.
+func (w *wizard) checkHost(addr string, remote net.Addr, key ssh.PublicKey) (changed bool, err error) {
+	saved, err := w.pins()
+	if err != nil {
+		return false, err
+	}
+	if len(saved) > 0 {
+		_, same := saved[ssh.FingerprintSHA256(key)]
+		return !same, nil
+	}
+	keys, err := knownKeys(addr, remote)
+	if err != nil || len(keys) == 0 {
+		return false, err
+	}
+	for _, known := range keys {
+		if bytes.Equal(known.Marshal(), key.Marshal()) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 func (w *wizard) connect(q request) (reply, error) {
 	discover := q.Action == "find"
@@ -107,19 +214,29 @@ func (w *wizard) connect(q request) (reply, error) {
 		w.disconnect()
 	} else if w.fingerprint == "" || q.Trust != w.fingerprint || q.Password == "" || w.client != nil {
 		return reply{}, errors.New("Check your tablet and enter its SSH password.")
+	} else if w.changed && q.Confirm != "trust" {
+		return reply{}, errors.New("This is not a tablet this computer knows. Nothing was sent to it.")
 	}
 	c, err := net.DialTimeout("tcp", w.address, 5*time.Second)
 	if err != nil {
 		return reply{}, errors.New("Tablet not found. Unlock it, try a data cable and allow local network access.")
 	}
 	c.SetDeadline(time.Now().Add(15 * time.Second))
-	var rejected error
-	cfg := ssh.ClientConfig{User: "root", HostKeyCallback: func(addr string, remote net.Addr, key ssh.PublicKey) error {
-		fp := ssh.FingerprintSHA256(key)
-		if rejected = w.checkHost(addr, remote, key); rejected != nil {
-			return rejected
+	if discover {
+		if w.algorithms, err = w.expected(w.address, c.RemoteAddr()); err != nil {
+			c.Close()
+			return reply{}, err
 		}
+	}
+	var rejected error
+	var kind string
+	cfg := ssh.ClientConfig{User: "root", HostKeyAlgorithms: w.algorithms, HostKeyCallback: func(addr string, remote net.Addr, key ssh.PublicKey) error {
+		fp := ssh.FingerprintSHA256(key)
+		kind = key.Type()
 		if discover {
+			if w.changed, rejected = w.checkHost(addr, remote, key); rejected != nil {
+				return rejected
+			}
 			w.fingerprint = fp
 			return errors.New("identity only")
 		}
@@ -133,13 +250,23 @@ func (w *wizard) connect(q request) (reply, error) {
 		cfg.Auth = []ssh.AuthMethod{ssh.Password(q.Password)}
 	}
 	conn, ch, req, err := ssh.NewClientConn(c, w.address, &cfg)
+	if err != nil && discover && w.fingerprint == "" && rejected == nil && w.algorithms != nil {
+		// It has no key of the saved type at all. Look at the one it has; that counts as changed.
+		c.Close()
+		if c, err = net.DialTimeout("tcp", w.address, 5*time.Second); err != nil {
+			return reply{}, errors.New("Tablet not found. Unlock it, try a data cable and allow local network access.")
+		}
+		c.SetDeadline(time.Now().Add(15 * time.Second))
+		w.algorithms, cfg.HostKeyAlgorithms = nil, nil
+		conn, ch, req, err = ssh.NewClientConn(c, w.address, &cfg)
+	}
 	if err != nil {
 		c.Close()
 		if rejected != nil {
 			return reply{}, rejected
 		}
 		if discover && w.fingerprint != "" {
-			return reply{Fingerprint: w.fingerprint}, nil
+			return reply{Fingerprint: w.fingerprint, Changed: w.changed}, nil
 		}
 		if discover {
 			return reply{}, errors.New("No compatible SSH connection. Check the USB cable and tablet.")
@@ -163,24 +290,13 @@ func (w *wizard) connect(q request) (reply, error) {
 		w.disconnect()
 		return reply{}, err
 	}
-	if err = os.MkdirAll(filepath.Dir(w.pinFile), 0700); err == nil {
-		var f *os.File
-		f, err = os.OpenFile(w.pinFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if os.IsExist(err) {
-			saved, e := os.ReadFile(w.pinFile)
-			if e == nil && string(saved) == q.Trust {
-				err = nil
-			}
-		} else if err == nil {
-			_, err = f.WriteString(q.Trust)
-			f.Close()
-		}
-	}
+	err = w.pin(q.Trust, kind)
 	if err != nil {
 		w.disconnect()
 		return reply{}, errors.New("Could not save the verified tablet fingerprint. Check your account permissions.")
 	}
 	c.SetDeadline(time.Time{})
+	w.changed = false
 	w.model = report.Model
 	return report, nil
 }

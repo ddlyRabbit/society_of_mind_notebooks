@@ -128,6 +128,11 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then
             plutil -lint "Notebooks Setup.app/Contents/Info.plist"
             "Notebooks Setup.app/Contents/MacOS/Notebooks-USB" --version
+            # What a Mac makes of it after a real download. Told here, because it decides what the guide says.
+            xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "Notebooks Setup.app"
+            codesign --display --verbose=2 "Notebooks Setup.app" || true
+            codesign --verify --strict --verbose=2 "Notebooks Setup.app" && echo 'signature: whole' || echo 'signature: not whole'
+            spctl --assess --type execute --verbose=4 "Notebooks Setup.app" || true
           else
             ./"${{ matrix.binary }}" --version
           fi

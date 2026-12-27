@@ -178,7 +178,7 @@ function guide(scene){
  pause(false);frame(0)
 }
 
-let model='',fingerprint='',busy=false,closed=false,current='connect',goBack,trial=true
+let model='',fingerprint='',changed=false,busy=false,closed=false,current='connect',goBack,trial=true
 const options={
  install:['Install Notebooks'],
  open:['Open Notebooks','Save your work first. Notebooks will take over the display.','Launch requested','Check your tablet. Tap Exit in the library to return to reMarkable.'],
@@ -223,13 +223,21 @@ async function task(label,fn){
 }
 function connect(){
  show('connect',1,'01   /   USB connection','Connect your tablet.','<p>Unlock your reMarkable and plug it directly into this computer with a USB data cable.</p><p>Allow the accessory and local network access if prompted.</p><div class="note"><b>Before you start</b><br>Back up your notes and finish syncing. '+(trial?'This trial is for test devices only.':'Your computer needs internet for installation.')+'</div>','Find my tablet',()=>task('Looking for your tablet…',async()=>{
- const found=await api('find');fingerprint=found.fingerprint;login()
+ const found=await api('find');fingerprint=found.fingerprint;changed=!!found.changed;changed?otherTablet():login()
  }))
+}
+// Refused unless the person says so: this may be a second or a reset tablet, or something else.
+function otherTablet(){
+ show('changed',2,'02   /   A different tablet','This isn’t the tablet you used before.','<p>That is expected after a factory reset, or with a second tablet. If you did neither, choose <b>Back</b>, unplug it and disconnect other tablets and VPNs.</p><div class="note"><b>Fingerprint of this tablet</b><code id="fp"></code>Compare it with your own record, such as another computer that already knows this tablet.</div><label class="check"><input id="other" type="checkbox">This is my tablet, connected by USB, and I trust this fingerprint.</label>','Trust this tablet',()=>{
+ if(!$('other').checked){$('error').textContent='Compare the fingerprint and confirm this is your tablet.';return}
+ login()
+ },connect)
+ $('fp').textContent=fingerprint
 }
 function login(){
  show('login',2,'02   /   Tablet access','Unlock the connection.','<p>Tap <b>Menu → Settings → Help → Copyright and licenses</b>. Find the SSH password under <b>GPLv3 Compliance</b>.</p><details><summary>Check the tablet fingerprint</summary><code id="fp"></code>Compare with a trusted record if available. On first use, trust only your own direct USB connection.</details><label>Tablet password<input type="password" autocomplete="off" spellcheck="false" id="password" placeholder="Enter the SSH password"></label><label class="check"><input type="checkbox" id="trust">I trust this USB connection to my tablet.</label>','Connect',()=>task('Checking your tablet…',async()=>{
  if(!$('trust').checked||!$('password').value)throw Error('Enter the password and confirm you trust this tablet.')
- const auth=api('login',{Trust:fingerprint,Password:$('password').value});$('password').value=''
+ const auth=api('login',{Trust:fingerprint,Password:$('password').value,Confirm:changed?'trust':''});$('password').value=''
  const response=await auth;model=response.model==='rm1'?'reMarkable 1':'reMarkable 2';resume(response)
  }),connect)
  $('fp').textContent=fingerprint
