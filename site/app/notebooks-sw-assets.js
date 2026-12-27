@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="b98cbb16ad0a4e32934d";
+const SHELL_VERSION="692a9f0f00830ff125de";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -34,6 +34,8 @@ const SHELL_FILES=[
  "notebooks.webmanifest",
  "page-cleanup.mjs",
  "pwa.css",
+ "src/account-photo.js",
+ "src/account-view.js",
  "src/account.js",
  "src/agreement.js",
  "src/app.js",

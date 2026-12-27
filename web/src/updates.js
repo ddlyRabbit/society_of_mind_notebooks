@@ -42,9 +42,9 @@ export function updateActions(state) {
   default:return [];
  }
 }
-export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,report,client=createUpdateClient()}) {
+export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,report,available=()=>{},client=createUpdateClient()}) {
  let state=null,operation=null,active=false,epoch=0,lastError='';const key='notebooks-update-checked-at';
- function badge(s){entry.textContent=isUpdateAvailable(s)?'App updates •':'App updates';}
+ function badge(s){const yes=isUpdateAvailable(s);entry.textContent=yes?'App updates •':'App updates';available(yes);}
  function render(status=lastError,error=!!lastError) {
   if(!active)return;
   const description=el('p',status||updateMessage(state),{class:error?'danger':'muted',role:'status'});

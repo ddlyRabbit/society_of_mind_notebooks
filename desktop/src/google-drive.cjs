@@ -2,7 +2,7 @@
 // Google sign-in for the desktop app: the system browser, a one-time address on
 // this computer, and PKCE. Only the limited drive.file permission is requested.
 const http=require('node:http'),crypto=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path');
-const ENDPOINTS=Object.freeze({authorize:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',revoke:'https://oauth2.googleapis.com/revoke',api:'https://www.googleapis.com'});
+const ENDPOINTS=Object.freeze({authorize:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',revoke:'https://oauth2.googleapis.com/revoke',api:'https://www.googleapis.com',photo:'https://lh3.googleusercontent.com'});
 const SCOPE='https://www.googleapis.com/auth/drive.file',MAX_BODY=200*1024*1024;
 const url64=b=>Buffer.from(b).toString('base64url');
 /** The JSON file Google Cloud offers for a "Desktop app" client. */
@@ -51,6 +51,13 @@ class GoogleDrive{
  }
  async googleStatus(){return {signedIn:this.token?.expires>Date.now()||!!await this.secrets.get('google-refresh')};}
  async googleDisconnect(){const refresh=await this.secrets.get('google-refresh');this.token=null;await this.secrets.delete('google-refresh');if(refresh)await this.fetcher(this.endpoints.revoke,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:refresh}),signal:AbortSignal.timeout(10000)}).catch(()=>{});return {ok:true};}
+ /** The small photo of the person who is signed in: from Google's picture host only, without any pass, and only a picture. */
+ async googlePhoto({url}={}){
+  const u=new URL(url);if(u.origin!==this.endpoints.photo||u.username||u.password||u.search||u.hash||!/=s96-c$/.test(u.pathname)||u.href.length>2100)throw Error('Blocked picture address');
+  if(!(await this.googleStatus()).signedIn)throw Error('Not signed in');
+  const r=await this.fetcher(u,{redirect:'error',signal:AbortSignal.timeout(15000)}),type=/^image\/(?:jpeg|png|webp)(?=;|$)/.exec(r.headers.get('content-type')||'')?.[0];if(!r.ok||!type||Number(r.headers.get('content-length'))>300000)throw Error('No picture');
+  const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>300000)throw Error('No picture');return {picture:'data:'+type+';base64,'+bytes.toString('base64')};
+ }
  /** Network transport for web/src/cloud.js. Google Drive's API host only. */
  async request(a){
   const u=new URL(a.url),api=new URL(this.endpoints.api);if(u.origin!==api.origin||u.username||u.password||!/^\/(?:upload\/)?drive\/v3\//.test(u.pathname)&&!/^\/upload\/drive\/v3/.test(u.pathname))throw Error('Blocked cloud address');

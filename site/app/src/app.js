@@ -3,6 +3,8 @@ import {readReusablePreset} from './preset-authority.js';
 import {NotebookLock} from './notebook-lock.js';
 import {createReliabilityUI} from './reliability-ui.js';
 import {installAccountUI} from './account.js';
+import {createAccountView,hasAccountView} from './account-view.js';
+import {createAccountPhoto,drawPhoto} from './account-photo.js';
 import './native-device.js';
 import {createUpdatesUI} from './updates.js';
 import {createReleasePolicyGate,prepareWebRelease} from './release-policy.js';
@@ -168,7 +170,10 @@ function pdfProgressDialog(title,controller,message){
 const phaseLabel=p=>p.phase==='verifying'?'Verifying private PDF copy':['downloading','download'].includes(p.phase)?'Downloading PDF':p.phase==='reading'?'Preparing visible PDF pages':'Opening PDF';
 $('dialogClose').onclick=close;
 function actions(...buttons){const d=el('div',undefined,{class:'form-actions'});d.append(...buttons);return d;}
-const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report});
+// On the web and on computers everything below the notebooks sits behind one button. Lines about finished work go with it.
+const accountView=hasAccountView({embedded})?createAccountView({library:$('library'),el,icon,closed:()=>{if(!vaultJob)vaultStatus('');if(!exportJob)exportStatus('');}}):null;
+const accountPhoto=accountView?createAccountPhoto({link:id=>standaloneCloud.accountPhotoLink('google',{accountId:id}),picture:async url=>native?.googlePhoto?(await native.googlePhoto({url})).picture:drawPhoto(url),changed:()=>void renderStorage()}):null;
+const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report,available:yes=>accountView?.update(yes)});
 $('updatesOpen').onclick=updatesUI.open;
 if(!embedded)installAccountUI({entry:$('accountOpen'),modal,actions,button,el,close,report});
 updatesUI.startForegroundChecks();
@@ -555,7 +560,7 @@ const saveDrawer=()=>{try{localStorage.setItem(DRAWER_KEY,JSON.stringify({open:d
 // slide away under a finger.
 let openingLast=!embedded;
 function showDrawer(){
- const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty')&&!openingLast,shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');
+ const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty')&&!openingLast,shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');if(shown&&!library.classList.contains('open'))accountView?.close({focus:false});
  document.body.classList.toggle('drawer-beside',wide&&shown);library.classList.toggle('open',shown);library.style.setProperty('--drawer',Math.min(drawer.width,Math.max(300,Math.min(900,innerWidth*(wide?.5:1))))+'px');$('closeLibrary').hidden=wide||empty;$('libraryToggle').setAttribute('aria-expanded',String(shown));
 }
 /** Lay everything out in its final place at once, then glide there from where it was. */
@@ -1286,7 +1291,7 @@ async function storageAction(label,operation,after,{onError}={}){
 const FOLDER_KEY='som-storage-folder';
 const savedFolder=()=>{try{const f=JSON.parse(localStorage.getItem(FOLDER_KEY)||'null');return typeof f?.token==='string'?f:null;}catch{return null;}};
 async function activeStorage(){
- const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider)&&c.accountId);if(c)return {provider:c.provider,accountId:c.accountId,name:providerName(c.provider),bind:id=>sync.bindDoc(id,c.provider,c.accountId)};
+ const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider)&&c.accountId);if(c)return {provider:c.provider,accountId:c.accountId,person:c.displayName,name:providerName(c.provider),bind:id=>sync.bindDoc(id,c.provider,c.accountId)};
  const f=native?.pickFolder?savedFolder():null;return f?{provider:'native',name:f.name||'Folder',folder:f,bind:id=>sync.bindNativeFolder(id,f,true)}:null;
 }
 const audioStore=new MeetingStorage();let adopting=null;
@@ -1313,11 +1318,16 @@ async function connectStorage(provider){
   await afterConnect();
  }).finally(renderStorage);
 }
+/** The photo and name on the account button. Without a photo, or a connection, it is the first letter. */
+function showPerson(active){
+ if(!accountView)return;const google=active?.provider==='google',photo=accountPhoto.of(google?active.accountId:null),name=google&&active.person!=='Google Drive'?active.person:'';
+ accountView.person({name,photo});if(google)void accountPhoto.look();
+}
 let storageRender=0;
 async function renderStorage(){
  const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}
  // The drawer must still open when the device's secure storage cannot be read.
- const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;
+ const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;showPerson(active);
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
@@ -1356,8 +1366,8 @@ function showLanguage(){$('languageOpen').textContent=languageName(primaryLangua
 $('languageOpen').onclick=languageDialog;showLanguage();
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
-const tour=createTour({showTab,showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
-$('tourOpen').onclick=()=>{closeDrawer();tour.start($('tourOpen'));};
+const tour=createTour({showTab,showDrawer:(open,account)=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});accountView?.[account?'open':'close']({focus:false});},ended:()=>accountView?.close({focus:false})});
+$('tourOpen').onclick=()=>{closeDrawer();tour.start(accountView?.button||$('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
 const firstTour=()=>{if(false&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
@@ -1411,11 +1421,11 @@ async function refreshCurrentFromSync({asset=false}={}){
  }finally{syncViewRefreshing=false;if(syncViewPending&&!viewRefreshBlocked())queueMicrotask(replayDeferredView);}
 }
 const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused?'Sync paused':navigator.onLine?null:'Offline';
-const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
+const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
 $('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}syncSchedule.ask({now:true,asked:true});});
 async function signInToSync(){
  if(embedded){await cloudDialog();return;}
- const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();$('storagePanel').querySelector('button')?.focus();return;}
+ const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();accountView?.open();$('storagePanel').querySelector('button')?.focus();return;}
  try{await storageActionUI.run('Connecting '+providerName(c.provider),()=>cloud.connect(c.provider,'selected',{}));}finally{scheduleSync(true);void safe(renderStorage)();}
 }
 // Local writes already rendered when they committed, so a sync that only sent things needs no new

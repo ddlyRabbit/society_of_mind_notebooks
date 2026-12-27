@@ -19,7 +19,7 @@ const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!==und
 const remembered=()=>{try{const v=JSON.parse(localStorage.getItem(HINT)||'null');return typeof v?.email==='string'&&typeof v?.name==='string'?v:null;}catch{return null;}};
 const save=v=>{try{localStorage.setItem(HINT,JSON.stringify(v));}catch{/* then the next visit asks */}};
 /** Forgets the sign-in, unless another tab has signed in someone else since. */
-const forget=id=>{const v=remembered();if(id&&v?.id&&v.id!==id)return false;try{localStorage.removeItem(HINT);}catch{}return true;};
+const forget=id=>{const v=remembered();if(id&&v?.id&&v.id!==id)return false;try{localStorage.removeItem(HINT);/* and their photo, account-photo.js */localStorage.removeItem('som-account-photo');}catch{}return true;};
 const LEAVING=location.hash==='#withdraw';
 const nativeOpen=IDBFactory.prototype.open,nativeDelete=IDBFactory.prototype.deleteDatabase;
 
