@@ -1,0 +1,32 @@
+// Tests the server part of staying signed in, with a stand-in Google: node pass.mjs
+import {onRequest} from '../../../functions/api/pass.js'; import {CLIENT_ID} from '../../community/settings.js';
+let bad = 0; const ok = (v, t) => { if (!v) bad++; console.log((v ? 'pass ' : 'FAIL ') + t); }, HOME = 'https://notebooks.societyofmind.co', FILE = 'https://www.googleapis.com/auth/drive.file', asked = [];
+const keys = new Map([['key-asha', '1001']]); let scope = FILE, refresh = 'key-asha', down = false, life = 3599;
+const TEST_FETCH = async (url, o = {}) => {
+  if (down) throw Error('down'); if (url.startsWith('https://www.googleapis.com/drive/v3/about')) return Response.json({user: {permissionId: '1001'}});
+  const f = Object.fromEntries(new URLSearchParams(o.body)); asked.push({url, ...f}); if (f.client_secret !== 'right' || f.client_id !== CLIENT_ID) return Response.json({error: 'invalid_client'}, {status: 401});
+  if (f.grant_type === 'authorization_code') return f.code === '4/good-code-1' && f.redirect_uri === HOME ? Response.json({access_token: 'pass-1', token_type: 'Bearer', expires_in: life, scope, ...(refresh ? {refresh_token: refresh} : {})}) : Response.json({error: 'invalid_grant'}, {status: 400});
+  return keys.has(f.refresh_token) ? Response.json({access_token: 'pass-2', token_type: 'Bearer', expires_in: life, scope}) : Response.json({error: 'invalid_grant', error_description: 'secret detail'}, {status: 400});
+};
+const call = async (method, body, {cookie, secret = 'right', headers = {}} = {}) => { const r = await onRequest({request: new Request(HOME + '/api/pass', {method, headers: {origin: HOME, 'x-requested-with': 'XmlHttpRequest', ...(body ? {'content-type': 'application/json'} : {}), ...(cookie ? {cookie} : {}), ...headers}, ...(body ? {body: JSON.stringify(body)} : {})}), env: {TEST_FETCH, ...(secret ? {GOOGLE_CLIENT_SECRET: secret} : {})}}), t = await r.text(); return {s: r.status, v: t ? JSON.parse(t) : null, t, set: r.headers.get('set-cookie') || '', h: r.headers}; };
+const jar = r => r.set.split(';')[0];
+ok((await call('GET', null, {secret: ''})).v.on === false, 'off without a secret'); ok((await call('GET', null, {secret: 'wrong'})).v.on === false, 'off with a secret that Google refuses'); ok((await call('GET')).v.on === true, 'on with the right one');
+ok((await call('POST', {code: '4/good-code-1'}, {secret: ''})).s === 503, 'without a secret nothing is exchanged');
+const first = await call('POST', {code: '4/good-code-1'}); ok(first.s === 200 && first.v.access_token === 'pass-1' && first.v.renews && first.v.scope === FILE, 'a code becomes a pass');
+ok(/^__Secure-notebooks-pass=1001\.[\w-]+\.[\w-]+; Max-Age=15552000; Path=\/api\/pass; Secure; HttpOnly; SameSite=Strict$/.test(first.set), 'the key goes into a cookie no page can read'); ok(!/key-asha/.test(first.set + first.t) && !Buffer.from(jar(first).split('.')[2], 'base64url').toString('latin1').includes('key-asha'), 'sealed, and never in the answer');
+ok(first.h.get('cache-control') === 'no-store', 'never cached');
+let r = await call('POST', {account: '1001'}, {cookie: 'other=1; ' + jar(first)}); ok(r.s === 200 && r.v.access_token === 'pass-2' && asked.at(-1).refresh_token === 'key-asha' && r.set.includes('Max-Age=15552000'), 'the cookie brings a new pass, and stays');
+ok(jar(r) !== jar(first), 'sealed afresh each time');
+r = await call('POST', {account: '2002'}, {cookie: jar(first)}); ok(r.s === 409 && !r.v.access_token && !r.set, 'not for another account');
+r = await call('POST', {account: '2002'}, {cookie: jar(first).replace('=1001.', '=2002.')}); ok(r.s === 401 && /Max-Age=0/.test(r.set), 'a cookie with a changed name does not open');
+r = await call('POST', {account: '1001'}, {cookie: jar(first).slice(0, -3) + 'AAA'}); ok(r.s === 401, 'nor a changed one'); ok((await call('POST', {account: '1001'})).s === 401, 'nor none'); ok((await call('POST', {account: '1001'}, {cookie: jar(first) + '; ' + jar(first)})).s === 401, 'nor two');
+const n = asked.length; for (const [t, h] of [['another site', {origin: 'https://evil.example'}], ['no origin', {origin: ''}], ['a form', {'x-requested-with': ''}]]) for (const m of ['POST', 'DELETE']) ok((await call(m, m === 'POST' ? {account: '1001'} : null, {cookie: jar(first), headers: h})).s === 403, t + ' can’t ' + (m === 'POST' ? 'renew' : 'sign out')); ok(asked.length === n, 'and Google isn’t asked');
+ok((await call('PUT', {a: 1})).s === 405 && (await call('POST', {code: 'x'})).s === 400 && (await call('POST', {code: 'a b<>c123456'})).s === 400 && (await call('POST', {account: '1001', x: 'y'.repeat(9000)}, {cookie: jar(first)})).s === 400, 'odd requests are refused');
+r = await call('POST', {code: '4/other-code-9'}); ok(r.s === 401 && !/secret detail|invalid_grant/.test(r.t), 'a bad code is refused in plain words');
+down = true; r = await call('POST', {account: '1001'}, {cookie: jar(first)}); ok(r.s === 502 && !r.set, 'when Google is down the key is kept'); down = false;
+scope = FILE + ' https://www.googleapis.com/auth/drive'; r = await call('POST', {code: '4/good-code-1'}); ok(r.s === 401 && !r.v.access_token, 'more than this app’s own files is refused'); scope = FILE;
+refresh = ''; r = await call('POST', {code: '4/good-code-1'}, {cookie: jar(first)}); ok(r.s === 200 && r.v.renews === false && /Max-Age=0/.test(r.set), 'without a key the pass still works, and an older key goes'); refresh = 'key-asha';
+keys.clear(); r = await call('POST', {account: '1001'}, {cookie: jar(first)}); ok(r.s === 401 && /Max-Age=0/.test(r.set), 'access removed at Google ends it');
+r = await call('DELETE', null, {cookie: jar(first)}); ok(r.s === 204 && /^__Secure-notebooks-pass=; Max-Age=0; Path=\/api\/pass;/.test(r.set), 'signing out deletes the cookie'); ok((await call('DELETE', null, {secret: ''})).s === 204, 'also when it is switched off');
+ok(asked.every(a => a.url === 'https://oauth2.googleapis.com/token'), 'the secret goes only to Google');
+console.log(bad + ' failures'); process.exit(bad ? 1 : 0);

@@ -18,6 +18,7 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 | `site-src/app/without-ai/` | Empty stand-ins for every AI file, and for the unused Microsoft Drive file. |
 | `functions/_middleware.js` | Swaps dollars for rupees when Cloudflare says the visit is from India. **Rupee prices live here.** |
 | `site-src/community/` | The community: `page.js` (the page), `schema.js` (the database tables, made by the server on first use), `settings.js` (Google client and **the versions of the terms and the privacy policy**), and its tests. |
+| `functions/api/pass.js` | Renews Google's pass for the web app, so nobody taps every hour. On once `GOOGLE_CLIENT_SECRET` is set. |
 | `functions/api/link.js` | Import by link in the web app: fetches one PDF for someone who is signed in. |
 | `site-src/app/web-player.js` | The playback bar for a whole meeting. |
 | `site-src/FOR-THE-APPS.md` | What the installed apps still need: the two boxes, and the playback bar. |
@@ -49,7 +50,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 | Push to | Runs | Results on |
 |---|---|---|
 | `website-check` (and `website`) | Every page at three sizes, light and dark, contrast, links, keyboard, both currencies, speed | `website-check-light`, `-dark`, `-check`, `-speed` |
-| `website-app` | The web app in Chrome, Firefox and Safari's engine, with a stand-in Google: sign-in, notes, recording | `website-app-<browser>-web` and `-record` |
+| `website-app` | The web app in Chrome, Firefox and Safari's engine, with a stand-in Google: sign-in, staying signed in, renewal, notes, recording. `node site-src/app/check/pass.mjs` tests the renewal server by itself | `website-app-<browser>-<part>` |
 | `website-screens` | Films the real apps. Put `[sync]` or `[phone]` in the commit message for those | `website-shots` |
 | `website-draw` | Drawing speed | `website-draw-*` |
 | `website-community` | The community's server against a local database, its page in Chrome, Firefox and Safari's engine, and Google's real sign-in button | `website-community-<browser>` |
@@ -108,7 +109,11 @@ Download each file signed out and compare its checksum before you link it.
 1. **The app doesn't match the price yet.** Its code turns a notebook read-only once the paid time ends. The site promises that everything keeps working without sync. Change the app before payments are switched on.
 2. **After a change in `web/`, build the web app again** and put it live. If `app/build.mjs` stops with "look at this edit again", the app already has that change, or moved it.
 3. **Screenshots show Ubuntu 1.0.1.** The logo and the library text change in 1.0.2. Push `website-screens` with `RELEASE` set to the new version, then run `site-src/capture/films.py` for the films (`meeting-cut.sh` first for the meeting) and `site-src/media.py` for the pictures. `media.py` clears the old pictures first, so give it a full set.
-4. **Signing in again after a reload takes one tap.** Google's browser sign-in lasts about an hour and isn't stored. Doing better needs a small server.
+4. **Staying signed in.** The web app stays signed in until someone logs out (`site-src/app/gate.js`). Google's pass, kept in `localStorage` as `som-web-account`, lasts an hour.
+   - **With the secret:** in Cloudflare, Pages, `som-notebooks`, Settings, Variables and Secrets, Production: `GOOGLE_CLIENT_SECRET`, the secret of the web client in `site-src/app/settings.json`. `functions/api/pass.js` then renews the pass. The key for that sits sealed in a cookie in the person's browser, not with us. A new secret makes everyone sign in once more. `/api/pass` answers `{"on":true}` when Google accepts it.
+   - **Without it,** or when Google says no: the app still opens and works from the copies in the browser, and a bar asks for one tap to sync.
+   - Google's consent screen must be "In production". In "Testing" the key ends after 7 days.
+   - Logging out doesn't revoke at Google, because that would also cut off the installed apps in the same project.
 5. **A phone's browser stops recording when the screen locks.** The page keeps the screen on and says so. Only an installed app can do better.
 
 ## Things that will catch you out

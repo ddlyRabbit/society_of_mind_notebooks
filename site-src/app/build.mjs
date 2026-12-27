@@ -72,12 +72,30 @@ const EDITS={
   ["try{r=await fetch(u.href,{signal:ctl.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',headers:{Accept:'application/pdf, text/html, application/xhtml+xml'}});}catch(error){if(signal?.aborted)throw error;if(ctl.signal.aborted)throw fallback('Link capture timed out.');let e=fallback('The page does not allow a private cross-origin download here.');e.webBlocked=true;throw e;}","try{r=await globalThis.somWeb.link(u.href,ctl.signal);}catch(error){if(signal?.aborted)throw error;if(ctl.signal.aborted)throw fallback('That took too long.');throw error;}"],
   ["total=Number(r.headers.get('content-length'))||0;","total=Number(r.headers.get('x-size'))||0;"]],
  'src/web-google-drive.js':[
-  ["needsAuthorization:()=>!active()","pass:()=>active()?grant.accessToken:null,needsAuthorization:()=>!active()"],
+  // The sign-in is kept by web-gate.js. Coming back without a pass that still runs is the same as one that
+  // ran out while the app was open: the account is known, and nothing can be sent until the next sign-in.
+  ["needsAuthorization:()=>!active()","known,resume,take,verify,pass:()=>active()?grant.accessToken:null,needsAuthorization:()=>!active()"],
+  [" const onlyGoogle=p=>{",` const known=v=>accountPattern.test(v?.id||'')&&idPattern.test(v?.folder||'');
+ const runs=v=>typeof v?.token==='string'&&!!v.token&&v.token.length<=8192&&!dead.has(v.token)&&v.until>now()&&v.until<=now()+3600000;
+ // With expiresAt 0 the provider asks Google whose pass it is before it uses it.
+ const hold=v=>{grant={accessToken:v.token,grantedScopes:[SCOPE],expiresAt:v.until,accountId:record.accountId,displayName:record.displayName,mode:'selected'};record={...record,accessToken:null,expiresAt:0};};
+ function resume(v){if(record||grant||auth||connecting||!known(v))throw Error('Sign in again.');record={provider:'google',mode:'selected',learnOwner:context,learnEpoch:epoch,accountId:v.id,displayName:cleanName(v.name),folderId:v.folder,accessToken:null,expiresAt:0};if(runs(v))hold(v);}
+ /** A newer pass for the same account, from another tab. */
+ const take=v=>{if(!record||record.accountId!==v?.id||active()||auth||connecting||!runs(v))return false;hold(v);return true;};
+ /** Drops a pass that Google no longer accepts, or that is someone else's. */
+ async function verify(){const g=grant;if(!g)return;try{const r=await fetcher(ABOUT,{headers:apiHeaders(g.accessToken),credentials:'omit',redirect:'error',cache:'no-store'});if(!r.ok&&r.status!==401)return;const id=r.ok?(await r.json())?.user?.permissionId:null;if(grant===g&&id!==g.accountId)invalidate();}catch{/* offline: Drive is asked again before anything is sent */}}
+ const onlyGoogle=p=>{`],
+  // Our server renews the pass where it can (functions/api/pass.js). The first sign-in then brings a code for it, not a pass.
+  ["const client=windowObj.google.accounts.oauth2.initTokenClient({","const coded=mode==='selected'&&codes(),client=windowObj.google.accounts.oauth2[coded?'initCodeClient':'initTokenClient']({...(coded?{ux_mode:'popup',...(hint()?{login_hint:hint()}:{select_account:true})}:{}),"],
+  ["const candidate=checkGrant(response,","const candidate=checkGrant(coded?await trade(response,state):response,"],
+  ["   if(!active(mode)){\n    if(!interactive)throw errorReconnect();","   if(!active(mode)&&!interactive&&mode==='selected'&&record){const v=await renew();if(v&&record?.accountId===v.id&&!active(mode)&&runs(v))hold(v);}\n   if(!active(mode)){\n    if(!interactive)throw errorReconnect();"],
+  [" const invalidate=()=>{grant=null;"," const dead=new Set();\n const invalidate=()=>{if(grant){dead.add(grant.accessToken);onLost(grant.accessToken);}grant=null;"],
+  ["expiresAt:Math.min(c.expiresAt||0,grant.expiresAt)};\n","expiresAt:Math.min(c.expiresAt||0,grant.expiresAt)};\n   onKeep({id:record.accountId,name:record.displayName,folder:record.folderId,token:grant.accessToken,until:grant.expiresAt});\n"],
   ['fields=user(permissionId,displayName)','fields=user(permissionId,displayName,emailAddress)'],
-  ['makeId=()=>crypto.randomUUID()}={}){','makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{}}={}){'],
+  ['makeId=()=>crypto.randomUUID()}={}){','makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{},onKeep=()=>{},onLost=()=>{},renew=async()=>null,codes=()=>false,trade=async r=>r}={}){'],
   ['return {accountId:u.permissionId,displayName:cleanName(u.displayName)};','onIdentity({email:typeof u.emailAddress===\'string\'?u.emailAddress.slice(0,254):null});return {accountId:u.permissionId,displayName:cleanName(u.displayName)};'],
   // Someone who signed in here before is not asked to choose an account again.
-  ["client.requestAccessToken({prompt:mode==='full'?'select_account consent':'select_account',","const known=hint();client.requestAccessToken({prompt:mode==='full'?'select_account consent':known?'':'select_account',...(known?{login_hint:known}:{}),"]],
+  ["client.requestAccessToken({prompt:mode==='full'?'select_account consent':'select_account',","const known=hint();if(coded)client.requestCode();else client.requestAccessToken({prompt:mode==='full'?'select_account consent':known?'':'select_account',...(known?{login_hint:known}:{}),"]],
  'notebooks-sw.js':[["new URL('index.html',base)","new URL('./',base)"]],
  'notebooks.webmanifest':[['"start_url":"./index.html"','"start_url":"./"']],
  'index.html':[
