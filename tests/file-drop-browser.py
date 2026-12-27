@@ -77,6 +77,8 @@ with sync_playwright() as p:
         page.evaluate("document.querySelector('#dialog').close()"); assert done()[0] == docs
         # Dragged text is not a file.
         assert page.evaluate("()=>{const d=new DataTransfer();d.setData('text/plain','x');return document.body.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:d}))}")
+        # A bare address, which is all GNOME's browser shows of a file, does not open in place of the app; text still takes it.
+        assert page.evaluate("()=>{const go=(at,n)=>{const d=new DataTransfer();d.setData('text/uri-list','file:///x.pdf');return document.querySelector(at).dispatchEvent(new DragEvent(n,{bubbles:true,cancelable:true,dataTransfer:d}))};return [go('#documents','dragover'),go('#documents','drop'),go('#linkAddress','dragover'),go('#linkAddress','drop')]}") == [False, False, True, True]
         assert page.url == url and not errors, errors
         print('PASS', engine, size); context.close()
     # Before the app is ready a dropped file is held back too.
