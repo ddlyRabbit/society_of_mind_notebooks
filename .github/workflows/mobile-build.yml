@@ -34,6 +34,7 @@ jobs:
       - run: python tests/pdf-text-search.py
       - run: python tests/touch-ui.py
       - run: python tests/tool-tabs-browser.py
+      - run: python tests/file-drop-browser.py
       - run: python tests/updates-ui.py
       - run: python tests/everyday-ui.py
       - run: python tests/link-capture-browser.py
@@ -225,7 +226,7 @@ jobs:
       - if: steps.native.outputs.cache-hit != 'true'
         run: python3 scripts/build-native.py --private-tester --jobs 4
       - name: Create notes from the phone's meeting
-        run: xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs first speech drive create-notes
+        run: xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs first speech drive-agreed create-notes
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: phone-to-computer, path: /home/runner/shots}

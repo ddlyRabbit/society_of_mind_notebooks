@@ -129,8 +129,12 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 /** After a restart the meeting and its notes are read back from storage, a moment after its notebook opens. */
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
-async function connectDrive(page){
+async function connectDrive(page,{agreed=false}={}){
  await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
+ if(agreed){
+  // The yes given on another device is in the person's Drive, so nobody is asked twice.
+  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);return;
+ }
  // Two empty boxes at the first sign-in; ticking both goes on by itself.
  const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
@@ -164,7 +168,7 @@ async function synced(page,{minutes=5}={}){
 async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  await synced(page);await page.locator('#documents .document',{hasText:name}).first().waitFor({state:'attached',timeout:60000});await open(page,name);const bar=page.locator('.meeting-bar').first();await bar.waitFor();
  const before=await meetingState(page,name);for(const w of HEARD)assert.ok(plain(before.transcript).includes(w),'Did not arrive: '+w);assert.equal(before.summary,null);await shot(page,'from-phone');log('PASS the meeting arrived with its transcript');
- await models(page,bar,minutes);await bar.getByRole('button',{name:'Create notes',exact:true}).click({timeout:60000});const started=Date.now();let s,last='';
+ await models(page,bar,minutes);await page.locator('.meeting-recording').first().getByRole('button',{name:'Create notes',exact:true}).click({timeout:60000});const started=Date.now();let s,last='';
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }

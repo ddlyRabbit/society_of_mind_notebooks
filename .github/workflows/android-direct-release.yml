@@ -25,6 +25,10 @@ on:
         required: true
         type: boolean
         default: false
+      commit:
+        description: Release this tested commit of main (full SHA). Empty means the newest one
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -104,6 +108,9 @@ jobs:
     timeout-minutes: 100
     permissions:
       contents: write
+      actions: write
+    env:
+      RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
     steps:
       - id: signing-config
         name: Check release signing configuration
@@ -125,6 +132,12 @@ jobs:
         if: steps.signing-config.outputs.ready == 'true'
         with:
           persist-credentials: false
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+      - name: Only a commit of main
+        run: |
+          [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]]
+          git merge-base --is-ancestor "$RELEASE_COMMIT" "$GITHUB_SHA"
       - name: Verify protected environment review admission
         env:
           ANDROID_QA_ADMISSION_JSON: ${{ vars.ANDROID_QA_ADMISSION_JSON }}
@@ -277,7 +290,7 @@ jobs:
           tag="notebooks-android-$VERSION_NAME"
           out="$RUNNER_TEMP/notebooks-release"
           printf '%s' "$NOTES" > "$out/release-notes.txt"
-          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft --latest=false
+          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft --latest=false
           received="$(mktemp -d)"
           trap 'rm -rf "$received"' EXIT
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-$VERSION_NAME.apk" --pattern notebooks-update.json --dir "$received"
@@ -285,3 +298,7 @@ jobs:
           cmp "$received/notebooks-update.json" "$out/notebooks-update.json"
           # Never replace an existing release or mark a partial upload as latest.
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      # Its own run, so that the release stands whatever happens to the copy.
+      - name: Put it at the address the website links to
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

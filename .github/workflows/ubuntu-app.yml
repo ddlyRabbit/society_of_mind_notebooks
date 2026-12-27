@@ -223,7 +223,7 @@ jobs:
     needs: [build, journey]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions: {contents: write}
+    permissions: {contents: write, actions: write}
     env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
     steps:
       - uses: actions/download-artifact@v4
@@ -235,5 +235,12 @@ jobs:
           printf '%s\n' "$NOTES" > ../notes.md
           gh release create "$tag" "$deb" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Ubuntu $version" --notes-file ../notes.md --draft --latest=false
           mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$deb" "../back/$deb"
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           cd ..; curl -fsSL --retry 5 -o public.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deb"; cmp public.deb "new/$deb"
+      # Its own run, so that the release stands whatever happens to the list.
+      - name: Add it to the source Ubuntu updates from
+        run: gh workflow run ubuntu-source.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Ubuntu source" by hand'
+      # Its own run, so that the release stands whatever happens to the copy.
+      - name: Put it at the address the website links to
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

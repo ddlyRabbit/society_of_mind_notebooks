@@ -69,6 +69,13 @@ test('a notebook file removed from Drive by hand comes back from a device that h
  const d=drive(),a=await device(d);const note=await a.library.createNotebook('Kept','ruled');await a.engine.bindDoc(note.id,'google');const page=note.pages[0].id;a.ink.draw(note.id,page,.1);await a.sync();
  for(const [k,f] of d.files)if(f.path.startsWith('n/'))d.files.delete(k);await a.sync();const b=await device(d);await b.sync();assert.equal(b.strokes(note.id,page),1);assert.equal((await b.library.get(note.id)).title,'Kept');
 });
+test('a replaced file that Drive still lists for a while does not stop the sync, and nothing is lost',async()=>{
+ for(const lag of [1,3,9]){const d=drive(),a=await device(d);const note=await a.library.createNotebook('Echo','ruled');await a.engine.bindDoc(note.id,'google');const page=note.pages[0].id;await a.sync();
+  const list=d.adapter.listPrivate,remove=d.adapter.removePrivate,ghosts=[];d.adapter.removePrivate=async(p,c)=>{for(const f of c.replaced)ghosts.push({path:f.path,hash:f.hash,id:f.id,size:f.size,left:lag});return remove(p,c);};
+  d.adapter.listPrivate=async(p,prefix)=>[...await list(p,prefix),...ghosts.filter(g=>g.path.startsWith(prefix)&&g.left-->0).map(({left,...g})=>g)];
+  for(let i=0;i<8;i++){a.ink.draw(note.id,page,i/20);await a.sync();}d.adapter.listPrivate=list;await a.sync();
+  const b=await device(d);await b.sync();assert.equal(b.strokes(note.id,page),8);assert.equal(notebookFilesOf(d,note.id).length,1);}
+});
 test('an older app still writing small files is understood, and tidied up again',async()=>{
  const d=drive(),a=await device(d);const note=await a.library.createNotebook('Mixed','ruled');await a.engine.bindDoc(note.id,'google');const page=note.pages[0].id;a.ink.draw(note.id,page,.1);await a.sync();
  const olderAdapter={...d.adapter};delete olderAdapter.removePrivate;const o=await device(d);await a.library.events(note.id).then(e=>o.library.mergeEvents(e));await o.library.setCacheState('binding:'+note.id,{provider:'google',accountId:'one'});o.engine.cloud=olderAdapter;o.ink.draw(note.id,page,.7);await o.sync();

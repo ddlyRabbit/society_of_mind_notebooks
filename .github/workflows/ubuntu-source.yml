@@ -1,0 +1,77 @@
+name: Ubuntu source
+# Signs the list that Ubuntu installs and updates Notebooks from, and then installs from it
+# as a person would. It reads the public releases, so it can run again at any time.
+# "Ubuntu app" starts it after a release. Without a key it says so and stops.
+on:
+  pull_request:
+    paths: ['scripts/ubuntu-source.sh', 'tests/ubuntu-source*', 'site/_redirects', '.github/workflows/ubuntu-source.yml']
+  push:
+    branches: [claude/ubuntu-source]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo bash tests/ubuntu-source.sh
+      - name: The public releases can be read
+        run: bash scripts/ubuntu-source.sh fetch source && find source/pool -type f
+        env: {GH_TOKEN: '${{ github.token }}'}
+  sign:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: notebooks-ubuntu-release
+    concurrency: {group: ubuntu-source, cancel-in-progress: false}
+    permissions: {contents: write}
+    outputs: {signed: '${{ steps.sign.outputs.signed }}'}
+    env: {PUBLIC: scripts/notebooks-ubuntu.asc}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: bash scripts/ubuntu-source.sh fetch source
+        env: {GH_TOKEN: '${{ github.token }}'}
+      # The only step that sees the key. It has to be the key whose public half is in this repository.
+      - name: Sign
+        id: sign
+        env: {KEY: '${{ secrets.UBUNTU_SIGNING_KEY }}'}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ] || [ ! -f "$PUBLIC" ]; then echo '::warning::The signing key is not set up yet; nothing was signed'; exit 0; fi
+          export GNUPGHOME="$(mktemp -d)"; trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          print="$(gpg --batch --quiet --with-colons --show-keys "$PUBLIC" | awk -F: '$1=="fpr"{print $10; exit}')"
+          gpg --batch --quiet --import <<< "$KEY"; unset KEY
+          gpg --batch --quiet --list-secret-keys "$print" >/dev/null 2>&1 || { echo '::error::The stored key is not the one in this repository'; exit 1; }
+          bash scripts/ubuntu-source.sh build source "$print"
+          echo signed=yes >> "$GITHUB_OUTPUT"
+      - if: steps.sign.outputs.signed == 'yes'
+        run: bash scripts/ubuntu-source.sh upload source
+        env: {GH_TOKEN: '${{ github.token }}'}
+  # From the public address, with the two lines on the download page.
+  install:
+    needs: sign
+    if: needs.sign.outputs.signed == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          set -euo pipefail
+          list=/etc/apt/sources.list.d/notebooks.sources
+          # The first time, the site may go live while this waits.
+          sudo wget -q --tries=40 --waitretry=15 --retry-on-http-error=404 -O "$list" https://notebooks.societyofmind.co/apt/notebooks.sources
+          print(){ gpg --batch --quiet --with-colons --show-keys "$1" | awk -F: '$1=="fpr"{print $10; exit}'; }
+          sed -n '/BEGIN PGP/,/END PGP/{s/^ //;s/^\.$//;p}' "$list" > served.asc
+          [ "$(print served.asc)" = "$(print scripts/notebooks-ubuntu.asc)" ]
+          sudo apt-get update -o APT::Update::Error-Mode=any; apt-cache policy som-notebooks
+          mapfile -t versions < <(apt-cache madison som-notebooks | awk '{print $3}')
+          newest="${versions[0]}" oldest="${versions[-1]}"
+          sudo apt-get install -y "som-notebooks=$oldest"; sudo apt-get install -y --only-upgrade som-notebooks
+          [ "$(dpkg-query -W -f '${Version}' som-notebooks)" = "$newest" ]; test -x /opt/Notebooks/som-notebooks
+          echo "Installed $oldest and updated to $newest" >> "$GITHUB_STEP_SUMMARY"

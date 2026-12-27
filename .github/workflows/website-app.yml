@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
-        part: [web, record, notes]
+        part: [web, record, notes, status, signed-in, renew]
         exclude: [{engine: webkit, part: record}]
         include: [{engine: webkit, part: record, os: macos-15}]
     steps:

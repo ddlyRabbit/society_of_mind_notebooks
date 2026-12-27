@@ -15,7 +15,7 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
   const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});
   for(const step of steps){
    J.log('—',step);
-   if(step==='drive'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page);}
+   if(step==='drive'||step==='drive-agreed'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page,{agreed:step==='drive-agreed'});}
    else if(step==='web-meetings')await J.webMeetings(page);
    else if(step==='sync'){await J.synced(page);J.log('files in Drive',(await keepDrive()).length);}
    else if(step==='create-notes'){await J.createNotes(page);await keepDrive();}
