@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -35,6 +36,8 @@ def sha(data):
 
 def compile_go(dest, system, arch, tablet=False):
     flags = f"-s -w -X main.build={args.stable or 0} -X main.publicKey={public}"
+    if system=="windows":
+        flags += " -H=windowsgui"
     subprocess.run(["go", "build", "-trimpath", "-ldflags", flags,
                     "-tags", "tablet" if tablet else "desktop", "-o", dest, "."],
                    cwd=src, check=True, env=dict(os.environ, GOOS=system,
@@ -43,7 +46,7 @@ def compile_go(dest, system, arch, tablet=False):
 
 with tempfile.TemporaryDirectory() as tmp:
     src = Path(tmp)
-    for name in ["go.mod", "channel.go", "desktop.go", "tablet.go", "shortcut.go"]:
+    for name in ["go.mod", "go.sum", "gui.go", "setup.html", "channel.go", "desktop.go", "tablet.go", "shortcut.go"]:
         shutil.copy(name, src)
     kit = src / "kit"
     kit.mkdir()
@@ -67,13 +70,19 @@ with tempfile.TemporaryDirectory() as tmp:
         compile_go(binary, system, arch)
         prefix = "Notebooks" if key else "Trial-Notebooks"
         with zipfile.ZipFile(out / f"{prefix}-{label}.zip", "w", zipfile.ZIP_DEFLATED) as z:
-            z.write(binary, binary.name)
             z.write("START-HERE.txt")
+            z.write("LICENSE-Go.txt")
             if system == "darwin":
-                launch = src / "Install.command"
-                launch.write_text('#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec ./Notebooks-USB\n')
-                launch.chmod(0o755)
-                z.write(launch, launch.name)
+                bundle = "Notebooks Setup.app/Contents/"
+                z.write(binary, bundle + "MacOS/" + binary.name)
+                z.writestr(bundle + "Info.plist", plistlib.dumps(dict(
+                    CFBundleName="Notebooks Setup", CFBundleExecutable=binary.name,
+                    CFBundleIdentifier="co.societyofmind.notebooks.usb",
+                    CFBundlePackageType="APPL", CFBundleVersion=str(args.stable or 1),
+                    CFBundleShortVersionString="1.0." + str(args.stable or 0),
+                    LSUIElement=True, NSLocalNetworkUsageDescription="Connect to your reMarkable over its USB network.")))
+            else:
+                z.write(binary, binary.name)
 
 files = {p.name: sha(p.read_bytes()) for p in sorted(out.iterdir())}
 (out / "SHA256SUMS").write_text("".join(f"{h}  {name}\n" for name, h in files.items()))

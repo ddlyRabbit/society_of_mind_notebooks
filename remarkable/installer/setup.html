@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notebooks · reMarkable setup</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#212222;background:#f7f7f5;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+header,footer,.row,.brand,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+body>div{max-width:1060px;margin:auto;padding:0 32px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+header{padding:25px 0}.brand{font:23px Georgia,serif;letter-spacing:-.7px}
+header small{border:1px solid #d9d9d6;border-radius:6px;color:#555;padding:3px 9px}
+main{display:grid;grid-template-columns:46% 54%;min-height:548px;background:white;box-shadow:0 12px 45px #1d1e2310;border-radius:22px;overflow:hidden;border:1px solid #dddeda}
+aside{background:radial-gradient(ellipse at 57% 25%,#fcfcfa 3%,#ecece9 69%,#dfdfdc);display:grid;place-items:center;overflow:hidden;position:relative}
+aside svg{position:absolute;width:100%;height:100%}
+article{padding:44px clamp(30px,4.3vw,64px);display:flex;flex-direction:column;justify-content:center}
+nav{gap:6px;margin-bottom:34px}nav i{height:3px;flex:1;border-radius:10px;background:#e6e6e3;transition:background .35s}nav i.on{background:#222}
+#view{min-height:315px;display:flex;flex-direction:column;justify-content:center}
+.enter{animation:enter .38s ease-out both}
+h1{font:normal clamp(33px,3.25vw,44px)/1.09 Georgia,serif;margin:12px 0 17px;letter-spacing:-1.65px;text-wrap:balance}
+p{margin:0 0 16px;color:#545554;text-wrap:pretty}
+b{color:#282929;font-weight:600}.label{font-size:11px;text-transform:uppercase;letter-spacing:1.7px;font-weight:650;color:#696965}
+button,input{font:inherit}button{border:0;background:transparent;padding:10px 0;cursor:pointer;color:#434441;font-size:14px;font-weight:550}button:hover{text-decoration:underline}
+button:disabled{opacity:.5;cursor:wait}
+.primary{margin-top:10px;width:100%;color:white;background:#212222;border-radius:10px;padding:15px 21px;display:flex;justify-content:space-between;align-items:center;font-size:16px;transition:background .2s,transform .2s}
+.primary:hover{background:#383937;text-decoration:none;transform:translateY(-1px)}.primary:after{content:'→';font-size:20px;line-height:1}.danger{background:#882e23}
+#back{text-align:left}.utility{display:flex;justify-content:space-between;align-items:center;margin-top:8px;min-height:42px}
+footer{padding:20px 0 28px;color:#646563;font-size:13px}footer button{font-size:13px}
+.note,details{background:#f6f6f3;padding:13px 16px;font-size:14px;border-radius:9px;color:#51524f;line-height:1.5;margin:4px 0 8px}
+summary{cursor:pointer;font-weight:550}code{display:block;font:12px/1.5 monospace;overflow-wrap:anywhere;margin:8px 0}
+input{display:block;border:1px solid #babbb7;border-radius:8px;width:100%;padding:12px;margin-top:5px}input[type=checkbox]{width:18px;height:18px;accent-color:#1a1b1a;margin:1px 0 0}
+label{font-size:14px;font-weight:550}.check{display:flex;gap:10px;margin:8px 0 4px;align-items:flex-start}
+#error{color:#8b3020;font-size:14px;margin:9px 0}
+#error:empty{display:none}details button{display:block;border-bottom:1px solid #dddedb;width:100%;text-align:left}
+details button:last-child{border:0}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #808b96;outline-offset:3px}
+progress{accent-color:#222;width:100%;height:10px;margin-bottom:12px}
+#plug{transform:translateY(0);transition:transform .45s}
+[data-scene=connect] #plug{animation:plug 3.8s ease-in-out infinite}
+#settings,#success,#transfer,#finger,#shortcut{opacity:0;transition:opacity .4s}
+[data-scene=login] #settings,[data-scene=login] #finger,[data-scene=finished] #success,[data-scene=transfer] #transfer,[data-scene=shortcut] #shortcut{opacity:1}
+[data-scene=login] #halo,[data-scene=shortcut] .touch{animation:pulse 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+[data-scene=transfer] #orbit{animation:spin 2s linear infinite;transform-origin:202px 230px}
+[data-scene=finished] #tick{stroke-dasharray:80;animation:draw .8s ease-out both}
+#tablet{animation:enter .75s ease-out}
+@keyframes plug{0%,19%,100%{transform:translateY(49px)}40%,77%{transform:translateY(0)}}
+@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes draw{from{stroke-dashoffset:80}to{stroke-dashoffset:0}}
+@keyframes pulse{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.6);opacity:0}}
+@media(max-width:760px){body>div{padding:0 16px;max-width:540px}main{grid-template-columns:1fr}aside{height:240px}article{padding:24px}nav{margin-bottom:18px}#view{min-height:auto}header{padding:15px 0}.brand{font-size:19px}footer{padding:8px 0}h1{font-size:34px}aside svg{height:112%;top:-4%}}
+</style></head>
+<body data-scene="connect"><div>
+<header><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" aria-hidden="true"><rect y="1" x="2" width="28" height="32" rx="5" fill="#222"/><path d="M9 2v30M14 10h11M14 15h7" stroke="white" stroke-width="1.5"/></svg>Society of Mind</div><small id="edition">Notebooks</small></header>
+<main>
+<aside aria-hidden="true">
+<svg viewBox="0 0 440 550" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="silver"><stop stop-color="#888"/><stop offset=".12" stop-color="#d2d2d0"/><stop offset=".8" stop-color="#aaa"/><stop offset="1" stop-color="#70716e"/></linearGradient>
+<linearGradient id="paper" x2=".3" y2="1"><stop stop-color="#f0f0ec"/><stop offset="1" stop-color="#deded9"/></linearGradient>
+<linearGradient id="pen"><stop stop-color="#181818"/><stop offset=".4" stop-color="#464747"/><stop offset="1" stop-color="#101010"/></linearGradient>
+<linearGradient id="wire"><stop stop-color="#adadaa"/><stop offset=".34" stop-color="#fff"/><stop offset=".76" stop-color="#fafafa"/><stop offset="1" stop-color="#acadaa"/></linearGradient>
+<filter id="shadow" x="-60%" y="-30%" width="240%" height="180%"><feGaussianBlur stdDeviation="10"/></filter>
+<pattern id="lines" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M1 0V5" stroke="#222" stroke-width="1.4"/></pattern>
+<g id="page"><rect x="81" y="86" width="248" height="334" fill="#e9e9e5"/></g>
+</defs>
+<g id="tablet">
+<rect x="68" y="91" width="290" height="377" rx="12" fill="#222" opacity=".23" filter="url(#shadow)"/>
+<g id="plug">
+<path d="M95 479v195" stroke="#000" stroke-opacity=".13" stroke-width="14" filter="url(#shadow)"/>
+<rect x="86" y="485" width="10" height="189" fill="url(#wire)"/>
+<rect x="83" y="448" width="16" height="19" rx="3" fill="url(#silver)" stroke="#888"/>
+<rect x="78" y="461" width="26" height="39" rx="5" fill="url(#wire)" stroke="#bbb"/>
+<path d="M85 473h12m-12 3h12" stroke="#aaa"/>
+</g>
+<rect x="54" y="68" width="294" height="394" rx="9" fill="#92938f"/>
+<rect x="54" y="66" width="294" height="393" rx="9" fill="#fcfcfa" stroke="#babbb9"/>
+<path d="M64 66h10v393H64q-10 0-10-10V76q0-10 10-10" fill="url(#silver)"/>
+<rect x="80" y="84" width="250" height="337" rx="2" fill="url(#paper)" stroke="#c4c5c2"/>
+<g fill="#31322f" font-family="Georgia,serif" text-anchor="middle">
+<text x="205" y="135" font-size="10" letter-spacing="2">SOCIETY OF MIND</text>
+<text x="205" y="177" font-size="33" letter-spacing="-1.6">Notebooks</text>
+<g transform="translate(205 276)">
+<circle r="55" fill="url(#lines)" stroke="#343632"/>
+<path d="M0-55a55 55 0 0 1 0 110C-48 45-48-45 0-55" fill="#f8f8f4" stroke="#333"/>
+<g transform="rotate(-24)" fill="none" stroke="#464743"><path d="M-53-15C-105-12-125 12-60 17S93 16 96 0Q92-14 53-16"/><circle cx="-73" cy="15" r="5" fill="#383934"/></g>
+<path d="M62-60h14m-7-7v14M-71-35h8m-4-4v8M36 62h8m-4-4v8" stroke="#222"/>
+</g>
+<text x="205" y="386" font-style="italic" font-size="14">reMarkable</text></g>
+<g id="settings" font-family="Arial"><use href="#page"/><text x="98" y="124" font-size="17" font-weight="bold">Settings</text>
+<path d="M98 140H310M98 197H310M98 252H310" stroke="#bbb"/>
+<g font-size="13"><text x="99" y="175">Help</text><text x="99" y="228">Copyright and licenses</text><text x="99" y="285">GPLv3 compliance</text></g>
+<rect x="97" y="310" width="213" height="54" rx="6" fill="#202120"/>
+<text x="111" y="342" font-size="13" fill="white">Password</text><text x="199" y="344" font-size="18" fill="white">••••••••</text></g>
+<g id="finger"><circle id="halo" cx="286" cy="337" r="16" fill="none" stroke="#fff" stroke-width="2"/><circle cx="286" cy="337" r="5" fill="white"/></g>
+<g id="transfer"><use href="#page"/><circle cx="202" cy="230" r="49" stroke="#c2c2bf" stroke-width="3" fill="none"/><circle id="orbit" cx="202" cy="230" r="49" stroke="#252624" stroke-width="3" fill="none" stroke-dasharray="95 222" stroke-linecap="round"/><path d="M202 207v44m-16-16 16 16 16-16" stroke="#222" stroke-width="3" fill="none"/><text x="205" y="321" font-size="20" text-anchor="middle">Notebooks</text></g>
+<g id="success"><use href="#page"/><circle cx="205" cy="247" r="49" fill="#232422"/><path id="tick" d="M182 248l16 15 31-35" stroke="white" fill="none" stroke-width="4" stroke-linecap="round"/></g>
+<g id="shortcut"><use href="#page"/><text x="205" y="153" font-size="21" text-anchor="middle">Open Notebooks</text><g fill="none" stroke="#151615" stroke-width="2"><circle class="touch" cx="172" cy="254" r="22"/><circle class="touch" cx="238" cy="254" r="22"/><circle cx="172" cy="254" r="12"/><circle cx="238" cy="254" r="12"/></g></g>
+<g transform="translate(378 81) rotate(3)"><rect x="4" y="11" width="16" height="350" rx="7" fill="#000" opacity=".32" filter="url(#shadow)"/><rect width="15" height="327" rx="6" fill="url(#pen)"/><path d="M0 320h15l-6 29H6Z" fill="url(#pen)"/><path d="M0 22h15" stroke="#888"/><path d="M7.5 348v5" stroke="#222" stroke-width="3"/></g></g></svg></aside>
+<article><nav aria-label="Setup progress"><i></i><i></i><i></i><i></i></nav>
+<div id="view"></div><div role="alert" id="error"></div><div id="actions"></div>
+<div class="utility"><button id="back">Back</button><button id="close">Close setup</button></div></article>
+</main><footer><span>Notebooks for reMarkable 1 &amp; 2</span><button id="help">Connection help</button></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id)
+const token=location.hash.slice(1)
+history.replaceState(null,'','/')
+let model='',fingerprint='',busy=false,closed=false,current='connect',goBack,trial=true
+const options={
+ install:['Install & open','Notebooks will take over the display. Exit from the library to return to reMarkable.','Notebooks installed','Look for Notebooks on the tablet before unplugging. Exit returns to reMarkable. You can also set up a shortcut to reopen without USB.'],
+ open:['Open Notebooks','Save your work first. Notebooks will take over the display.','Launch requested','Check your tablet. Tap Exit in the library to return to reMarkable.'],
+ restore:['Return to reMarkable','Closes Notebooks and starts the built-in interface. Save your work first. This does not reset your tablet.','Return requested','Check the built-in library on the tablet. If the screen stays frozen, restart your tablet.'],
+ enable:['Enable shortcut','Exit Notebooks. In the built-in library, create, open and close one blank notebook named <b>Open Notebooks</b>. Setup checks local document titles and starts a helper at boot where supported.','Shortcut enabled','Open the blank notebook, hold two fingers still on the page for one second, then lift both within six seconds.'],
+ disable:['Disable shortcut','Removes the shortcut helper. The blank notebook stays in your library.','Shortcut disabled','You can still open Notebooks over USB.'],
+ remove:['Remove Notebooks','Exit Notebooks first. This removes the program and shortcut helper. Your local notebooks, settings and any saved account data stay on the device. Disconnect Drive before removal to clear the sign-in.','Notebooks removed','Your notebooks and settings are still on the tablet.']
+}
+async function api(action,extra={}){
+ const resp=await fetch('/action',{method:'POST',headers:{'X-Setup':token,'Content-Type':'application/json'},body:JSON.stringify({Action:action,...extra})})
+ if(!resp.ok)throw Error('Setup expired. Reopen the installer to reconnect.')
+ const data=await resp.json()
+ if(data.error)throw Error(data.error)
+ return data
+}
+function show(scene,step,label,title,body,button,callback,back){
+ current=scene;goBack=back;document.body.dataset.scene=scene
+ document.querySelectorAll('nav i').forEach((el,i)=>el.classList.toggle('on',i<step))
+ $('view').innerHTML='<div class="enter"><div class="label"></div><h1 tabindex="-1"></h1>'+body+'</div>'
+ $('view').querySelector('.label').textContent=label
+ $('view').querySelector('h1').textContent=title
+ $('error').textContent=''
+ $('actions').innerHTML=button?'<button id="next" class="primary"></button>':''
+ if(button){$('next').textContent=button;$('next').onclick=callback}
+ $('back').style.visibility=back?'visible':'hidden'
+ $('back').onclick=back||null;$('back').textContent=back===connect?'Reconnect':'Back'
+ $('close').hidden=closed||scene==='transfer'
+ $('help').hidden=closed||scene==='transfer'
+ if(step>1)$('view').querySelector('h1').focus({preventScroll:true})
+}
+async function task(label,fn){
+ if(busy||closed)return
+ busy=true
+ const button=$('next'),original=button?.textContent
+ if(button)button.textContent=label
+ $('error').textContent=''
+ const controls=[...document.querySelectorAll('button,input')];controls.forEach(el=>el.disabled=true)
+ try{await fn()}catch(e){$('error').textContent=e instanceof TypeError?'Setup has closed. Reopen the installer to try again.':e.message}
+ finally{busy=false;controls.forEach(el=>el.disabled=false);if(button)button.textContent=original}
+}
+function connect(){
+ show('connect',1,'01   /   USB connection','Connect your tablet.','<p>Unlock your reMarkable and plug it directly into this computer with a USB data cable.</p><p>Allow the accessory and local network access if prompted.</p><div class="note"><b>Before you start</b><br>Back up your notes and finish syncing. '+(trial?'This trial is for test devices only.':'Your computer needs internet for installation.')+'</div>','Find my tablet',()=>task('Looking for your tablet…',async()=>{
+ const found=await api('find');fingerprint=found.fingerprint;login()
+ }))
+}
+function login(){
+ show('login',2,'02   /   Tablet access','Unlock the connection.','<p>On the tablet, open <b>Settings → Help → Copyright and licenses → GPLv3 compliance</b> to find the SSH password.</p><details><summary>Check the tablet fingerprint</summary><code id="fp"></code>Compare with a trusted record if available. On first use, trust only your own direct USB connection.</details><label>Tablet password<input type="password" autocomplete="off" spellcheck="false" id="password" placeholder="Enter the SSH password"></label><label class="check"><input type="checkbox" id="trust">I trust this USB connection to my tablet.</label>','Connect',()=>task('Checking your tablet…',async()=>{
+ if(!$('trust').checked||!$('password').value)throw Error('Enter the password and confirm you trust this tablet.')
+ const auth=api('login',{Trust:fingerprint,Password:$('password').value});$('password').value=''
+ const response=await auth;model=response.model==='rm1'?'reMarkable 1':'reMarkable 2';choose()
+ }),connect)
+ $('fp').textContent=fingerprint
+ $('password').onkeydown=e=>{if(e.key==='Enter')$('next').click()}
+}
+function choose(){
+ show('ready',3,'03   /   '+model+'  ·  OS 6.0.112','Ready to install.','<p>Keep the cable connected. '+options.install[1]+'</p><div class="note">The built-in lock screen and sync may be unavailable while Notebooks is open.</div><details id="tools"><summary>Already installed? Manage Notebooks</summary></details>',options.install[0],()=>run('install'),connect)
+ for(const [key,value] of Object.entries(options)){
+ const btn=document.createElement('button');btn.textContent=key==='install'?'Repair installation':value[0]
+ btn.onclick=()=>review(key);$('tools').append(btn)
+ }
+}
+function review(key){
+ const item=options[key]
+ show(key==='enable'?'shortcut':'ready',3,model,item[0]+'?', '<p>'+item[1]+'</p>'+(key==='remove'?'<label class="check"><input id="consent" type="checkbox">Remove the app and its helper.</label>':''),item[0],()=>{
+ if(key==='remove'&&!$('consent').checked){$('error').textContent='Confirm removal to continue.';return}
+ run(key)
+ },choose)
+ if(key==='remove')$('next').classList.add('danger')
+}
+function run(key){
+ task('',async()=>{
+ const installing=key==='install'
+ show('transfer',3,model,installing?'Installing Notebooks…':'Working on your tablet…','<p>Leave the USB cable connected and keep this window open.</p><progress aria-label="Progress" id="progress" max="100"></progress><p id="status" role="status">Preparing your tablet…</p>')
+ let timer
+ if(installing)timer=setInterval(async()=>{
+ try{const {percent}=await api('progress');if(current!=='transfer'||!percent)return
+ $('progress').value=percent;$('status').textContent=percent<100?'Sending files · '+percent+'%':'Verifying files and opening Notebooks…'}catch{}
+ },400)
+ try{
+ const result=await api(key,{Confirm:key})
+ const item=options[key]
+ show(key==='enable'?'shortcut':'finished',4,model,item[2],'<p>'+item[3]+'</p>'+(result.temporary?'<div class="note">This shortcut lasts until reboot. Enable it again over USB after restarting.</div>':''),'Finish',quit,choose)
+ if(installing){const extra=document.createElement('button');extra.textContent='Set up on-tablet shortcut';extra.onclick=()=>review('enable');$('view').firstChild.append(extra)}
+ }catch(e){show('ready',3,model,'Let’s try again.','<p>Check the tablet screen before retrying. If Notebooks is already running, exit it first.</p>','Reconnect',connect,choose);throw e}
+ finally{clearInterval(timer)}
+ })
+}
+async function quit(){
+ if(busy)return
+ try{await api('quit')}catch{}
+ closed=true;show('finished',4,'Setup closed','All done.','<p>You can close this tab.</p>')
+}
+$('close').onclick=quit
+$('help').onclick=()=>{
+ const previous=current
+ show('connect',1,'USB help','Check the connection.','<p>Use a data cable, not a charge-only cable. Disconnect other tablets and VPNs. You don’t need USB web sharing or Developer Mode.</p><p>On Mac, allow local network access in <b>System Settings → Privacy &amp; Security</b>. On Windows, make sure the USB network adapter is available.</p><p>Only reMarkable 1 and 2 running OS 6.0.112 are supported.</p>','Go back',previous==='login'?login:previous==='connect'?connect:choose)
+ $('help').hidden=true
+}
+api('info').then(data=>{trial=data.trial;$('edition').textContent=trial?'Notebooks · Trial':'Notebooks';connect()}).catch(()=>{closed=true;show('connect',1,'Session ended','Reopen setup.','<p>Open the installer again to start a private session.</p>')})
+</script></body></html>

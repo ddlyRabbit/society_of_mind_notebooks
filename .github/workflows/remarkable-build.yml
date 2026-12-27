@@ -1,7 +1,7 @@
 name: reMarkable experimental candidate
 on:
   push:
-    branches: [remarkable, main]
+    branches: [remarkable, remarkable-gui-installer, main]
     paths: ["remarkable/**", ".github/workflows/remarkable-build.yml"]
   pull_request:
     branches: [main]
@@ -86,7 +86,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.x"
           cache: false
       - uses: actions/download-artifact@v4
         with:
@@ -125,10 +125,11 @@ jobs:
         shell: bash
         run: |
           unzip Trial-Notebooks-${{ matrix.kit }}.zip
-          ./"${{ matrix.binary }}" --version
           if [[ "$RUNNER_OS" == macOS ]]; then
-            test -x Install.command
-            ./Install.command </dev/null
+            plutil -lint "Notebooks Setup.app/Contents/Info.plist"
+            "Notebooks Setup.app/Contents/MacOS/Notebooks-USB" --version
+          else
+            ./"${{ matrix.binary }}" --version
           fi
 
   publish-usb:
@@ -143,7 +144,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.25.x"
+          go-version: "1.26.x"
           cache: false
       - uses: actions/download-artifact@v4
         with:

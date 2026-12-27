@@ -1,85 +1,73 @@
-Society of Mind Notebooks | USB setup for reMarkable 1 and 2
+Society of Mind Notebooks | Graphical USB setup
 
-Trial builds are for backed-up test devices only. The current build checks for
-OS 6.0.112 (SDK for software 3.29.1.0). Other versions stop before installation.
-Paper Pro, Move and Pure are excluded. Never enable Developer Mode for this kit.
+These test kits support reMarkable 1 and 2 on OS 6.0.112 (software 3.29.1.0).
+Use a backed-up test device. Finish syncing and save your work before setup.
+Paper Pro, Move and Pure are excluded. Do not enable Developer Mode.
 
-1. Before connecting
-Back up your notes. Charge the tablet and finish any sync. Download only from
-ddlyRabbit/society_of_mind_notebooks on GitHub. Compare the ZIP against SHA256SUMS
-before opening it. On Mac type shasum -a 256 followed by a space in Terminal,
-drag the ZIP into the window and press Return. Extract the whole ZIP.
+1. Open the installer
 
-2. Start the portable tool
-Mac — Apple menu > About This Mac shows Apple silicon (M series) or Intel.
-Use the matching ZIP. Double-click Install.command. It opens Terminal. If macOS
-blocks a verified download as unidentified, try opening it once, then go to
-System Settings > Privacy & Security > Open Anyway if available. Check the
-filename and confirm. This may apply to Notebooks-USB too. Stop for malware,
-damage or policy warnings. Never disable Gatekeeper or grant Full Disk Access.
+Check that the download came from a trusted source. Extract the full ZIP.
+You don't need a terminal, SSH tools, a developer account or a new SSH key.
 
-Windows x64 — Extract all, then open Notebooks-USB.exe. SmartScreen may warn
-about an unfamiliar publisher. Verify the source and hash before proceeding.
-Follow your organization's policy. If ssh is missing, add OpenSSH Client under
-Settings > Optional features. You do not need OpenSSH Server.
+Mac — Apple menu > About This Mac identifies Apple silicon or Intel. Open the
+matching Notebooks Setup app. If macOS blocks a verified, unidentified app,
+look in System Settings > Privacy & Security for Open Anyway. Check the name
+and source first. Never disable Gatekeeper or grant Full Disk Access.
 
-Ubuntu x64 — In the extracted folder open a terminal and run ./Notebooks-USB
-(use chmod +x Notebooks-USB if your extractor removed execute permission).
-Requires openssh-client. Run the tool as your own user.
+Windows x64 — Choose Extract all, then double-click Notebooks-USB.exe. Check
+the source if SmartScreen warns about the publisher. Respect security policy.
 
-3. Connect when the menu appears
-Unlock both devices. Use a USB data cable directly to the tablet. Allow the USB
-accessory on Mac. Allow Terminal local network access if prompted, or review
-System Settings > Privacy & Security > Local Network. No inbound firewall
-exception or USB web interface is needed. The tablet can stay offline.
-For stable builds the computer needs internet for install or repair.
+Ubuntu x64 — In Files, right-click Notebooks-USB and check Properties >
+Permissions > Allow executing file as program. Double-click to run.
 
-4. Check the tablet and sign in
-On the tablet open Settings > Help > Copyrights and licenses > GPLv3 Compliance
-(wording varies). Find the SSH/root password. Choose 5 to check, or 1 to install
-and open. The tool connects to root@10.11.99.1 over USB. No IP entry or new
-SSH key pair needed. If you already use a default OpenSSH key, SSH can use it.
-The first connection may show a host fingerprint. Compare it with a trusted
-record if available. First use without a record relies on trusting the direct
-connection. Disconnect other tablets and VPNs. Stop on a changed key or an
-unexpected address. Type yes only if confident this is your own tablet.
-At the SSH password prompt type the tablet password and press Return. You
-will see no characters. Never enter it on a website or send it to support.
-SSH remembers the host key. This tool does not store the password.
+Stop for damage, malware or policy warnings. The trial is unsigned.
 
-5. After the transfer
-Keep the cable connected until the tool finishes and you see Notebooks. Then
-unplug. Exit in the library returns to the stock app. A restart boots stock.
-Choose 2 over USB to reopen, or enable the shortcut below. Option 1 also repairs program files. Signed
-releases offer Update in the library over tablet Wi-Fi. Wait while it restarts.
-Trial kits work offline and have no online updates.
+2. Connect when the setup page opens
 
-6. Optional on-tablet shortcut for reMarkable 1 and 2
-After installing with 1, exit Notebooks. In the built-in reMarkable library
-create a blank notebook named exactly Open Notebooks. Open it, close it and
-add it to Favorites if you like. Reopen the USB tool and choose 6 once.
-This starts a helper and enables it at boot when the system permits. If the
-system partition is read-only the tool reports a temporary shortcut. In
-that case repeat 6 after restarting. No system partition is remounted.
+The installer opens your default browser at http://127.0.0.1 with a random
+local port. The page is served by the app on your computer. Only use the
+page opened by this installer. If you refresh or close it, reopen the app.
 
-Unlock your tablet. Open that blank notebook. As soon as the page appears,
-hold two fingers still on it for one second and lift both within six seconds.
-If it stays blank, close it, wait 15 seconds, then try once more. Use USB
-option 2 if the tablet does not report the opening or multitouch correctly.
-Exit returns to the built-in interface. Option 7 removes the shortcut helper.
-The blank notebook is yours to keep or delete. Re-enable after firmware
-updates only once compatibility has been checked.
+Connect the unlocked tablet directly with a USB data cable. Allow the USB
+accessory and local network access if asked. On Mac check System Settings >
+Privacy & Security > Local Network. Leave the tablet's USB web interface off.
+Select Find my tablet. The installer uses the fixed USB address automatically.
 
-Setup reads local document metadata to find the title. The helper checks
-only the selected document for recent opens and queries active touch IDs
-briefly to confirm your gesture. It never edits the stock notebook.
-Keep the tablet with you. The stock lock screen and sync may be unavailable
-while Notebooks is running. Exit before putting your tablet away.
+3. Confirm the tablet
 
-7. Returning to reMarkable
-Recovery means starting the built-in interface again. It does not restore
-lost documents, reinstall firmware or factory-reset the tablet.
-Try another data cable and check local network permission. If the
-screen stalls, use 3 to return to stock or restart the tablet. Exit and
-disconnect Drive before using 4 to remove the program. Type REMOVE to confirm.
-Removal keeps notebooks, settings and any remaining local account data.
+Review the fingerprint against a trusted record if available. On first use
+you must trust the physical connection. Disconnect other tablets and VPNs.
+Stop if the identity changes unexpectedly. Use the tablet password from
+Settings > Help > Copyright and licenses > GPLv3 compliance. The local app
+uses it to sign in over SSH. It saves only the device fingerprint. Decline
+browser password saving. Never send this password to support.
+
+4. Install & open
+
+Check the detected model, choose Install & open and keep USB connected until
+the installer finishes and Notebooks appears. Trial kits work offline. Stable
+installers fetch verified files online. Exit from the library returns to
+reMarkable. Stock sync and the built-in lock screen may be unavailable during
+a session. Exit before putting the tablet away.
+
+5. Optional shortcut
+
+Choose Set up on-tablet shortcut after installing. Exit Notebooks, create a
+blank notebook named Open Notebooks in the built-in library, open it, then
+close it. Choose Enable shortcut. You can add the notebook to Favorites.
+
+Open it and hold two fingers on the page for one second. Lift both within
+six seconds. On read-only systems, setup will tell you to enable this again
+after restarting. The shortcut helper reads local document titles during
+setup and watches the selected document for recent opens. It never edits it.
+
+6. Manage or recover
+
+Connect again and expand Manage Notebooks for repair, opening over USB,
+shortcut controls, removal and Return to reMarkable. Recovery starts the
+built-in interface. It does not reset the tablet or restore lost files.
+If the screen stays frozen, restart your tablet. Removal keeps notebooks and
+account settings. Disconnect Drive before removal to clear the local sign-in.
+
+Use Finish or Close setup to end your session. Idle sessions expire in ten
+minutes. The desktop app does not need to stay running.

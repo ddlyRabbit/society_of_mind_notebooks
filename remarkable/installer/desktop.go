@@ -4,26 +4,23 @@ package main
 
 import (
 	"archive/tar"
-	"bufio"
 	"embed"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"strings"
 )
 
 //go:embed kit/*
 var kit embed.FS
 
-const target = "root@10.11.99.1"
-const probe = `set -eu
+const identify = `set -eu
 umask 077
 m=$(cat /sys/devices/soc0/machine)
 . /etc/os-release
 printf '%s|%s\n' "$m" "$VERSION_ID"
-IFS= read -r ok
+`
+const probe = identify + `IFS= read -r ok
 [ "$ok" = proceed ] || exit 1
 d=/home/root/.som-app
 `
@@ -73,7 +70,7 @@ path=$persist
 if ! tmp=$(mktemp "$persist.XXXXXX" 2>/dev/null); then
   path=$runtime
   tmp=$(mktemp "$runtime.XXXXXX")
-  echo 'System partition read-only. Shortcut lasts until reboot. Use option 6 again after reboot.'
+  echo 'System partition read-only. Shortcut lasts until reboot. Enable the shortcut again after reboot.'
 fi
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp" <<'UNIT'
@@ -84,7 +81,7 @@ systemctl daemon-reload
 if [ "$path" = "$persist" ]; then systemctl enable "$unit"; fi
 systemctl restart "$unit"
 sleep 1
-systemctl is-active --quiet "$unit" || { echo 'Shortcut unavailable. Use option 2.' >&2; exit 1; }
+systemctl is-active --quiet "$unit" || { echo 'Shortcut unavailable. Choose Open Notebooks over USB.' >&2; exit 1; }
 echo 'Open the blank Open Notebooks document. Hold two fingers for one second and release.'
 `
 
@@ -153,102 +150,4 @@ func send(w io.Writer, app, helper []byte) error {
 		}
 	}
 	return tw.Close()
-}
-func session(action string) error {
-	scripts := map[string]string{"1": install + start, "2": start, "3": stop, "4": disableShortcut + stop + "rm -rf /home/root/.som-app\n", "5": ":", "6": enableShortcut, "7": disableShortcut}
-	script, ok := scripts[action]
-	if !ok {
-		return errors.New("cancelled")
-	}
-	cmd := exec.Command("ssh", "-F", "none", "-T", "-o", "ConnectTimeout=10", "-o", "StrictHostKeyChecking=ask", "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes", target, probe+script)
-	cmd.Stderr = os.Stderr
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return err
-	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err = cmd.Start(); err != nil {
-		return fmt.Errorf("install OpenSSH Client first: %w", err)
-	}
-	defer func() {
-		in.Close()
-		if cmd.ProcessState == nil {
-			cmd.Process.Kill()
-			cmd.Wait()
-		}
-	}()
-	r := bufio.NewReader(out)
-	line, err := r.ReadString('\n')
-	if err != nil {
-		return errors.New("could not identify tablet. Check cable, permissions and SSH login")
-	}
-	model, err := modelFor(line)
-	if err != nil {
-		return err
-	}
-	fmt.Println("Detected", model, "on OS 6.0.112")
-	if _, err = fmt.Fprintln(in, "proceed"); err != nil {
-		return err
-	}
-	if action == "1" {
-		fmt.Println("Preparing verified transfer. Keep USB connected…")
-		app, helper, err := payload(model)
-		if err != nil {
-			return err
-		}
-		if err = send(in, app, helper); err != nil {
-			return err
-		}
-	}
-	in.Close()
-	io.Copy(os.Stdout, r)
-	return cmd.Wait()
-}
-func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Println("Notebooks USB", build)
-		return
-	}
-	input := bufio.NewScanner(os.Stdin)
-	fmt.Println("Society of Mind • Notebooks for reMarkable 1 and 2")
-	if publicKey == "" {
-		fmt.Println("OFFLINE TEST KIT • No automatic updates. Use a backed-up test tablet only.")
-	}
-	fmt.Println(`Save your work, back up notes, unlock the tablet and connect by USB data cable.
-Allow the accessory and local network access if prompted. Leave Wi-Fi off on the tablet for setup.
-Check Settings → Help → Copyright and licenses → GPLv3 compliance for the SSH password.
-Verify the tablet host key before accepting. Enter the password only at the SSH prompt.
-Nothing appears while typing. No new key, administrator password or Developer Mode needed.
-
-1  Install or repair and open (temporarily replaces the stock screen)
-2  Open installed Notebooks
-3  Restart the built-in reMarkable interface (keeps your notes)
-4  Remove program files and return to stock (keep notes and account data)
-5  Check connection only
-6  Enable on-tablet shortcut (starts a helper at boot when supported)
-7  Disable shortcut and remove its helper service
-
-For 6, first install with 1 and exit. Create, open and close a blank notebook
-named Open Notebooks in reMarkable. The helper reads document titles during
-setup. Open that notebook, hold two fingers for 1 second and release to switch.
-Enter a number or press Return to cancel.`)
-	input.Scan()
-	choice := strings.TrimSpace(input.Text())
-	if choice == "4" {
-		fmt.Println("Type REMOVE to confirm.")
-		input.Scan()
-		if input.Text() != "REMOVE" {
-			choice = ""
-		}
-	}
-	if err := session(choice); err != nil {
-		fmt.Println("Stopped.", err)
-	} else {
-		fmt.Println("Command accepted. Check the tablet screen before unplugging. Use Exit to return to reMarkable.")
-	}
-	fmt.Println("Press Return to close.")
-	input.Scan()
 }

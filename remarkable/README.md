@@ -12,14 +12,19 @@ host keys, repair and removal. The Actions artifact **Notebooks-USB-test-kits**
 contains four self-contained ZIPs for Apple silicon, Intel Mac, Windows x64
 and Ubuntu x64. These unsigned preview kits carry both exact model builds.
 Test only with backed-up hardware. They cannot fetch updates or replace a
-newer stable installation. The SSH client uses the fixed USB address, ignores
-custom SSH config and requires host verification. Never put tablet passwords
+newer stable installation. The graphical installer opens a local browser wizard on a random
+loopback port. No command-line menu or system SSH client is required.
+A random per-launch token, exact Host and Origin checks protect local actions.
+The embedded SSH client verifies the fixed USB endpoint before authentication,
+checks existing known_hosts on first use and pins the verified fingerprint
+in the user config directory. It supports tablet passwords, not SSH key files.
+The setup server exits on Finish or after ten idle minutes. Never put tablet passwords
 or private keys in GitHub.
 
 The installer checks the machine and VERSION_ID before any write. It stages
 only program files in /home/root/.som-app. A transient systemd session stops
 xochitl after launch and ExecStopPost requests its return on exit or crash.
-Option 6 registers an optional on-device shortcut. The stock interface still
+**Enable shortcut** registers an optional on-device shortcut. The stock interface still
 starts normally. Create, open and close a blank **Open Notebooks** notebook
 in the stock library first. The helper binds its document ID and listens for
 metadata changes through inotify. Open the shortcut and hold two fingers for
@@ -29,8 +34,8 @@ EVIOCGMTSLOTS only during confirmation. It never writes stock documents.
 
 The separate som-shortcut.service is enabled under /etc/systemd/system when
 writable. On read-only systems it uses /run/systemd/system until reboot.
-Option 7 removes the service. Option 4 also removes program files. Exit
-returns to the built-in interface. USB option 3 requests the same recovery.
+**Disable shortcut** removes the service. **Remove Notebooks** also removes program files. Exit
+returns to the built-in interface. **Return to reMarkable** requests the same recovery.
 Recheck after firmware changes. Test the timing of lastOpened writes, touch
 slots, lock screen, idle power and return from sleep on both models. Verify the
 service path, OS identifiers, SSH prompts, display and stock recovery on each
