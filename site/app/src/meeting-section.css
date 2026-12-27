@@ -22,7 +22,7 @@
    below stays under .meeting-card, so the phone and tablet apps keep the plain block above.
    Its colours are mixed from the theme's own, so they follow whatever theme surrounds it. */
 .meeting-card{--tint:var(--soft);--tint2:color-mix(in srgb,var(--accent) 13%,var(--soft));--edge:color-mix(in srgb,var(--accent) 24%,var(--soft));--warm:color-mix(in srgb,#e39a5f 17%,var(--panel));--warm-edge:color-mix(in srgb,#e39a5f 42%,var(--panel));--warm-ink:color-mix(in srgb,#a4501c 72%,var(--ink));--live:#b3261e;--live-tint:color-mix(in srgb,var(--live) 8%,var(--panel));--live-edge:color-mix(in srgb,var(--live) 30%,var(--panel));container:meeting/inline-size;padding:14px 6.2% 18px;border:0}
-.meeting-sheet{border:1px solid var(--edge);border-radius:20px;background:var(--bg);box-shadow:0 1px 2px #2622350f,0 10px 28px #26223514;overflow:clip}
+.meeting-sheet{border:1px solid var(--edge);border-radius:20px;background:var(--bg);box-shadow:0 1px 2px #2622350f,0 10px 28px #26223514;overflow:hidden;overflow:clip}
 .meeting-head{padding:16px 22px 14px;background:linear-gradient(105deg,var(--tint2),var(--tint) 45%,var(--warm));border-bottom:1px solid var(--edge)}
 .meeting-card .meeting-title{display:flex;align-items:center;gap:11px;font-size:16px;line-height:1.35;font-weight:650;color:var(--accent2);overflow-wrap:anywhere}
 .meeting-mark{flex:none;width:34px;height:34px;padding:6px;border-radius:11px;background:var(--btn);fill:none;stroke:var(--on-color);stroke-width:2.2;stroke-linecap:round}
