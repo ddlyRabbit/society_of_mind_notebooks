@@ -87,9 +87,9 @@ export function createFolderUI({library,sync,cloud,embedded,modal,close,el,butto
   if(expectedAccountId&&!Array.from(bs.values()).some(b=>b&&b.provider===provider&&b.accountId===expectedAccountId))throw Error('Storage account changed. Retry folder sync.');
   for(const b of bs.values())if(b&&(!provider||b.provider===provider)&&(!expectedAccountId||b.accountId===expectedAccountId)){
    try{await checkScope(b);const backend=await sync._backend(b);results.push(await syncFolderCatalog(library,b,backend,{check:()=>checkScope(b)}));}
-   catch(e){report(e);results.push({error:true,uploaded:0,downloaded:0});}
+   catch(error){results.push({error,uploaded:0,downloaded:0});}
   }
-  return {changed:results.some(r=>r.uploaded||r.downloaded),failed:results.some(r=>r.error)};
+  return {changed:results.some(r=>r.uploaded||r.downloaded),error:results.find(r=>r.error)?.error||null};
  }
  return {folders:items,clear,refreshFolders,listOptions,folderFor,matches,label,lookup,folderSelect,assignImported,showFolderManager,moveDocuments,syncCatalog,materialize};
 }
