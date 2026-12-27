@@ -24,7 +24,7 @@ with sync_playwright() as p:
         for hand in ('mouse', 'touch', 'pen'):
             if hand == 'touch' and not extra.get('has_touch'): continue
             context = returning(browser.new_context(**extra)); page = context.new_page(); page.set_default_timeout(15000); errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
-            page.goto(url); new_notebook(page, 'Tabs')
+            page.goto(url); page.locator('#newNotebook').wait_for(); page.wait_for_timeout(500); new_notebook(page, 'Tabs')
             if size != 'computer' and page.locator('#closeLibrary').is_visible(): page.locator('#closeLibrary').click()
             page.wait_for_timeout(400)
 
