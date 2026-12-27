@@ -1,3 +1,4 @@
+import {scrollJumps} from './scroll-jumps.js';
 import {installPhoneEditor} from './phone-editor.js';
 import {localAI,mountLocalAIPanel,sizeText} from './local-ai.js';
 import {readReusablePreset} from './preset-authority.js';
@@ -455,6 +456,22 @@ function syncViewImpact(result){
 }
 const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>replayDeferredView(),onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
 const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!draggingBlock&&!phoneEditor?.blocking()&&!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout()});
+const noteJumps=scrollJumps($('pageArea'),{
+ canShow:()=>!!current&&!pendingOpen&&!draggingBlock&&!objectEditor.drag&&!drawing&&!pinch,
+ otherPages:end=>!continuous.enabled&&pageIndex!==(end?current.pages.length-1:0),
+ beforeJump:async end=>{
+  const owner=current.id;
+  await objectEditor.commitText();
+  if(current?.id!==owner||pendingOpen)return false;
+  if(!continuous.enabled){
+   const target=end?current.pages.at(-1):current.pages[0];
+   if(currentPage()?.id!==target.id&&!await jumpToPageId(target.id))return false;
+  }
+  return current?.id===owner;
+ },report
+});
+noteJumps.group.addEventListener('pointerdown',()=>phoneEditor?.stopCoast());
+$('editor').append(noteJumps.group);
 let findBar=null;
 findBar=mountFindBar({bar:$('findBar'),area:$('pageArea'),continuous,getDoc:()=>current,getPdf:()=>pdf,readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),inkIds:doc=>ink.pageIds(inkDocumentId(doc)),panels:()=>[...sectionPanels.values()].map(p=>p.root),report});
 $('findText').onclick=()=>findBar.open?findBar.close():findBar.start();
@@ -720,7 +737,7 @@ $('closeLibrary').onclick=closeDrawer;
 wideEnough.addEventListener('change',showDrawer);window.addEventListener('resize',showDrawer);showDrawer();
 $('libraryToggle').onclick=()=>{if(!wideEnough.matches){drawer.over=!drawer.over;showDrawer();return;}slideDrawer(()=>{drawer.open=!drawer.open;saveDrawer();});};
 $('main').addEventListener('pointerdown',e=>{if(!e.target.closest('#libraryToggle'))closeDrawer();},true);$('back').onclick=()=>{drawer.over=true;drawer.open=true;showDrawer();};
-async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){phoneEditor?.close();notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
+async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){noteJumps.hide();phoneEditor?.close();notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
  if(isCoursePdf(d)){
   const available=await privatePdfs.list();
   const course=privatePdf?available.find(c=>c.courseHash===privatePdf.course.courseHash):available.find(c=>c.assets.some(a=>a.docId===d.id));
@@ -1767,7 +1784,7 @@ function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
 /** Nothing changed here; see whether another device has something new. */
 const lookForChanges=()=>syncSchedule.ask({now:true,quiet:true});
 window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)lookForChanges();},60000);
-async function clearCourseView(){phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
+async function clearCourseView(){noteJumps.hide();phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();
 async function openCourseContext(context,readOnly=false){

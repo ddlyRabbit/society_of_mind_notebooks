@@ -1,3 +1,4 @@
+import {scrollJumps} from './scroll-jumps.js';
 // The paper keeps its shared coordinates. Only gestures and editor chrome are local.
 import {objectAt} from './objects.js';
 import {numberLines,parseLine,parseInline,listMark,readCells} from './text-blocks.js';
@@ -108,7 +109,8 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  }
  // A text-only view lets a dense desktop page wrap naturally without moving its ink.
  const view=node('dialog','phone-reader');view.setAttribute('aria-label','Read text');document.body.append(view);
- view.onclose=()=>{view.replaceChildren();afterGesture();};
+ const readerJumps=scrollJumps(view,{canShow:()=>view.open,report});
+ view.onclose=()=>{readerJumps.hide();view.replaceChildren();afterGesture();};
  async function editLine(o,owner){
   view.close();
   if(!await activate({id:o.pageId,y:o.y},owner))return;
@@ -136,7 +138,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
    }
    view.append(block);
   }
-  bar.classList.add('tools-folded');view.showModal();view.scrollTop=0;
+  view.append(readerJumps.group);bar.classList.add('tools-folded');view.showModal();view.scrollTop=0;readerJumps.hide();
  }
  // Capture on the scroll area so the finger stays attached if a preview becomes active.
  let gesture=null,coast=0;
@@ -210,5 +212,5 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  for(const name of ['pointercancel','lostpointercapture'])area.addEventListener(name,e=>{if(gesture?.id===e.pointerId)cancel();},true);
  window.addEventListener('blur',cancel);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();view.close();sheet.close();}});
- return {layout,blocking:()=>!!gesture?.scroll||sheet.open||view.open,close:()=>{cancel();sheet.close();view.close();}};
+ return {layout,stopCoast:()=>cancelAnimationFrame(coast),blocking:()=>!!gesture?.scroll||sheet.open||view.open,close:()=>{cancel();sheet.close();view.close();}};
 }

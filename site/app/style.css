@@ -444,3 +444,23 @@ dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-heigh
  content:"";position:absolute;inset:0;pointer-events:none;background:var(--paper-light);
  mix-blend-mode:darken;clip-path:var(--slice,none);z-index:3
 }
+
+/* Transient navigation stays within the editor, clear of the recording bar. */
+#editor{position:relative}
+.scroll-jumps{
+ position:absolute;right:calc(15px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));
+ z-index:12;display:grid;gap:6px;pointer-events:none
+}
+.phone-reader .scroll-jumps{position:fixed}
+.recording-visible .scroll-jumps{bottom:calc(92px + env(safe-area-inset-bottom))}
+.scroll-jumps button{
+ width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;
+ border:1px solid color-mix(in srgb,var(--ink) 14%,transparent);background:color-mix(in srgb,var(--panel) 96%,transparent);
+ color:var(--ink);box-shadow:0 2px 9px #17162b1c;touch-action:manipulation;
+ visibility:hidden;opacity:0;transform:translateY(3px);transition:opacity .16s,transform .16s,visibility 0s .16s
+}
+.scroll-jumps.shown button:enabled{pointer-events:auto;visibility:visible;opacity:1;transform:none;transition-delay:0s}
+.scroll-jumps button:last-child svg{transform:rotate(180deg)}
+.scroll-jumps.shown button:active{transform:scale(.93)}
+.scroll-jumps button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroll-jumps button svg{pointer-events:none}
