@@ -1,0 +1,14 @@
+name: Tool tabs in each browser
+on: {push: {branches: [claude/insert-text-cursor-browsers]}}
+permissions: {contents: read}
+jobs:
+  check:
+    strategy: {fail-fast: false, matrix: {engine: [chromium, firefox, webkit]}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 -m pip install --break-system-packages playwright && python3 -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python3 tests/tool-tabs-browser.py
+        env: {ENGINE: '${{ matrix.engine }}'}
