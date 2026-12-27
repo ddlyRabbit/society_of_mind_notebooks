@@ -15,7 +15,7 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 | `site-src/pages/remarkable.mjs`, `android.mjs`, `linux.mjs`, `meeting-notes.mjs` | Pages for people who search for one thing. Linked from the foot of every page. |
 | `site-src/dates.json` | The day each page last changed in what it says, for the site map. The build keeps it. Commit it. |
 | `site-src/capture/remarkable-cut.py` | Cuts the long reMarkable recording to the fast film. |
-| `scripts/tell-search.mjs` | After going live: tells Bing and others which pages changed. Google reads the site map. |
+| `site-src/tell-search.mjs` | After going live: tells Bing and others which pages changed. Google reads the site map. |
 | `site-src/style.css`, `site.js` | Looks and small behaviours. |
 | `site-src/app/build.mjs` | Builds the web app from the app's own `web/` folder, with a list of small edits. Stops if the app's code has changed under an edit. |
 | `site-src/app/web-record.js` | Recording in the browser: level, keeping every second, sending to Drive, pointing to the apps. |
