@@ -11,6 +11,10 @@ const GSI=`window.google={accounts:{oauth2:{initTokenClient(c){return{requestAcc
  const on=e=>{if(e.origin!=='https://accounts.google.com')return;removeEventListener('message',on);clearInterval(t);e.data.error?c.error_callback({type:e.data.error}):c.callback(e.data);};addEventListener('message',on);
  const t=setInterval(()=>{if(w.closed){clearInterval(t);removeEventListener('message',on);c.error_callback({type:'popup_closed'});}},400);
 }};},initCodeClient(c){return{requestCode(){const t=window.google.accounts.oauth2.initTokenClient({...c,callback:v=>c.callback(v.error?v:{code:'c-'+v.access_token,scope:v.scope,state:v.state})});t.requestAccessToken({prompt:'code',login_hint:c.login_hint});}};}}}};`;
+// The drawer with the notebooks in it, and the account view that takes their place.
+const seen=(p,q)=>p.locator(q).isVisible();
+export const drawer=async p=>{if(!await seen(p,'#library'))await p.locator('#libraryToggle').click();if(await seen(p,'#accountClose'))await p.locator('#accountClose').click();await p.waitForTimeout(350);};
+export const account=async p=>{if(await seen(p,'#accountView'))return;if(!await seen(p,'#library'))await p.locator('#libraryToggle').click();await p.locator('#accountButton').click();await p.waitForTimeout(100);};
 export async function start({cert,key}){
  const site=await serve(),inner=new URL(site.url),cors={'access-control-allow-origin':'https://notebooks.societyofmind.co','access-control-allow-headers':'authorization,content-type,x-upload-content-length,x-upload-content-type,content-range','access-control-allow-methods':'GET,POST,PUT,DELETE,PATCH','access-control-expose-headers':'location,range'};
  const s=https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key)},(q,r)=>{const u=new URL(q.url,'https://'+q.headers.host),parts=[];q.on('data',x=>parts.push(x));q.on('end',()=>{const body=Buffer.concat(parts);try{route(u,q,r,body);}catch(e){G.odd.push(e.stack);r.writeHead(500,cors).end();}});});
@@ -37,6 +41,7 @@ export async function start({cert,key}){
   }
   if(u.pathname==='/favicon.ico'){r.writeHead(204).end();return;}
   if(u.hostname==='huggingface.co'&&G.models)return G.models(u,q,r);
+  if(u.hostname==='lh3.googleusercontent.com'){(G.photos??=[]).push({path:u.pathname,referrer:q.headers.referer,pass:q.headers.authorization});const pic=G.photo;r.writeHead(pic?200:404,{'access-control-allow-origin':'*','content-type':'image/png'}).end(pic||undefined);return;}
   if(u.hostname!=='www.googleapis.com'){G.odd.push(q.method+' '+u.href);r.writeHead(404,cors).end();return;}
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
   const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(G.revoked?.has(q.headers.authorization?.slice(7)))return js(r,{},401);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}

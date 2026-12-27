@@ -108,7 +108,7 @@ with sync_playwright() as p:
  assert any(d['id']==id and d['locked'] for d in data(page))
  # Trash and restore own recovered copy while expired (if supported by data management).
  page.locator('#docActions').click();page.get_by_role('button',name='Move to Trash…').click();page.get_by_role('button',name='Move to Trash',exact=True).click();page.locator('#editor').wait_for(state='hidden');wait_for(page,lambda:next(d for d in data(page) if d['id']==restored[0]['id'])['trashed'])
- toggle_library(page);page.locator('#trashOpen').click();page.get_by_role('button',name='Restore',exact=True).click();wait_for(page,lambda:not next(d for d in data(page) if d['id']==restored[0]['id'])['trashed']);close_dialog(page)
+ toggle_library(page);page.locator('#accountButton').click();page.locator('#trashOpen').click();page.get_by_role('button',name='Restore',exact=True).click();wait_for(page,lambda:not next(d for d in data(page) if d['id']==restored[0]['id'])['trashed']);close_dialog(page);page.locator('#accountClose').click()
  # New Quick Note while expired must not create a document or gain access to locked notebook.
  count=len(data(page));toggle_library(page);page.locator('#quickNote').click();page.wait_for_timeout(1000);assert len(data(page))==count and page.locator('#editor').is_hidden();close_dialog(page)
  # Scanner cancellation and uncommitted local preview must not write any docs.

@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from ui_flow import returning,new_notebook,page_ready,open_library,tab,INK
+from ui_flow import returning,new_notebook,page_ready,open_library,open_account,tab,INK
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*_): pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(Path(__file__).resolve().parents[1]/'web')))
@@ -44,7 +44,7 @@ with TemporaryDirectory() as tmp,sync_playwright() as p:
   page.locator('#folderColumn .folder-row',has_text='All notes').click()
   # Trash gives a notebook back.
   page.get_by_role('button',name='Move Family budget to Trash').click()
-  note('Family budget').wait_for(state='detached');page.locator('#trashOpen').click();page.locator('#dialog').get_by_role('button',name='Restore').first.click();page.locator('#dialog').get_by_text('Trash is empty',exact=False).wait_for();page.locator('#dialogClose').click();open_library(page);note('Family budget').wait_for()
+  note('Family budget').wait_for(state='detached');open_account(page);page.locator('#trashOpen').click();page.locator('#dialog').get_by_role('button',name='Restore').first.click();page.locator('#dialog').get_by_text('Trash is empty',exact=False).wait_for();page.locator('#dialogClose').click();open_library(page);note('Family budget').wait_for()
   # A 150 MB PDF opens.
   if not mobile:
    path=Path(tmp)/'Survey maps.pdf';big_pdf(path);at=time.monotonic();page.locator('#pdfInput').set_input_files(str(path))

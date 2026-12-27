@@ -120,7 +120,7 @@ jobs:
         with: {node-version: '22'}
       - run: |
           cd desktop && npm ci --no-audit --no-fund --ignore-scripts
-          sudo apt-get update && sudo apt-get install -y xvfb espeak-ng ffmpeg
+          sudo apt-get update && sudo apt-get install -y xvfb xdotool openbox imagemagick espeak-ng ffmpeg
           bash ../tests/make-meeting-audio.sh "$AUDIO"; mkdir -p "$SHOTS"
       - uses: actions/download-artifact@v4
         with: {name: ubuntu-deb, path: new}
@@ -139,6 +139,10 @@ jobs:
           sudo apt-get install -y --reinstall --allow-downgrades ./new/*.deb
           cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept
           xvfb-run -a -s '-screen 0 1360x900x24' node tests/editor-smoke.cjs
+          PROFILE=/home/runner/notebooks-account xvfb-run -a -s '-screen 0 1360x900x24' node tests/account.cjs
+      - name: A damaged folder list, a page that no longer answers, and a start that fails
+        if: ${{ !cancelled() }}
+        run: cd desktop && PROFILE=/home/runner/notebooks-startup xvfb-run -a -s '-screen 0 1360x900x24' sh -c 'openbox & sleep 1; exec node tests/startup.cjs'
       - name: Handwriting to text, with the real reader
         run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs handwriting
       - name: A recording becomes a transcript and notes, with the real models
@@ -220,7 +224,7 @@ jobs:
         with: {name: 'ubuntu-small-${{ matrix.memory }}', path: /home/runner/shots}
   publish:
     if: inputs.publish && !inputs.released && github.ref == 'refs/heads/main'
-    needs: [build, journey]
+    needs: [build, graphics, journey, gemma-reader]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: {contents: write, actions: write}

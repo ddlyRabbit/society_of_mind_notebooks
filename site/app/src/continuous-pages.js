@@ -43,8 +43,10 @@ export function viewportRows(rows,scrollTop,height,limit=8){
  if(end-start+1>limit){start=Math.max(a,Math.min(center-Math.floor(limit/2),b-limit+1));end=Math.min(b,start+limit-1);}
  return rows.slice(start,end+1);
 }
+// At the very top there is nothing to hold still: the notebook's name and
+// whatever else stands above the first page grows into view, not out of it.
 export function scrollAnchor(rows,scrollTop){
- if(!rows.length)return null;const row=rows[firstAfter(rows,scrollTop)];
+ if(!rows.length||scrollTop<1)return null;const row=rows[firstAfter(rows,scrollTop)];
  return {id:row.key??row.id,relative:Math.max(-1,Math.min(1,(scrollTop-row.top)/row.h))};
 }
 export function anchorPosition(rows,anchor){const row=rows.find(r=>(r.key??r.id)===anchor?.id);return row?Math.max(0,row.top+row.h*anchor.relative):null;}

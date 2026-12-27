@@ -15,7 +15,7 @@ with sync_playwright() as p:
  page.wait_for_function("(()=>{const c=document.querySelector('#baseInkCanvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()")
  page.locator('#addPage').click();page.get_by_role('button',name='Add',exact=True).click();page.locator('#pageLabel').get_by_text('2 / 2').wait_for()
  page.locator('#pages').click();page.get_by_role('button',name='Move page 2 to Trash').click();page.get_by_role('button',name='Move to Trash',exact=True).click();page.locator('#dialogClose').click();page.locator('#pageLabel').get_by_text('1 / 1').wait_for()
- page.locator('#trashOpen').click();page.get_by_text('Page ·',exact=False).wait_for();page.get_by_role('button',name='Restore',exact=True).click();page.get_by_text('Trash is empty',exact=False).wait_for();page.locator('#dialogClose').click()
+ page.locator('#accountButton').click();page.locator('#trashOpen').click();page.get_by_text('Page ·',exact=False).wait_for();page.get_by_role('button',name='Restore',exact=True).click();page.get_by_text('Trash is empty',exact=False).wait_for();page.locator('#dialogClose').click();page.locator('#accountClose').click()
  page.locator('#pageLabel').get_by_text('1 / 2').wait_for()
  page.locator('#docActions').click();page.get_by_role('button',name='Export editable archive…').click()
  with page.expect_download(timeout=20000) as d:page.get_by_role('button',name='Save archive',exact=True).click()
@@ -25,7 +25,7 @@ with sync_playwright() as p:
  page.wait_for_function("(()=>{const c=document.querySelector('#baseInkCanvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()")
  page.locator('#docActions').click();page.get_by_role('button',name='Make available offline').click();page.get_by_text('Current copy is available offline.',exact=False).wait_for()
  page.locator('#docActions').click();page.get_by_role('button',name='Move to Trash…').click();page.get_by_role('button',name='Move to Trash',exact=True).click();page.locator('#editor').wait_for(state='hidden');assert page.locator('.document').count()==1
- page.locator('#trashOpen').click();page.get_by_text('Whole document').wait_for();page.get_by_role('button',name='Restore',exact=True).click();page.get_by_text('Trash is empty',exact=False).wait_for();page.locator('#dialogClose').click();assert page.locator('.document').count()==2
+ page.locator('#accountButton').click();page.locator('#trashOpen').click();page.get_by_text('Whole document').wait_for();page.get_by_role('button',name='Restore',exact=True).click();page.get_by_text('Trash is empty',exact=False).wait_for();page.locator('#dialogClose').click();page.locator('#accountClose').click();assert page.locator('.document').count()==2
  # Corrupt archive cannot expose a partial document.
  page.locator('#archiveInput').set_input_files({'name':'Broken.somnb','mimeType':'application/zip','buffer':b'PK\x03\x04bad'});page.get_by_role('button',name='Restore local copy').click();page.get_by_text('Invalid archive size',exact=True).wait_for();assert page.locator('.document').count()==2
  # report() intentionally logs expected invalid import; no uncaught page error.

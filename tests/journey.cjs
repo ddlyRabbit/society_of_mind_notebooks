@@ -14,12 +14,10 @@ async function firstStart(page){
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
  // Until the last notebook has opened the list shows by itself, and then it goes.
  for(let n=0;n<40&&await page.evaluate(()=>innerWidth<1200&&document.body.classList.contains('library-empty')&&!!document.querySelector('#documents .document'));n++)await page.waitForTimeout(500);
- if(await page.locator('#library.in-accounts #accountsMenu').isVisible())await page.locator('#accountsMenu').click();
+ const back=page.locator('#accountClose,#library.in-accounts #accountsMenu');if(await back.isVisible())await back.click();
  if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
-async function accounts(page){
- await library(page);
- if(await page.locator('#accountsMenu').isVisible())await page.locator('#accountsMenu').click();
-}
+/** Sign-in, the models, Trash and the rest. Use the desktop account button or the Android Accounts menu when present. */
+async function account(page){if(await page.locator('#accountView,#library.in-accounts').isVisible())return;await library(page);const b=page.locator('#accountButton,#accountsMenu');if(await b.count())await b.click();}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
 /** The tour opens by itself with the first notebook. */
 async function skipTour(page,tries=8){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<tries;i++){if(await skip.isVisible()){await skip.click({timeout:3000}).catch(()=>{});return;}if(i+1<tries)await page.waitForTimeout(300);}}
@@ -103,14 +101,14 @@ async function aiUntil(page,done,minutes){
 async function speechArrives(page,{minutes=30}={}){log('PASS transcription downloaded by itself and was checked, waited',await aiUntil(page,/Transcription is ready/,minutes),'s');}
 /** The notes and handwriting models, with the button beside sign-in. */
 async function installAI(page,{minutes=60}={}){
- await accounts(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
+ await account(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
 /** Off and on are one press each. gone() looks on the disk. */
 async function localAIOff(page,gone){
- await library(page);await page.locator('#localAIPanel input').click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);assert.equal(await page.locator('dialog[open]').count(),0,'nothing is asked');await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
+ await account(page);await page.locator('#localAIPanel input').click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);assert.equal(await page.locator('dialog[open]').count(),0,'nothing is asked');await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
 }
 async function localAIOn(page,{minutes=60}={}){
- await accounts(page);await aiUntil(page,/Off\. Meetings/,1);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
+ await account(page);await aiUntil(page,/Off\. Meetings/,1);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
  // On a connection that may cost money it waits for the button.
  const get=page.locator('#localAIPanel').getByRole('button',{name:/^Download · /});if(await get.isVisible())await get.click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
@@ -138,7 +136,7 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
 async function connectDrive(page,{agreed=false}={}){
- await accounts(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
+ await account(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  if(agreed){
   // The yes given on another device is in the person's Drive, so nobody is asked twice.
   await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);return;
@@ -180,4 +178,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

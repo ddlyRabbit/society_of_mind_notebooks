@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(Path(__file__).resolve().parent.parent/'web')))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_address[1]}/'
-from ui_flow import new_notebook,page_ready,open_library
+from ui_flow import new_notebook,page_ready,open_account
 with sync_playwright() as p:
  binary=os.getenv('CHROMIUM') or ('/tmp/chromium' if os.path.isfile('/tmp/chromium') else None)
  browser=p.chromium.launch(**({'executable_path':binary} if binary else {}),args=['--no-sandbox'])
@@ -30,9 +30,9 @@ with sync_playwright() as p:
    card.get_by_role('button',name='Done' if i==total else 'Next').click()
   card.wait_for(state='detached');assert page.locator('.tour-ring').count()==0 and page.evaluate(count)==1
   page.reload();page_ready(page);page.wait_for_timeout(600);assert card.count()==0
-  replay=page.locator('#tourOpen');open_library(page);replay.click();assert card.locator('h2').evaluate('(e)=>e===document.activeElement')
+  replay=page.locator('#tourOpen');open_account(page);replay.click();assert card.locator('h2').evaluate('(e)=>e===document.activeElement')
   page.keyboard.press('Escape');card.wait_for(state='detached')
-  open_library(page);replay.click();card.get_by_role('button',name='Next').click();card.get_by_role('button',name='Back').click();card.get_by_text(f'1 of {total}',exact=True).wait_for()
+  open_account(page);replay.click();card.get_by_role('button',name='Next').click();card.get_by_role('button',name='Back').click();card.get_by_text(f'1 of {total}',exact=True).wait_for()
   card.get_by_role('button',name='Skip').click();card.wait_for(state='detached')
   page.reload();page_ready(page);page.wait_for_timeout(600);assert card.count()==0 and page.evaluate(count)==1
   assert not errors,errors;page.close()

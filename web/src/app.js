@@ -3,6 +3,8 @@ import {readReusablePreset} from './preset-authority.js';
 import {NotebookLock} from './notebook-lock.js';
 import {createReliabilityUI} from './reliability-ui.js';
 import {installAccountUI} from './account.js';
+import {createAccountView,hasAccountView} from './account-view.js';
+import {createAccountPhoto,drawPhoto} from './account-photo.js';
 import './native-device.js';
 import {createUpdatesUI} from './updates.js';
 import {createReleasePolicyGate,prepareWebRelease} from './release-policy.js';
@@ -171,7 +173,10 @@ function pdfProgressDialog(title,controller,message){
 const phaseLabel=p=>p.phase==='verifying'?'Verifying private PDF copy':['downloading','download'].includes(p.phase)?'Downloading PDF':p.phase==='reading'?'Preparing visible PDF pages':'Opening PDF';
 $('dialogClose').onclick=close;
 function actions(...buttons){const d=el('div',undefined,{class:'form-actions'});d.append(...buttons);return d;}
-const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report});
+// On the web and on computers everything below the notebooks sits behind one button. Lines about finished work go with it.
+const accountView=!android&&hasAccountView({embedded})?createAccountView({library:$('library'),el,icon,closed:()=>{if(!vaultJob)vaultStatus('');if(!exportJob)exportStatus('');}}):null;
+const accountPhoto=accountView?createAccountPhoto({link:id=>standaloneCloud.accountPhotoLink('google',{accountId:id}),picture:async url=>native?.googlePhoto?(await native.googlePhoto({url})).picture:drawPhoto(url),changed:()=>void renderStorage()}):null;
+const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report,available:yes=>accountView?.update(yes)});
 $('updatesOpen').onclick=updatesUI.open;
 if(!embedded)installAccountUI({entry:$('accountOpen'),modal,actions,button,el,close,report});
 updatesUI.startForegroundChecks();
@@ -273,17 +278,30 @@ async function ensureSectionPanel(){
  for(const section of wanted){
   const panel=sectionPanels.get(section.id);if(!panel){void mountSectionPanel(doc,section).catch(report);continue;}
   placePanel(doc,section,panel.root);
-  const signature=sectionSignature(section);if(signature!==panel.signature){panel.signature=signature;panel.setRecords?.(section.records||{});for(const f of panel.changeListeners)try{f();}catch(e){report(e);}}
+  tellPanel(panel,section);
  }
 }
+/** A block that is already on the page gets what has changed in it. */
+function tellPanel(panel,section){
+ const signature=sectionSignature(section);if(signature===panel.signature)return false;
+ panel.signature=signature;panel.setRecords?.(section.records||{});for(const f of panel.changeListeners)try{f();}catch(e){report(e);}return true;
+}
+/** An open text box holds the page as it is, for as long as it stays open. A meeting beside it still shows what came in. */
+async function refreshPanelsBesideText(){
+ const id=current?.id,updated=id&&await library.get(id);if(!updated||updated.deleted||updated.trashed||!await notebookLock.canRead(id)||current?.id!==id)return;
+ const box=objectEditor.editing?.box,top=box?.getBoundingClientRect().top;let told=false;
+ for(const panel of sectionPanels.values()){const section=panel.docId===id&&sectionsFor(updated).find(s=>s.id===panel.sectionId&&s.type===panel.type&&s.pageIds.length);if(section&&tellPanel(panel,section))told=true;}
+ // The notes push down what is below them; the line being typed stays where it is on the screen.
+ if(told&&box)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(objectEditor.editing?.box===box)$('pageArea').scrollTop+=box.getBoundingClientRect().top-top;}));
+}
 async function mountSectionPanel(doc,section){
- const controller=new AbortController(),root=el('div'),session={docId:doc.id,sectionId:section.id,type:section.type,signature:sectionSignature(section),controller,root,inkListeners:new Set(),changeListeners:new Set(),cleanup:null},owns=()=>!controller.signal.aborted&&sectionPanels.get(section.id)===session;
+ const controller=new AbortController(),root=el('div'),session={docId:doc.id,sectionId:section.id,type:section.type,signature:sectionSignature(section),revision:0,controller,root,inkListeners:new Set(),changeListeners:new Set(),cleanup:null},owns=()=>!controller.signal.aborted&&sectionPanels.get(section.id)===session;
  const host=el('div'),grip=el('div','⠿',{class:'block-grip',title:'Drag to move this meeting up or down','aria-label':'Move meeting. Use the up and down arrow keys.',role:'button',tabindex:'0'});const remove=button('×',()=>{const s=sectionsFor(current).find(x=>x.id===section.id);if(s&&true)return trashPages(s.pageIds,'Meeting moved to Trash.',{withBlock:true});},'block-remove');remove.title='Delete this meeting';remove.setAttribute('aria-label',remove.title);root.append(grip,host,remove);dragBlock(grip,session);
  sectionPanels.set(section.id,session);placePanel(doc,section,root);
  const initial=await sectionAuthority(doc.id,section.id);if(!owns())return;
  const check=async({write=false}={})=>{if(!owns())throw Error('This notebook was closed.');const now=await sectionAuthority(doc.id,section.id,{write});if(folderScope(now.binding)!==folderScope(initial.binding)||JSON.stringify(now.lockTokens)!==JSON.stringify(initial.lockTokens)||!owns())throw Error('Storage or lock changed. Reopen this notebook.');return now;};
  const records=structuredClone(section.records||{}),subscribe=(list,fn)=>{if(typeof fn!=='function')throw Error('Invalid section listener');list.add(fn);return ()=>list.delete(fn);};
- session.setRecords=next=>{for(const k of Object.keys(records))delete records[k];Object.assign(records,structuredClone(next));};
+ session.setRecords=next=>{session.revision++;for(const k of Object.keys(records))delete records[k];Object.assign(records,structuredClone(next));};
  function commit(updated){
   if(!owns())return;
   const live=sectionsFor(updated).find(s=>s.id===section.id);if(!live)return;
@@ -296,6 +314,8 @@ async function mountSectionPanel(doc,section){
   putRecord:async(collection,id,value,expected)=>{const a=await check({write:true});const updated=await library.putSectionRecord(doc.id,section.id,collection,id,value,a,expected);commit(updated);return structuredClone(recordCurrent(updated,section.id,collection,id));},
   deleteRecord:async(collection,id,expected)=>{const a=await check({write:true});const updated=await library.deleteSectionRecord(doc.id,section.id,collection,id,a,expected);commit(updated);return true;},
   refresh:async()=>{const a=await check();commit(a.doc);},
+  // Counts up each time records above are brought up to date, whoever wrote them.
+  recordsRevision:()=>session.revision,
   getSummaryNoteEvidence:({recordingId}={})=>collectSectionNoteEvidence({docId:doc.id,sectionId:section.id,recordingId,authorize:()=>check(),readInk:(d,id)=>ink.getPage(inkDocumentId(d),id),signal:controller.signal,language:cleanupLanguage,allowLocalOCR:!embedded}),
   createCaptureJournal:async recordingId=>{if(embedded)throw Error('Record in standalone Notebooks');const a=await check({write:true}),grant=editorWriteSession,epoch=meetingAuthorityEpoch,identity=membershipScope();
    const authorize=async()=>{if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||!grant?.writable||!grant.stillCurrent())throw Error('Recording account or permission changed');const live=await library.get(doc.id);if(!live||live.deleted||live.trashed||!sectionsFor(live).some(s=>s.id===section.id&&s.pageIds.length)||!await notebookLock.canRead(doc.id))throw Error('Recording notebook unavailable');const currentAuthority=await reliability.authority(live),binding=currentAuthority.local?null:currentAuthority;
@@ -359,7 +379,7 @@ function syncViewImpact(result){
  const id=current.id,page=currentPage().id;continuous.invalidate(changes.inkPages.concat(changes.assetPages).filter(x=>x.docId===id).map(x=>x.pageId));const matches=x=>x.docId===id&&String(x.pageId)===String(page),asset=changes.assetPages.some(matches);
  return {refresh:asset||changes.documents.includes(id)||changes.inkPages.some(matches),asset};
 }
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>replayDeferredView(),onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
 const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout()});
 let findBar=null;
 findBar=mountFindBar({bar:$('findBar'),area:$('pageArea'),continuous,getDoc:()=>current,getPdf:()=>pdf,readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),inkIds:doc=>ink.pageIds(inkDocumentId(doc)),panels:()=>[...sectionPanels.values()].map(p=>p.root),report});
@@ -606,7 +626,7 @@ const saveDrawer=()=>{try{localStorage.setItem(DRAWER_KEY,JSON.stringify({open:d
 // slide away under a finger.
 let openingLast=!embedded;
 function showDrawer(){
- const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty')&&!openingLast,shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');
+ const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty')&&!openingLast,shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');if(shown&&!library.classList.contains('open'))accountView?.close({focus:false});
  document.body.classList.toggle('drawer-beside',wide&&shown);library.classList.toggle('open',shown);library.style.setProperty('--drawer',Math.min(drawer.width,Math.max(300,Math.min(900,innerWidth*(wide?.5:1))))+'px');$('closeLibrary').hidden=wide||empty;$('libraryToggle').setAttribute('aria-expanded',String(shown));
 }
 /** Lay everything out in its final place at once, then glide there from where it was. */
@@ -1374,7 +1394,7 @@ async function storageAction(label,operation,after,{onError}={}){
 const FOLDER_KEY='som-storage-folder';
 const savedFolder=()=>{try{const f=JSON.parse(localStorage.getItem(FOLDER_KEY)||'null');return typeof f?.token==='string'?f:null;}catch{return null;}};
 async function activeStorage(){
- const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider)&&c.accountId);if(c)return {provider:c.provider,accountId:c.accountId,name:providerName(c.provider),bind:id=>sync.bindDoc(id,c.provider,c.accountId)};
+ const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider)&&c.accountId);if(c)return {provider:c.provider,accountId:c.accountId,person:c.displayName,name:providerName(c.provider),bind:id=>sync.bindDoc(id,c.provider,c.accountId)};
  const f=native?.pickFolder?savedFolder():null;return f?{provider:'native',name:f.name||'Folder',folder:f,bind:id=>sync.bindNativeFolder(id,f,true)}:null;
 }
 const audioStore=new MeetingStorage();let adopting=null;
@@ -1447,11 +1467,16 @@ async function connectStorage(provider){
   await afterConnect();
  }).finally(renderStorage);
 }
+/** The photo and name on the account button. Without a photo, or a connection, it is the first letter. */
+function showPerson(active){
+ if(!accountView)return;const google=active?.provider==='google',photo=accountPhoto.of(google?active.accountId:null),name=google&&active.person!=='Google Drive'?active.person:'';
+ accountView.person({name,photo});if(google)void accountPhoto.look();
+}
 let storageRender=0;
 async function renderStorage(){
  const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}
  // The drawer must still open when the device's secure storage cannot be read.
- const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;
+ const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;showPerson(active);
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
  if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
  if(active){
@@ -1499,8 +1524,10 @@ const mobileTour=()=>{
  });
  return steps;
 };
-const tour=createTour({steps:android?mobileTour():TOUR,showTab:name=>{if(android)bar.classList.remove('tools-folded');showTab(name);},showDrawer:open=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});}});
-$('tourOpen').onclick=()=>{if(android&&$('library').classList.contains('in-accounts'))$('accountsMenu').click();closeDrawer();tour.start($('tourOpen'));};
+const tour=createTour({steps:android?mobileTour():TOUR,
+ showTab:name=>{if(android)bar.classList.remove('tools-folded');showTab(name);},
+ showDrawer:(open,account)=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});accountView?.[account?'open':'close']({focus:false});},ended:()=>accountView?.close({focus:false})});
+$('tourOpen').onclick=()=>{if(android&&$('library').classList.contains('in-accounts'))$('accountsMenu').click();closeDrawer();tour.start(accountView?.button||$('tourOpen'));};
 // Shown once by itself, when there is a notebook to point at.
 const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
@@ -1516,7 +1543,7 @@ function replayDeferredView(){continuous.replay();if(resizePending&&pencilReady&
 async function refreshCurrentFromSync({asset=false}={}){
  syncViewEpoch++;if(!current){syncViewPending=false;syncAssetRefreshKeys.clear();return;}
  if(asset&&currentPage())syncAssetRefreshKeys.add(viewKey(current.id,currentPage().id));
- if(syncViewRefreshing||viewRefreshBlocked()){syncViewPending=true;return;}
+ if(syncViewRefreshing||viewRefreshBlocked()){syncViewPending=true;if(objectEditor.editing)await refreshPanelsBesideText();return;}
  syncViewRefreshing=true;syncViewPending=false;
  try{
   const id=current.id,page=currentPage()?.id,version=renderVersion,previous=current;
@@ -1554,11 +1581,11 @@ async function refreshCurrentFromSync({asset=false}={}){
  }finally{syncViewRefreshing=false;if(syncViewPending&&!viewRefreshBlocked())queueMicrotask(replayDeferredView);}
 }
 const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused?'Sync paused':navigator.onLine?null:'Offline';
-const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
+const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
 $('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}syncSchedule.ask({now:true,asked:true});});
 async function signInToSync(){
  if(embedded){await cloudDialog();return;}
- const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();$('storagePanel').querySelector('button')?.focus();return;}
+ const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();accountView?.open();$('storagePanel').querySelector('button')?.focus();return;}
  try{await storageActionUI.run('Connecting '+providerName(c.provider),()=>cloud.connect(c.provider,'selected',{}));}finally{scheduleSync(true);void safe(renderStorage)();}
 }
 // Local writes already rendered when they committed, so a sync that only sent things needs no new

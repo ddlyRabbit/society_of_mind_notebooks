@@ -32,10 +32,22 @@ def new_notebook(page, name=None):
 
 
 def open_library(page):
+    back = page.locator('#accountClose,#library.in-accounts #accountsMenu')
+    if back.is_visible():
+        back.click()
     if not page.locator('#newNotebook').is_visible() or not page.locator('#library').evaluate(
             "e=>{const r=e.getBoundingClientRect();return r.right>40&&r.left>=0}"):
         page.locator('#libraryToggle').click()
         page.wait_for_timeout(350)
+
+
+def open_account(page):
+    """Trash, export, sign-in and the rest sit behind the account button where available."""
+    if page.locator('#accountView,#library.in-accounts').is_visible():
+        return
+    open_library(page)
+    if page.locator('#accountButton,#accountsMenu').count():
+        page.locator('#accountButton,#accountsMenu').click()
 
 
 def tab(page, name):
