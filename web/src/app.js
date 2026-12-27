@@ -665,7 +665,7 @@ function previewPointer(id,e,key=null){
  const move=m=>{if(m.pointerId===e.pointerId)for(const x of m.getCoalescedEvents?.()||[m])strayPoint(s,x);},end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);void commitStray(s).catch(report).finally(()=>{stray=null;replayDeferredView();});};
  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);return true;
 }
-let activePointer=null;let penPresent=false,panStart=null,temporaryEraser=null,priorTool='pen';const touches=new Map();let pinch=null;
+let activePointer=null;let penPresent=false,panStart=null,temporaryEraser=null,priorTool='pen',drawTool='pen';const touches=new Map();let pinch=null;
 function beginPointer(e){
  if(!canEditWorkspace()&&!['pan','objects'].includes(tool))return;
  const barrel=canEditWorkspace()&&e.pointerType==='pen'&&!e.nativePencil&&(e.button===2||e.button===5||(e.buttons&34)!==0);
@@ -747,6 +747,7 @@ function selectTool(id){
  if(id!=='objects')objectEditor.clearSelection();
  if(id!=='objects')void objectEditor.commitText();
  if(toolColors[id])color.value=toolColors[id];
+ if(id!=='objects'&&!temporaryEraser&&canEditWorkspace())drawTool=id;
  if(id!==tool)priorTool=tool;tool=id;canvas.style.cursor=id==='pan'?'grab':id==='objects'?'move':'crosshair';
  for(const v of ['pen','highlighter','eraser','pan','lasso'])$(v).setAttribute('aria-pressed',String(v===id));$('insertText').setAttribute('aria-pressed',String(id==='objects'));showColor(id==='objects'?objectEditor.textColor||'#000000':color.value);
  if(!['line','rectangle','ellipse','arrow'].includes(id))$('shapeKind').value='';
@@ -780,7 +781,7 @@ $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.ta
 // When the tools no longer fit in one row they are grouped into three tabs.
 const bar=document.querySelector('.bar'),showTab=name=>{bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));};
 function fitBar(){bar.classList.remove('tabbed');bar.classList.toggle('tabbed',bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);}
-for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{showTab(b.dataset.show);/* the Draw tab draws, also right after typing */if(b.dataset.show==='draw'&&tool==='objects'&&canEditWorkspace())selectTool('pen');};}showTab('draw');
+for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{const to=b.dataset.show;showTab(to);if(!canEditWorkspace())return;/* Insert types; Draw goes back to the tool last used there; Page changes nothing */if(to==='insert'&&tool!=='objects')selectTool('objects');else if(to==='draw'&&tool==='objects')selectTool(drawTool);};}showTab('draw');
 new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
 $('penKind').onchange=()=>selectTool($('penKind').value);
