@@ -5,7 +5,9 @@
 const fs=require('node:fs'),SCOPE='https://www.googleapis.com/auth/drive.file';
 /** Runs inside the app, so it can use nothing from this file. */
 function makeDrive(files){
- const FOLDER='application/vnd.google-apps.folder',uploads=new Map(),calls=[];let n=files.length;
+ const FOLDER='application/vnd.google-apps.folder',uploads=new Map(),calls=[];
+ // Files may have been deleted on the first device, so counting them could give an id that is taken.
+ let n=Math.max(0,...files.map(f=>+/^file(\d+)$/.exec(f.id)?.[1]||0));
  const text=(status,value,headers={})=>({status,headers:{'content-type':'application/json',...headers},data:value===null?'':JSON.stringify(value)}),missing=()=>text(404,{error:{code:404}});
  const shown=f=>({id:f.id,name:f.name,mimeType:f.mimeType,parents:f.parents,size:f.mimeType===FOLDER?undefined:String(atob(f.data).length),ownedByMe:true,shared:f.shared===true,trashed:f.trashed===true,appProperties:f.appProperties||undefined,modifiedTime:f.modifiedTime});
  const add=(meta,bytes)=>{const f={id:'file'+(++n),name:meta.name,mimeType:meta.mimeType||'application/octet-stream',parents:meta.parents?.map(p=>p==='root'?'my-drive':p)||['my-drive'],appProperties:meta.appProperties||null,modifiedTime:new Date().toISOString(),data:btoa(bytes)};files.push(f);return f;};
