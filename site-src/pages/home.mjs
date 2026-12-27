@@ -1,6 +1,5 @@
-export const meta={title:'Notebooks: one long notebook that stays yours',description:'Write by hand, type, mark up PDFs and turn meetings into notes. Notebooks works offline and keeps everything on your own device.',
- ld:{'@context':'https://schema.org','@type':'SoftwareApplication',name:'Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:'Ubuntu, Web',url:'https://notebooks.societyofmind.co/',publisher:{'@type':'Organization',name:'Society of Mind',url:'https://societyofmind.co'}}};
-export const body=({duo,computer,store,usb,facts,releases,pic,win,film,show,reel,films,money,anyOut})=>`
+export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Android, Ubuntu, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
+export const body=({duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Offline, on your own device.</p>
@@ -43,13 +42,7 @@ ${facts.sync?show('film-sync','A line written by hand on a phone appears on a la
 <figure>${duo('tablet-notebook-top','phone-notebook-top','The same notebook on an iPad and an iPhone')}<figcaption><h3>iPhone and iPad</h3><div class="row">${store('ios')}</div></figcaption></figure>
 <figure>${duo('tablet-moon-38','phone-notebook-b','The same notebook on an Android tablet and an Android phone')}<figcaption><h3>Android phones and tablets</h3><div class="row">${store('android')}</div></figcaption></figure></div>
 <div class="slate" id="remarkable"><div class="head"><h2>Now on reMarkable</h2><p class="lede">For reMarkable 1 and 2, in sync with everything else.</p></div>
-${reel('film-remarkable','Notebooks on a reMarkable tablet, shown through six points: sync, PDFs, meetings, folders, writing and focus',films.remarkable.at,[
-['Cross-platform sync','One library.<br>Across devices.','Connect Google Drive on your phone. Keep notebooks and annotated PDFs in sync.'],
-['PDF annotation','Read. Mark.<br>Remember.','Annotate PDFs directly and export a marked‑up copy.'],
-['Meetings','Keep the<br>conversation.','Review meeting summaries and transcripts from your companion app.'],
-['Organise','Your notebooks.<br>One home.','Organise notes and PDFs in folders, then find any notebook by name.'],
-['Write','Made for the<br>Marker.','Draw, highlight, erase and undo. Capture an idea exactly as it comes.'],
-['Focus','Just you<br>and the page.','Hide the toolbar for a clean canvas. Swipe sideways to turn pages.']],`<div class="getit">${usb()}</div>`)}</div></div></section>
+${remarkableReel()}</div></div></section>
 
 <section class="band tint"><div class="wrap"><div class="head"><h2>We don’t have your notes</h2><p class="lede">They live on your device${facts.sync?', and in your own Google Drive if you sync':''}. No server of ours.</p></div>
 <div class="map"><div class="box"><h3>Your device</h3><ul><li>Handwriting</li><li>Typed notes</li><li>PDFs</li><li>Recordings</li><li>Transcripts</li><li>Search index</li><li>AI models</li></ul></div><div class="lane" aria-hidden="true"></div><div class="box"><h3>Your Google Drive</h3><p>${facts.sync?'Optional.':'Coming later, and optional.'} The app sees only the files it made or you opened with it.</p></div></div>
