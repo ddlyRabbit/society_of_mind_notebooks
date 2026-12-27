@@ -139,6 +139,7 @@ jobs:
           sudo apt-get install -y --reinstall --allow-downgrades ./new/*.deb
           cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept
           xvfb-run -a -s '-screen 0 1360x900x24' node tests/editor-smoke.cjs
+          PROFILE=/home/runner/notebooks-account xvfb-run -a -s '-screen 0 1360x900x24' node tests/account.cjs
       - name: Handwriting to text, with the real reader
         run: cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs handwriting
       - name: A recording becomes a transcript and notes, with the real models

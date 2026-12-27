@@ -39,6 +39,7 @@ jobs:
       - run: python tests/everyday-ui.py
       - run: python tests/link-capture-browser.py
       - run: python tests/storage-offer.py
+      - run: python tests/account-view-browser.py
       - name: A meeting recorded in the web app is transcribed by an installed app
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
