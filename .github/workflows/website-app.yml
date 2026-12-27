@@ -1,50 +1,30 @@
-name: Web app check
+name: Notebooks open at their heading
 on:
   push:
-    branches: [website-app]
+    branches: [claude/open-at-heading-check]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  voice:
+  open:
     runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          sudo apt-get update -qq && sudo apt-get install -yq ffmpeg >/dev/null
-          bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
-      - uses: actions/upload-artifact@v4
-        with: {name: talk, path: '${{ runner.temp }}/talk.wav'}
-  web:
-    needs: voice
-    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
-    timeout-minutes: 25
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
-        part: [web, record, notes, open, status, signed-in, renew]
-        exclude: [{engine: webkit, part: record}]
-        include: [{engine: webkit, part: record, os: macos-15}]
+        code: [fixed, before]
+        exclude: [{engine: chromium, code: before}]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 && npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm install --no-save --no-package-lock playwright@latest && npx playwright install --with-deps ${{ matrix.engine }}
         working-directory: site-src
-      - name: Point the names at this machine
-        run: |
+      - run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
-          if [ "$RUNNER_OS" = macOS ]; then sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$RUNNER_TEMP/c.pem"; exit 0; fi
           echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
-      - uses: actions/download-artifact@v4
-        with: {name: talk, path: '${{ runner.temp }}'}
-      - name: Give the test machine a sound card
-        if: matrix.part == 'record' && runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
-      - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
-        env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
-      - if: always()
-        run: |
-          git config --global user.name 'github-actions[bot]'; git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          cd "$RUNNER_TEMP/out"; git init -q -b x; git add -A; git commit -qm "Web app check: ${{ matrix.engine }}"; git remote add origin "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"; git push -qf origin "x:website-app-${{ matrix.engine }}-${{ matrix.part }}"
+      - if: matrix.code == 'before'
+        run: sed -i 's/||scrollTop<1)return null/)return null/' site/app/src/continuous-pages.js && ! grep -q 'scrollTop<1' site/app/src/continuous-pages.js
+      - run: node site-src/app/check/open.mjs ${{ matrix.engine }}
+        env: {OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
