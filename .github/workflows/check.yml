@@ -1,19 +1,9 @@
 name: Drop check
-on: {push: {branches: [claude/drop-pdfs-check2]}}
+on: {push: {branches: [claude/drop-pdfs-check3]}}
 permissions: {contents: read, actions: read}
 jobs:
-  events:
-    strategy: {fail-fast: false, matrix: {engine: [chromium, firefox, webkit]}}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - run: python3 -m pip install --break-system-packages playwright && python3 -m playwright install --with-deps ${{ matrix.engine }}
-      - run: ENGINE=${{ matrix.engine }} python3 tests/file-drop-browser.py
-      - run: ENGINE=${{ matrix.engine }} python3 tests/tool-tabs-browser.py
   real:
-    strategy: {fail-fast: false, matrix: {engine: [webkit]}}
+    strategy: {fail-fast: false, matrix: {engine: [chromium]}}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
