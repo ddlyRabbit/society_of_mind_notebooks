@@ -1,5 +1,5 @@
 import {summaryEditor,speakerDialog} from './meeting-editor.js';
-import {speakerOf,labelledText,suggestions} from './meeting-details.js';
+import {speakerOf,labelledText,suggestions,betterSuggestions} from './meeting-details.js';
 import {SPEAKERS} from './meeting-speakers.js';
 import {createPlayer} from './meeting-player.js';
 import {RECORDINGS,CHUNKS,TRANSCRIPT,SUMMARY,INK,DELETED,MAX_RECORD_MS,scopeHash,chunkId,sortedRecords,normalizeText,validId} from './meeting-model.js';
@@ -368,8 +368,9 @@ export async function mount(root,ctx){
   // The local model is only opened when headings alone cannot settle it.
   const needsModel=aiStatus.ready&&writes()&&(/about this meeting/.test(doubt||'')||!/^\W*(key points|action items|open questions)\b/im.test(text));if(needsModel)status.textContent='Reading the summary…';
   const lists=needsModel?await withMeetingText({signal},work).catch(e=>{if(signal?.aborted)throw e;return work(null);}):await work(null);if(!lists){status.textContent='';return;}
+  const {about,...points}=lists;
   if(!lists.keyPoints.length&&!lists.actions.length&&!lists.questions.length){status.textContent='No points were found in that text.';return;}
-  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,suggestions:suggestions(lists,lines),...lists});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
+  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,suggestions:betterSuggestions(about,suggestions(points,lines)),...points});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
  }
  function renderSummary(){
   // The newest summary covers every part of the meeting.

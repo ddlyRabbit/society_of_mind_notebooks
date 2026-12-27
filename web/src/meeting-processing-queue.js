@@ -1,4 +1,4 @@
-import {suggestions,retainEdits} from './meeting-details.js';
+import {suggestions,betterSuggestions,retainEdits} from './meeting-details.js';
 // Detached, device-scoped post-recording processing. Job state lives in the
 // existing notebook record journal; no audio/transcripts are stored in a new
 // server or global process state. Host journals re-authorize exact account,
@@ -8,7 +8,7 @@ import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingSpeechSelector} from './meeting-speech-selector.js';
 import {getMeetingAIStatus,withMeetingText} from './meeting-ai-pack.js';
 import {primaryLanguage} from './primary-language.js';
-import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,composeBlocks,translateText,summarizeText} from './meeting-compose.js';
+import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,composeBlocks,translateText,summarizeText,aboutMeeting} from './meeting-compose.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {activeCapture} from './meeting-capture.js';
 import {stayAwake} from './stay-awake.js';
@@ -106,7 +106,10 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    const live=(await read(job))[SUMMARY]?.[id];if(live?.pasted||live?.edited)return;
    const prior=job.journal.getOtherParts? (await job.journal.getOtherParts()).summary:null;
    const kept=retainEdits(summary,prior);
-   const value={recordingId:id,schema:SUMMARY_SCHEMA,language,generatedAt:Date.now(),...kept,suggestions:suggestions(kept,whole),...(session.state==='interrupted'?{partialAudio:true}:{})};
+   // The title and the names are extras: without them the notes are still saved.
+   let about=null;try{about=await aboutMeeting(whole,language,generate,{summary:kept,typed:written.typed});}catch(e){signalCheck(signal);}
+   await guard(job);
+   const value={recordingId:id,schema:SUMMARY_SCHEMA,language,generatedAt:Date.now(),...kept,suggestions:betterSuggestions(about,suggestions(kept,whole)),...(session.state==='interrupted'?{partialAudio:true}:{})};
    if(old)await put(job,SUMMARY,id,value,old);else await putGenerated(job,SUMMARY,id,value);
   });
  }

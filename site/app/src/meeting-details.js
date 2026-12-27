@@ -38,6 +38,19 @@ export function suggestions(notes,lines){
  }
  return {title:title.replace(/^./u,c=>c.toLocaleUpperCase()),participants:[...participants].slice(0,24)};
 }
+/** Two lists of names as one: "Mira" and "Mira Shah" are the same person. */
+export function joinNames(...lists){
+ const out=[];
+ for(const name of lists.flat().map(n=>String(n||'').trim()).filter(Boolean)){
+  const same=out.findIndex(o=>{const [a,b]=[o,name].map(x=>x.toLocaleLowerCase());return a===b||a.startsWith(b+' ')||b.startsWith(a+' ');});
+  if(same<0)out.push(name);else if(name.length>out[same].length)out[same]=name;
+ }
+ return out.slice(0,24);
+}
+/** What the model or a pasted summary says, and the plain reading where it says nothing. */
+export function betterSuggestions(found,plain){
+ return {title:found?.title||plain.title,participants:joinNames(plain.participants||[],found?.participants||[])};
+}
 export function suggestedFields(records){
  const latest=latestSummary(records);
  if(!latest)return {};

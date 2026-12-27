@@ -47,6 +47,8 @@ export function drawPaper(ctx,w,h,template,paper=null){
   // without a visible break in continuous scrolling.
   const rowStep=h/Math.max(1,Math.round(h/mark)),colStep=w/Math.max(1,Math.round(w/mark));
   if(template==='cornell')for(let y=margin;y<h-margin;y+=step)line(margin,y,w-margin,y);
+  // Ruled and squared lines are a quarter thicker: a whole dot and a light edge beside it.
+  if(['ruled','grid'].includes(template))thick*=1.25;
   if(['ruled','grid'].includes(template))for(let y=rowStep/2;y<h;y+=rowStep)line(0,y,w,y);
   if(template==='grid')for(let x=colStep/2;x<w;x+=colStep)line(x,0,x,h);
   if(template==='dot'){ctx.fillStyle='#c6dbec';for(let y=rowStep/2;y<h;y+=rowStep)for(let x=colStep/2;x<w;x+=colStep){ctx.beginPath();ctx.arc(Math.round(x),Math.round(y),Math.max(.8,w/750),0,2*Math.PI);ctx.fill();}}

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeBlocks} from '../web/src/meeting-compose.js';
+import {composeBlocks,aboutMeeting} from '../web/src/meeting-compose.js';
 import {meetingInfo} from '../web/src/meeting-header.js';
-import {suggestions,retainEdits,speakerOf,labelledText} from '../web/src/meeting-details.js';
+import {suggestions,betterSuggestions,joinNames,retainEdits,speakerOf,labelledText} from '../web/src/meeting-details.js';
 import {structuredSectionLines} from '../web/src/section-export.js';
 import {rosterRecord,assignmentFor} from '../web/src/meeting-speakers.js';
 
@@ -40,4 +40,16 @@ test('resumed notes preserve curated lists and export the updated combined meeti
  assert.equal(lines.filter(s=>s.includes('Keep this')).length,1);
  assert.ok(lines.some(s=>s.includes('New task'))&&lines.some(s=>s.includes('Sam: Testing')));
  assert.ok(!lines.some(s=>/Overwrite|Old task/.test(s)));
+});
+test('the model gives a title and the names of those present, and only names that were said',async()=>{
+ const parts=[{atMs:0,text:'Hi Priya. The spring catalogue has a blue cover.'},{atMs:9000,text:'Rahul, can you send the budget to Lena?'}],asked=[];
+ const say=(answer,there=/Priya|Rahul/)=>async({prompt})=>{const about=/^Is (.+) one of the people speaking/m.exec(prompt);if(!about)return answer;asked.push(about[1]);return there.test(about[1])?'YES':'NO';};
+ assert.deepEqual(await aboutMeeting(parts,'en',say('Title: "Spring catalogue and budget"\nParticipants: Priya, Rahul, Lena, Olga, None')),{title:'Spring catalogue and budget',participants:['Priya','Rahul']});
+ assert.deepEqual(asked,['Priya','Rahul','Lena']);
+ // A subject nobody spoke of, and no names at all.
+ assert.deepEqual(await aboutMeeting(parts,'en',say('Title: Quarterly football tournament\nParticipants: None')),{title:'',participants:[]});
+ assert.deepEqual(await aboutMeeting([],'en',()=>{throw Error('nothing to ask');}),{title:'',participants:[]});
+ assert.deepEqual(joinNames(['Mira','Sam'],['mira shah','Lee']),['mira shah','Sam','Lee']);
+ assert.deepEqual(betterSuggestions(null,{title:'Plain',participants:['Sam']}),{title:'Plain',participants:['Sam']});
+ assert.deepEqual(betterSuggestions({title:'Better',participants:['Lee']},{title:'Plain',participants:['Sam']}),{title:'Better',participants:['Sam','Lee']});
 });

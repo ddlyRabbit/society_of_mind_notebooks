@@ -17,3 +17,12 @@ test('a blocker without a heading is an open question, a task about one is not',
  const r=await filePasted('The court is blocked until the file arrives. Fix the blocked drain before Monday. The hearing moves to next week.');
  assert.deepEqual(r.questions.map(i=>i.text),['The court is blocked until the file arrives.']);assert.deepEqual(r.actions.map(i=>i.text),['Fix the blocked drain before Monday.']);assert.deepEqual(r.keyPoints.map(i=>i.text),['The hearing moves to next week.']);
 });
+test('a title and the participants come along with a pasted summary, and are asked for only when missing',async()=>{
+ const body='\n\n## Key points\n- The app launches today\n\n## Action items\n- Email the customers\n';
+ for(const head of ['Title: Notebooks app launch\nParticipants: Tom, Asha and Lee','**Title:** Notebooks app launch\n**Participants:** Tom, Asha, Lee','## Title\nNotebooks app launch\n\n## Participants\n- Tom\n- Asha\n- Lee']){
+  const r=await filePasted(head+body);assert.deepEqual(r.about,{title:'Notebooks app launch',participants:['Tom','Asha','Lee']},head);assert.deepEqual([t(r.keyPoints),t(r.actions)],[['The app launches today'],['Email the customers']],head);}
+ assert.deepEqual((await filePasted('Participants: None'+body)).about,{title:'',participants:[]});
+ const lines=[{atMs:0,text:'Hello.'}];assert.match(transcriptToCopy({language:'en',lines}),/Start with a line "Title:".*"Participants:"/);
+ const named=transcriptToCopy({title:'Launch',language:'en',lines});assert.doesNotMatch(named,/"Title:"/);assert.match(named,/"Participants:"/);
+ assert.doesNotMatch(transcriptToCopy({title:'Launch',participants:'Tom',language:'en',lines}),/Start with/);
+});
