@@ -93,6 +93,16 @@ Change `site-src/releases.json`, build both, push. Nothing else is needed: the p
 
 Download each file signed out and compare its checksum before you link it.
 
+## The signed source for Ubuntu
+
+`apt` on people's computers asks `/apt/` on this site, and `_redirects` sends it to GitHub: the packages on their own releases, and the signed list on the release `notebooks-apt`.
+
+- **After an Ubuntu release** the workflow "Ubuntu source" starts by itself, signs a list of the three newest public versions, and installs from the live address. It can be started by hand at any time, from `main`.
+- **The key:** secret `UBUNTU_SIGNING_KEY` in the environment `notebooks-ubuntu-release`, which only `main` can use. Its public half is `scripts/notebooks-ubuntu.asc`. Abhinav has the only backup. With another key, everyone would have to add the source again, so the workflow refuses one.
+- **What it doesn't cover:** a `.deb` opened by hand. Ubuntu checks signatures on sources, not on single files.
+- **Test:** `sudo bash tests/ubuntu-source.sh` on a computer without Notebooks. It makes its own key.
+- To take the steps off the page, set `ubuntu.source` in `releases.json` to `false`. Leave the `/apt/` lines: computers that have the source use them.
+
 ## Still open
 
 1. **The app doesn't match the price yet.** Its code turns a notebook read-only once the paid time ends. The site promises that everything keeps working without sync. Change the app before payments are switched on.
