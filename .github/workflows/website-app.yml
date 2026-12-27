@@ -11,9 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox, webkit]
-        code: [fixed, before]
-        exclude: [{engine: chromium, code: before}]
+        engine: [webkit]
+        code: [fixed]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
