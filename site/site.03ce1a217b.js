@@ -115,3 +115,8 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
   for(const t of [0,1]){const d=devs[t],e={text:LINES[next++],at:++clock,file:'note 0'+clock+' from '+d.name.toLowerCase()};d.has.push(e);d.wait.push(e);}sync();for(const e of drive)e.fresh=null;paint();}
 }
 {const b=$('#menu'),n=$('.top nav');b.onclick=()=>{const on=n.classList.toggle('open');b.setAttribute('aria-expanded',String(on));b.textContent=on?'Close':'Menu';};n.addEventListener('click',e=>{if(e.target.closest('a')&&n.classList.contains('open'))b.click();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&n.classList.contains('open')){b.click();b.focus();}});}
+{ // Version, size and checksum of the newest downloads. Without an answer the page simply leaves them out.
+ const at=$$('[data-newest],[data-sum]');
+ if(at.length)fetch('/api/versions').then(r=>r.ok?r.json():{}).then(all=>{for(const n of at){const [app,name]=(n.dataset.newest||n.dataset.sum).split(' '),v=all[app],f=v?.files?.[name];if(!f)continue;
+  if(n.dataset.newest)n.textContent='Version '+v.version+', '+Math.round(f.size/1e6)+' MB';else $('code',n).textContent='sha256sum '+name+'\n'+f.sha256;n.hidden=false;}}).catch(()=>{});
+}

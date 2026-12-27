@@ -19,10 +19,12 @@ function pic(name,alt,sizesAttr='100vw',{eager=false}={}){
 }
 const win=(name,alt,s='(max-width:1000px) 92vw, 800px')=>`<div class="win">${pic(name,alt,s)}</div>`;
 const film=(name,alt,cls='win',first=false)=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}const t=sizes[name+'-tall'],q=' media="(max-width:600px)"';return `<div class="${cls} film${t?' has-tall':''}"><div class="scr"><picture>${t?`<source media="(max-width:600px)" srcset="/img/${name}-tall.webp" width="${t.w}" height="${t.h}">`:''}<img src="/img/${name}.webp" width="${m.w}" height="${m.h}" alt="" ${first?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture><video data-film="${name}" muted loop playsinline preload="none" width="${m.w}" height="${m.h}" aria-label="${esc(alt)}">${t?`<source${q} src="/film/${name}-tall.mp4" type="video/mp4"><source${q} src="/film/${name}-tall.webm" type="video/webm">`:''}<source src="/film/${name}.mp4" type="video/mp4"><source src="/film/${name}.webm" type="video/webm"></video></div><button class="play" type="button">Play</button></div>`;};
+/** The addresses that always give the newest release. Version, size and checksum are filled in by the page's script, so they are never old. */
+const newest=u=>u.startsWith('https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/');
 function release(key){const r=releases[key];
  if(r.state!=='out')return '<p class="state">Coming soon</p>';
- if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!/^[0-9a-f]{64}$/.test(r.sha256))throw Error('Check the '+key+' release link and checksum');
- return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a><p class="small">Version ${esc(r.version)}, ${esc(r.size)}</p>`;}
+ if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!newest(r.url))throw Error('Not a fixed download address: '+key);
+ return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a>${newest(r.url)?`<p class="small" data-newest="${key} ${esc(r.file)}" hidden></p>`:''}`;}
 /** One button that becomes the right download for the computer it is seen on. Without an address it says Soon. */
 const ours=u=>{if(u&&!/^https:\/\/(github\.com\/ddlyRabbit\/|apps\.apple\.com\/|play\.google\.com\/)/.test(u))throw Error('Not one of our download addresses: '+u);return u||'';};
 const get=(label,url,cls='btn',data='')=>url?`<a class="${cls}" href="${esc(url)}"${data}>${label}</a>`:`<span class="${cls} soon"${data}>${label}</span>`;
@@ -30,13 +32,13 @@ const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.s
 const link=k=>releases[k].state==='out'?ours(releases[k].url):'';
 const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')],['windows','Download for Windows','']]);
 const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download .apk':'Google Play',link('android'),'btn line');
-const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!r[k])throw Error('No reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
-const check=key=>{const r=releases[key];if(r.state!=='out'||!r.sha256)return '';return `<details class="check"><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}\n${esc(r.sha256)}</code></pre></details>`;};
+const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!newest(r[k]||''))throw Error('No fixed reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
+const check=key=>{const r=releases[key];if(r.state!=='out'||!newest(r.url))return '';return `<details class="check" data-sum="${key} ${esc(r.file)}" hidden><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}</code></pre></details>`;};
 /** The signed source. Say only what the signature does: apt checks it, a file opened by hand is not checked. */
 const source=key=>releases[key].source!==true?'':`<pre tabindex="0"><code>sudo wget -qO /etc/apt/sources.list.d/notebooks.sources ${HOST}/apt/notebooks.sources\nsudo apt update && sudo apt install som-notebooks</code></pre><p>Ubuntu checks our signature, and new versions come with your usual updates. If you open the downloaded .deb instead, Ubuntu may warn that it isn't from a trusted source.</p>`;
 // Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
 const marks=new Map(),stamp=h=>h.replace(/\/(?:img|film)\/[\w.-]+\.(?:webp|png|jpg|mp4|webm)/g,u=>{if(!marks.has(u))marks.set(u,hash(fs.readFileSync(path.join(here,'../site',u))));return u+'?'+marks.get(u);});
-const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-1.0.0-ubuntu-amd64.deb':'Notebooks.apk');
+const file=key=>releases[key].file||(key==='ubuntu'?'Notebooks-ubuntu-amd64.deb':'Notebooks.apk');
 /** A film with its steps beside it. The steps light up as it plays, and a press jumps there. */
 const show=(name,alt,steps,first=false)=>{const f=film(name,alt,'win',first);if(!f)return '';return `<div class="show">${f}<ol class="cue">${steps.map(([at,h,t])=>`<li data-at="${at}"><h3>${h}</h3><p>${t}</p></li>`).join('')}</ol></div>`;};
 /** A film with one large point at a time beside it. The words move on with the film. */

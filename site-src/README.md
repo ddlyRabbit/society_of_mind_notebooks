@@ -83,16 +83,18 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 ## When an app comes out
 
-Change `site-src/releases.json`, build both, push. Nothing else is needed: the pages and the web app's own pointers follow it.
+**A new version of an app that is already out needs nothing here.** The site links to addresses that always give the newest release:
 
-| When | Change |
+`https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/` and then `Notebooks.apk`, `Notebooks-ubuntu-amd64.deb` or one of the four reMarkable installers.
+
+- **How they are filled:** each app's release starts the workflow "Newest downloads". It takes the newest public release of every app, compares the checksums and copies the files there (`scripts/newest-downloads.py`). It never goes back to an older version. Start it by hand from `main` if a copy is missing.
+- **Version, size and checksum on the page** come from `versions.json` beside the files, through `/api/versions`. Without an answer the page leaves them out. A new version shows within about ten minutes.
+- **The releases with versions stay.** Installed apps read their updates there, and from `notebooks-apt` and `remarkable-channel`, never from these copies.
+
+| When | Change in `releases.json`, then build both and push |
 |---|---|
-| Ubuntu 1.0.2 | `ubuntu` version, file, url, sha256, size. Facts: `drive.ubuntu`, `aiSwitch`, `ubuntuGemmaHandwriting` to `true` |
-| Android 1.0.0 | `android` the same way, `state` to `out`. Facts: `drive.android`; `androidMeetings` and `androidTested` only after the phone run passes |
-| iPhone and iPad | `ios` the same way |
-| Mac | Add a `mac` block like the others and look at `download.mjs`, whose Mac card says "coming soon" |
-
-Download each file signed out and compare its checksum before you link it.
+| iPhone and iPad, or Mac, come out | `state` to `out` and the address. Look at `download.mjs`, whose Mac card says "coming soon" |
+| What an app can do changes | `facts` |
 
 ## The signed source for Ubuntu
 

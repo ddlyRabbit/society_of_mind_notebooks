@@ -108,6 +108,7 @@ jobs:
     timeout-minutes: 100
     permissions:
       contents: write
+      actions: write
     env:
       RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
     steps:
@@ -297,3 +298,7 @@ jobs:
           cmp "$received/notebooks-update.json" "$out/notebooks-update.json"
           # Never replace an existing release or mark a partial upload as latest.
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      # Its own run, so that the release stands whatever happens to the copy.
+      - name: Put it at the address the website links to
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

@@ -240,3 +240,7 @@ jobs:
       # Its own run, so that the release stands whatever happens to the list.
       - name: Add it to the source Ubuntu updates from
         run: gh workflow run ubuntu-source.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Ubuntu source" by hand'
+      # Its own run, so that the release stands whatever happens to the copy.
+      - name: Put it at the address the website links to
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

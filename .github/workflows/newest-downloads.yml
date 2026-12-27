@@ -1,0 +1,29 @@
+name: Newest downloads
+# Copies the newest public release of each app to the addresses the website links to, so the
+# website needs no change. Each app's release starts it. It can be started by hand at any time.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['scripts/newest-downloads.py', 'tests/newest-downloads.py', '.github/workflows/newest-downloads.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 tests/newest-downloads.py
+  copy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency: {group: newest-downloads, cancel-in-progress: false}
+    permissions: {contents: write}
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 scripts/newest-downloads.py
