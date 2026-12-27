@@ -57,6 +57,10 @@ with sync_playwright() as p:
         else:page.wait_for_timeout(600);assert '575' not in page.locator('#dialogBody').inner_text()
         shot(page,'first-start-'+ram+net)
         page.locator('#dialogBody').get_by_role('button',name='English',exact=True).click();page.get_by_role('heading',name='Your language').wait_for(state='hidden');return page
+    def open_accounts(page):
+        open_library(page)
+        page.locator('#accountsMenu').click()
+        page.locator('#localAIPanel').wait_for()
     panel=lambda page:page.locator('#localAIPanel')
     says=lambda page,text,ms=8000:page.locator('#localAIPanel',has_text=text).wait_for(state='attached',timeout=ms)
     calls=lambda page:[c for c in page.evaluate("()=>JSON.parse(localStorage.getItem('calls')||'[]')") if c!='speech status']
@@ -64,7 +68,7 @@ with sync_playwright() as p:
     if PART=='switch':
         # 1. Transcription comes by itself; Gemma waits for a tap.
         page=phone();says(page,'Transcription is ready');assert calls(page)==['speech download'],calls(page)
-        open_library(page);box=panel(page).get_by_role('switch',name='Local AI on this device');assert box.is_checked();shot(page,'on-not-downloaded')
+        open_accounts(page);box=panel(page).get_by_role('switch',name='Local AI on this device');assert box.is_checked();shot(page,'on-not-downloaded')
         panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');says(page,'Gemma 4 writes summaries');shot(page,'on-ready')
         assert disk(page)==['speech','gemma']
         # 2. Off is one press: it deletes Gemma, keeps transcription, and stays off after a restart.
@@ -77,12 +81,12 @@ with sync_playwright() as p:
         page.locator('#addMeeting').click();bar=page.locator('.meeting-bar').first;bar.wait_for();help=page.locator('.meeting-help').first;help.wait_for();assert 'Local AI is off' in help.inner_text() and 'ChatGPT or Claude' in help.inner_text();shot(page,'meeting-off')
         assert bar.get_by_role('button',name='Import audio').is_visible(),bar.inner_text()
         # 4. On again from the same place: one press downloads it, and the open meeting follows.
-        open_library(page);panel(page).get_by_role('switch').click()
+        open_accounts(page);panel(page).get_by_role('switch').click()
         says(page,'Gemma 4 writes summaries');assert disk(page)==['speech','gemma'];help.wait_for(state='detached')
         page.reload();says(page,'Gemma 4 writes summaries');assert not page.errors,page.errors;page.context.close()
     if PART=='mobile':
         # 5. Mobile data: transcription waits, and one tap is enough.
-        page=phone(net='mobile');says(page,'downloads on Wi-Fi (575 MB)');assert calls(page)==[];open_library(page);shot(page,'mobile-data')
+        page=phone(net='mobile');says(page,'downloads on Wi-Fi (575 MB)');assert calls(page)==[];open_accounts(page);shot(page,'mobile-data')
         panel(page).get_by_role('button',name='Download now').click();says(page,'Transcription is ready');page.context.close()
     if PART=='offline':
         # 6. No connection: it waits, and starts by itself when there is one.
@@ -92,15 +96,15 @@ with sync_playwright() as p:
         page=phone(step='60');says(page,'Getting transcription ready');page.wait_for_function("()=>/ready · [1-9]/.test(document.querySelector('#localAIPanel').textContent)");page.evaluate("()=>localStorage.setItem('phone.net','none')");says(page,'downloads when you are online')
         page.evaluate("()=>{localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');assert not page.errors,page.errors
         # 8. Off during the Gemma download stops it.
-        open_library(page);panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');panel(page).get_by_role('switch').click()
+        open_accounts(page);panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');panel(page).get_by_role('switch').click()
         says(page,'Off. Meetings still record');page.wait_for_timeout(1500);assert disk(page)==['speech'],disk(page)
     if PART=='stuck':
         # 9. A file that cannot be deleted is said plainly, and is tried again at the next start.
-        page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('disk.gemma','1');localStorage.setItem('som.localAI.v1','on');localStorage.setItem('phone.stuck','1')}");page.reload();says(page,'Gemma 4 writes summaries');open_library(page);panel(page).get_by_role('switch').click();says(page,'could not be deleted');shot(page,'stuck')
+        page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('disk.gemma','1');localStorage.setItem('som.localAI.v1','on');localStorage.setItem('phone.stuck','1')}");page.reload();says(page,'Gemma 4 writes summaries');open_accounts(page);panel(page).get_by_role('switch').click();says(page,'could not be deleted');shot(page,'stuck')
         page.evaluate("()=>localStorage.removeItem('phone.stuck')");page.reload();says(page,'Off. Meetings still record');page.wait_for_timeout(400);assert disk(page)==['speech'] and 'could not be deleted' not in panel(page).inner_text();page.context.close()
     if PART=='small':
         # 10. 8 GB: no switch, the reason, and recording works. 4 GB: transcription says what it needs and nothing downloads.
-        page=phone(ram='8');says(page,'need 12 GB of memory. Copy the transcript into ChatGPT or Claude');says(page,'Transcription is ready');assert panel(page).get_by_role('switch').count()==0;open_library(page);shot(page,'8gb');page.context.close()
+        page=phone(ram='8');says(page,'need 12 GB of memory. Copy the transcript into ChatGPT or Claude');says(page,'Transcription is ready');assert panel(page).get_by_role('switch').count()==0;open_accounts(page);shot(page,'8gb');page.context.close()
         page=phone(ram='4');says(page,'cannot record meetings');page.wait_for_timeout(500);assert calls(page)==[];page.context.close()
     if PART=='slow':
         # 12. Right after an update the model is tried once, for a minute on a slow device. A meeting opens at once and follows.

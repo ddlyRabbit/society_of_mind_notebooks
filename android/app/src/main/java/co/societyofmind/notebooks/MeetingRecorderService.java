@@ -119,7 +119,11 @@ public final class MeetingRecorderService extends Service {
                 m.put("state","interrupted");m.put("reason","Recording stopped before finalization; only completed chunks are available");
                 File pending=new File(dir,"current.tmp.m4a");if(pending.exists())pending.delete();save(dir,m);
             }
-        }return m;
+        }
+        // The manifest records finalized chunks. Live progress need not write to flash.
+        if(isLive(s,i)&&liveService!=null&&"recording".equals(status))
+            m.put("elapsedMs",liveService.timeline());
+        return m;
     }}
     static byte[] chunk(Context c,String s,String i,int index)throws Exception{synchronized(GUARD){
         JSONObject m=status(c,s,i);if(m.optString("state").equals("deleted"))throw new IllegalStateException("Audio was removed");
@@ -149,8 +153,9 @@ public final class MeetingRecorderService extends Service {
                     scope=s;id=i;dir=folder(this,s,i);state=load(dir);reservedScope=null;reservedId=null;
                     if(!"starting".equals(state.optString("state")))throw new IllegalStateException("Recording start expired");
                     // Start microphone-typed foreground service during the visible user action.
+                    baseElapsed=SystemClock.elapsedRealtime();
                     ServiceCompat.startForeground(this,NOTIFICATION_ID,notification(false),Build.VERSION.SDK_INT>=30?ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE:0);
-                    foreground=true;liveScope=s;liveId=i;liveService=this;baseElapsed=SystemClock.elapsedRealtime();beginChunk();
+                    foreground=true;liveScope=s;liveId=i;liveService=this;beginChunk();
                     overlay=new MeetingRecordingOverlay(this,()->overlayCommand(PAUSE),()->overlayCommand(RESUME),()->overlayCommand(STOP));handler.post(overlayTick);
                 }else if(s.equals(scope)&&i.equals(id)&&state!=null){
                     if(STOP.equals(action)){finish("stopped","");}
@@ -160,7 +165,10 @@ public final class MeetingRecorderService extends Service {
             }catch(Exception e){finish("interrupted","Microphone unavailable or interrupted; finalized chunks retained");}
         }return START_NOT_STICKY;
     }
-    private long timeline(){return Math.max(0,Math.min(MAX_MS,SystemClock.elapsedRealtime()-baseElapsed));}
+    private long timeline(){
+        if(state!=null&&"paused".equals(state.optString("state")))return state.optLong("elapsedMs");
+        return Math.max(0,Math.min(MAX_MS,SystemClock.elapsedRealtime()-baseElapsed));
+    }
     private void beginChunk()throws Exception{
         if(stopping||timeline()>=MAX_MS)throw new IllegalStateException("Recording time limit");
         temp=new File(dir,"current.tmp.m4a");if(temp.exists()&&!temp.delete())throw new IllegalStateException("Audio temporary storage unavailable");
@@ -169,7 +177,9 @@ public final class MeetingRecorderService extends Service {
         recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);recorder.setAudioChannels(1);recorder.setAudioSamplingRate(16000);recorder.setAudioEncodingBitRate(48000);
         recorder.setOutputFile(temp.getAbsolutePath());
         recorder.setOnErrorListener((mr,what,extra)->{synchronized(GUARD){finish("interrupted","Microphone interrupted; finalized chunks retained");}});
-        recorder.prepare();recorder.start();chunkStart=timeline();state.put("state","recording");state.put("elapsedMs",chunkStart);save(dir,state);
+        recorder.prepare();recorder.start();
+        if("paused".equals(state.optString("state")))baseElapsed=SystemClock.elapsedRealtime()-state.optLong("elapsedMs");
+        state.put("state","recording");chunkStart=timeline();state.put("elapsedMs",chunkStart);save(dir,state);
         handler.removeCallbacks(rotate);handler.postDelayed(rotate,Math.min(SEGMENT_MS,MAX_MS-chunkStart));
     }
     private void finishChunk()throws Exception{
@@ -189,12 +199,13 @@ public final class MeetingRecorderService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,2,home,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent toggle=PendingIntent.getService(this,3,command(this,paused?RESUME:PAUSE,scope,id),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(paused?"Meeting recording paused":"Microphone recording active")
+                .setUsesChronometer(!paused).setWhen(System.currentTimeMillis()-timeline())
                 .setContentText(paused?"Tap Stop to finish and retain captured audio":"Recording privately; tap Stop to finish").setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).addAction(paused?android.R.drawable.ic_media_play:android.R.drawable.ic_media_pause,paused?"Resume":"Pause",toggle).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop).build();
     }
     private void updateNotification(boolean paused){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID,notification(paused));}
     private void finish(String result,String reason){
         if(stopping)return;stopping=true;handler.removeCallbacks(rotate);handler.removeCallbacks(overlayTick);if(overlay!=null){overlay.remove();overlay=null;}
-        try{if(state!=null){finishChunk();state.put("state",result);state.put("elapsedMs",timeline());if(!reason.isEmpty())state.put("reason",reason);save(dir,state);}}catch(Exception e){try{if(state!=null){state.put("state","interrupted");state.put("reason","Audio finalization interrupted; completed chunks retained");save(dir,state);}}catch(Exception ignored){}}
+        try{if(state!=null){finishChunk();state.put("elapsedMs",timeline());state.put("state",result);if(!reason.isEmpty())state.put("reason",reason);save(dir,state);}}catch(Exception e){try{if(state!=null){state.put("state","interrupted");state.put("reason","Audio finalization interrupted; completed chunks retained");save(dir,state);}}catch(Exception ignored){}}
         finally{if(recorder!=null){try{recorder.release();}catch(Exception ignored){}recorder=null;}if(scope!=null&&scope.equals(liveScope)&&id!=null&&id.equals(liveId)){liveScope=null;liveId=null;liveService=null;}if(foreground){ServiceCompat.stopForeground(this,ServiceCompat.STOP_FOREGROUND_REMOVE);foreground=false;}stopSelf();}
     }
     @Override public void onDestroy(){synchronized(GUARD){if(!stopping)finish("interrupted","Recording service stopped");}super.onDestroy();}

@@ -144,7 +144,8 @@ export class ContinuousPages{
   let end=layout.height;for(const v of this.tail()){put(v,end,layout.rows[0]?.w||width);end+=v.height;}this.root.style.height=end+'px';
   if(!this.rows.some(r=>r.key===this.activeKey&&r.id===this.activeId))this.activeKey=this.sliceInView(this.activeId);
   this.placeFrame();
-  if(anchor){const top=anchorPosition(this.rows,anchor);if(top!==null&&Math.abs(top-this.area.scrollTop)>1)this.area.scrollTop=top;}
+  // At the top, fresh measurements of the title and meeting blocks must leave the title in view.
+  if(anchor&&this.area.scrollTop>0){const top=anchorPosition(this.rows,anchor);if(top!==null&&Math.abs(top-this.area.scrollTop)>1)this.area.scrollTop=top;}
   for(const [key,v] of [...this.views]){const row=this.rows.find(r=>r.key===key);if(!row||key===this.activeKey)this.dropView(key);else this.placeView(v,row);}
   clearTimeout(this.sharpenTimer);this.sharpenTimer=setTimeout(()=>this.sharpen(),160);
   this.schedule();this.onLayout();
@@ -180,7 +181,9 @@ export class ContinuousPages{
    const canvas=node('canvas');canvas.setAttribute('aria-hidden','true');element.append(canvas);
    const view={id:row.id,element,canvas,task:null,doc:this.doc,version:this.version};this.placeView(view,row);this.root.append(element);this.views.set(row.key,view);
    element.addEventListener('pointerdown',e=>{if(this.onPointer(row.id,e,row.key))e.preventDefault();});
-   element.addEventListener('click',e=>{if(e.detail===0)this.request(row.id,true,row.key);});
+   element.addEventListener('click',e=>{if(e.detail===0)this.request(row.id,true,row.key);
+    // The browser suppresses click after a scroll. Only a completed tap may focus text.
+    else if(e.pointerType==='touch')this.onPointer(row.id,{pointerType:'tap',button:0,clientX:e.clientX,clientY:e.clientY},row.key);});
    this.queue.push({key:row.key,view});
   }
   this.pump();

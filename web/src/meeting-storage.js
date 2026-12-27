@@ -27,6 +27,38 @@ export class MeetingCloud{
  async checkDeleted(id){const b=await this.backend();if(!b)return false;const path=deletionPath(this.scope,id),rows=(await b.c.listPrivate(b.provider,path,b.options)).filter(x=>x.path===path);if(!rows.length)return false;const expected=await sha256(deletionBytes(this.scope,id));if(rows.some(x=>x.hash!==expected))throw Error('Invalid audio deletion record');const marker=await b.c.readPrivate(b.provider,path,b.options);if(!marker||await sha256(marker)!==expected)throw Error('Invalid audio deletion marker bytes');await this.access();await this.storage.purge(this.scope,id);return true;}
  async upload(id,record,bytes){const b=await this.backend();if(!b)return false;if(await this.storage.deleted(this.scope,id)||await this.checkDeleted(id))return false;await this.access();const path=audioPath(this.scope,id,record.index);await b.c.uploadPrivate(b.provider,path,bytes,b.options);await this.access();if(await this.checkDeleted(id)){await this.eraseRemote(id);return false;}return true;}
  async read(id,record){const b=await this.backend();if(!b||await this.storage.deleted(this.scope,id)||await this.checkDeleted(id))return null;await this.access();const bytes=await b.c.readPrivate(b.provider,audioPath(this.scope,id,record.index),b.options);await this.access();if(!bytes)return null;if(bytes.byteLength!==record.size||await sha256(bytes)!==record.sha256)throw Error('Private recording failed integrity check');return bytes;}
+ // Notebook sync carries the manifest, never the audio. Reconcile only its
+ // declared chunks, including the case where a peer has no local bytes yet.
+ async reconcile(id,chunks,{origin=false}={}){
+  const b=await this.backend();
+  if(!b)throw Error('Reconnect the original recording account.');
+  if(await this.storage.deleted(this.scope,id)||await this.checkDeleted(id))return 'deleted';
+  const entries=await b.c.listPrivate(b.provider,'r/'+scopeKey(this.scope,id)+'/',b.options);
+  const files=new Map(entries.map(f=>[f.path,f]));
+  let missing=false;
+  for(const raw of chunks){
+   const rec=chunkRecord(raw);
+   if(rec.recordingId!==id)throw Error('Wrong audio recording');
+   await this.access();
+   const entry=files.get(audioPath(this.scope,id,rec.index));
+   if(entry&&entry.hash!==rec.sha256)throw Error('Private recording failed integrity check');
+   const local=await this.storage.read(this.scope,id,rec.index);
+   if(local){
+    if(!entry&&origin){
+     if(local.byteLength!==rec.size||await sha256(local)!==rec.sha256)throw Error('Local recording failed integrity check');
+     if(!await this.upload(id,rec,local))return 'deleted';
+    }else if(!entry)missing=true;
+   }else if(entry){
+    const bytes=await this.read(id,rec);
+    if(!bytes){missing=true;continue;}
+    await this.access();
+    await this.storage.put(this.scope,id,rec,bytes);
+   }else missing=true;
+  }
+  await this.access();
+  if(await this.storage.deleted(this.scope,id)||await this.checkDeleted(id))return 'deleted';
+  return missing||!chunks.length?'pending':'synced';
+ }
  async eraseRemote(id){const b=await this.backend();if(!b)return false;const path=deletionPath(this.scope,id);await this.access();await b.c.uploadPrivate(b.provider,path,deletionBytes(this.scope,id),b.options);await this.access();if(typeof b.c.deletePrivateAudioSession!=='function')throw Error('Cloud audio deletion pending: remote cleanup not supported by this connector');await b.c.deletePrivateAudioSession(b.provider,{scope:this.scope,id},b.options);await this.access();await this.storage.markCloudDeleted(this.scope,id);return true;}
  async erase(id){await this.access();await this.storage.purge(this.scope,id);if(await this.backend())return this.eraseRemote(id);return false;}
 }

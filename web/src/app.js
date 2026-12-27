@@ -16,7 +16,7 @@ import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
 import {InkStore,renderInk,penStroke,MARKER_POINTS} from './ink.js';
 import {LANGUAGES,hasPrimaryLanguage,primaryLanguage,suggestedLanguage,setPrimaryLanguage,languageName} from './primary-language.js';
-import {MeetingStorage} from './meeting-storage.js';
+import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingInfo} from './meeting-header.js';
 import {mountFindBar} from './find-bar.js';
 import {openColorPicker} from './color-picker.js';
@@ -50,7 +50,7 @@ import {collectSectionNoteEvidence} from './meeting-note-evidence.js';
 import {createRecordingJournal} from './meeting-recording-journal.js';
 import {activeCapture,mountRecordingIndicator,captureJournalBusy} from './meeting-capture.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
-import {scopeHash as meetingScopeHash} from './meeting-model.js';
+import {scopeHash as meetingScopeHash,sortedRecords as meetingRecords,CHUNKS as MEETING_CHUNKS} from './meeting-model.js';
 import {createNativeMeetingAudioContext} from './native-meeting-audio.js';
 import {sectionsFor,sectionForPage,recordCurrent,canConvertSection} from './section-model.js';
 import {folderScope,reduceFolders} from './folder-model.js';
@@ -77,6 +77,9 @@ const $=id=>document.getElementById(id);
 const titleBlock=$('titleBlock'),docName=$('docName');
 
 const native=window.Capacitor?.Plugins?.WorkspaceNative;
+const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||/Android/i.test(navigator.userAgent));
+let drawAvailable=!android;
+if(android)document.body.classList.add('android-notes','no-pen');
 const releasePolicy=createReleasePolicyGate({publicKey:embedded?null:releasePolicyPublicKey,identify:async()=>{
  if(!window.Capacitor?.isNativePlatform?.())return {app:'notebooks',platform:'web',channel:'web',build:notebooksWebBuild};
  const info=await native?.releasePolicyInfo?.();return info?.versionCode!==undefined?{app:info.app,platform:info.platform,channel:info.channel,build:info.versionCode}:info;
@@ -136,10 +139,10 @@ async function membershipForeground(){
 }
 
 const library=new Library();await library.open();const ink=await InkStore.open();const sync=new SyncEngine(library,ink,{cloudAdapter:cloud,admitSync:()=>!updateRequired()&&releasePolicy.canStart()});const courses=new CourseNotebooks({library,ink,cloudAdapter:cloud,sync});const privatePdfs=new CoursePdfs({library,cloudAdapter:cloud,sync});sync.onDiscovery=async()=>{await reconcileDriveView();await refreshLibrary();};
-let selectedInk=[],inkMove=null,stylusOnly=false,pencilAdapter=null,pencilReady=false,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
+let selectedInk=[],inkMove=null,pencilAdapter=null,pencilReady=false,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
 function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
 let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
-let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool='pen',drawing=null,busy=false,zoom=1,toastTimeout,fitSize={w:0,h:0};
+let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool=android?'objects':'pen',drawing=null,busy=false,zoom=1,toastTimeout,fitSize={w:0,h:0};
 const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['cornell','Cornell notes'],['isometric','Isometric'],['music','Music staff']];
 const color=$('color'),width=$('width'),paper=$('paperCanvas'),canvas=$('inkCanvas'),ctx=canvas.getContext('2d'),base=$('baseInkCanvas'),baseCtx=base.getContext('2d');
 function toast(message){$('toast').textContent=String(message);$('toast').classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.remove('show'),4500);}
@@ -197,7 +200,7 @@ function stopSectionPanel(id=null){
  if(!document.querySelector('.meeting-bar .meeting-live'))document.body.classList.remove('meeting-in-view');
 }
 let meetingAuthorityEpoch=0,processingScanGeneration=0,processingScanning=false,processingScanPending=false;const processingJournals=new Map();
-function invalidateMeeting(reason,docId=null){processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
+function invalidateMeeting(reason,docId=null){driveComplete.clear();processingScanGeneration++;for(const journal of processingJournals.values())if(!docId||journal.docId===docId)journal.dispose();try{window.notebooksMeetingProcessing?.invalidate?.({docId,reason});}catch(e){report(e);}if(!docId||activeCapture()?.docId===docId)meetingAuthorityEpoch++;try{const task=window.notebooksMeetingLifecycle?.invalidate?.({docId,reason});task?.catch?.(report);}catch(e){report(e);}}
 function renderSectionControls(){if(current?.type!=='notebook')stopSectionPanel();}
 async function sectionAuthority(docId,sectionId=null,{write=false}={}){
  const live=await library.get(docId);
@@ -287,7 +290,7 @@ async function mountSectionPanel(doc,section){
   const selected=currentPage()?.id;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));session.signature=sectionSignature(live);
   session.setRecords(live.records||{});updateContents();scheduleSync();void refreshLibrary();
  }
- const ctx={doc,section,records,signal:controller.signal,library,cloud,notify:toast,report,embedded,allowRecording:!embedded,allowLocalSpeech:!embedded,isUpdateRequired:meetingUpdateRequired,trackStorageSync:operation=>{if(updateRequired())throw Error('Update required before syncing.');releasePolicy.assertNew();return syncQueueUI.track(operation);},
+ const ctx={doc,section,records,signal:controller.signal,library,cloud,notify:toast,report,embedded,allowRecording:!embedded,allowLocalSpeech:!embedded,isUpdateRequired:meetingUpdateRequired,syncDriveAudio:id=>syncDriveRecording(doc.id,section.id,id),trackStorageSync:operation=>{if(updateRequired())throw Error('Update required before syncing.');releasePolicy.assertNew();return syncQueueUI.track(operation);},
   canWrite:()=>owns()&&current?.id===doc.id&&canEditWorkspace(),
   authorize:async(options={})=>{const a=await check(options);return {docId:doc.id,sectionId:section.id,binding:a.binding,lockTokens:a.lockTokens};},
   putRecord:async(collection,id,value,expected)=>{const a=await check({write:true});const updated=await library.putSectionRecord(doc.id,section.id,collection,id,value,a,expected);commit(updated);return structuredClone(recordCurrent(updated,section.id,collection,id));},
@@ -297,7 +300,7 @@ async function mountSectionPanel(doc,section){
   createCaptureJournal:async recordingId=>{if(embedded)throw Error('Record in standalone Notebooks');const a=await check({write:true}),grant=editorWriteSession,epoch=meetingAuthorityEpoch,identity=membershipScope();
    const authorize=async()=>{if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||!grant?.writable||!grant.stillCurrent())throw Error('Recording account or permission changed');const live=await library.get(doc.id);if(!live||live.deleted||live.trashed||!sectionsFor(live).some(s=>s.id===section.id&&s.pageIds.length)||!await notebookLock.canRead(doc.id))throw Error('Recording notebook unavailable');const currentAuthority=await reliability.authority(live),binding=currentAuthority.local?null:currentAuthority;
     if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||!grant.stillCurrent()||folderScope(binding)!==folderScope(a.binding)||JSON.stringify(live.lockTokens||[])!==JSON.stringify(a.lockTokens))throw Error('Recording account or lock changed');return {doc:live,binding,lockTokens:[...(live.lockTokens||[])]};};
-   const journal=createRecordingJournal({library,docId:doc.id,sectionId:section.id,recordingId,authorize}),putState=journal.putState.bind(journal);journal.putState=async state=>{const result=await putState(state);if(state.state==='stopped'){void enqueueDetachedProcessing(doc.id,section.id,recordingId,grant).catch(()=>{});}return result;};return journal;},
+   const journal=createRecordingJournal({library,docId:doc.id,sectionId:section.id,recordingId,authorize}),putState=journal.putState.bind(journal);journal.putState=async state=>{const result=await putState(state);if(['stopped','interrupted'].includes(state.state))scheduleSync();if(state.state==='stopped'){void enqueueDetachedProcessing(doc.id,section.id,recordingId,grant).catch(()=>{});}return result;};return journal;},
   getNativeAudioContext:({create=false}={})=>{if(embedded)throw Error('Portable recording audio requires standalone Notebooks');return createNativeMeetingAudioContext({library,docId:doc.id,sectionId:section.id,authorize:()=>check({write:create}),create});},
   createProcessingJournal:async recordingId=>{await check({write:true});return makeProcessingJournal(doc.id,section.id,recordingId,{grant:editorWriteSession});},
   subscribeInk:fn=>subscribe(session.inkListeners,fn),subscribeChanges:fn=>subscribe(session.changeListeners,fn),
@@ -340,7 +343,7 @@ function updateContents(){
   const order=new Map(current.pages.map((p,i)=>[p.id,i])).set('@end',Infinity),meetings=sectionsFor(current).filter(s=>s.type==='meeting'&&s.pageIds.length).map(s=>{const spot=blockSpot(current,s);return {level:1,text:meetingInfo(s.records).title||'Untitled meeting',when:s.title,pageId:spot.pageId,y:spot.y||-1,x:0,block:s.id};});
   list=[...headingsOf(current),...meetings].sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
  }
- const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length)return;
+ const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length||android&&list.length===1&&list[0].block&&list[0].pageId===current.pages[0].id&&list[0].y===-1)return;
  const nav=el('nav',undefined,{class:'contents','aria-label':'Contents'}),numbers=outlineNumbers(list.map(h=>h.level));nav.append(el('h2','Contents'));
  for(const [i,h] of list.entries()){const b=el('button',undefined,{type:'button',class:'level-'+numbers[i].split('.').length}),text=el('span',h.text);if(h.when)text.append(el('small',h.when,{class:'contents-when'}));b.append(el('span',numbers[i],{class:'contents-number'}),text);b.onclick=()=>goToHeading(h);nav.append(b);}
  titleBlock.append(nav);
@@ -445,11 +448,14 @@ $('recordAudio').onclick=safe(()=>{selectTool('objects');return objectEditor.rec
 $('moreTools').onclick=()=>{
  if(!canEditWorkspace()){modal('Page tools',actions(button('Read study sources',()=>{close();study.showSources();}),button('Select and play existing objects',()=>{close();selectTool('objects');}),button('Zoom / fit page',()=>{close();zoomDialog();}),button('Membership',()=>{close();openMembership();}),button('Done',close)));return;}
  const toolsList=el('div',undefined,{class:'page-list'});const jump=(label,id)=>{if(!$(id).hidden)toolsList.append(button(label,()=>{close();$(id).click();}));};
+ if(drawAvailable){
  const penSelector=select([...$('penKind').options].map(o=>[o.value,o.text]));penSelector.value=$('penKind').value;penSelector.onchange=()=>{$('penKind').value=penSelector.value;selectTool(penSelector.value);close();};
  const size=input(width.value,'range');size.min=width.min;size.max=width.max;size.oninput=()=>width.value=size.value;
  toolsList.append(field('Pen type',penSelector),field('Stroke size',size),button('Precision eraser',()=>{$('eraseKind').value='partial-eraser';close();selectTool('partial-eraser');}),button('Stroke eraser',()=>{$('eraseKind').value='eraser';close();selectTool('eraser');}));
  for(const [id,name] of [['line','Straight line'],['rectangle','Rectangle'],['ellipse','Ellipse'],['arrow','Arrow']])toolsList.append(button(name,()=>{close();$('shapeKind').value=id;selectTool(id);}));
- jump('Lasso ink','lasso');jump('Move or edit objects','selectObjects');jump('Study sources','studyOpen');jump('Clean up handwriting','cleanInk');toolsList.append(button('Restore original handwriting',()=>{close();return restoreCleanup();}),button('Handwriting language…',()=>{close();cleanupLanguageDialog();}),button('Selected handwriting / manual text…',()=>{close();manualCleanup();}));jump('Record voice note','recordAudio');jump('Find in PDF','findPdf');jump('Capture PDF page','capturePdf');jump('Toggle stylus-only input','touchMode');toolsList.append(button('Zoom / fit page',()=>{close();zoomDialog();}),button(continuous.enabled?'Single page view':'Continuous pages',()=>{close();return toggleContinuous();}),button(writingMode?'Exit writing window':'Writing window',()=>{close();return toggleWritingWindow();}));
+ jump('Lasso ink','lasso');}
+ jump('Move or edit objects','selectObjects');jump('Study sources','studyOpen');jump('Clean up handwriting','cleanInk');if(drawAvailable){toolsList.append(button('Restore original handwriting',()=>{close();return restoreCleanup();}),button('Handwriting language…',()=>{close();cleanupLanguageDialog();}),button('Selected handwriting / manual text…',()=>{close();manualCleanup();}));}
+ jump('Record voice note','recordAudio');jump('Find in PDF','findPdf');jump('Capture PDF page','capturePdf');toolsList.append(button('Zoom / fit page',()=>{close();zoomDialog();}),button(continuous.enabled?'Single page view':'Continuous pages',()=>{close();return toggleContinuous();}));if(drawAvailable)toolsList.append(button(writingMode?'Exit writing window':'Writing window',()=>{close();return toggleWritingWindow();}));
  modal('All page tools',toolsList,actions(button('Done',close,'primary')));
 };
 
@@ -481,10 +487,42 @@ async function createFolder(){
  const active=await activeStorage(),binding=active&&active.provider!=='native'?{provider:active.provider,accountId:active.accountId}:null,names=new Set(folderList().map(f=>f.name));let name='New folder',n=2;while(names.has(name))name='New folder '+n++;
  const folder=await library.changeFolder(binding,'create',{name});openFolder=folder.id;await refreshLibrary();scheduleSync();const field=$('folderHead').querySelector('input');field?.focus();field?.select();
 }
+// Keep the original controls and handlers. Setup is a separate view in the drawer.
+function androidLibrary(){
+ const library=$('library'),head=library.querySelector('.asidehead'),title=head.querySelector('h1');
+ const setup=button('Accounts',()=>switchView(!library.classList.contains('in-accounts')),'accounts-switch');
+ setup.id='accountsMenu';setup.prepend(icon('person'));setup.setAttribute('aria-expanded','false');
+ $('closeLibrary').before(setup);
+ const create=library.querySelector('.create'),imports=el('div',undefined,{class:'note-imports'});
+ const add=button('Import',()=>toggle(!imports.hidden),'note-import-button');
+ add.id='noteImport';add.prepend(icon('export'));add.setAttribute('aria-expanded','false');
+ function toggle(hide){imports.hidden=hide;add.setAttribute('aria-expanded',String(!hide));}
+ imports.append($('importPdf'),$('scanDocument'),$('linkForm'));toggle(true);create.append(add);create.after(imports);
+ const picker=button('',()=>expand(!library.classList.contains('folders-open')),'folder-picker');
+ picker.id='folderPicker';picker.setAttribute('aria-controls','folderColumn');picker.setAttribute('aria-expanded','false');
+ picker.append(el('span','All notes'),icon('next'));
+ const strip=el('div',undefined,{class:'folder-strip'});
+ const sort=button('',()=>sortMenu(!library.classList.contains('sort-open')),'sort-picker');
+ sort.id='sortPicker';sort.setAttribute('aria-controls','librarySort');sort.setAttribute('aria-expanded','false');
+ function sortMenu(on){if(on)expand(false);library.classList.toggle('sort-open',on);sort.setAttribute('aria-expanded',String(on));}
+ $('librarySort').addEventListener('click',()=>sortMenu(false));strip.append(picker,sort);$('folderColumn').before(strip);
+ function expand(open){if(open)sortMenu(false);library.classList.toggle('folders-open',open);picker.setAttribute('aria-expanded',String(open));}
+ $('folderColumn').addEventListener('click',e=>{if(e.target.closest('button'))expand(false);});
+ function switchView(on){
+  toggle(true);expand(false);library.classList.toggle('in-accounts',on);
+  title.textContent=on?'Accounts':'Notebooks';setup.replaceChildren(icon(on?'back':'person'),on?'Notes':'Accounts');
+  setup.setAttribute('aria-expanded',String(on));library.scrollTop=0;
+ }
+ $('closeLibrary').addEventListener('click',()=>switchView(false));
+ $('newNotebook').addEventListener('click',()=>toggle(true));
+ library.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open){switchView(false);setup.focus();}});
+}
+if(android)androidLibrary();
 function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
  const row=(id,name,count)=>{const b=button('',()=>{openFolder=id;renderLibrary();},'folder-row');b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
  const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn');column.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));if(canDelete())column.append(button('+ New folder',createFolder,'folder-new'));
+ if(android)$('folderPicker').querySelector('span').textContent=column.querySelector('[aria-selected=true] span').textContent;
  const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
  // A name or password being typed survives a sync; a button just pressed does not keep the old row.
  if(head.dataset.id===openFolder&&folder&&!folderLocks.locked(folder.id)&&(typing===head.querySelector('input')||!$('folderDoor').hidden&&$('folderDoor').contains(typing)))return;head.hidden=!folder||folderLocks.locked(folder.id);head.dataset.id=openFolder;head.replaceChildren();showFolderDoor(folder);if(head.hidden)return;
@@ -532,8 +570,21 @@ function showSort(){for(const b of document.querySelectorAll('[data-sort]')){con
 for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{const by=b.dataset.sort;sorting={by,desc:sorting.by===by?!sorting.desc:by!=='name'};try{localStorage.setItem(SORT_KEY,JSON.stringify(sorting));}catch{}renderLibrary();};
 function renderLibrary(){
  renderFolders();showSort();showExportSize();
+ if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
  const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
- const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';row.append(x);}list.append(row);};
+ const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
+ if(android){
+  const more=button('',()=>{
+   const choices=el('div',undefined,{class:'note-actions'});
+   if(!doc.course){
+    const folders=folderList().filter(f=>!folderLocks.locked(f.id));
+    const target=select([['','No folder'],...folders.map(f=>[f.id,f.name])]);target.value=folderOf(doc)||'';
+    choices.append(field('Folder',target),button('Move',async()=>{await moveToFolder(doc.id,target.value);close();}));
+   }
+   x.className='';x.textContent='Move to Trash';x.addEventListener('click',close);
+   modal(title,choices,actions(x,button('Done',close,'primary')));
+  },'icon');more.append(icon('more'));more.setAttribute('aria-label','Options for '+title);row.append(more);
+ }else row.append(x);}list.append(row);};
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
   card(doc,doc.title,()=>openDoc(doc.id));
  }
@@ -548,7 +599,7 @@ function renderLibrary(){
 $('search').oninput=renderLibrary;let inside=0;$('search').addEventListener('input',()=>{clearTimeout(inside);inside=setTimeout(()=>{if($('search').value.trim().length>1)void safe(()=>searchUI.openInline($('search'),$('insideResults')))();else{searchUI?.close();$('insideResults').hidden=true;}},350);});$('folderFilter').onchange=renderLibrary;
 // The drawer floats over the page, or is pinned beside it on wide screens.
 const DRAWER_KEY='som-drawer',wideEnough=matchMedia('(min-width:900px)'),stillness=matchMedia('(prefers-reduced-motion:reduce)');
-const drawer=(()=>{let v={};try{v=JSON.parse(localStorage.getItem(DRAWER_KEY)||'{}')||{};}catch{}return {open:v.open!==false,width:Number(v.width)>=300?Number(v.width):400,over:false};})();
+const drawer=(()=>{let v={};try{v=JSON.parse(localStorage.getItem(DRAWER_KEY)||'{}')||{};}catch{}return {open:v.open!==false,width:Number(v.width)>=300?Number(v.width):android?458:400,over:false};})();
 const saveDrawer=()=>{try{localStorage.setItem(DRAWER_KEY,JSON.stringify({open:drawer.open,width:drawer.width}));}catch{}};
 // Beside the page on wide screens, where it stays as it was left. Over it on small ones.
 // Until the last notebook has opened, a phone waits with the list, so that it does not
@@ -583,7 +634,7 @@ async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initia
   if(!pdfAsset)throw Error('Course PDF removed or unavailable.');pdfContext={courseHash:course.courseHash,assetId:pdfAsset.id};pdfAlias={...pdfContext,title:pdfAsset.title,courseTitle:course.courseTitle};
   await privatePdfs.assertAccess(d,null,pdfContext);
  }else if(d.course)await courses.assertAccess(d);else if(embedded)await courses.assertDriveNotebook(d);else await reliability.authority(d);if(version!==renderVersion)return;
- if(!await notebookLock.canRead(id)){if(version!==renderVersion)return;if(current?.id===id)await clearCourseView();else if(previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}if(!initial)showLocked(d,onUnlocked||(()=>openDoc(id,{keepPage,privatePdf})));return false;}if(version!==renderVersion)return;if(!keepPage){const saved=await library.cacheState('resume:'+id);if(version!==renderVersion)return;pageIndex=Math.max(0,d.pages.findIndex(p=>p.id===saved?.pageId));zoom=Number.isFinite(saved?.zoom)?Math.max(.5,Math.min(4,saved.zoom)):1;continuous.setEnabled(true);}current=d;currentPrivatePdf=pdfAlias;const reusable=d.type==='pdf'&&previous?.id===id&&previous.contentHash===d.contentHash&&pdf;
+ if(!await notebookLock.canRead(id)){if(version!==renderVersion)return;if(current?.id===id)await clearCourseView();else if(previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}if(!initial)showLocked(d,onUnlocked||(()=>openDoc(id,{keepPage,privatePdf})));return false;}if(version!==renderVersion)return;if(!keepPage){const saved=d.type==='notebook'?null:await library.cacheState('resume:'+id);if(version!==renderVersion)return;pageIndex=Math.max(0,d.pages.findIndex(p=>p.id===saved?.pageId));zoom=Number.isFinite(saved?.zoom)?Math.max(.5,Math.min(4,saved.zoom)):1;continuous.setEnabled(true);}current=d;currentPrivatePdf=pdfAlias;const reusable=d.type==='pdf'&&previous?.id===id&&previous.contentHash===d.contentHash&&pdf;
 if(!reusable){const oldPdf=pdf;pdf=null;if(oldPdf)await oldPdf.destroy().catch(()=>{});}
 if(d.type==='pdf'&&!reusable){
  const signal=authority.controller.signal;
@@ -597,7 +648,11 @@ if(d.type==='pdf'&&!reusable){
  if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;
 }
 if(d.type==='pdf'&&privatePdf?.page!=null){if(privatePdf.page<1||privatePdf.page>pdf.numPages)throw Error('PDF page outside document');pageIndex=privatePdf.page-1;}
-if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');if(!initial)closeDrawer();updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
+if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');if(!initial)closeDrawer();updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);
+ if(!keepPage&&pendingOpen===authority&&current?.id===id&&current.type==='notebook'){
+  $('pageArea').scrollTo(0,0);
+ }
+ return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
 function updateHead(){if(!current)return;
  const context=currentPage()?.context;
  $('courseContext').hidden=!context&&!currentPrivatePdf;$('courseContext').replaceChildren();
@@ -659,20 +714,20 @@ async function commitStray(s){
  scheduleSync();
 }
 function previewPointer(id,e,key=null){
- if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'&&(penPresent||tool==='pan'))return false;
+ if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'||(android||e.pointerType==='tap')&&e.pointerType!=='pen'&&tool!=='objects')return false;
  if(!['pen','highlighter'].includes(tool)){
   const {clientX,clientY}=e;void (async()=>{await objectEditor.commitText();await continuous.request(id,true,key);if(tool==='objects'&&currentPage()?.id===id){const hit=continuous.locate(clientX,clientY);if(hit?.id===id)objectEditor.clickAt(hit);}})().catch(report);return true;
  }
- if(e.pointerType==='pen')penPresent=true;const s=stray={tool,color:color.value,runs:[]};strayPoint(s,e);
+ const s=stray={tool,color:color.value,runs:[]};strayPoint(s,e);
  const move=m=>{if(m.pointerId===e.pointerId)for(const x of m.getCoalescedEvents?.()||[m])strayPoint(s,x);},end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);void commitStray(s).catch(report).finally(()=>{stray=null;replayDeferredView();});};
  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);return true;
 }
-let activePointer=null;let penPresent=false,panStart=null,temporaryEraser=null,priorTool='pen',drawTool='pen';const touches=new Map();let pinch=null;
+let activePointer=null;let panStart=null,temporaryEraser=null,priorTool='pen',drawTool='pen';const touches=new Map();let pinch=null;
 function beginPointer(e){
- if(!canEditWorkspace()&&!['pan','objects'].includes(tool))return;
+ if(e.pointerType!=='touch'&&!canEditWorkspace()&&!['pan','objects'].includes(tool))return;
  const barrel=canEditWorkspace()&&e.pointerType==='pen'&&!e.nativePencil&&(e.button===2||e.button===5||(e.buttons&34)!==0);
  if(!pencilReady||!current||!currentPage()||(e.button!==0&&!barrel)||busy)return;
- if(e.pointerType==='pen')penPresent=true;
+
  if(barrel&&activePointer===null&&!drawing&&!objectEditor.drag){e.preventDefault();temporaryEraser={id:e.pointerId,tool};selectTool('eraser');}
  if(e.pointerType==='touch'){
   // Reject palm contacts while a real pen stroke is in progress. A deliberate
@@ -683,8 +738,8 @@ function beginPointer(e){
   if(touches.size>2||pinch)return;
  }
  if(activePointer!==null)return;
- if(e.pointerType==='touch'&&(stylusOnly||penPresent)&&!['pan','objects','lasso'].includes(tool)){
-  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);panStart={x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;
+ if(e.pointerType==='touch'||android&&e.pointerType!=='pen'&&tool!=='objects'){
+  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);panStart={tap:tool==='objects',x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;
  }
  if(tool==='objects'){objectEditor.pointerDown(e);return;}
  // A to-do box can be ticked with the pen in hand.
@@ -698,8 +753,10 @@ function beginPointer(e){
 }
 function movePointer(e){
  if(e.pointerType==='touch'&&touches.has(e.pointerId)){touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch){if(touches.size>=2){const [a,b]=touches.values();pinch.scale=Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance;}e.preventDefault();return;}}
- if(tool==='objects'){objectEditor.pointerMove(e);return;}if(activePointer!==e.pointerId)return;
- if(panStart){$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
+ if(tool==='objects'&&!panStart){objectEditor.pointerMove(e);return;}if(activePointer!==e.pointerId)return;
+ if(panStart){
+  if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
+  panStart.tap=false;$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
  if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000)drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
 }
@@ -708,9 +765,17 @@ async function finish(e,cancelled=false){
   touches.delete(e.pointerId);
   if(pinch){if(touches.size===0){const next=Math.max(.5,Math.min(4,pinch.zoom*pinch.scale));pinch=null;if(!cancelled&&Math.abs(next-zoom)>.03){zoom=next;await showPage();}}return;}
  }
- if(tool==='objects'){await objectEditor.pointerUp(e,cancelled);return;}
+ if(panStart&&activePointer===e.pointerId){
+  const start=panStart;panStart=null;activePointer=null;
+  if(start.tap&&!cancelled&&tool==='objects'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<8){
+   const p=objectEditor.point(e),page=currentPage();if(objectEditor.editing)await objectEditor.commitText();
+   if(page===currentPage())objectEditor.clickAt(p);
+  }
+  return;
+ }
+ if(tool==='objects'){if(e.pointerType!=='touch')await objectEditor.pointerUp(e,cancelled);return;}
  if(activePointer!==e.pointerId)return;activePointer=null;
- if(panStart){panStart=null;return;}
+
  if(inkMove){const move=inkMove;inkMove=null;if(!cancelled){const dx=move.point.x-move.start.x,dy=move.point.y-move.start.y;if(Math.hypot(dx,dy)<.006){selectionDialog();paint();return;}const result=await ink.replaceStrokes(inkDocumentId(current),currentPage().id,transformSelection(strokes,selectedInk,{dx,dy}));selectedInk=result.map(s=>s.id);}await reloadInk();return;}
  if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&!d.stray&&e.type==='pointerup'&&d.points.length<250000)d.points.push(point(e));
  if(cancelled&&d.points.length<=1&&!d.erased.size){paint();return;}
@@ -743,6 +808,7 @@ function nativeToolAction(action){if(!canEditWorkspace()||!pencilReady||current=
 // The colours of Apple's pencil palette, as Apple documents them.
 const toolColors={pen:'#000000',highlighter:'#ffcc00'};
 function selectTool(id){
+ if(!drawAvailable&&!['objects','pan'].includes(id))return;
  if(!canEditWorkspace()&&!['pan','objects'].includes(id)){blockedEdit();return;}
  if(activePointer!==null||drawing)return;
  if(id!=='lasso')selectedInk=[];
@@ -781,9 +847,26 @@ for(const [id,block] of [['heading1',{level:1}],['heading2',{level:2}],['heading
 $('insertTable').onclick=safe(()=>{selectTool('objects');return objectEditor.insertTable();});
 $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.takePhoto();});
 // When the tools no longer fit in one row they are grouped into three tabs.
-const bar=document.querySelector('.bar'),showTab=name=>{bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));};
-function fitBar(){bar.classList.remove('tabbed');bar.classList.toggle('tabbed',bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);}
-for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{const to=b.dataset.show;showTab(to);if(!canEditWorkspace())return;/* Insert types; Draw goes back to the tool last used there; Page changes nothing */if(to==='insert'&&tool!=='objects')selectTool('objects');else if(to==='draw'&&tool==='objects')selectTool(drawTool);};}showTab('draw');
+const bar=document.querySelector('.bar'),showTab=name=>{if(!drawAvailable&&name==='draw')name='insert';bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));};
+function fitBar(){bar.classList.remove('tabbed');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);}
+for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{const to=b.dataset.show;
+ if(android)bar.classList.toggle('tools-folded',bar.dataset.active===to&&!bar.classList.contains('tools-folded'));
+ showTab(to);if(!canEditWorkspace())return;/* Insert types; Draw goes back to the tool last used there; Page changes nothing */if(to==='insert'&&tool!=='objects')selectTool('objects');else if(to==='draw'&&tool==='objects')selectTool(drawTool);};}showTab('draw');
+if(android){
+ const textTab=bar.querySelector('[data-show=insert]');textTab.textContent='Text';
+ const more=button('',()=>$('moreTools').click(),'icon note-more');more.append(icon('more'));more.setAttribute('aria-label','More tools');bar.querySelector('.history').append(more);
+ bar.classList.add('tools-folded');
+ $('insertText').setAttribute('aria-pressed','true');
+ const revealPen=()=>{
+  if(drawAvailable)return;
+  drawAvailable=true;document.body.classList.remove('no-pen');fitBar();
+ };
+ // Real S Pen events also identify devices that do not advertise a digitizer at startup.
+ for(const event of ['pointerover','pointerdown'])window.addEventListener(event,e=>{if(e.pointerType==='pen')revealPen();},true);
+ const probe=()=>{if(!drawAvailable&&native?.stylusSupport)void native.stylusSupport().then(r=>{if(r.supported)revealPen();}).catch(()=>{});};
+ probe();window.addEventListener('focus',probe);
+ $('addMeeting').addEventListener('click',()=>bar.classList.add('tools-folded'));
+}
 new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
 $('penKind').onchange=()=>selectTool($('penKind').value);
@@ -794,7 +877,6 @@ $('eraseKind').onchange=()=>selectTool($('eraseKind').value);
 $('pan').onclick=()=>selectTool('pan');
 $('lasso').onclick=()=>selectTool('lasso');
 $('shapeKind').onchange=()=>{if($('shapeKind').value)selectTool($('shapeKind').value);else selectTool($('penKind').value);};
-$('touchMode').onclick=()=>{stylusOnly=!stylusOnly;penPresent=false;$('touchMode').setAttribute('aria-pressed',String(stylusOnly));toast(stylusOnly?'Stylus only: touch is reserved for navigation.':'Touch drawing enabled.');};
 const editOrder=new EditOrder({ink,history:objectEditor.history});
 async function takeBack(redo){
  if(!canEditWorkspace()||!currentPage())return;await objectEditor.commitText();selectedInk=[];const doc=current,pg=currentPage().id,inkId=inkDocumentId(doc),stroke=async()=>{await ink[redo?'redo':'undo'](inkId,pg);await reloadInk();};
@@ -928,7 +1010,14 @@ async function consumeQuickNote(){if(embedded||window.parent!==window||typeof wi
 async function newNotebook(){
  if(!await checkNewWorkspace()||busy)return;await objectEditor.commitText();const style=lastPaper(),drive=embedded?(await cloud.listConnections()).find(c=>c.provider==='google'):null;if(embedded&&!drive){hostSend({type:'som-notebooks:connect'});return;}
  let d=embedded?await courses.createDriveNotebook('Untitled notebook',style,drive.accountId,{paper:newPaper()}):await library.createNotebook('Untitled notebook',style,{paper:newPaper()});
- if(!embedded)await fileIntoOpenFolder(d.id);
+ if(!embedded){
+  // Establish the storage scope before a quick Record tap can create local-only audio.
+  if(!openFolder){
+   try{const target=await activeStorage();if(target?.provider==='google')await target.bind(d.id);}
+   catch{toast('Saved locally. Reconnect Drive to sync.');}
+  }
+  await fileIntoOpenFolder(d.id);
+ }
  close();await openDoc(d.id);docName.focus();docName.select();scheduleSync(true);
 }
 $('newNotebook').onclick=safe(newNotebook);$('welcomeCreate').onclick=safe(newNotebook);
@@ -1289,6 +1378,52 @@ async function activeStorage(){
  const f=native?.pickFolder?savedFolder():null;return f?{provider:'native',name:f.name||'Folder',folder:f,bind:id=>sync.bindNativeFolder(id,f,true)}:null;
 }
 const audioStore=new MeetingStorage();let adopting=null;
+// A recording can finish after the meeting has closed. Keep the transfer tied
+// to its storage owner and lock state, independently of the visible page.
+const driveTransfers=new Map(),driveComplete=new Map();
+async function syncDriveRecording(docId,sectionId,id){
+ const epoch=meetingAuthorityEpoch,identity=membershipScope();
+ const binding=await sync.bindingFor(docId);
+ if(embedded||binding?.provider!=='google'||syncStop())return 'pending';
+ const scope=await meetingScopeHash({docId,sectionId,binding}),key=scope+'/'+id;
+ if(driveTransfers.has(key))return driveTransfers.get(key);
+ const task=syncQueueUI.track(async()=>{
+  const authorize=async()=>{
+   const doc=await library.get(docId);
+   if(!doc||doc.trashed||doc.deleted||!await notebookLock.canRead(docId))throw Error('Recording notebook unavailable');
+   const owner=await reliability.authority(doc);
+   const section=sectionsFor(doc).find(s=>s.id===sectionId&&s.pageIds.length),records=section?.records;
+   const session=records?.meetingSessions?.[id];
+   if(epoch!==meetingAuthorityEpoch||identity!==membershipScope()||syncStop()||folderScope(owner)!==folderScope(binding)
+     ||!session?.syncAudio||session.audioOmitted||session.audioWorkspaceId||!['stopped','interrupted'].includes(session.state)
+     ||records.meetingAudioDeletion?.[id])throw Error('Recording access changed');
+   return {scope,binding,records,session};
+  };
+  const {records,session}=await authorize(),chunks=meetingRecords(records,MEETING_CHUNKS,id);
+  const transport=new MeetingCloud({cloud,storage:audioStore,scope,authority:authorize});
+  const result=await transport.reconcile(id,chunks,{origin:session.deviceKey===localStorage.getItem('som-meeting-device')});
+  if(result==='synced')driveComplete.set(key,chunks.length);
+  return result;
+ }).finally(()=>driveTransfers.delete(key));
+ driveTransfers.set(key,task);return task;
+}
+async function syncDriveRecordings(){
+ if(embedded||syncStop())return;
+ let failure;
+ for(const doc of await library.list()){
+  if(doc.type!=='notebook'||doc.trashed||doc.deleted||doc.course||!await notebookLock.canRead(doc.id))continue;
+  for(const section of sectionsFor(doc))for(const session of Object.values(section.records?.meetingSessions||{})){
+   const id=session.recordingId;
+   if(!session.syncAudio||session.audioWorkspaceId||session.audioOmitted||section.records.meetingAudioDeletion?.[id]||!['stopped','interrupted'].includes(session.state))continue;
+   const binding=await sync.bindingFor(doc.id);
+   if(binding?.provider!=='google')continue;
+   const scope=await meetingScopeHash({docId:doc.id,sectionId:section.id,binding});
+   if(driveComplete.get(scope+'/'+id)===meetingRecords(section.records,MEETING_CHUNKS,id).length)continue;
+   try{await syncDriveRecording(doc.id,section.id,id);}catch(e){failure??=e;}
+  }
+ }
+ if(failure)throw failure;
+}
 function adoptLocalWork(){return adopting||=(async()=>{
  if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
  for(const doc of await library.list()){
@@ -1431,13 +1566,14 @@ async function syncAllStorage(){
   if(!access||error||folders.changed||results.some(r=>r.result?.downloaded||r.result?.uploaded||r.result?.courseCatalogChanged||r.result?.coursePdfIssues))await refreshLibrary();
   const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(error||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
  });
+ if(!error&&results.length)try{await syncDriveRecordings();}catch(error){return {error};}
  if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
  return {error};
 }
 async function runSync(provider,expectedAccountId=null){
  const stop=syncStop();if(stop){syncSchedule.say(stop);return false;}syncSchedule.say(SYNCING);
  const {error}=await syncSchedule.run(async()=>{let result;try{result=await syncQueueUI.track(async()=>{const result=await sync.sync(provider,expectedAccountId),folders=await folderUI.syncCatalog(provider,expectedAccountId);if(folders.error)throw folders.error;return result;});}catch(error){await afterSync(error);return {error};}
-  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});return {};});
+  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')await syncDriveRecordings();return {};});
  if(error)throw error;return true;
 }
 function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}

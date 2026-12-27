@@ -173,9 +173,13 @@ public class WorkspaceNative extends Plugin {
                 PluginCall call = googleCall;
                 googleCall = null;
                 if (call == null) return;
-                if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) { call.reject("Google authorization canceled"); return; }
+                // Play services can return a more specific outcome in the intent.
+                if(result.getData()==null){call.reject("Google sign-in closed before access was confirmed. Tap Google Drive to retry.");return;}
                 try { resolveGoogle(call, Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(result.getData())); }
-                catch (Exception e) { call.reject("Google authorization failed"); }
+                catch (com.google.android.gms.common.api.ApiException e) {
+                    call.reject(e.getStatusCode()==com.google.android.gms.common.api.CommonStatusCodes.CANCELED
+                        ?"Google authorization canceled":"Google sign-in failed ("+e.getStatusCode()+"). Tap Google Drive to retry.");
+                }catch (Exception e) { call.reject("Google sign-in could not finish. Tap Google Drive to retry."); }
             });
     }
 
@@ -194,6 +198,34 @@ public class WorkspaceNative extends Plugin {
         String token=value.optString("token","");
         if(!token.isEmpty())executor.execute(()->{expectedSizes.remove(token);try{transfer(token).delete();}catch(Exception ignored){}});
     }
+
+    @PluginMethod public void stylusSupport(PluginCall call) {
+        android.content.pm.PackageManager pm=getContext().getPackageManager();
+        boolean supported=pm.hasSystemFeature("android.hardware.touchscreen.stylus")
+                ||pm.hasSystemFeature("com.sec.feature.spen_usp");
+        for(int id:android.view.InputDevice.getDeviceIds()){
+            android.view.InputDevice d=android.view.InputDevice.getDevice(id);
+            if(d!=null&&!d.isVirtual()&&(d.supportsSource(android.view.InputDevice.SOURCE_STYLUS)
+                    ||d.supportsSource(android.view.InputDevice.SOURCE_BLUETOOTH_STYLUS))){
+                supported=true;
+                break;
+            }
+        }
+        JSObject result=new JSObject();
+        result.put("supported",supported);
+        call.resolve(result);
+    }
+
+    private IntentSenderRequest pendingConsent;
+    private void launchConsentWhenResumed(){
+        if(pendingConsent==null||googleCall==null||
+                !getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))return;
+        IntentSenderRequest request=pendingConsent;
+        pendingConsent=null;
+        try{googleLauncher.launch(request);}
+        catch(Exception e){PluginCall call=googleCall;googleCall=null;call.reject("Unable to open Google authorization. Try again.");}
+    }
+    @Override protected void handleOnResume(){launchConsentWhenResumed();}
 
     @PluginMethod public void googleAuthorize(PluginCall call) {
         try {
@@ -229,7 +261,7 @@ public class WorkspaceNative extends Plugin {
                         if (googleCall!=call) return;
                         if(result.hasResolution()){
                             if(!interactive){ googleCall=null; call.reject("Google authorization needed"); return; }
-                            try { googleLauncher.launch(new IntentSenderRequest.Builder(result.getPendingIntent()).build()); }
+                            try { pendingConsent=new IntentSenderRequest.Builder(result.getPendingIntent()).build();launchConsentWhenResumed(); }
                             catch(Exception e){googleCall=null; call.reject("Unable to open Google authorization");}
                         } else { googleCall=null; resolveGoogle(call,result); }
                     }).addOnFailureListener(e->{if(googleCall==call){googleCall=null;call.reject("Google authorization unavailable");}});
@@ -239,6 +271,7 @@ public class WorkspaceNative extends Plugin {
     // disconnect the user's Learn app, which shares the same OAuth project.
     @PluginMethod public void googleDisconnect(PluginCall call){
         getActivity().runOnUiThread(()->{
+            pendingConsent=null;
             if(googleCall!=null){PluginCall previous=googleCall;googleCall=null;previous.reject("Google connection disconnected");}
             String stale=cachedGoogleAccessToken();googleAccessToken=null;
             if(stale==null){call.resolve();return;}

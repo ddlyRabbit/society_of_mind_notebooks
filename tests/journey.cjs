@@ -14,7 +14,12 @@ async function firstStart(page){
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
  // Until the last notebook has opened the list shows by itself, and then it goes.
  for(let n=0;n<40&&await page.evaluate(()=>innerWidth<1200&&document.body.classList.contains('library-empty')&&!!document.querySelector('#documents .document'));n++)await page.waitForTimeout(500);
+ if(await page.locator('#library.in-accounts #accountsMenu').isVisible())await page.locator('#accountsMenu').click();
  if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
+async function accounts(page){
+ await library(page);
+ if(await page.locator('#accountsMenu').isVisible())await page.locator('#accountsMenu').click();
+}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
 /** The tour opens by itself with the first notebook. */
 async function skipTour(page,tries=8){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<tries;i++){if(await skip.isVisible()){await skip.click({timeout:3000}).catch(()=>{});return;}if(i+1<tries)await page.waitForTimeout(300);}}
@@ -63,7 +68,10 @@ async function tab(page,name){const b=page.locator(`.bar-tabs [data-show=${name}
 /** Handwriting to text, through the button a person presses. */
 async function handwriting(page,{name='Shop list',minutes=60,reading=null,elsewhere=false}={}){
  await notebook(page,name);await write(page,LINES);await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await open(page,name);await page.waitForFunction(INK);await shot(page,'handwriting-before');
- await tab(page,'draw');await page.locator('#cleanInk').click();const download=page.locator('dialog[open]').getByRole('button',{name:/^Download · /}),label=()=>page.locator('#cleanInk').textContent().then(t=>t.trim()).catch(()=>'');
+ if(await page.locator('body.no-pen').count()){
+  await page.getByRole('button',{name:'More tools',exact:true}).click();
+  await page.getByRole('button',{name:'Clean up handwriting',exact:true}).click();
+ }else{await tab(page,'draw');await page.locator('#cleanInk').click();}const download=page.locator('dialog[open]').getByRole('button',{name:/^Download · /}),label=()=>page.locator('#cleanInk').textContent().then(t=>t.trim()).catch(()=>'');
  await Promise.race([download.waitFor({timeout:15000}).then(()=>download.click()).catch(()=>{}),page.waitForFunction(()=>/Reading/.test(document.querySelector('#cleanInk')?.textContent||''),null,{timeout:15000}).catch(()=>{})]);
  const started=Date.now();let s,last='',beside=false;
  for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>''),now=await label()+' | '+toast;if(now!==last){last=now;log('  '+now);if(/Reading 2 of/.test(now)){reading?.();reading=null;
@@ -95,14 +103,14 @@ async function aiUntil(page,done,minutes){
 async function speechArrives(page,{minutes=30}={}){log('PASS transcription downloaded by itself and was checked, waited',await aiUntil(page,/Transcription is ready/,minutes),'s');}
 /** The notes and handwriting models, with the button beside sign-in. */
 async function installAI(page,{minutes=60}={}){
- await library(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
+ await accounts(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();log('PASS downloaded, checked and tried in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
 /** Off and on are one press each. gone() looks on the disk. */
 async function localAIOff(page,gone){
  await library(page);await page.locator('#localAIPanel input').click();await aiUntil(page,/Off\. Meetings still record and transcribe/,3);assert.equal(await page.locator('dialog[open]').count(),0,'nothing is asked');await shot(page,'local-ai-off');if(gone)await gone();assert.match(await aiText(page),/Transcription is ready/);log('PASS local AI is off and its models are deleted');
 }
 async function localAIOn(page,{minutes=60}={}){
- await library(page);await aiUntil(page,/Off\. Meetings/,1);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
+ await accounts(page);await aiUntil(page,/Off\. Meetings/,1);await page.locator('#localAIPanel input').click();await page.waitForTimeout(3000);
  // On a connection that may cost money it waits for the button.
  const get=page.locator('#localAIPanel').getByRole('button',{name:/^Download · /});if(await get.isVisible())await get.click();log('PASS local AI is on again, downloaded in',await aiUntil(page,/writes summaries and turns handwriting into text \(/,minutes),'s');
 }
@@ -130,7 +138,7 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
 async function connectDrive(page,{agreed=false}={}){
- await library(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
+ await accounts(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  if(agreed){
   // The yes given on another device is in the person's Drive, so nobody is asked twice.
   await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);return;

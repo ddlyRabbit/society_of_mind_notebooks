@@ -25,7 +25,15 @@ test('two-device private audio convergence, permanent scoped tombstone and stale
  const owner=async()=>({...authority,scope}),aa=new MeetingCloud({cloud:remote,authority:owner,scope,storage:a}),bb=new MeetingCloud({cloud:remote,authority:owner,scope,storage:b});
  files.set('p/other/original.pdf',{hash:'a'.repeat(64),bytes});files.set(audioPath(scope,id2,0),{hash:'b'.repeat(64),bytes});
  await a.put(scope,id,rec,bytes);assert.equal(await aa.upload(id,rec,bytes),true);const downloaded=await bb.read(id,rec);await b.put(scope,id,rec,downloaded);assert.deepEqual(await b.read(scope,id,0),bytes);
- await aa.erase(id);assert.equal(await aa.storage.deleted(scope,id),true);assert.equal(await bb.upload(id,rec,bytes),false);assert.equal(await b.read(scope,id,0),null);
+ const next=await fixture(1);
+ await a.put(scope,id,next,bytes);
+ assert.equal(await bb.reconcile(id,[rec,next]),'pending');
+ assert.equal(await aa.reconcile(id,[rec,next],{origin:true}),'synced');
+ assert.equal(await bb.reconcile(id,[rec,next]),'synced');
+ assert.deepEqual(await b.read(scope,id,1),bytes);
+ await assert.rejects(()=>bb.reconcile(id,[{...next,sha256:'a'.repeat(64)}]),/integrity/);
+ await aa.erase(id);
+ assert.equal(await bb.reconcile(id,[rec,next]),'deleted');assert.equal(await aa.storage.deleted(scope,id),true);assert.equal(await bb.upload(id,rec,bytes),false);assert.equal(await b.read(scope,id,0),null);
  assert.ok(files.has(deletionPath(scope,id))&&!files.has(audioPath(scope,id,0)));assert.ok(files.has('p/other/original.pdf')&&files.has(audioPath(scope,id2,0)));
 });
 test('provider deletion checks exact private root, immutable tombstone, owner, complete metadata, and every duplicate target only',async()=>{

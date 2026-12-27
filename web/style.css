@@ -279,3 +279,75 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
 .switch input::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}.switch input:checked{background:var(--accent)}.switch input:checked::after{transform:translateX(16px)}.switch input:disabled{opacity:.5}.switch input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.switch input,.switch input::after{transition:none}}
 .agreement{display:grid;gap:14px}.agreement label{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.45}.agreement input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--accent)}
+
+/* Android library. Keep setup in the same drawer, outside the notes view. */
+.android-notes #library{overflow-y:auto;overflow-x:hidden;gap:12px;padding:16px;background:color-mix(in srgb,var(--panel) 35%,var(--paper));--soft:color-mix(in srgb,var(--accent) 10%,transparent);--border:color-mix(in srgb,var(--ink) 13%,transparent)}
+.android-notes #library>*:not(.columns){flex-shrink:0}
+.android-notes #library:not(.in-accounts)>:is(.storage-panel,footer),
+.android-notes #library.in-accounts>:is(.columns,.create,.note-imports,.search){display:none}
+.android-notes #library .asidehead h1{font-size:23px;letter-spacing:-.65px}
+.android-notes #library .accounts-switch{padding:7px 8px;background:transparent;border:none;color:var(--accent);min-height:42px;font-size:14px;gap:4px}
+.android-notes #library .create{grid-template-columns:1.55fr 1fr}
+.android-notes #library .create button,.android-notes #library .search{height:46px;border-radius:14px}
+.android-notes #library .search{background:color-mix(in srgb,var(--ink) 5%,transparent);border:none}
+.android-notes .note-import-button svg{transform:rotate(180deg)}
+.android-notes .note-imports{display:flex;flex-wrap:wrap;gap:8px}
+.android-notes .note-imports>button{flex:auto;min-height:42px}
+.android-notes .note-imports form{width:100%;grid-template-columns:minmax(0,1fr) auto}
+.android-notes #linkAddress{grid-column:1/-1}
+.android-notes #library footer .link{min-height:44px;font-size:14px}
+.android-notes #library footer{display:grid;grid-template-columns:1fr 1fr}
+.android-notes #library .columns{border:none;border-radius:0;min-height:180px}
+.android-notes #documents .document{min-height:56px;padding:10px 8px;gap:12px}
+.android-notes .folder-strip{display:none}
+.android-notes .library-sort{gap:4px}
+.android-notes .library-sort button{min-height:36px;font-size:13px}
+.android-notes .library-sort button[aria-pressed=true]{color:var(--accent)}
+@media(orientation:portrait),(max-width:520px){
+ .android-notes #library .columns{display:flex;flex-direction:column}
+ .android-notes #library .column{border:0;padding:0;min-width:0}
+ .android-notes #library .column:last-child{flex:1;border-top:1px solid var(--border);padding-top:5px}
+ .android-notes #library .folder-strip{display:flex;align-items:center;justify-content:space-between;gap:6px}
+ .android-notes #library .sort-picker{border:none;background:none;min-height:44px;font-size:13px;color:var(--muted);white-space:nowrap;padding:5px 7px}
+ .android-notes #library:not(.sort-open) .library-sort{display:none}
+ .android-notes #library .folder-picker{min-width:0;display:flex;justify-content:flex-start;gap:6px;border:0;background:none;font-weight:650;font-size:17px;padding:4px;min-height:44px}
+ .android-notes .folder-picker span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .android-notes .folder-picker svg{transform:rotate(90deg);width:16px}
+ .android-notes .folder-picker[aria-expanded=true] svg{transform:rotate(-90deg)}
+ .android-notes #library:not(.folders-open) #folderColumn{display:none}
+ .android-notes #folderColumn{max-height:45%;margin-bottom:6px}
+ .android-notes #library .folder-row,.android-notes .folder-new{min-height:44px}
+}
+.android-notes .bar.tools-folded [data-tab],.no-pen .bar [data-show=draw],.no-pen .bar [data-tab=draw]{display:none!important}
+.android-notes .bar .bar-tabs button{min-height:42px}
+.android-notes .bar{background:var(--paper)}
+.android-notes.meeting-in-view .recording-indicator:not([hidden]){display:flex}
+.android-notes .meeting-timer,.android-notes .recording-indicator{font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ .android-notes .bar.tabbed .bar-tabs button{padding:5px 8px}
+ .android-notes .bar.tabbed .group[data-tab=insert]:not(.style-row){display:none}
+ .android-notes .bar.tabbed .style-row{width:100%;justify-content:space-between;gap:2px}
+ .android-notes .bar.tabbed .text-size>:is(#textFont,#textSmaller,#textLarger,#textSize){display:none}
+ .android-notes .bar.tabbed .text-size button{min-width:38px;min-height:40px}
+ .android-notes .bar.tabbed .style-row #addMeeting{min-height:40px}
+ .android-notes .meeting-bar button{min-height:42px}
+}
+
+.android-notes .note-actions{display:flex;align-items:end;gap:10px}
+.android-notes .note-actions label{min-width:0;flex:1}
+.android-notes .document-row>.icon{min-height:44px;min-width:40px}
+.android-notes .document-row .doc-icon{background:var(--soft);color:var(--accent);height:36px;flex-basis:36px;border-radius:11px}
+.android-notes .document-row+.document-row{border-top:1px solid color-mix(in srgb,var(--border) 50%,transparent)}
+.android-notes #library.in-accounts .storage-panel{gap:12px;padding:16px 0}
+.android-notes #library.in-accounts .storage-panel>button{min-height:44px}
+.android-notes #library.in-accounts footer{text-align:left;gap:4px 16px}
+.android-notes #library.in-accounts footer .link{text-align:left}
+.android-notes .bar.tabbed .history button{min-width:34px;min-height:42px}
+@media(max-width:370px){.android-notes .bar.tabbed .bar-tabs button{padding:5px}}
+#pageArea.continuous-mode{overflow-anchor:none}
+@media(max-width:600px){
+ .android-notes .meeting-workspace .meeting-title{font-size:16px;padding-left:15px;color:var(--muted)}
+ .android-notes .meeting-workspace .meeting-recording{gap:5px 8px}
+ .android-notes .meeting-workspace .meeting-recording>.muted:first-child{flex-basis:100%;font-size:13px}
+ .android-notes .meeting-workspace .meeting-recording button{min-height:40px}
+}
