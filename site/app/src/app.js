@@ -63,6 +63,7 @@ const cloud=embedded?(await import('./host-cloud.js')).studyDriveAdapter:standal
 const hostSend=message=>{if(embedded)window.parent.postMessage(message,location.origin);};
 
 import {SyncEngine,inkDocumentId} from './sync.js';
+import {SyncSchedule,SYNCING,FAILED,SIGN_IN} from './sync-schedule.js';
 import {loadPdf,loadPdfFromLibrary,drawPaper,NOTE_SIZE,exportAnnotated,pageSelection} from './reader.js';
 import {shareOutput,exportResultMessage} from './share-output.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
@@ -137,7 +138,7 @@ const library=new Library();await library.open();const ink=await InkStore.open()
 let selectedInk=[],inkMove=null,stylusOnly=false,pencilAdapter=null,pencilReady=false,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
 function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
 let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
-let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool='pen',drawing=null,busy=false,zoom=1,toastTimeout,syncTimer,fitSize={w:0,h:0};
+let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool='pen',drawing=null,busy=false,zoom=1,toastTimeout,fitSize={w:0,h:0};
 const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['cornell','Cornell notes'],['isometric','Isometric'],['music','Music staff']];
 const color=$('color'),width=$('width'),paper=$('paperCanvas'),canvas=$('inkCanvas'),ctx=canvas.getContext('2d'),base=$('baseInkCanvas'),baseCtx=base.getContext('2d');
 function toast(message){$('toast').textContent=String(message);$('toast').classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.remove('show'),4500);}
@@ -1221,7 +1222,7 @@ async function docActions(){
 }
 $('docActions').onclick=safe(docActions);
 function providerName(p){return p==='google'?'Google Drive':p==='onedrive'||p==='microsoft'?'OneDrive':p==='native'?'Selected folder':p;}
-const syncQueueUI=new StorageSyncQueueUI(()=>{clearTimeout(syncTimer);++syncEpoch;syncStatus('Sync paused');});
+const syncQueueUI=new StorageSyncQueueUI(()=>syncSchedule.halt('Sync paused'));
 function storagePendingText(pending){
  if(!pending)return 'Storage action finished. Refresh connections to continue.';
  if(syncQueueUI.waiting)return pending.label+' — finishing active app sync before disconnect. New sync requests are paused. Choose Keep connection to cancel the wait.';
@@ -1307,7 +1308,7 @@ async function disconnectStorage(provider){
  await storageActionUI.run('Logging out of '+providerName(provider),async()=>{
   const hold=syncQueueUI.pause();let disconnected=false,kept=false;
   try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('You are still signed in.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;if(current)await reconcileDriveView();await refreshLibrary();}
-  finally{syncQueueUI.finish(hold,disconnected||kept);if(disconnected||kept)scheduleSync(true);else syncStatus('Sync paused');}
+  finally{syncQueueUI.finish(hold,disconnected||kept);if(disconnected||kept)scheduleSync(true);else syncSchedule.say('Sync paused');}
  }).finally(renderStorage);
 }
 async function cloudDialog(){if(embedded){hostSend({type:'som-notebooks:connect'});return;}await renderStorage();}
@@ -1377,28 +1378,41 @@ async function refreshCurrentFromSync({asset=false}={}){
   else{updateHead();void safe(ensureSectionPanel)();continuous.prepare(current,pageIndex,pdf,zoom);}
  }finally{syncViewRefreshing=false;if(syncViewPending&&!viewRefreshBlocked())queueMicrotask(replayDeferredView);}
 }
-let syncEpoch=0;function syncStatus(status){const node=$('networkState');if(updateRequired())status='Update required';if(syncQueueUI.paused&&status!=='Offline')status='Sync paused';node.textContent=status;node.title=status==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':status==='Sync pending'||status==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}
-$('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}scheduleSync(true);});
-async function runSync(provider,expectedAccountId=null){
- if(updateRequired()){syncStatus('Update required');return false;}
- if(syncQueueUI.paused){syncStatus('Sync paused');return false;}
- if(!navigator.onLine){syncStatus('Offline');return;}const epoch=syncEpoch;syncStatus('Syncing…');
- try{const result=await syncQueueUI.track(async()=>{const result=await sync.sync(provider,expectedAccountId);const folders=await folderUI.syncCatalog(provider,expectedAccountId);if(folders.failed)throw Error('Folder sync pending; retry storage sync.');return result;});await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);syncStatus(epoch===syncEpoch?'Synced':'Sync pending');return true;}
- catch(e){try{await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}catch(refreshError){report(refreshError);}syncStatus('Sync pending');throw e;}
+const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused?'Sync paused':navigator.onLine?null:'Offline';
+const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
+$('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}syncSchedule.ask({now:true,asked:true});});
+async function signInToSync(){
+ if(embedded){await cloudDialog();return;}
+ const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();$('storagePanel').querySelector('button')?.focus();return;}
+ try{await storageActionUI.run('Connecting '+providerName(c.provider),()=>cloud.connect(c.provider,'selected',{}));}finally{scheduleSync(true);void safe(renderStorage)();}
 }
-function scheduleSync(immediate=false){const epoch=++syncEpoch;clearTimeout(syncTimer);if(updateRequired()){syncStatus('Update required');return;}if(syncQueueUI.paused){syncStatus('Sync paused');return;}if(!navigator.onLine){syncStatus('Offline');return;}if(!immediate&&current?.provider)syncStatus('Sync pending');syncTimer=setTimeout(async()=>{if(updateRequired()||syncQueueUI.paused||!navigator.onLine||drawing||objectEditor.drag||pinch)return;try{
- syncStatus('Syncing…');
- const {results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()}));const access=await reconcileDriveView();if(!results.length&&!folders.changed&&!folders.failed){if(!access)await refreshLibrary();syncStatus(current?.provider?'Sync pending':'Local');return;}
- const failed=folders.failed||results.some(r=>r.status==='rejected');
- if(failed){syncStatus('Sync pending');}
- else syncStatus(epoch===syncEpoch?'Synced':'Sync pending');
- // Current local writes already rendered when they committed. Upload-only
- // sync needs no new view authority. Incoming changes in other documents or
- // pages likewise must not suspend the user's active page.
- if(!access||failed||folders.changed||results.some(r=>r.result?.downloaded||r.result?.uploaded||r.result?.courseCatalogChanged||r.result?.coursePdfIssues))await refreshLibrary();
- const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(failed||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
- }catch(e){try{await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}catch(refreshError){report(refreshError);}report(e);syncStatus('Sync pending');}},immediate?5:1800);}
-window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncStatus('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){scheduleSync();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)scheduleSync(true);},60000);
+// Local writes already rendered when they committed, so a sync that only sent things needs no new
+// view. A fault while showing what came in is reported, but it is not a failed sync.
+async function afterSync(error,work){try{if(error){await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}else await work();}catch(e){report(e);}}
+async function syncAllStorage(){
+ // A sync someone else started may have read this device before the latest change.
+ while(sync.running.size)await Promise.allSettled([...sync.running.values()]);
+ let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
+ const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
+ await afterSync(null,async()=>{
+  const access=await reconcileDriveView();
+  // Incoming changes in other documents or pages must not suspend the user's active page.
+  if(!access||error||folders.changed||results.some(r=>r.result?.downloaded||r.result?.uploaded||r.result?.courseCatalogChanged||r.result?.coursePdfIssues))await refreshLibrary();
+  const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(error||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
+ });
+ if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
+ return {error};
+}
+async function runSync(provider,expectedAccountId=null){
+ const stop=syncStop();if(stop){syncSchedule.say(stop);return false;}syncSchedule.say(SYNCING);
+ const {error}=await syncSchedule.run(async()=>{let result;try{result=await syncQueueUI.track(async()=>{const result=await sync.sync(provider,expectedAccountId),folders=await folderUI.syncCatalog(provider,expectedAccountId);if(folders.error)throw folders.error;return result;});}catch(error){await afterSync(error);return {error};}
+  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});return {};});
+ if(error)throw error;return true;
+}
+function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
+/** Nothing changed here; see whether another device has something new. */
+const lookForChanges=()=>syncSchedule.ask({now:true,quiet:true});
+window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)lookForChanges();},60000);
 async function clearCourseView(){findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();
@@ -1450,7 +1464,7 @@ function releaseWorkDrained(){return !drawing&&activePointer===null&&!inputFinis
 window.notebooksBusy=()=>Boolean(activeCapture()&&!activeCapture().capture.closed||window.notebooksMeetingProcessing?.active?.()||captureJournalBusy()||objectEditor.recording);
 function applyReleaseReadOnly(){
  if(!updateRequired())return;
- clearTimeout(syncTimer);syncStatus('Update required');
+ syncSchedule.halt('Update required');
  for(const id of ['newNotebook','welcomeCreate','importPdf','importObsidian','scanDocument','foldersOpen','trashOpen','addMeeting'])if($(id))$(id).disabled=true;
  // Existing stroke/voice recording commits retain their captured authority.
  if(!drawing&&activePointer===null&&!inputFinishing&&!objectEditor.drag&&!objectEditor.recording){updateReadOnly();renderSectionControls();}

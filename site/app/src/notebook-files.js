@@ -64,20 +64,23 @@ export function notebookFiles(backend,{scope,name='som-notebook-files-v1'}){
   const records=await open(entry),index=[];for(const [path,bytes] of records)index.push([path,await sha256(bytes),bytes.length]);
   await shelf.keep(scope,key,index,opened.get(key).bytes);return index;
  }
- // Another device may replace a file between the listing and the reading: then look once more.
- async function list(prefix='',options){try{return await listOnce(prefix,options);}catch(e){if(e?.status!==404)throw e;return listOnce(prefix,options);}}
+ // Another device may replace a file between the listing and the reading: then look once more. Drive's
+ // list can also name a file for a while after it was replaced. One that is still named but not there
+ // the second time counts as gone. Its notes are in the file that replaced it, or this device sends its own again.
+ async function list(prefix='',options){try{return await listOnce(prefix,options);}catch(e){if(e?.status!==404)throw e;return listOnce(prefix,{...options,again:true});}}
  // events: how many changes this device holds for each notebook. One whose number and files are both
  // as they were after its last complete sync has nothing to compare, and is left out of the list.
- async function listOnce(prefix,{events=null}={}){
+ async function listOnce(prefix,{events=null,again=false}={}){
   if(prefix&&!'f/v1/'.startsWith(prefix)&&!prefix.startsWith('f/v1/'))return backend.list(prefix);
   const only=prefix?FOLDERS:null;standing.clear();const entries=prefix?[...await backend.list('f/v1/'),...await backend.list(PREFIX+FOLDERS+'/')]:await backend.list('');
-  packed.clear();loose.clear();waiting.clear();opened.clear();quiet.clear();known.clear();done.clear();seen=new Map();const shelved=await shelf.keys('index',scope),marks=new Map(events?await shelf.all('settled',scope):[]),out=[],files=[];
+  packed.clear();loose.clear();waiting.clear();opened.clear();quiet.clear();known.clear();done.clear();seen=new Map();const shelved=await shelf.keys('index',scope),marks=new Map(events?await shelf.all('settled',scope):[]),out=[];let files=[];
   const add=(path,hash,size,extra)=>{const old=seen.get(path);if(old){if(old.hash!==hash)throw Error('Conflicting cloud data for '+path);return;}const e={path,hash,size,...extra};seen.set(path,e);out.push(e);};
   for(const e of entries)standing.set(e.id??e.path,e);
   for(const e of entries){const m=PACKED.exec(e.path),id=notebookOf(e.path);if(m){if(m[2]!==e.hash.slice(0,32))throw Error('Private cloud file failed integrity check');group(packed,m[1]).set(e.path,e);files.push(e);}else if(id!==null){group(loose,id).set(e.path,e);add(e.path,e.hash,e.size,{loose:e});}else out.push(e);}
   const held=await shelf.all('waiting',scope),busy=new Set(held.map(([path])=>notebookOf(path)));
   for(const [id,mark] of marks){if(packed.has(id)&&!loose.has(id)&&!busy.has(id)&&mark.events===events.get(id)&&mark.files===filesKey(packed.get(id)))quiet.add(id);else if(packed.has(id)||loose.has(id))for(const key of mark.files.split(' '))for(const [path,hash] of key&&await shelf.index(scope,key)||[])known.set(path,hash);}
-  await each(files.filter(e=>!quiet.has(PACKED.exec(e.path)[1])),8,async e=>{for(const [path,hash,size] of await look(e))add(path,hash,size,{file:e});});
+  await each(files.filter(e=>!quiet.has(PACKED.exec(e.path)[1])),8,async e=>{let index;try{index=await look(e);}catch(error){if(!again||error?.status!==404)throw error;const id=PACKED.exec(e.path)[1],left=packed.get(id);left.delete(e.path);if(!left.size)packed.delete(id);standing.delete(e.id??e.path);files=files.filter(f=>f!==e);return;}
+   for(const [path,hash,size] of index)add(path,hash,size,{file:e});});
   for(const [path,bytes] of held){const id=notebookOf(path);if(only&&id!==only)continue;group(waiting,id).set(path,bytes);add(path,await sha256(bytes),bytes.length,{});}
   // A file this device once read is gone. If anything in it is in no other file, send it again.
   const live=new Set(files.map(e=>e.path+'|'+e.hash)),old=[];
