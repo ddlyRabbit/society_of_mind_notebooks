@@ -6,6 +6,11 @@ test('a block part-way down a page splits it on screen without losing any of it'
  assert.deepEqual(l.rows.map(r=>[r.key,r.start,r.end,r.inset]),[['a',0,.4,50],['a@0.4',.4,1,300],['b',0,1,0]]);assert.ok(Math.abs(l.rows[0].h+l.rows[1].h-plain.rows[0].h)<1e-6);assert.ok(Math.abs(l.height-plain.height-350)<1e-6);assert.equal(l.rows[1].top,50+l.rows[0].h+300);
  const at=l.rows[1].top+40,anchor=scrollAnchor(l.rows,at);assert.ok(Math.abs(anchorPosition(l.rows,anchor)-at)<1e-6);
 });
+test('at the top of a notebook nothing is held still, so its name stays in view as it grows',()=>{
+ const lay=height=>continuousLayout(pages,new Map(),{width:600,gap:0,blocks:id=>id==='a'?[{y:0,height}]:[]}).rows,none=lay(0),named=lay(94);
+ assert.equal(scrollAnchor(none,0),null);assert.equal(scrollAnchor(named,0),null);
+ assert.equal(anchorPosition(named,scrollAnchor(none,300)),394);
+});
 test('find ignores case, spacing and page fragments but not letters',()=>{
  assert.deepEqual(occurrences('The Budget, the budget','budget'),[[4,10],[16,22]]);assert.deepEqual(occurrences('two\n  words','two words'),[[0,11]]);assert.deepEqual(occurrences('abc','  '),[]);assert.equal(occurrences('ﬁnal','fin').length,1);
  const p=(text,x,y=0)=>({text,x,y,w:.1,h:.02}),gap=(a,b)=>b&&b.y===a.y&&b.x-(a.x+a.w)<.004?'':' ';
