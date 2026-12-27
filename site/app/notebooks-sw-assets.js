@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="0394b34d02d390b31722";
+const SHELL_VERSION="5a5925bd3eb12784cf88";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -50,6 +50,7 @@ const SHELL_FILES=[
  "src/document-scan.js",
  "src/edit-order.js",
  "src/editable-archive.js",
+ "src/file-drop.js",
  "src/find-bar.js",
  "src/folder-lock.js",
  "src/folder-model.js",

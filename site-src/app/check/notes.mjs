@@ -16,7 +16,9 @@ for(const [tag,viewport] of [['desktop',{width:1280,height:860}],['phone',{width
  const stroke=async(x,y)=>{const f=await frame();await p.mouse.move(f.x+x,f.y+y);await p.mouse.down();for(let i=0;i<20;i++)await p.mouse.move(f.x+x+i*5,f.y+y+12*Math.sin(i/2));await p.mouse.up();await wait(500);};
  const save=async go=>{const [d]=await Promise.all([p.waitForEvent('download'),go()]),f=`${process.env.RUNNER_TEMP||OUT}/${E}-${tag}-${d.suggestedFilename().replace(/[^\w.-]/g,'_')}`;await d.saveAs(f);return fs.readFileSync(f);};
  try{
-  await p.goto('https://notebooks.societyofmind.co/app/');await signIn();await fresh('Star party');
+  await p.goto('https://notebooks.societyofmind.co/app/');await p.waitForFunction(()=>!document.querySelector('#doorGo').disabled);
+  ok(await p.evaluate(()=>{const d=new DataTransfer();d.items.add(new File(['x'],'x.pdf'));return ['dragover','drop'].every(n=>!document.body.dispatchEvent(new DragEvent(n,{bubbles:true,cancelable:true,dataTransfer:d})));}),tag+' a file dropped before sign-in does not open in place of the page');
+  await signIn();await fresh('Star party');
   // Numbers inside numbers.
   await tab('Insert');await p.locator('#insertText').click();let f=await frame();await p.mouse.click(f.x+110,f.y+150);await wait(300);await p.locator('#numberList').click();
   for(const k of ['First','Enter','Second','Enter','Tab','Inner','Enter','Shift+Tab','Third'])/^(Enter|Tab|Shift\+Tab)$/.test(k)?await p.keyboard.press(k):await p.keyboard.type(k);
@@ -40,7 +42,10 @@ for(const [tag,viewport] of [['desktop',{width:1280,height:860}],['phone',{width
   // In Drive every notebook is one file, small files of an older version are taken in, and a fresh device gets it all.
   const synced=async q=>{for(let i=0,k=0;i<600;i++){k=/^Synced/.test(await q.locator('#networkState').innerText())?k+1:0;if(k>16)return;await q.waitForTimeout(100);}throw Error('not synced: '+await q.locator('#networkState').innerText());};
   const live=()=>[...G.files.values()].filter(f=>f.body&&!f.trashed),above=f=>{const u=G.files.get(f.parent);return (u?above(u)+'/':'')+f.name;},inDrive=()=>live().map(f=>f.app?.somPath||Buffer.from(/^wk1-([\w-]+)-/.exec(f.name)[1],'base64url').toString()),oneEach=()=>{const all=inDrive(),books=all.filter(x=>x.startsWith('n/')).map(x=>x.split('/')[1]);return !all.some(x=>/^[mif]\//.test(x))&&books.length>0&&new Set(books).size===books.length;};
-  await p.keyboard.press('Escape');await synced(p);ok(oneEach(),tag+' one file per notebook in Drive: '+inDrive().filter(x=>x.startsWith('n/')).length);
+  await p.keyboard.press('Escape');await drawer();await p.locator('.folder-new').click();await wait(900);await p.locator('#folderHead input').fill('Papers');await p.locator('#folderHead input').press('Enter');await wait(900);await p.locator('.folder-row',{hasText:'All notes'}).click();
+  await p.locator('.folder-row',{hasText:'Papers'}).evaluate((row,pdf)=>{const d=new DataTransfer();d.items.add(new File([Uint8Array.from(atob(pdf),c=>c.charCodeAt(0))],'Dropped.pdf',{type:'application/pdf'}));for(const n of ['dragenter','dragover','drop'])row.dispatchEvent(new DragEvent(n,{bubbles:true,cancelable:true,dataTransfer:d}));},fs.readFileSync(new URL('../../capture/moon.pdf',import.meta.url)).toString('base64'));
+  await p.waitForFunction(()=>document.querySelector('#docName')?.value==='Dropped');await wait(1500);
+  await synced(p);ok(live().map(above).includes('Society of Mind Notebooks/Notebooks/Papers/Dropped.pdf'),tag+' a PDF dropped on a folder is in that folder, also in Drive');ok(oneEach(),tag+' one file per notebook in Drive: '+inDrive().filter(x=>x.startsWith('n/')).length);
   ok(live().map(above).every(x=>/^Society of Mind Notebooks\/(Notebooks\/.*\.(som|pdf)|Annotations\/.+)$/.test(x)&&!/Notebooks\/Notebooks\/.*wk1-/.test(x)),tag+' Drive shows names and folders: '+live().map(above).filter(x=>!/wk1-/.test(x)).map(x=>x.slice(26)).join(', '));
   const root=[...G.files.values()].find(f=>f.app?.soMWorkspacePrivateV1)?.id,id=inDrive().find(x=>x.startsWith('n/')&&!x.startsWith('n/folders')).split('/')[1],older=Buffer.from(JSON.stringify({id:'older-app',docId:id,kind:'patch',clock:Date.now()+1e6,payload:{title:'Named by an older app'}})),{createHash}=await import('node:crypto');
   G.files.set('older-file',{id:'older-file',owner:'1001',parent:root,mimeType:'application/octet-stream',name:'wk1-'+Buffer.from('m/'+id+'/older-app.json').toString('base64url')+'-'+createHash('sha256').update(older).digest('hex'),body:older});

@@ -26,6 +26,7 @@ import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
 import {openFontMenu} from './font-menu.js';
 import {createTour} from './tour.js';
+import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
@@ -933,7 +934,38 @@ $('newNotebook').onclick=safe(newNotebook);$('welcomeCreate').onclick=safe(newNo
 docName.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.target.blur();}};docName.onfocus=()=>{void objectEditor.commitText();};
 docName.onchange=safe(async()=>{const title=docName.value.replace(/\s+/g,' ').trim(),doc=current;if(!doc||!title||!canEditWorkspace()||isCoursePdf(doc)){updateHead();return;}const updated=await library.update(doc.id,{title});if(current?.id===doc.id)current=updated;await refreshLibrary();scheduleSync();});
 $('importPdf').onclick=safe(async()=>{if(await checkNewWorkspace())$('pdfInput').click();});
-$('pdfInput').onchange=safe(async()=>{const f=$('pdfInput').files[0];$('pdfInput').value='';if(!f||busy||!await checkNewWorkspace())return;if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');const controller=new AbortController(),progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');busy=true;try{const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(controller.signal);await importBytes(f.name,bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});toast('Private PDF imported. Original unchanged.');}catch(e){if(controller.signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}});
+$('pdfInput').onchange=safe(async()=>{const files=[...$('pdfInput').files];$('pdfInput').value='';if(files.length)await importPdfs(files);});
+/** One PDF opens once it is in; several only go into the folder. No folder given means the open one. */
+async function importPdfs(files,folder,others=0){
+ if(busy||!await checkNewWorkspace()||busy)return;const many=files.length>1,failed=[];let done=0;
+ const controller=new AbortController(),{signal}=controller,progress=pdfProgressDialog('Importing PDF',controller,'Reading the selected file…');busy=true;
+ try{
+  for(const [i,f] of files.entries()){
+   const step=many?i+1+' of '+files.length+' · ':'';
+   try{
+    if(f.size>MAX_PDF_BYTES)throw Error('PDF exceeds 200 MiB.');if(many)progress(step+f.name);const bytes=new Uint8Array(await f.arrayBuffer());abortIfNeeded(signal);
+    await importBytes(f.name,bytes,{signal,folder,open:!many,onProgress:p=>progress(step+phaseLabel(p),p.loaded,p.total)});done++;
+   }catch(e){if(signal.aborted||!many)throw e;console.error(e);failed.push(f.name);}
+  }
+  toast((many?done+(done===1?' PDF':' PDFs')+' imported.'+(failed.length?' Could not import: '+failed.slice(0,5).join(', ')+(failed.length>5?' and '+(failed.length-5)+' more':'')+'.':''):'Private PDF imported. Original unchanged.')+(others?' Only PDFs can be added; the rest was left out.':''));
+ }catch(e){if(signal.aborted)toast('Import cancelled. Any committed private copy is retained.');else throw e;}
+ finally{busy=false;closePdfProgress(controller);if(many)await refreshLibrary();scheduleSync(true);}
+}
+// PDFs dragged in from the computer: onto a folder, or anywhere else for the open one.
+takeDroppedFiles({
+ spot:node=>{
+  if(embedded||document.querySelector('dialog[open]'))return null;
+  const rows=[...$('folderColumn').querySelectorAll('[data-folder]')],id=(node?.closest?.('#folderColumn [data-folder]')||{dataset:{folder:openFolder}}).dataset.folder,folder=folderList().find(f=>f.id===id),name=folder?'“'+folder.name+'”':'All notes';
+  return {id:folder?.id||'',name,row:rows.find(r=>r.dataset.folder===id)||null,refused:folderLocks.locked(id)?name+' is locked.':''};
+ },
+ take:safe(async(files,{id,refused})=>{
+  if(refused)throw Error(refused);const pdfs=files.filter(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name));if(!pdfs.length)throw Error('Only PDFs can be added.');
+  // What is being typed is saved first, as when another notebook is pressed.
+  document.activeElement?.blur?.();await objectEditor.commitText();
+  if(id){const active=await activeStorage();if(active?.provider!=='native'){await adoptLocalWork();await folderUI.refreshFolders(docs);if(!folderUI.folders().some(f=>f.id===id&&f.scope===folderScope(active)))throw Error('This folder is in a different storage account.');}}
+  await importPdfs(pdfs,id,files.length-pdfs.length);
+ })
+});
 async function importBytes(name,bytes,options={}){
  if(!await checkNewWorkspace())throw Error('Membership is required to import a new PDF. Existing files remain available.');
  const {signal,onProgress}=options;abortIfNeeded(signal);const probe=await loadPdf(bytes,{signal,onProgress});const count=probe.numPages;let title=name.replace(/\.pdf$/i,'');
@@ -942,7 +974,7 @@ async function importBytes(name,bytes,options={}){
  // Finish the initial page-ID manifest even if cancellation arrives in the
  // atomic commit; a committed private copy is never left with absent pages.
  const updated=await library.update(d.id,{pages:Array.from({length:count},(_,i)=>({id:'pdf-'+(i+1),template:null}))});abortIfNeeded(signal);
- if(options.quiet)return updated;if(options.folder===undefined)await fileIntoOpenFolder(updated.id);else if(options.folder){await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(updated.id,options.folder);}await openDoc(updated.id);return updated;
+ if(options.quiet)return updated;if(options.folder===undefined)await fileIntoOpenFolder(updated.id);else if(options.folder){await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(updated.id,options.folder);}if(options.open!==false)await openDoc(updated.id);return updated;
 }
 async function selectedCloudAccount(provider,accountId){
  return Boolean(accountId&&(await cloud.listConnections()).some(c=>c.provider===provider&&c.accountId===accountId));

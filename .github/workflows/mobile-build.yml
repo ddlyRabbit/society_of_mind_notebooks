@@ -34,6 +34,7 @@ jobs:
       - run: python tests/pdf-text-search.py
       - run: python tests/touch-ui.py
       - run: python tests/tool-tabs-browser.py
+      - run: python tests/file-drop-browser.py
       - run: python tests/updates-ui.py
       - run: python tests/everyday-ui.py
       - run: python tests/link-capture-browser.py
