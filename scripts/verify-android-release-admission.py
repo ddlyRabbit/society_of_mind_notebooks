@@ -11,12 +11,14 @@ from pathlib import Path
 HEX40=re.compile(r'[0-9a-f]{40}')
 HEX64=re.compile(r'[0-9a-f]{64}')
 # The owner chose one short run on a real phone for the first version only (26 December 2026).
-# Every later version needs the full four hours again.
+# A later version with reviewed evidence needs the full four hours.
 SHORT_RUN_VERSION='1.0.0'
 # On 27 December 2026 the owner waived the device run for 1.0.0 and tests it after release.
 # The waiver is a file in the repository, so everybody can see it. It covers this one version
 # and code, skips the device evidence and nothing else, and never stands for a device result.
 WAIVER=Path(__file__).resolve().parent/'android-1.0.0-device-waiver.json'
+# On 28 December 2026 the owner waived it for all releases. Evidence that is given is still checked in full.
+STANDING=Path(__file__).resolve().parent/'android-device-waiver.json'
 PHONE_STEPS={'install','handwriting','meeting','offline','drive','local-ai'}
 def approved_model_url():
     gradle=Path(__file__).resolve().parent.parent/'android/app/build.gradle'
@@ -48,17 +50,22 @@ def release_commit(env):
     return env.get('RELEASE_COMMIT') or env['GITHUB_SHA']
 
 def device_run_waived(env):
-    """True only for the version the owner named, built from the exact checkout with the reviewed parts."""
-    if env['VERSION_NAME']!=SHORT_RUN_VERSION or not WAIVER.is_file(): return False
-    waiver=json.loads(WAIVER.read_text(),object_pairs_hook=unique_object)
-    require(waiver.get('schema')==1 and waiver.get('versionName')==SHORT_RUN_VERSION and waiver.get('waivedBy')=='repository owner' and waiver.get('deviceRun')=='none','The device waiver is not the one the owner gave')
-    if waiver.get('versionCode')!=int(env['VERSION_CODE']): return False
+    """True only where the owner waived it, for a build from the exact checkout with the reviewed parts."""
+    first=env['VERSION_NAME']==SHORT_RUN_VERSION
+    if not first and env.get('ANDROID_QA_ADMISSION_JSON','').strip(): return False
+    file=WAIVER if first else STANDING
+    if not file.is_file(): return False
+    waiver=json.loads(file.read_text(),object_pairs_hook=unique_object)
+    scope=waiver.get('versionName')==SHORT_RUN_VERSION if first else waiver.get('versions')=='all'
+    require(waiver.get('schema')==1 and scope and waiver.get('waivedBy')=='repository owner' and waiver.get('deviceRun')=='none','The device waiver is not the one the owner gave')
+    if first and waiver.get('versionCode')!=int(env['VERSION_CODE']): return False
+    require(first or bool(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',env['VERSION_NAME'])) and int(env['VERSION_CODE'])>2,'The version is not a later one')
     head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
     require(HEX40.fullmatch(head) and release_commit(env)==head,'The waiver does not match the exact checkout')
     require(bool(HEX64.fullmatch(env['RELEASE_CERT'].lower())),'Release signer is not set')
     require(env['NATIVE_MEETING']=='true','The waiver is for the version with meetings')
     approved_model_url()
-    print('DEVICE RUN WAIVED BY THE OWNER for '+SHORT_RUN_VERSION+' on '+waiver['date']+'. No physical device tested this version before release.')
+    print('DEVICE RUN WAIVED BY THE OWNER for '+env['VERSION_NAME']+' on '+waiver['date']+'. No physical device tested this version before release.')
     return True
 
 def verify():

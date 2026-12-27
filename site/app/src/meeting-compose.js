@@ -155,6 +155,34 @@ export function wasAsked(question,text){
  return /^\w+ (can|could|should|do|will|would) (we|i|you|they)\b/i.test(question)?capital(best.word)+question.slice(own.length):null;
 }
 const TROUBLE=/\b(?:challenge|problem|blocker|issue|obstacle|bottleneck|risk|difficulty)s?\b[^.!?]{0,30}?\b(?:is|are)\b\s+(?!(?:now |all |already )?(?:solved|fixed|gone|resolved|over|behind|done)\b)([^.!?]{6,160})/i;
+/** What the meeting was about, in a few words, and who took part. */
+export function aboutRequest(text,language){
+ return {prompt:chatPrompt('You file a meeting: give it a title and list who took part.\n'+
+  'Title: the main subject in '+languageName(language)+', three to eight words, like a line in a table of contents. No date, no names of the people in it, and not the word meeting.\n'+
+  'Participants: the names of the people who were in the conversation: those who introduce themselves, are greeted, or are spoken to and answer. Somebody who is asked something and answers was there. Leave out people who are only talked about. Names only, separated by commas. Write None if nobody is named.'+DATA+
+  '\n\nExample transcript:\nHi Maria, thanks for joining. Hello Tom. So the bakery opens on Friday and the oven is late. I will call Peter at the shop about it.\nExample answer:\nTitle: Bakery opening and the late oven\nParticipants: Maria, Tom',
+  text+'\n\nWrite the title and the participants.'),grammar:'root ::= "Title: " c{4,80} "\\nParticipants: " ("None" | name (", " name){0,11}) "\\n"?\nc ::= '+charFor(language)+'\nname ::= [^\\n\\r,;:<>(){}0-9]{2,40}\n'};
+}
+const partCheck=(text,name)=>ask('Conversation: '+text,'Is '+name+' one of the people speaking or being spoken to in this conversation, and not only somebody they talk about?');
+const NO_NAME=/^(none|nobody|no one|unknown|unnamed|everyone|everybody|all|team|guys|folks|user|speaker|host|participants?|attendees?|mom|dad|sir|madam|doctor)\b/i;
+/** Suggestions for the two empty fields. A name counts only if it was said or noted. */
+export async function aboutMeeting(parts,language,generate,{summary={},typed=[]}={}){
+ const lines=parts.map(p=>clean(p.text)).filter(Boolean),noted=(typed||[]).map(clean).filter(Boolean).join('\n').slice(0,800);if(!lines.length)return {title:'',participants:[]};
+ // People greet each other at the start and at the end.
+ const cut=(list,limit)=>{let room=limit;const out=[];for(const l of list){const n=weight(l)+1;if(n>room)break;room-=n;out.push(l);}return out;};
+ const head=cut(lines,2600),tail=cut(lines.slice(head.length).reverse(),1000).reverse(),said=head.concat(tail).join('\n')||lines[0].slice(0,900),points=(summary.keyPoints||[]).slice(0,6).map(p=>'- '+p.text).join('\n');
+ const answer=String(await generate(aboutRequest('Transcript:\n'+said+(points?'\n\nKey points:\n'+points:'')+(noted?'\n\nNotes the user typed:\n'+noted:''),language))),field=name=>clean(new RegExp('^'+name+':(.*)$','m').exec(answer)?.[1]);
+ const source=lines.join(' ')+' '+noted+' '+points;
+ let title=capital(field('Title').replace(/^["'“‘]+|["'”’.]+$/g,'').trim());
+ if(title.length<4||title.length>80||NO_NAME.test(title)||scriptShare(title,language)<.6||language==='en'&&covered(title,source)<.5)title='';
+ const participants=[];
+ for(const raw of field('Participants').split(/[,;،、]|\band\b/).slice(0,16)){
+  const name=clean(raw).replace(/[^\p{L}\p{M}]+$/u,'');if(!name||name.length>40||name.split(' ').length>4||/^\p{Ll}|\d/u.test(name)||NO_NAME.test(name))continue;
+  const spoken=new RegExp('(?<![\\p{L}\\p{M}])'+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{M}])','u').test(source);
+  if(spoken&&!participants.includes(name)&&String(await generate(partCheck(said,name))).trim()==='YES')participants.push(name);
+ }
+ return {title,participants};
+}
 /** The person's own notes, line by line: to-dos are tasks, headings are topics. */
 export function readNotes(typed){
  const out={context:[],todos:[]};for(const line of (typed||[]).flatMap(t=>String(t).split('\n'))){const p=parseLine(line.trimEnd()),text=clean(p.text.replaceAll('\t',' | ').replaceAll('\u2028',' ')).slice(0,300);if(!text)continue;
