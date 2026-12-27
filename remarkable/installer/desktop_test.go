@@ -150,7 +150,7 @@ func TestShortcutRequired(t *testing.T) {
 	}
 }
 
-func TestDropDuringTransfer(t *testing.T) {
+func TestDropDuringTransferCompletes(t *testing.T) {
 	dir := t.TempDir()
 	var data bytes.Buffer
 	data.WriteString("proceed\nyes\n")
@@ -169,10 +169,16 @@ func TestDropDuringTransfer(t *testing.T) {
 	cmd.Dir = dir
 	cmd.Stdin = &data
 	out, err := cmd.CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "charge=14") {
+	if err != nil {
 		t.Fatal(string(out), err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "app", "applied")); !os.IsNotExist(err) {
-		t.Fatal("applied under 15%")
+	level, err := os.ReadFile(dir + "/capacity")
+	if err != nil || strings.TrimSpace(string(level)) != "14" {
+		t.Fatal("fixture did not drop below threshold", err)
+	}
+	for _, name := range []string{"applied", "launcher", "setup-pending"} {
+		if _, err := os.Stat(filepath.Join(dir, "app", name)); err != nil {
+			t.Fatal(name, err)
+		}
 	}
 }

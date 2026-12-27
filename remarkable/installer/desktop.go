@@ -144,7 +144,6 @@ stage=$(mktemp -d ./stage.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 tar -xf - -C "$stage"
 printf '%s  %s\n' "$app" "$stage/notebooks" "$helper" "$stage/launcher" | sha256sum -c -
-require_charge
 chmod 700 "$stage/launcher" "$stage/notebooks"
 "$stage/launcher" prepare "$stage" "$m"
 touch "$d/setup-pending"

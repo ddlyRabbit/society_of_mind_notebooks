@@ -25,8 +25,8 @@ The installer checks the machine and VERSION_ID before any write. It stages
 only program files in /home/root/.som-app. A transient systemd session stops
 xochitl after launch and ExecStopPost requests its return on exit or crash.
 Install and repair require at least 15% battery. When sysfs cannot report a
-level, the user must confirm the charge manually. The tablet checks again
-before staging and before applying the program. A setup-pending file allows
+level, the user must confirm the charge manually. The tablet checks before staging.
+A drop below 15% during transfer does not interrupt installation. A setup-pending file allows
 reconnection and prevents USB launch from substituting for a shortcut test.
 **Enable shortcut** registers the required on-device shortcut. The stock interface still
 starts normally. Create, open and close a blank **Open Notebooks** notebook
