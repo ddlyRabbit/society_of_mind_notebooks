@@ -38,32 +38,36 @@ Select Find my tablet. The installer uses the fixed USB address automatically.
 Review the fingerprint against a trusted record if available. On first use
 you must trust the physical connection. Disconnect other tablets and VPNs.
 Stop if the identity changes unexpectedly. Use the tablet password from
-Settings > Help > Copyright and licenses > GPLv3 compliance. The local app
+Menu > Settings > Help > Copyright and licenses > GPLv3 compliance. The local app
 uses it to sign in over SSH. It saves only the device fingerprint. Decline
 browser password saving. Never send this password to support.
 
-4. Install & open
+4. Check the battery and install
 
-Check the detected model, choose Install & open and keep USB connected until
-the installer finishes and Notebooks appears. Trial kits work offline. Stable
-installers fetch verified files online. Exit from the library returns to
-reMarkable. Stock sync and the built-in lock screen may be unavailable during
-a session. Exit before putting the tablet away.
+Installation and repair require at least 15% tablet charge. If setup cannot
+read the level, check it on the tablet and confirm only if it is at least 15%.
+A low reading cannot be overridden. Charge the tablet and choose Check battery
+again. Choose Install Notebooks and leave the cable connected until Finish.
 
-5. Optional shortcut
+5. Create and test the required shortcut
 
-Choose Set up on-tablet shortcut after installing. Exit Notebooks, create a
-blank notebook named Open Notebooks in the built-in library, open it, then
-close it. Choose Enable shortcut. You can add the notebook to Favorites.
-
-Open it and hold two fingers on the page for one second. Lift both within
-six seconds. On read-only systems, setup will tell you to enable this again
-after restarting. The shortcut helper reads local document titles during
+Follow the animated guide. Use Pause and the arrows to review any step.
+In the built-in My files library tap +, then Notebook. Name a blank notebook
+Open Notebooks, open it and close it. Reuse the existing one if present.
+Select Enable shortcut in setup. The helper reads document titles during
 setup and watches the selected document for recent opens. It never edits it.
+
+Open the blank notebook, hold two fingers on the page for one second and
+lift both within six seconds. When Notebooks appears, choose Check launch
+on the computer. Finish appears only after the shortcut launch is verified.
+Reconnect after interruption to resume. For read-only systems, enable the
+shortcut again over USB after reboot. Exit in Notebooks returns to reMarkable.
+The built-in lock screen and sync may be unavailable while Notebooks is open.
+Exit before putting the tablet away.
 
 6. Manage or recover
 
-Connect again and expand Manage Notebooks for repair, opening over USB,
+Use Setup help during shortcut setup or connect again and expand Manage Notebooks for repair, opening over USB,
 shortcut controls, removal and Return to reMarkable. Recovery starts the
 built-in interface. It does not reset the tablet or restore lost files.
 If the screen stays frozen, restart your tablet. Removal keeps notebooks and

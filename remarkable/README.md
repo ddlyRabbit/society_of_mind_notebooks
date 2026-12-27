@@ -24,13 +24,21 @@ or private keys in GitHub.
 The installer checks the machine and VERSION_ID before any write. It stages
 only program files in /home/root/.som-app. A transient systemd session stops
 xochitl after launch and ExecStopPost requests its return on exit or crash.
-**Enable shortcut** registers an optional on-device shortcut. The stock interface still
+Install and repair require at least 15% battery. When sysfs cannot report a
+level, the user must confirm the charge manually. The tablet checks again
+before staging and before applying the program. A setup-pending file allows
+reconnection and prevents USB launch from substituting for a shortcut test.
+**Enable shortcut** registers the required on-device shortcut. The stock interface still
 starts normally. Create, open and close a blank **Open Notebooks** notebook
 in the stock library first. The helper binds its document ID and listens for
 metadata changes through inotify. Open the shortcut and hold two fingers for
 one second, then lift within six seconds. A recent lastOpened change and a
 fresh two-contact hold and release are both required. The helper uses
 EVIOCGMTSLOTS only during confirmation. It never writes stock documents.
+
+Check launch verifies that the helper and the shortcut-started Notebooks
+service are active and the stock UI has stopped before clearing setup-pending.
+Cancel leaves setup incomplete. Recovery and removal remain accessible.
 
 The separate som-shortcut.service is enabled under /etc/systemd/system when
 writable. On read-only systems it uses /run/systemd/system until reboot.

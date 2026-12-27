@@ -35,9 +35,8 @@ details button:last-child{border:0}button:focus-visible,input:focus-visible,summ
 progress{accent-color:#222;width:100%;height:10px;margin-bottom:12px}
 #plug{transform:translateY(0);transition:transform .45s}
 [data-scene=connect] #plug{animation:plug 3.8s ease-in-out infinite}
-#settings,#success,#transfer,#finger,#shortcut{opacity:0;transition:opacity .4s}
-[data-scene=login] #settings,[data-scene=login] #finger,[data-scene=finished] #success,[data-scene=transfer] #transfer,[data-scene=shortcut] #shortcut{opacity:1}
-[data-scene=login] #halo,[data-scene=shortcut] .touch{animation:pulse 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+#success,#transfer{opacity:0;transition:opacity .4s}
+[data-scene=finished] #success,[data-scene=transfer] #transfer{opacity:1}
 [data-scene=transfer] #orbit{animation:spin 2s linear infinite;transform-origin:202px 230px}
 [data-scene=finished] #tick{stroke-dasharray:80;animation:draw .8s ease-out both}
 #tablet{animation:enter .75s ease-out}
@@ -47,12 +46,29 @@ progress{accent-color:#222;width:100%;height:10px;margin-bottom:12px}
 @keyframes draw{from{stroke-dashoffset:80}to{stroke-dashoffset:0}}
 @keyframes pulse{0%{transform:scale(.7);opacity:1}100%{transform:scale(1.6);opacity:0}}
 @media(max-width:760px){body>div{padding:0 16px;max-width:540px}main{grid-template-columns:1fr}aside{height:240px}article{padding:24px}nav{margin-bottom:18px}#view{min-height:auto}header{padding:15px 0}.brand{font-size:19px}footer{padding:8px 0}h1{font-size:34px}aside svg{height:112%;top:-4%}}
+#tour{position:absolute;left:4%;right:4%;bottom:12px;background:#fffffff5;border:1px solid #0001;box-shadow:0 3px 16px #0001;border-radius:12px;padding:9px 14px;font-size:14px;font-weight:550;text-align:center}
+#tour .row{justify-content:center;gap:9px;font-size:12px;color:#60625e}
+#tour button{padding:3px 8px;font-size:13px;min-height:30px}
+#lesson{font-family:Arial,sans-serif;fill:#222}
+.slide{animation:slide .3s ease-out}
+.tap{animation:tap 2.55s ease-in-out both}
+.hold{animation:tap 1.75s ease-in-out both}
+.lift{animation:lift 1.75s ease-out both}
+.ring{animation:pulse 1.2s ease-out infinite}
+.typing{animation:type 1s steps(14) both}.slide:has(.typing)~g .tap{animation-delay:.85s;animation-duration:1.65s}
+@keyframes type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+.typing{transform-box:fill-box}
+@keyframes slide{from{opacity:.35}to{opacity:1}}
+@keyframes tap{0%,18%{opacity:0;transform:translate(15px,14px) scale(1.3)}37%,66%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.82)}}
+@keyframes lift{0%,12%{opacity:1}52%,100%{opacity:0;transform:translateY(-19px) scale(1.45)}}
+@media(min-width:761px){aside:has(#tour:not([hidden])) svg{top:-4%;height:98%}}
+@media(max-width:760px){aside:has(#tour:not([hidden])){height:365px}aside:has(#tour:not([hidden])) svg{height:100%;top:-7%}#tour{font-size:13px;bottom:4px;padding:5px}}
 </style></head>
 <body data-scene="connect"><div>
 <header><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" aria-hidden="true"><rect y="1" x="2" width="28" height="32" rx="5" fill="#222"/><path d="M9 2v30M14 10h11M14 15h7" stroke="white" stroke-width="1.5"/></svg>Society of Mind</div><small id="edition">Notebooks</small></header>
 <main>
-<aside aria-hidden="true">
-<svg viewBox="0 0 440 550" xmlns="http://www.w3.org/2000/svg">
+<aside>
+<svg aria-hidden="true" viewBox="0 0 440 550" xmlns="http://www.w3.org/2000/svg">
 <defs>
 <linearGradient id="silver"><stop stop-color="#888"/><stop offset=".12" stop-color="#d2d2d0"/><stop offset=".8" stop-color="#aaa"/><stop offset="1" stop-color="#70716e"/></linearGradient>
 <linearGradient id="paper" x2=".3" y2="1"><stop stop-color="#f0f0ec"/><stop offset="1" stop-color="#deded9"/></linearGradient>
@@ -85,17 +101,11 @@ progress{accent-color:#222;width:100%;height:10px;margin-bottom:12px}
 <path d="M62-60h14m-7-7v14M-71-35h8m-4-4v8M36 62h8m-4-4v8" stroke="#222"/>
 </g>
 <text x="205" y="386" font-style="italic" font-size="14">reMarkable</text></g>
-<g id="settings" font-family="Arial"><use href="#page"/><text x="98" y="124" font-size="17" font-weight="bold">Settings</text>
-<path d="M98 140H310M98 197H310M98 252H310" stroke="#bbb"/>
-<g font-size="13"><text x="99" y="175">Help</text><text x="99" y="228">Copyright and licenses</text><text x="99" y="285">GPLv3 compliance</text></g>
-<rect x="97" y="310" width="213" height="54" rx="6" fill="#202120"/>
-<text x="111" y="342" font-size="13" fill="white">Password</text><text x="199" y="344" font-size="18" fill="white">••••••••</text></g>
-<g id="finger"><circle id="halo" cx="286" cy="337" r="16" fill="none" stroke="#fff" stroke-width="2"/><circle cx="286" cy="337" r="5" fill="white"/></g>
+<g id="lesson"></g>
 <g id="transfer"><use href="#page"/><circle cx="202" cy="230" r="49" stroke="#c2c2bf" stroke-width="3" fill="none"/><circle id="orbit" cx="202" cy="230" r="49" stroke="#252624" stroke-width="3" fill="none" stroke-dasharray="95 222" stroke-linecap="round"/><path d="M202 207v44m-16-16 16 16 16-16" stroke="#222" stroke-width="3" fill="none"/><text x="205" y="321" font-size="20" text-anchor="middle">Notebooks</text></g>
 <g id="success"><use href="#page"/><circle cx="205" cy="247" r="49" fill="#232422"/><path id="tick" d="M182 248l16 15 31-35" stroke="white" fill="none" stroke-width="4" stroke-linecap="round"/></g>
-<g id="shortcut"><use href="#page"/><text x="205" y="153" font-size="21" text-anchor="middle">Open Notebooks</text><g fill="none" stroke="#151615" stroke-width="2"><circle class="touch" cx="172" cy="254" r="22"/><circle class="touch" cx="238" cy="254" r="22"/><circle cx="172" cy="254" r="12"/><circle cx="238" cy="254" r="12"/></g></g>
-<g transform="translate(378 81) rotate(3)"><rect x="4" y="11" width="16" height="350" rx="7" fill="#000" opacity=".32" filter="url(#shadow)"/><rect width="15" height="327" rx="6" fill="url(#pen)"/><path d="M0 320h15l-6 29H6Z" fill="url(#pen)"/><path d="M0 22h15" stroke="#888"/><path d="M7.5 348v5" stroke="#222" stroke-width="3"/></g></g></svg></aside>
-<article><nav aria-label="Setup progress"><i></i><i></i><i></i><i></i></nav>
+<g transform="translate(378 81) rotate(3)"><rect x="4" y="11" width="16" height="350" rx="7" fill="#000" opacity=".32" filter="url(#shadow)"/><rect width="15" height="327" rx="6" fill="url(#pen)"/><path d="M0 320h15l-6 29H6Z" fill="url(#pen)"/><path d="M0 22h15" stroke="#888"/><path d="M7.5 348v5" stroke="#222" stroke-width="3"/></g></g></svg><section id="tour" hidden aria-label="Tablet walkthrough"><div id="caption"></div><div class="row"><button id="prev" aria-label="Previous instruction">←</button><span id="count"></span><button id="forward" aria-label="Next instruction">→</button><button id="play">Pause</button></div></section></aside>
+<article><nav aria-label="Setup progress"><i></i><i></i><i></i><i></i><i></i></nav>
 <div id="view"></div><div role="alert" id="error"></div><div id="actions"></div>
 <div class="utility"><button id="back">Back</button><button id="close">Close setup</button></div></article>
 </main><footer><span>Notebooks for reMarkable 1 &amp; 2</span><button id="help">Connection help</button></footer>
@@ -104,12 +114,76 @@ progress{accent-color:#222;width:100%;height:10px;margin-bottom:12px}
 const $=id=>document.getElementById(id)
 const token=location.hash.slice(1)
 history.replaceState(null,'','/')
+let guideTimer,guideIndex=0,guideSteps,playing=true
+// All screen diagrams are local. They never contain the user's credentials.
+const txt=(x,y,s,size=13,bold=false)=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold?650:400}">${s}</text>`
+const box=(x,y,w,h,color='#d4d4cf',r=4)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${color}"/>`
+const line=y=>box(94,y,221,1,'#bcbcb6')
+const pill=(x,y,s)=>box(x,y,65,29,'#222',14)+'<g fill="white">'+txt(x+12,y+19,s,13,true)+'</g>'
+const bar=txt(96,111,'☰  Menu',13,true)+txt(292,113,'+',23)+line(124)
+const book=(x,y,s)=>box(x,y,93,111,'#fafaf7')+box(x,y,6,111,'#858581',2)+box(x+16,y+23,54,2)+box(x+16,y+31,41,2)+txt(x,y+130,s,11,true)
+const files=bar+txt(95,158,'My files',20,true)+book(96,188,'Open Notebooks')+book(211,188,'Notes')
+const blank=box(82,87,246,332,'#fafaf7')+txt(97,114,'✕',18)+txt(130,113,'Open Notebooks',14,true)+line(126)
+const sidebar=bar+box(82,125,179,294,'#f9f9f6',0)+['My files','Favorites','Notebooks','PDFs','Trash','Settings'].map((s,i)=>txt(105,159+i*45,s,14,i===5)).join('')
+const settings=txt(95,119,'Settings',20,true)+line(136)+['General','Wi-Fi','Battery','Storage','Help'].map((s,i)=>txt(98,174+i*48,s,14,i===4)+line(189+i*48)).join('')
+const helpPage=txt(96,120,'Help',20,true)+line(138)+txt(95,174,'About',14,true)+txt(95,215,'Copyright and licenses',14)+line(233)+txt(95,271,'Support',14,true)
+const license=txt(95,118,'Copyright and licenses',15,true)+line(136)+txt(95,166,'General information',13,true)+Array.from({length:5},(_,i)=>box(96,180+i*9,i===4?127:212,2)).join('')+txt(95,257,'GPLv3 Compliance',15,true)+box(95,274,219,61,'#fafaf7')+txt(107,299,'Password',13)+txt(107,321,'• • • • • • • •',16,true)
+const create=box(91,126,228,217,'#fafaf8',8)+txt(105,158,'New notebook',18,true)+line(175)+txt(105,202,'Name',12)+box(104,213,202,36,'#e5e5df')+'<g class="typing">'+txt(113,237,'Open Notebooks',15,true)+'</g>'+txt(106,312,'Cancel')+pill(239,293,'Create')
+const guides={
+ login:[
+ ['From My files, tap Menu.',bar+txt(95,158,'My files',20,true)+book(96,188,'Notes'),102,107],
+ ['Tap Settings.',sidebar,180,380],
+ ['Choose Help in Settings.',settings,149,361],
+ ['Tap Copyright and licenses.',helpPage,273,211],
+ ['Find Password under GPLv3 Compliance.',license,230,313]
+ ],
+ shortcut:[
+ ['In My files, tap the plus sign.',bar+txt(95,158,'My files',20,true)+book(96,188,'Notes'),298,106],
+ ['Choose Notebook.',bar+box(145,130,170,141,'#fafaf7')+txt(162,161,'Notebook',14,true)+txt(162,204,'Folder',14)+txt(162,247,'Quick sheets',14),225,157],
+ ['Type Open Notebooks and tap Create.',create,297,307],
+ ['Open the blank notebook if needed.',files,143,240],
+ ['Tap × to return to My files.',blank,105,107]
+ ],
+ test:[
+ ['Tap Open Notebooks in My files.',files,141,238],
+ ['Hold two fingers for one second.',blank,173,251,true],
+ ['Lift both fingers within six seconds.',blank,173,251,true,true]
+ ]
+}
+function frame(i){
+ guideIndex=(i+guideSteps.length)%guideSteps.length
+ const [caption,screen,x,y,pair,lift]=guideSteps[guideIndex]
+ const contact=dx=>`<g transform="translate(${x+dx} ${y})"><g class="${lift?'lift':pair?'hold':'tap'}"><circle r="16" fill="#fafaf8" fill-opacity=".22" stroke="#262723"/><circle r="5" fill="#292b28" stroke="#fff" stroke-width="1.5"/><circle class="ring" r="18" fill="none" stroke="#333" stroke-width="1.5"/></g></g>`
+ $('lesson').innerHTML='<use href="#page"/><g class="slide">'+screen+'</g>'+contact(0)+(pair?contact(62):'')
+ $('caption').textContent=caption
+ $('count').textContent=(guideIndex+1)+' / '+guideSteps.length
+ clearTimeout(guideTimer)
+ if(playing)guideTimer=setTimeout(()=>frame(guideIndex+1),pair?1750:2550)
+}
+function guide(scene){
+ clearTimeout(guideTimer)
+ guideSteps=guides[scene]
+ $('lesson').replaceChildren()
+ $('tour').hidden=!guideSteps
+ if(!guideSteps)return
+ playing=true
+ function pause(on){
+ playing=!on
+ $('play').textContent=on?'Play':'Pause'
+ clearTimeout(guideTimer)
+ }
+ $('play').onclick=()=>{pause(playing);if(playing)frame(guideIndex)}
+ $('prev').onclick=()=>{pause(true);frame(guideIndex-1)}
+ $('forward').onclick=()=>{pause(true);frame(guideIndex+1)}
+ pause(false);frame(0)
+}
+
 let model='',fingerprint='',busy=false,closed=false,current='connect',goBack,trial=true
 const options={
- install:['Install & open','Notebooks will take over the display. Exit from the library to return to reMarkable.','Notebooks installed','Look for Notebooks on the tablet before unplugging. Exit returns to reMarkable. You can also set up a shortcut to reopen without USB.'],
+ install:['Install Notebooks'],
  open:['Open Notebooks','Save your work first. Notebooks will take over the display.','Launch requested','Check your tablet. Tap Exit in the library to return to reMarkable.'],
  restore:['Return to reMarkable','Closes Notebooks and starts the built-in interface. Save your work first. This does not reset your tablet.','Return requested','Check the built-in library on the tablet. If the screen stays frozen, restart your tablet.'],
- enable:['Enable shortcut','Exit Notebooks. In the built-in library, create, open and close one blank notebook named <b>Open Notebooks</b>. Setup checks local document titles and starts a helper at boot where supported.','Shortcut enabled','Open the blank notebook, hold two fingers still on the page for one second, then lift both within six seconds.'],
+ enable:['Enable shortcut'],
  disable:['Disable shortcut','Removes the shortcut helper. The blank notebook stays in your library.','Shortcut disabled','You can still open Notebooks over USB.'],
  remove:['Remove Notebooks','Exit Notebooks first. This removes the program and shortcut helper. Your local notebooks, settings and any saved account data stay on the device. Disconnect Drive before removal to clear the sign-in.','Notebooks removed','Your notebooks and settings are still on the tablet.']
 }
@@ -121,7 +195,7 @@ async function api(action,extra={}){
  return data
 }
 function show(scene,step,label,title,body,button,callback,back){
- current=scene;goBack=back;document.body.dataset.scene=scene
+ current=scene;goBack=back;document.body.dataset.scene=scene;guide(scene)
  document.querySelectorAll('nav i').forEach((el,i)=>el.classList.toggle('on',i<step))
  $('view').innerHTML='<div class="enter"><div class="label"></div><h1 tabindex="-1"></h1>'+body+'</div>'
  $('view').querySelector('.label').textContent=label
@@ -131,8 +205,10 @@ function show(scene,step,label,title,body,button,callback,back){
  if(button){$('next').textContent=button;$('next').onclick=callback}
  $('back').style.visibility=back?'visible':'hidden'
  $('back').onclick=back||null;$('back').textContent=back===connect?'Reconnect':'Back'
- $('close').hidden=closed||scene==='transfer'
- $('help').hidden=closed||scene==='transfer'
+ $('close').textContent=pending?'Cancel setup':'Close setup'
+ $('close').hidden=closed||scene==='transfer'||scene==='finished'
+ $('help').textContent=pending?'Setup help':'Connection help'
+ $('help').hidden=closed||scene==='transfer'||scene==='finished'
  if(step>1)$('view').querySelector('h1').focus({preventScroll:true})
 }
 async function task(label,fn){
@@ -151,54 +227,109 @@ function connect(){
  }))
 }
 function login(){
- show('login',2,'02   /   Tablet access','Unlock the connection.','<p>On the tablet, open <b>Settings → Help → Copyright and licenses → GPLv3 compliance</b> to find the SSH password.</p><details><summary>Check the tablet fingerprint</summary><code id="fp"></code>Compare with a trusted record if available. On first use, trust only your own direct USB connection.</details><label>Tablet password<input type="password" autocomplete="off" spellcheck="false" id="password" placeholder="Enter the SSH password"></label><label class="check"><input type="checkbox" id="trust">I trust this USB connection to my tablet.</label>','Connect',()=>task('Checking your tablet…',async()=>{
+ show('login',2,'02   /   Tablet access','Unlock the connection.','<p>Tap <b>Menu → Settings → Help → Copyright and licenses</b>. Find the SSH password under <b>GPLv3 Compliance</b>.</p><details><summary>Check the tablet fingerprint</summary><code id="fp"></code>Compare with a trusted record if available. On first use, trust only your own direct USB connection.</details><label>Tablet password<input type="password" autocomplete="off" spellcheck="false" id="password" placeholder="Enter the SSH password"></label><label class="check"><input type="checkbox" id="trust">I trust this USB connection to my tablet.</label>','Connect',()=>task('Checking your tablet…',async()=>{
  if(!$('trust').checked||!$('password').value)throw Error('Enter the password and confirm you trust this tablet.')
  const auth=api('login',{Trust:fingerprint,Password:$('password').value});$('password').value=''
- const response=await auth;model=response.model==='rm1'?'reMarkable 1':'reMarkable 2';choose()
+ const response=await auth;model=response.model==='rm1'?'reMarkable 1':'reMarkable 2';resume(response)
  }),connect)
  $('fp').textContent=fingerprint
  $('password').onkeydown=e=>{if(e.key==='Enter')$('next').click()}
 }
+let report={},pending=false,manual=false
+function resume(info){
+ report=info
+ pending=!!info.pending
+ if(!pending)return choose()
+ if(info.armed)return testShortcut()
+ setupShortcut()
+}
 function choose(){
- show('ready',3,'03   /   '+model+'  ·  OS 6.0.112','Ready to install.','<p>Keep the cable connected. '+options.install[1]+'</p><div class="note">The built-in lock screen and sync may be unavailable while Notebooks is open.</div><details id="tools"><summary>Already installed? Manage Notebooks</summary></details>',options.install[0],()=>run('install'),connect)
+ const low=report.battery!=null&&report.battery<15
+ const battery=report.battery==null?'<label class="check"><input id="manual" type="checkbox">I checked the tablet. Its battery is at least 15%.</label>':'<b>Tablet battery · '+report.battery+'%</b>'
+ const hint=low?'Charge to at least 15% before installing. Keep USB connected and check again.':report.battery==null?'Setup can’t read the charge. Check the battery on the tablet.':'Keep USB connected through the shortcut test.'
+ show('ready',3,'03   /   '+model+'  ·  OS 6.0.112',low?'Charge your tablet.':'Ready to install.',
+ '<p>'+hint+'</p><div class="note">'+battery+'</div><p>Setup includes a required shortcut in My files. The helper starts at boot where supported.</p><details id="tools"><summary>Manage Notebooks</summary></details>',
+ low?'Check battery again':'Install Notebooks',low?refresh:installNow,connect)
  for(const [key,value] of Object.entries(options)){
+ if(key==='install'&&low)continue
  const btn=document.createElement('button');btn.textContent=key==='install'?'Repair installation':value[0]
- btn.onclick=()=>review(key);$('tools').append(btn)
+ btn.onclick=()=>key==='install'?installNow():review(key);$('tools').append(btn)
  }
 }
+function refresh(){task('Checking…',async()=>resume(await api('status')))}
+function installNow(){
+ manual=!!$('manual')?.checked
+ if(report.battery==null&&!manual){$('error').textContent='Check the battery on the tablet and confirm at least 15%.';return}
+ if(report.battery!=null&&report.battery<15)return
+ run('install')
+}
+function setupShortcut(){
+ show('shortcut',4,'04   /   Required shortcut','Create your shortcut.',
+ '<p>In the built-in <b>My files</b> library, tap <b>+ → Notebook</b>. Name it exactly</p><div class="note"><b>Open Notebooks</b></div><p>Open the blank notebook, then close it with <b>×</b>. If it already exists, reuse it.</p><p>Setup checks document titles to find the shortcut.</p>',
+ 'Enable shortcut',()=>run('enable'),pending?null:choose)
+}
+function testShortcut(){
+ show('test',4,'04   /   Test the shortcut','Try it on your tablet.',
+ '<p>Open <b>Open Notebooks</b>. Hold two fingers still on the blank page for one second. Lift both within six seconds.</p><p>Once Notebooks opens, leave it running and check the launch below.</p>'+
+ (report.temporary?'<div class="note">Read-only system. Enable the shortcut again over USB after restarting.</div>':''),
+ 'Check launch',()=>run('verify'),setupShortcut)
+}
 function review(key){
+ if(key==='enable')return setupShortcut()
  const item=options[key]
- show(key==='enable'?'shortcut':'ready',3,model,item[0]+'?', '<p>'+item[1]+'</p>'+(key==='remove'?'<label class="check"><input id="consent" type="checkbox">Remove the app and its helper.</label>':''),item[0],()=>{
+ show('ready',3,model,item[0]+'?', '<p>'+item[1]+'</p>'+(key==='remove'?'<label class="check"><input id="consent" type="checkbox">Remove the app and its helper.</label>':''),item[0],()=>{
  if(key==='remove'&&!$('consent').checked){$('error').textContent='Confirm removal to continue.';return}
  run(key)
- },choose)
- if(key==='remove')$('next').classList.add('danger')
+ },pending?recovery:choose)
+}
+function recovery(){
+ show('ready',4,'Setup incomplete','Need help?',
+ '<p>Keep the tablet connected. You can return to the built-in library, reconnect to resume setup or remove the program.</p><details id="tools" open><summary>Recovery</summary><button id="restore">Return to reMarkable</button><button id="remove">Remove Notebooks</button><button id="reconnect">Reconnect</button></details>',
+ 'Resume setup',refresh)
+ $('restore').onclick=()=>review('restore');$('remove').onclick=()=>review('remove');$('reconnect').onclick=connect
+ $('help').hidden=true
 }
 function run(key){
- task('',async()=>{
+ task('Working…',async()=>{
  const installing=key==='install'
- show('transfer',3,model,installing?'Installing Notebooks…':'Working on your tablet…','<p>Leave the USB cable connected and keep this window open.</p><progress aria-label="Progress" id="progress" max="100"></progress><p id="status" role="status">Preparing your tablet…</p>')
+ show('transfer',installing?3:4,model,installing?'Installing Notebooks…':key==='verify'?'Checking launch…':'Working on your tablet…','<p>Leave the USB cable connected and keep this window open.</p><progress aria-label="Progress" id="progress" max="100"></progress><p id="status" role="status">Preparing your tablet…</p>')
  let timer
  if(installing)timer=setInterval(async()=>{
  try{const {percent}=await api('progress');if(current!=='transfer'||!percent)return
- $('progress').value=percent;$('status').textContent=percent<100?'Sending files · '+percent+'%':'Verifying files and opening Notebooks…'}catch{}
+ $('progress').value=percent;$('status').textContent=percent<100?'Sending files · '+percent+'%':'Verifying files…'}catch{}
  },400)
  try{
- const result=await api(key,{Confirm:key})
+ const result=await api(key,{Confirm:key,Manual:installing&&manual})
+ if(installing){pending=true;report.temporary=false;return setupShortcut()}
+ if(key==='enable'){pending=true;report.temporary=result.temporary;return testShortcut()}
+ if(key==='verify'){
+ pending=false
+ return show('finished',5,model,'You’re all set.','<p>The shortcut launched Notebooks. You can unplug the cable now. Tap Exit to return to reMarkable.</p><div class="note">'+(report.temporary?'Enable the shortcut again after a restart. ':'')+'Exit before putting the tablet away. The built-in lock screen and sync may be unavailable in Notebooks.</div>','Finish',()=>quit(true))
+ }
+ if(key==='remove')pending=false
+ if(pending)return setupShortcut()
  const item=options[key]
- show(key==='enable'?'shortcut':'finished',4,model,item[2],'<p>'+item[3]+'</p>'+(result.temporary?'<div class="note">This shortcut lasts until reboot. Enable it again over USB after restarting.</div>':''),'Finish',quit,choose)
- if(installing){const extra=document.createElement('button');extra.textContent='Set up on-tablet shortcut';extra.onclick=()=>review('enable');$('view').firstChild.append(extra)}
- }catch(e){show('ready',3,model,'Let’s try again.','<p>Check the tablet screen before retrying. If Notebooks is already running, exit it first.</p>','Reconnect',connect,choose);throw e}
- finally{clearInterval(timer)}
+ show('ready',3,model,item[2],'<p>'+item[3]+'</p>','Close',()=>quit(false),choose)
+ }catch(e){
+ if(key==='verify')testShortcut()
+ else if(key==='enable')setupShortcut()
+ else if(installing){
+ try{resume(await api('status'))}catch{connect()}
+ }else show('ready',3,model,'Let’s try again.','<p>Check the tablet screen before retrying.</p>','Reconnect',connect,pending?recovery:choose)
+ throw e
+ }finally{clearInterval(timer)}
  })
 }
-async function quit(){
- if(busy)return
+async function quit(complete=false){
+ if(busy||closed)return
+ if(pending&&!confirm('Leave setup incomplete? Reconnect later to finish the shortcut.'))return
  try{await api('quit')}catch{}
- closed=true;show('finished',4,'Setup closed','All done.','<p>You can close this tab.</p>')
+ closed=true;show('ready',complete?5:1,'Setup closed',complete?'All done.':pending?'Setup incomplete.':'Session closed.','<p>You can close this tab.</p>')
 }
-$('close').onclick=quit
+
+$('close').onclick=()=>quit(false)
 $('help').onclick=()=>{
+ if(pending&&current!=='login'&&current!=='connect')return recovery()
  const previous=current
  show('connect',1,'USB help','Check the connection.','<p>Use a data cable, not a charge-only cable. Disconnect other tablets and VPNs. You don’t need USB web sharing or Developer Mode.</p><p>On Mac, allow local network access in <b>System Settings → Privacy &amp; Security</b>. On Windows, make sure the USB network adapter is available.</p><p>Only reMarkable 1 and 2 running OS 6.0.112 are supported.</p>','Go back',previous==='login'?login:previous==='connect'?connect:choose)
  $('help').hidden=true

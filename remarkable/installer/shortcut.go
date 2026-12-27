@@ -240,7 +240,7 @@ func monitor() error {
 			return
 		}
 		cooldown = time.Now().Add(15 * time.Second)
-		cmd := exec.Command("systemd-run", "--unit=som-notebooks", "--collect", "--property=ExecStopPost=/bin/systemctl start xochitl.service", "/home/root/.som-app/launcher", machine)
+		cmd := exec.Command("systemd-run", "--unit=som-notebooks", "--description=NotebooksShortcut", "--collect", "--property=ExecStopPost=/bin/systemctl start xochitl.service", "/home/root/.som-app/launcher", machine)
 		if err := cmd.Run(); err != nil {
 			fmt.Fprintln(os.Stderr, "could not start Notebooks:", err)
 		}

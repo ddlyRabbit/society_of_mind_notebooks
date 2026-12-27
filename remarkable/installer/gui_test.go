@@ -93,13 +93,13 @@ func mockTablet(t *testing.T) string {
 					}
 					var body struct{ Command string }
 					ssh.Unmarshal(req.Payload, &body)
-					supported := body.Command == identify || body.Command == probe+start
+					supported := body.Command == inspect || body.Command == probe+start
 					req.Reply(supported, nil)
 					if !supported {
 						return
 					}
 					fmt.Fprintln(stream, "reMarkable 2.0|6.0.112")
-					if body.Command != identify {
+					if body.Command != inspect {
 						line, _ := bufio.NewReader(stream).ReadString('\n')
 						if line != "proceed\n" {
 							return

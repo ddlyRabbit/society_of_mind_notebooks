@@ -25,6 +25,47 @@ const probe = identify + `IFS= read -r ok
 d=/home/root/.som-app
 `
 
+// Read only real battery supplies. Unknown readings require explicit confirmation.
+const batteryScript = `charge() {
+  for supply in /sys/class/power_supply/*; do
+    [ "$(cat "$supply/type" 2>/dev/null)" = Battery ] || continue
+    pct=$(cat "$supply/capacity" 2>/dev/null) || continue
+    case "$pct" in [0-9]|[1-9][0-9]|100) echo "$pct"; return;; esac
+  done
+  echo unknown
+}
+require_charge() {
+  level=$(charge)
+  if [ "$level" = unknown ]; then
+    [ "$manual" = yes ] && return
+  elif [ "$level" -ge 15 ]; then return
+  fi
+  echo "charge=$level" >&2
+  exit 1
+}
+`
+
+const inspect = identify + batteryScript + `charge
+d=/home/root/.som-app
+if [ -f "$d/setup-pending" ]; then
+  echo pending
+  if [ -s "$d/shortcut" ] && systemctl is-active --quiet som-shortcut.service; then echo armed; fi
+  if [ -f /run/systemd/system/som-shortcut.service ]; then echo temporary; fi
+fi
+`
+
+// Only the two-finger launcher sets this service description. A USB launch
+// must never count as a successful shortcut test.
+const verifyShortcut = `test -s "$d/shortcut"
+systemctl is-active --quiet som-shortcut.service
+systemctl is-active --quiet som-notebooks.service
+[ "$(systemctl show som-notebooks.service -p Description --value)" = "NotebooksShortcut" ]
+sleep 1
+systemctl is-active --quiet som-notebooks.service
+if systemctl is-active --quiet xochitl.service; then exit 1; fi
+rm -f "$d/setup-pending"
+`
+
 const shortcutUnit = `[Unit]
 Description=Society of Mind Notebooks shortcut
 After=xochitl.service
@@ -88,10 +129,13 @@ echo 'Open the blank Open Notebooks document. Hold two fingers for one second an
 const stop = `if systemctl is-active --quiet som-notebooks.service; then systemctl stop som-notebooks.service; fi
 systemctl start xochitl.service
 `
-const start = `systemctl is-active --quiet xochitl.service || { echo 'Exit Notebooks or recover the stock app first' >&2; exit 1; }
+const start = `[ ! -f "$d/setup-pending" ] || exit 1
+systemctl is-active --quiet xochitl.service || { echo 'Exit Notebooks or recover the stock app first' >&2; exit 1; }
 systemd-run --unit=som-notebooks --collect --property=ExecStopPost='/bin/systemctl start xochitl.service' "$d/launcher" "$m"
 `
-const install = `IFS= read -r app
+const install = batteryScript + `IFS= read -r manual
+require_charge
+IFS= read -r app
 IFS= read -r helper
 systemctl is-active --quiet xochitl.service || exit 1
 mkdir -p "$d"
@@ -100,10 +144,12 @@ stage=$(mktemp -d ./stage.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 tar -xf - -C "$stage"
 printf '%s  %s\n' "$app" "$stage/notebooks" "$helper" "$stage/launcher" | sha256sum -c -
+require_charge
 chmod 700 "$stage/launcher" "$stage/notebooks"
 "$stage/launcher" prepare "$stage" "$m"
+touch "$d/setup-pending"
 mv -f "$stage/launcher" launcher
-if systemctl is-active --quiet som-shortcut.service; then systemctl restart som-shortcut.service; fi
+if systemctl is-active --quiet som-shortcut.service; then systemctl stop som-shortcut.service; fi
 `
 
 func modelFor(line string) (string, error) {

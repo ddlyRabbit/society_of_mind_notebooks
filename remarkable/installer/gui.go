@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,8 +42,15 @@ type wizard struct {
 	done                                              chan struct{}
 	idle                                              *time.Timer
 }
-type request struct{ Action, Password, Trust, Confirm string }
+type request struct {
+	Action, Password, Trust, Confirm string
+	Manual                           bool
+}
 type reply struct {
+	Battery *int `json:"battery,omitempty"`
+	Pending bool `json:"pending,omitempty"`
+	Armed   bool `json:"armed,omitempty"`
+
 	Percent     int64  `json:"percent"`
 	Error       string `json:"error,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
@@ -145,12 +153,12 @@ func (w *wizard) connect(q request) (reply, error) {
 		return reply{}, errors.New("Reconnect your tablet.")
 	}
 	defer s.Close()
-	out, err := s.Output(identify)
+	out, err := s.Output(inspect)
 	if err != nil {
 		w.disconnect()
 		return reply{}, errors.New("Could not identify this tablet. Reconnect to try again.")
 	}
-	model, err := modelFor(string(out))
+	report, err := parseReport(string(out))
 	if err != nil {
 		w.disconnect()
 		return reply{}, err
@@ -173,8 +181,62 @@ func (w *wizard) connect(q request) (reply, error) {
 		return reply{}, errors.New("Could not save the verified tablet fingerprint. Check your account permissions.")
 	}
 	c.SetDeadline(time.Time{})
-	w.model = model
-	return reply{Model: model}, nil
+	w.model = report.Model
+	return report, nil
+}
+
+func parseReport(raw string) (reply, error) {
+	lines := strings.Split(strings.TrimSpace(raw), "\n")
+	model, err := modelFor(lines[0])
+	if err != nil {
+		return reply{}, err
+	}
+	report := reply{Model: model}
+	if len(lines) > 1 {
+		if n, e := strconv.Atoi(lines[1]); e == nil && n >= 0 && n <= 100 {
+			report.Battery = &n
+		}
+		for _, flag := range lines[2:] {
+			switch flag {
+			case "pending":
+				report.Pending = true
+			case "armed":
+				report.Armed = true
+			case "temporary":
+				report.Temporary = true
+			}
+		}
+	}
+	return report, nil
+}
+
+func chargeOK(level *int, manual bool) bool {
+	if level == nil {
+		return manual
+	}
+	return *level >= 15
+}
+func (w *wizard) status() (reply, error) {
+	if w.client == nil {
+		return reply{}, errors.New("Reconnect to your tablet.")
+	}
+	client := w.client
+	timeout := time.AfterFunc(15*time.Second, func() { client.Close() })
+	defer timeout.Stop()
+	s, err := client.NewSession()
+	if err != nil {
+		return reply{}, errors.New("Reconnect to your tablet.")
+	}
+	defer s.Close()
+	out, err := s.Output(inspect)
+	if err != nil {
+		return reply{}, errors.New("Could not check this tablet. Please reconnect.")
+	}
+	report, err := parseReport(string(out))
+	if err != nil || report.Model != w.model {
+		return reply{}, errors.New("The tablet or firmware changed. Reconnect.")
+	}
+	return report, nil
 }
 
 type progressWriter struct {
@@ -205,6 +267,8 @@ func (w *wizard) perform(q request) (reply, error) {
 	switch q.Action {
 	case "info":
 		return reply{Trial: publicKey == ""}, nil
+	case "status":
+		return w.status()
 	case "find", "login":
 		return w.connect(q)
 	case "quit":
@@ -216,7 +280,7 @@ func (w *wizard) perform(q request) (reply, error) {
 		}
 		return reply{}, nil
 	}
-	scripts := map[string]string{"install": install + start, "open": start, "restore": stop, "enable": enableShortcut, "disable": disableShortcut, "remove": disableShortcut + stop + "rm -rf /home/root/.som-app\n"}
+	scripts := map[string]string{"install": install, "verify": verifyShortcut, "open": start, "restore": stop, "enable": enableShortcut, "disable": disableShortcut, "remove": disableShortcut + stop + "rm -rf /home/root/.som-app\n"}
 	script, ok := scripts[q.Action]
 	if !ok || q.Confirm != q.Action {
 		return reply{}, errors.New("Confirm the selected action first.")
@@ -227,6 +291,13 @@ func (w *wizard) perform(q request) (reply, error) {
 	var app, helper []byte
 	var err error
 	if q.Action == "install" {
+		report, e := w.status()
+		if e != nil {
+			return reply{}, e
+		}
+		if !chargeOK(report.Battery, q.Manual) {
+			return report, errors.New("Check the battery before installing. The tablet needs at least 15%.")
+		}
 		w.percent.Store(0)
 		app, helper, err = payload(w.model)
 		if err != nil {
@@ -262,14 +333,24 @@ func (w *wizard) perform(q request) (reply, error) {
 	}
 	_, err = fmt.Fprintln(in, "proceed")
 	if err == nil && q.Action == "install" {
-		err = send(&progressWriter{Writer: in, total: len(app) + len(helper), value: &w.percent}, app, helper)
+		manual := "no"
+		if q.Manual {
+			manual = "yes"
+		}
+		if _, err = fmt.Fprintln(in, manual); err == nil {
+			err = send(&progressWriter{Writer: in, total: len(app) + len(helper), value: &w.percent}, app, helper)
+		}
 	}
 	in.Close()
-	if err != nil {
-		return reply{}, errors.New("Transfer interrupted. Check the cable before retrying.")
-	}
+
 	result, _ := io.ReadAll(io.LimitReader(r, 16384))
-	if s.Wait() != nil {
+	if s.Wait() != nil || err != nil {
+		if strings.Contains(diag.String(), "charge=") {
+			return reply{}, errors.New("Battery status changed. Check again before installing.")
+		}
+		if q.Action == "verify" {
+			return reply{}, errors.New("No shortcut launch detected. Return to My files and try the gesture again. Allow 15 seconds between attempts.")
+		}
 		if q.Action == "enable" {
 			return reply{}, errors.New("Exit Notebooks first. Open and close one blank notebook named Open Notebooks in the built-in library. This shortcut requires compatible multitouch.")
 		}
