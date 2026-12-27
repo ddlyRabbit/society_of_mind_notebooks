@@ -1,0 +1,11 @@
+pass back at the window four times, nothing changed: Synced
+pass writing: Syncing… > Synced
+pass after a stroke longer than the pause: Synced after 2 s
+pass one request fails: Syncing… > Synced
+pass Drive is down: Syncing… > Sync failed (Local work is saved. Cloud request failed (503). Select to try again.)
+pass and once it is back, one press: Synced
+pass back after the hour: Sign in to sync; the bar shows
+pass writing does not hide it: Sign in to sync
+pass one press signs in and syncs: Synced
+pass a second browser has every stroke: 3640 and 3640 dots
+0 failures

@@ -1,0 +1,14 @@
+{
+  "shared": {
+    "result": "success",
+    "outputs": {}
+  },
+  "account": {
+    "result": "success",
+    "outputs": {}
+  },
+  "ubuntu": {
+    "result": "success",
+    "outputs": {}
+  }
+}

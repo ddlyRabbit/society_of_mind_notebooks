@@ -1,0 +1,223 @@
+== log/account.txt
+TTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/audio.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /vendor/pdfjs/pdf.min.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/search-index.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /page-cleanup.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/gemma-reader.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/search-client.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/pdf-export-core.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/section-export.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /vendor/pdf-lib.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/notebook-files.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/vendor/noble-hashes/_u64.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/vendor/noble-hashes/utils.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/vendor/noble-hashes/_md.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-speakers.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-ai-pack.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /fonts/Carlito-Bold.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /fonts/Carlito-Regular.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-speech-selector.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-ggml-model.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-asr.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-language.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-asr-models.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:47] "GET /src/meeting-processing-queue.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-vad.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-compose.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-asr-window.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-native-inference.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-sustained-switch.js HTTP/1.1" 200 -
+PASS Notebooks actual account UI on web/Android/iOS bridge fixtures, no browser auth, metadata-only membership and explicit deletion receipt.
+exit 0
+== log/ai.txt
+PASS local AI: switch
+PASS local AI: mobile
+PASS local AI: offline
+PASS local AI: cut
+PASS local AI: stuck
+PASS local AI: small
+PASS local AI: slow
+PASS local AI: browser
+exit 0
+== log/everyday.txt
+PASS a 150 MB PDF opened in 1.0 s
+PASS computer: folder, new notebook in it, password, wrong password, hidden from search and after a restart, Trash and back
+PASS phone: folder, new notebook in it, password, wrong password, hidden from search and after a restart, Trash and back
+exit 0
+== log/offer.txt
+PASS Ubuntu without a Google file
+PASS Ubuntu with a Google file kept
+PASS Android before it is registered with Google
+PASS Android once it is
+PASS iPhone without a Google client
+PASS iPhone with one
+exit 0
+== log/same.txt
+pass android (412, 915) light same elements same picture []
+pass android (412, 915) dark same elements same picture []
+pass android (915, 412) light same elements same picture []
+pass android (915, 412) dark same elements same picture []
+pass android (1480, 924) light same elements same picture []
+pass android (1480, 924) dark same elements same picture []
+pass ios (412, 915) light same elements same picture []
+pass ios (412, 915) dark same elements same picture []
+pass ios (915, 412) light same elements same picture []
+pass ios (915, 412) dark same elements same picture []
+pass ios (1480, 924) light same elements same picture []
+pass ios (1480, 924) dark same elements same picture []
+exit 0
+== log/tabs.txt
+PASS chromium phone mouse
+PASS chromium phone touch
+PASS chromium phone pen
+PASS chromium tablet mouse
+PASS chromium tablet touch
+PASS chromium tablet pen
+PASS chromium computer mouse
+PASS chromium computer pen
+exit 0
+== log/tour.txt
+4 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/tour.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/tracker-section.css HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/tracker-section.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/trash-model.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/updates.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/vendor/noble-hashes/LICENSE HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/vendor/noble-hashes/_md.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/vendor/noble-hashes/_u64.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/vendor/noble-hashes/sha2.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/vendor/noble-hashes/utils.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/web-cloud-config.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/web-google-drive.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /style.css HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /src/web-microsoft-drive.js HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/apple-signin-white.png HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/apple-signin.png HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/google-signin-ios-dark.png HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/google-signin-dark.png HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/google-signin-ios.png HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/msal-browser-LICENSE.md HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/msal-common-LICENSE.md HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/google-signin.png HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/pdf-lib-LICENSE.md HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/pdf-lib.mjs HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/pdfjs/LICENSE HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/pdfjs/pdf.min.mjs HTTP/1.1" 304 -
+127.0.0.1 - - [27/Dec/2026 06:56:35] "GET /vendor/pdfjs/pdf.worker.min.mjs HTTP/1.1" 200 -
+PASS Notebooks first start: language question, tour after the first notebook, 7 steps on the screen in portrait/landscape/dark, keyboard, replay, no notebook created and nothing in the embedded editor.
+exit 0
+== log/unit.txt
+s account boundaries
+ok 372 - late OAuth and transferred PDF bytes cannot reconnect or cross account boundaries
+  ---
+  duration_ms: 24.123449
+  type: 'test'
+  ...
+# Subtest: atomic web PDF commit rolls back source bytes, event and binding when authorization changes
+ok 373 - atomic web PDF commit rolls back source bytes, event and binding when authorization changes
+  ---
+  duration_ms: 15.71377
+  type: 'test'
+  ...
+# Subtest: browser scoped recording deletion is account-bound and cannot touch other originals
+ok 374 - browser scoped recording deletion is account-bound and cannot touch other originals
+  ---
+  duration_ms: 48.276589
+  type: 'test'
+  ...
+# Subtest: whole-drive is separately configured and cannot silently upgrade or downgrade an existing connection
+ok 375 - whole-drive is separately configured and cannot silently upgrade or downgrade an existing connection
+  ---
+  duration_ms: 25.56055
+  type: 'test'
+  ...
+# Subtest: missing private workspace creation receipt binds mode, account and exact prior grant
+ok 376 - missing private workspace creation receipt binds mode, account and exact prior grant
+  ---
+  duration_ms: 5.086473
+  type: 'test'
+  ...
+# Subtest: disabled and invalid configuration; exact personal scope, no broad grants
+ok 377 - disabled and invalid configuration; exact personal scope, no broad grants
+  ---
+  duration_ms: 2.118567
+  type: 'test'
+  ...
+# Subtest: explicit AppFolder connect, account and immutable Graph private workspace, same account mapping
+ok 378 - explicit AppFolder connect, account and immutable Graph private workspace, same account mapping
+  ---
+  duration_ms: 55.700838
+  type: 'test'
+  ...
+# Subtest: different account reconnect blocked, full mode explicit and not silently downgraded
+ok 379 - different account reconnect blocked, full mode explicit and not silently downgraded
+  ---
+  duration_ms: 7.366633
+  type: 'test'
+  ...
+# Subtest: late authorization and download cannot cross a disconnected/reconnected account epoch
+ok 380 - late authorization and download cannot cross a disconnected/reconnected account epoch
+  ---
+  duration_ms: 20.101309
+  type: 'test'
+  ...
+# Subtest: atomic browser Microsoft PDF import retains original binding or rolls back all bytes
+ok 381 - atomic browser Microsoft PDF import retains original binding or rolls back all bytes
+  ---
+  duration_ms: 17.693466
+  type: 'test'
+  ...
+1..381
+# tests 381
+# suites 0
+# pass 379
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 0
+# duration_ms 24636.502224
+exit 0
+== log/updates.txt
+ - - [27/Dec/2026 06:56:48] "GET /src/camera.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/gemma-reader.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/grammar-regex.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/object-history.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/search-index.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /vendor/pdfjs/pdf.min.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /page-cleanup.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/search-client.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/audio.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/pdf-export-core.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /vendor/pdf-lib.mjs HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/vendor/noble-hashes/_md.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/notebook-files.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/section-export.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/vendor/noble-hashes/_u64.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/vendor/noble-hashes/utils.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-speakers.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /fonts/Carlito-Regular.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /fonts/Carlito-Bold.ttf HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-processing-queue.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-speech-selector.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-asr-window.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-compose.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-ai-pack.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-ggml-model.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-asr.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-language.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-asr-models.js HTTP/1.1" 200 -
+127.0.0.1 - - [27/Dec/2026 06:56:48] "GET /src/meeting-vad.js HTTP/1.1" 200 -
+PASS: actual updater dialog, web/direct/Play/iOS bridge fixtures, retry and explicit installer permission handoff
+exit 0
+== log/view.txt
+PASS android 412 keeps its drawer
+PASS android 1480 keeps its drawer
+PASS ios 390 keeps its drawer
+PASS ios 1194 keeps its drawer
+PASS linux has one account button
+PASS macos has one account button
+PASS web has one account button
+PASS account button
+exit 0

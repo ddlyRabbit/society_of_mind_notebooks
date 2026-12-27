@@ -1,0 +1,8 @@
+06:55:54 PASS signed out: one plain button, nothing below the notebooks
+06:55:54 PASS it opens every option and the way to sign in
+06:55:54 PASS terms and privacy, one box each
+06:55:55 PASS connected: Saved in Google DriveLogoutWithdraw consent
+06:55:56   Synced
+06:56:01 PASS signed in: the photo and the name
+06:56:02 PASS a narrow window
+06:56:03 PASS signing out removes the photo
