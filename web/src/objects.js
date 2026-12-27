@@ -162,7 +162,17 @@ function drawMark(ctx,r,x,y,color){
  else{const b=todoBox(r);ctx.lineWidth=Math.max(1,s*.08);ctx.lineJoin=ctx.lineCap='round';ctx.beginPath();ctx.roundRect(x+b.x,y+b.y,b.s,b.s,s*.16);if(m.done){ctx.fillStyle=ctx.strokeStyle='#4d418d';ctx.fill();ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=s*.12;ctx.beginPath();ctx.moveTo(x+b.x+b.s*.22,y+b.y+b.s*.52);ctx.lineTo(x+b.x+b.s*.43,y+b.y+b.s*.73);ctx.lineTo(x+b.x+b.s*.79,y+b.y+b.s*.29);}ctx.stroke();}
  ctx.restore();
 }
-function renderObject(ctx,o,w,h,image,placeholder=true,projection=null){
+// Screen-only presentation. Keep authored coordinates and export metrics unchanged.
+// Never reflow a table, ink recognition result or interactive checkbox target.
+export function phoneTextLayout(ctx,o,w,h,cssWidth){
+ const unit=Math.min(w,h)*cssWidth/w;
+ if(unit>0&&unit*o.fontSize<14&&!o.table&&!o.cleanup&&!/^(?:  ){0,3}- \[([ xX])\] /m.test(o.text)){
+  const larger=textLayout(ctx,{...o,fontSize:16/unit},w,h);
+  if(larger.requiredHeight<=o.h)return larger;
+ }
+ return textLayout(ctx,o,w,h);
+}
+function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidth=0){
  const x=o.x*w,y=o.y*h,bw=o.w*w,bh=o.h*h;ctx.save();ctx.beginPath();ctx.rect(x,y,bw,bh);ctx.clip();
  if(o.cleanup&&projection&&!projection.fallback.has(o.id)){
   for(const line of projection.lines.get(o.id)||[]){let size=Math.max(1,line.h*h*.78);ctx.fillStyle=o.color;ctx.textBaseline='middle';ctx.textAlign='left';ctx.font='400 '+size+'px Caveat, cursive';const measured=ctx.measureText(line.text).width;if(measured>line.w*w&&measured>0){size*=line.w*w/measured;ctx.font='400 '+Math.max(1,size)+'px Caveat, cursive';}ctx.fillText(line.text,line.x*w,line.y*h+line.h*h*.5);}
@@ -173,7 +183,7 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null){
   ctx.fillText('▶ Voice note · '+durationText(o.durationMs),x+bw*.06,y+bh*.5,bw*.88);
  }
  else{
-  const {pad,rows,grid}=textLayout(ctx,o,w,h);ctx.fillStyle=o.color;ctx.textBaseline='top';
+  const {pad,rows,grid}=phoneWidth?phoneTextLayout(ctx,o,w,h,phoneWidth):textLayout(ctx,o,w,h);ctx.fillStyle=o.color;ctx.textBaseline='top';
   if(grid){ctx.save();ctx.fillStyle=TABLE_FILL;ctx.fillRect(x,y,bw,Math.min(bh,grid.tops.at(-1)));ctx.strokeStyle='#8a8794';ctx.lineWidth=Math.max(1,w/900);const l=ctx.lineWidth/2,end=grid.tops.at(-1);ctx.beginPath();for(const t of grid.tops){const v=clamp(t,l,Math.max(l,bh-l));ctx.moveTo(x,y+v);ctx.lineTo(x+bw,y+v);}for(const t of grid.lefts){const v=clamp(t,l,bw-l);ctx.moveTo(x+v,y);ctx.lineTo(x+v,y+Math.min(bh,end));}ctx.stroke();ctx.restore();}
   for(const r of rows){
    if(r.top+r.size>bh+1)break;const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
@@ -193,12 +203,12 @@ async function imageFor(doc,o,readAsset){
  return decodeImage(bytes,o.mime);
 }
 function pageObjects(doc,pageId){const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),background=doc.pages?.find(p=>p.id===pageId)?.paper?.backgroundId;return objects.filter(o=>!o.paperBackground||o.id===background).sort((a,b)=>Number(b.paperBackground===true)-Number(a.paperBackground===true));}
-export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null}={}){
+export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null,phoneWidth=0}={}){
  await ensureFonts(fontsOf((doc.objects||[]).filter(o=>o.pageId===pageId)));
  for(const o of pageObjects(doc,pageId)){
   let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
   catch(error){if(strict)throw error;}
-  try{renderObject(ctx,o,w,h,image,!strict,projection);}finally{image?.close?.();}
+  try{renderObject(ctx,o,w,h,image,!strict,projection,phoneWidth);}finally{image?.close?.();}
  }
 }
 function addLabel(parent,title,control){const label=html('label',{class:'field'});label.append(html('span',{},title),control);parent.append(label);return control;}
@@ -213,7 +223,9 @@ export class ObjectEditor {
   this.editButton=formButton('Edit',()=>this.editSelected().catch(report));this.playButton=formButton('Play',()=>this.playSelectedAudio().catch(report));this.deleteButton=formButton('Delete',()=>this.deleteSelected().catch(report),'danger');this.bar.append(this.editButton,this.playButton,this.deleteButton);this.frame.append(this.bar);
   this.captionField=html('input',{class:'caption-field',hidden:'',placeholder:'Add a caption','aria-label':'Caption',maxlength:String(MAX_CAPTION)});this.captionField.addEventListener('pointerdown',e=>e.stopPropagation());this.captionField.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();this.captionField.blur();}});this.captionField.addEventListener('blur',()=>void this.saveCaption().catch(report));this.frame.append(this.captionField);
   this.file=html('input',{type:'file',accept:'image/png,image/jpeg,.png,.jpg,.jpeg',hidden:''});document.body.append(this.file);
-  this.file.onchange=()=>{const f=this.file.files[0];this.file.value='';if(f)this.insertImage(f).catch(report);};
+  this.file.onchange=()=>{const f=this.file.files[0];this.file.value='';const dest=this.imageTarget;this.imageTarget=null;
+   if(dest&&(dest.doc!==this.docId||dest.page!==this.pageId)){this.toast('Return to the original page to insert this image.');return;}
+   if(f)this.insertImage(f,dest?.y).catch(report);};
   this.dialog=html('dialog',{class:'object-dialog'});document.body.append(this.dialog);
   this.recording=null;this.audioUrl=null;this.player=html('div',{class:'voice-player',hidden:''});this.audio=html('audio',{controls:'',preload:'metadata'});this.player.append(html('span',{},'Voice note'),this.audio,formButton('Close',()=>this.closePlayer()));(this.frame.closest('#editor')||document.body).append(this.player);
   this.dialog.addEventListener('close',()=>this.cancelRecording());
@@ -240,7 +252,8 @@ export class ObjectEditor {
  }
  paint(preview=null){
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
-  for(const o of this.objects){if(o.id===this.editing?.object.id)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection);}
+  const phoneWidth=!this.rawInk?.length&&document.body.matches('.phone-paper.no-pen')?this.canvas.clientWidth:0;
+  for(const o of this.objects){if(o.id===this.editing?.object.id)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
   this.positionSelection(preview||this.getSelection());
  }
  refreshCleanup(rawStrokes){
@@ -268,6 +281,13 @@ export class ObjectEditor {
  }
  clearSelection(){if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;if(document.activeElement===this.captionField)this.captionField.blur();this.selected=null;this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;}
  point(e){const r=this.canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
+ beginTouchDrag(object,start,pointerId,target){
+  const r=this.canvas.getBoundingClientRect();
+  const resize=this.selected===object.id&&Math.abs(start.x-object.x-object.w)*r.width<23&&Math.abs(start.y-object.y-object.h)*r.height<23;
+  this.selected=object.id;
+  this.drag={pointerId,target,object,start,mode:resize?'resize':'move',doc:this.docId,page:this.pageId,preview:object};
+  this.positionSelection(object);
+ }
  pointerDown(e){
   if(this.drag||this.history.active||e.button!==0)return;e.preventDefault();
   const p=this.point(e);if(this.toggleTodoAt(p))return;if(this.editing){void this.commitText().then(()=>this.clickAt(p)).catch(this.report);return;}
@@ -295,11 +315,12 @@ export class ObjectEditor {
   const field=this.captionField,o=this.objects.find(x=>x.id===field.dataset.id),doc=this.getDoc();if(!o||!doc||!this.canEdit())return;const patch=this.withCaption(o,field.value);if(patch.caption===(o.caption||''))return;
   const page=o.pageId,updated=await this.library.updateObject(doc.id,o.id,patch);this.history.record(doc.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);
  }
- pickImage(){if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.removeAttribute('capture');this.file.click();}
- takePhoto(){
+ pickImage(y){this.imageTarget={doc:this.docId,page:this.pageId,y};if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.removeAttribute('capture');this.file.click();}
+ takePhoto(y){
+  this.imageTarget={doc:this.docId,page:this.pageId,y};
   if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
   if(globalThis.Capacitor?.isNativePlatform?.()&&['android','ios'].includes(globalThis.Capacitor.getPlatform?.())){this.file.setAttribute('capture','environment');this.file.click();return;}
-  openCamera({onPhoto:file=>this.insertImage(file),report:this.report});
+  openCamera({onPhoto:file=>this.insertImage(file,y),report:this.report});
  }
  /** Where to put something h tall so it lands in the middle of the screen. */
  viewSpot(h){const a=this.frame.closest('#pageArea')?.getBoundingClientRect(),r=this.canvas.getBoundingClientRect();return a&&r.height?clamp((a.top+a.height/2-r.top)/r.height-h/2,0,Math.max(0,1-h)):.05;}
@@ -308,9 +329,9 @@ export class ObjectEditor {
   const bands=[];for(const s of [...(this.rawInk||[])].map(s=>{let x=1,y=1,X=0,Y=0;for(const p of s.points){x=Math.min(x,p.x);y=Math.min(y,p.y);X=Math.max(X,p.x);Y=Math.max(Y,p.y);}return {x,y,X,Y};}).sort((a,b)=>a.y-b.y)){const last=bands.at(-1);if(last&&s.y<last.Y+.012){last.x=Math.min(last.x,s.x);last.X=Math.max(last.X,s.X);last.Y=Math.max(last.Y,s.Y);}else bands.push({...s});}
   return [...objects.filter(o=>!o.paperBackground),...bands.map(b=>({x:b.x,y:b.y,w:b.X-b.x,h:b.Y-b.y}))];
  }
- async insertTable(rows=3,columns=3){
+ async insertTable(rows=3,columns=3,y){
   if(!this.canEdit()||!this.getDoc()||!this.getPage())return;await this.commitText();
-  const object=createTextObject(writeCells(Array.from({length:rows},()=>Array(columns).fill(''))),{...this.newStyle(),w:.8,table:{widths:Array(columns).fill(1/columns)}}),h=this.measure(c=>textLayout(c,object,this.canvas.width,this.canvas.height).requiredHeight)+.004,taken=this.taken(),near=this.viewSpot(h);
+  const object=createTextObject(writeCells(Array.from({length:rows},()=>Array(columns).fill(''))),{...this.newStyle(),w:.8,table:{widths:Array(columns).fill(1/columns)}}),h=this.measure(c=>textLayout(c,object,this.canvas.width,this.canvas.height).requiredHeight)+.004,taken=this.taken(),near=y??this.viewSpot(h);
   this.openText({...object,...(findPlacement(taken,.8,h,{near})||{x:.06,y:clamp(near,.02,Math.max(.02,.97-h))}),w:.8,h});
  }
  /** Tick or untick a to-do box at this point of the page. */
@@ -323,12 +344,12 @@ export class ObjectEditor {
    void (async()=>{const page=this.pageId,updated=await this.library.updateObject(this.docId,o.id,{text:toggleTodo(o.text,row.para)});this.history.record(updated.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);})().catch(this.report);return true;
   }return false;
  }
- async insertImage(file){
+ async insertImage(file,y){
   if(!this.canEdit())throw Error('Workspace is read-only.');
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
   this.toast('Preparing image…');const image=await prepareImage(file),object=createImageObject(image,this.canvas.width/this.canvas.height);
   // Keep edits tied to the page selected when the import began.
-  const latest=await this.library.get(doc.id),{value,shrank}=placeObject(latest,page,object,this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
+  const latest=await this.library.get(doc.id),{value,shrank}=placeObject(latest,page,object,y??this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
   const updated=await this.library.addObject(doc.id,page.id,value,{bytes:image.bytes});
   const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;await this.onChange(updated);this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
  }
@@ -378,6 +399,14 @@ export class ObjectEditor {
   if(objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y))return;
   const x=clamp(p.x-.01,0,.9);this.openText({...createTextObject('',this.newStyle()),x,y:clamp(p.y-.012,.013,.96),w:Math.min(.55,1-x),h:.035});
  }
+ phoneText(p){
+  if(!this.canEdit()||this.editing)return;
+  // A full line by default. Leave existing material in place and use the closest empty line.
+  const w=.88,h=.055,near=clamp(p.y-.014,.055,.89),taken=this.taken();
+  const pos=findPlacement(taken,w,h,{near,gap:.012})||findPlacement(taken,.52,h,{near,gap:.012});
+  if(!pos){this.toast('No room for another line. Insert extra space or add a page.');return;}
+  this.openText({...createTextObject('',this.newStyle()),...pos});
+ }
  addText(text='',opts={}){
   if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
   const place=findPlacement(this.objects.filter(o=>!o.paperBackground),.55,.06)||{x:.06,y:.06};return this.openText({...createTextObject(text,{...this.newStyle(),...opts}),...place,w:.55,h:.06});
@@ -396,7 +425,17 @@ export class ObjectEditor {
   if(!object.table)lines.addEventListener('keydown',e=>{e.stopPropagation();if(this.markKey(e))return;if(e.key==='Escape'){e.preventDefault();void this.commitText();}else if(!e.isComposing)this.lineKey(e);});
   lines.addEventListener('pointerdown',e=>{const line=e.target.closest?.('[data-list=todo]');if(!line||e.clientX>line.getBoundingClientRect().left+parseFloat(getComputedStyle(line).paddingLeft)*.95)return;e.preventDefault();line.toggleAttribute('data-done');this.saveSoon();});
   lines.addEventListener('paste',e=>{const text=e.clipboardData?.getData('text/plain');if(text){e.preventDefault();document.execCommand('insertText',false,text);}});
-  if(!object.table){this.caret(lines.lastChild);if(!object.id)for(const mark of ['bold','underline'])if(this.marks[mark])this.toggleMark(mark);this.marks={bold:false,underline:false};this.showStyle();}
+  if(!object.table){
+   this.caret(lines.lastChild);
+   if(document.body.classList.contains('phone-paper')){
+    // Opening a desktop note to read it must not rewrite its height or split its pages.
+    if(object.id)edit.initial=JSON.stringify([edit.object,this.readText()]);
+    if(at&&object.id&&!box.classList.contains('text-expanded')){
+     const r=this.frame.getBoundingClientRect(),range=document.caretRangeFromPoint?.(r.left+at.x*r.width,r.top+at.y*r.height);
+     if(range&&lines.contains(range.startContainer)){const sel=getSelection();sel.removeAllRanges();sel.addRange(range);}
+    }
+   }
+   if(!object.id)for(const mark of ['bold','underline'])if(this.marks[mark])this.toggleMark(mark);this.marks={bold:false,underline:false};this.showStyle();}
  }
  /** Stored text shown with real bold and underline; line breaks become <br>. */
  fillStyled(node,text){
@@ -516,7 +555,8 @@ export class ObjectEditor {
  focusText(){const e=this.editing;(e?.object.table?e.cell:e?.lines)?.focus({preventScroll:true});}
  showStyle(){const o=this.editing?.object;this.onStyle({color:o?.color||this.textColor||'#000000',fontFamily:o?.fontFamily||this.textStyle.fontFamily,fontSize:o?.fontSize||this.textStyle.fontSize,editing:!!o,...this.markState()});}
  setTextColor(color){this.textColor=color;if(!this.editing)return false;this.editing.object.color=color;this.placeText();this.saveSoon();return true;}
- placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,size=o.fontSize*Math.min(w,h);Object.assign(e.box.style,{left:o.x*100+'%',top:o.y*100+'%',width:o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
+ placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,actual=o.fontSize*Math.min(w,h),expand=!o.table&&document.body.classList.contains('phone-paper')&&actual<14,size=expand?16:actual;
+  e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
  readText(){
   const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td)))).slice(0,16000);
   const out=[],nodes=[...lines.children];for(const [i,line] of this.numbered().entries()){const parts=this.readStyled(nodes[i],{plain:false}).split('\n');for(const part of parts){const text=line.level?plainInlineText(stripInline(part)):part;out.push(text.trim()?formatLine({...line,text}):'');}}
@@ -538,6 +578,7 @@ export class ObjectEditor {
   e.closing=(async()=>{
    let updated=null;const text=this.readText(),o=e.object,empty=e.removed||!o.table&&!text.trim();
    try{
+    if(e.initial&&!e.removed&&!e.saving&&e.initial===JSON.stringify([o,text])){queueMicrotask(()=>this.onClosed());return;}
     await this.saveText();updated=e.updated||null;
     if(empty){if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
     else{

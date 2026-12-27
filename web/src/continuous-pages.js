@@ -65,7 +65,8 @@ export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,
  if(!alive())return false;
  const raw=await readInk(doc,page);if(!alive())return false;
  const projection=projectPageCleanup((doc.objects||[]).filter(o=>o.pageId===page.id),raw);
- await drawObjects(ctx,doc,page.id,canvas.width,canvas.height,readAsset,{projection});if(!alive())return false;
+ const phoneWidth=size&&!raw.length&&canvas.closest?.('.phone-paper.no-pen .continuous-preview')?size.w:0;
+ await drawObjects(ctx,doc,page.id,canvas.width,canvas.height,readAsset,{projection,phoneWidth});if(!alive())return false;
  renderInk(ctx,projection.visible,canvas.width,canvas.height);return true;}finally{if(pdfPage&&releasePage(page.id))try{pdfPage.cleanup();}catch{}}
 }
 

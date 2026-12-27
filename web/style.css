@@ -361,3 +361,68 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
 .android-notes .recording-indicator button{min-height:40px;padding:4px 9px}
 /* Keep the bottom recorder outside the scrollable paper, including in continuous mode. */
 .android-notes.recording-visible #pageArea{margin-bottom:72px}
+
+/* Android handsets. A single, quiet row until a tool is in use. */
+#phoneAdd,#phoneDone,.phone-label,#phoneRead,.phone-format{display:none}
+.phone-paper .bar.tabbed{background:#fffdf8;color:#242333;border:0;box-shadow:0 1px 0 #28223612;padding:2px 6px;gap:0;--ink:#242333;--accent:#514399;--muted:#666273;--panel:#fffdf8;--border:#dfd9d2}
+.phone-paper .bar.tabbed :is(.bar-tabs,.history){align-items:center;gap:0;padding:0;border:0}
+.phone-paper .bar.tabbed :is(.bar-tabs,.history)>button,.phone-paper .bar.tabbed #libraryToggle{width:clamp(37px,11.5vw,48px);min-width:0;min-height:44px;padding:0;background:none;border:0;box-shadow:none;color:var(--ink)}
+.phone-paper .bar .regular-label,.phone-paper .bar.tabbed :is(#zoomIn,#zoomOut,.group[data-tab=insert]:not(.style-row),.text-size){display:none}
+.phone-paper .phone-label,.phone-paper #phoneAdd,.phone-paper .phone-typing #phoneDone,.phone-paper .bar.tabbed[data-active=page] #phoneRead{display:inline-flex;align-items:center;justify-content:center}
+.phone-paper .bar.tabbed .phone-label{font-size:18px;letter-spacing:-.8px;font-weight:550}
+.phone-paper .bar.tabbed .ui-icon{width:21px;height:21px}
+.phone-paper .bar.tabbed #phoneAdd .ui-icon{width:25px;height:25px}
+.phone-paper .bar.tabbed :is(#phoneAdd,#phoneDone),.phone-paper .bar.tabbed:not(.tools-folded) [data-show][aria-pressed=true]{color:var(--accent)}
+.phone-paper .bar.tabbed.phone-typing :is(#undo,#redo){display:none}
+.phone-paper .bar.tabbed .style-row{flex:1 0 100%;min-width:0;width:100%;max-width:100%;flex-wrap:nowrap;gap:0;border:0}
+.phone-paper .bar.tabbed .phone-format{display:flex;align-items:center;gap:1px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x}
+.phone-paper .bar.tabbed .phone-format button{flex:none;min-width:41px;min-height:42px;padding:4px;background:none;border:0;box-shadow:none;border-radius:0;font-size:15px}
+.phone-paper .bar.tabbed .phone-format button[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.phone-paper .bar.tabbed #textSize{width:35px;padding:0;text-align:center;background:none;border:0;font-size:15px}
+.phone-paper .bar.tabbed #textFont{width:98px;text-align:left}
+.phone-paper .bar.tabbed #addMeeting{color:var(--accent);border:0;background:none;font-size:13px;white-space:nowrap}
+.phone-paper .bar.tabbed.phone-typing #addMeeting{display:none}
+.phone-paper .bar.tabbed #phoneRead{gap:5px}
+.phone-paper #pageArea{overflow-x:hidden;scrollbar-gutter:auto;overscroll-behavior-x:none;background:#fffdf8}
+.phone-paper #pageArea :is(.continuous-preview,#inkCanvas){touch-action:none}
+.phone-paper .text-box:not(.has-table){border:0;caret-color:#514399}
+.phone-paper .text-box.text-expanded{background:#fffdf8;box-shadow:0 0 0 4px #fffdf8}
+.phone-paper .text-box:not(.has-table) .grip{left:0;right:auto;top:-20px;width:45px;height:21px;background:none;display:grid;place-items:center}
+.phone-paper .text-box:not(.has-table) .grip::after{content:"";height:3px;width:30px;background:#7566af;border-radius:3px}
+.phone-paper .text-box:not(.has-table) .remove{top:-24px;right:-10px;color:#655b89;font-size:20px;height:28px;width:32px}
+.phone-paper .text-box:not(.has-table) .side{border-right:2px solid #7969bc60}
+.phone-paper .text-lines{overflow-wrap:anywhere}
+.phone-paper .text-lines:focus{outline:0}
+.phone-paper .object-selection{border:1.5px dashed #7464ae}
+.phone-paper .insert-point{position:absolute;pointer-events:none;height:2px;left:5%;right:5%;background:#6554ab;z-index:6}
+.phone-paper .insert-point:before{content:"";position:absolute;left:0;top:-3px;height:8px;width:8px;border-radius:50%;background:inherit}
+dialog.phone-insert,dialog.phone-reader{color:#242333;background:#fffdf8;border:0;width:100%;max-width:100%;padding:0 22px calc(20px + env(safe-area-inset-bottom));margin:auto 0 0;border-radius:22px 22px 0 0;max-height:88dvh;box-shadow:none}
+dialog.phone-insert::backdrop{background:#1d192838}
+.phone-insert .insert-head,.phone-reader .reader-head{display:flex;align-items:center;justify-content:space-between;height:58px;font-size:18px;letter-spacing:-.4px}
+.phone-insert button,.phone-reader button{min-height:44px;min-width:40px;padding:0;border:0;border-radius:0;color:#242333;background:none;box-shadow:none}
+.phone-insert .insert-options{display:grid;grid-template-columns:1fr 1fr;gap:0 15px}
+.phone-insert .insert-options button{justify-content:start;gap:12px;font-size:16px;font-weight:500;min-height:55px}
+.phone-insert .insert-options svg{color:#584897;width:23px;height:23px}
+dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-height:100dvh;border-radius:0;overflow-y:auto;font-size:18px;line-height:1.55;overflow-wrap:anywhere}
+.phone-reader .reader-head{position:sticky;top:0;background:#fffdf8;font-size:14px;color:#63578c;font-weight:600}
+.phone-reader h1{margin:10px 0 24px;font-size:30px;line-height:1.15;letter-spacing:-1px}
+.phone-reader article{margin:0 0 17px}
+.phone-reader :is(p,h2,h3,h4){margin:0;white-space:pre-wrap}
+.phone-reader article[role=button]:active{color:#514399}
+@media(max-width:600px){
+ .android-notes #library:not(.in-accounts){padding-inline:17px}
+ .android-notes #library .create button{background:none;color:var(--accent);border:0;justify-content:flex-start;padding:0;box-shadow:none}
+ .android-notes #library .create button:last-child{justify-content:flex-end}
+ .android-notes #library .search{border-radius:0;background:transparent;border-bottom:1px solid var(--border);padding-inline:0}
+ .android-notes #documents .document{padding-left:0}
+ .android-notes .document-row .doc-icon{background:none;flex-basis:28px}
+ .android-notes #library .document-row{border:0}
+ .android-notes #documents .document-row .document[aria-current=true]{background:none;border-color:transparent;color:var(--accent)}
+}
+.phone-paper .bar.tabbed[data-active=page] .papers{flex:1 0 100%;justify-content:space-evenly}
+.phone-paper .bar.tabbed[data-active=page] [data-tab=page]:not(.papers){justify-content:center;flex-grow:1}
+.phone-paper .bar.tabbed[data-active=page] .group:has(#zoomIn){display:none}
+.phone-paper .bar.tabbed .phone-format{mask-image:linear-gradient(to left,transparent,#000 14px)}
+.phone-paper .bar.tabbed .phone-format:after{content:"";width:14px;flex:none}
+.phone-paper #removePage{display:none}
+.phone-paper .bar.tabbed .phone-format :is(#textSmaller,#textLarger){min-width:38px}

@@ -465,6 +465,23 @@ export class Library {
   });
  }
  async addObject(id,pageId,object,{bytes}={}){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed||!doc.pages.some(p=>p.id===pageId))throw Error('Page not found');const value=cleanObject({...object,id:uuid(),pageId});let asset;if(value.kind==='image'||value.kind==='audio'){if(!bytes)throw Error('Media bytes required');bytes=validateAsset(asBytes(bytes),value);if(await sha256(bytes)!==value.assetHash)throw Error('Media hash mismatch');asset={hash:value.assetHash,bytes};}return this._write('object-add',id,{object:value},null,asset);}
+ // Make a gap with ordinary, syncable object patches in one local transaction.
+ async shiftPageItems(id,pageId,items,dy,lockTokens){
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
+   if(!doc||doc.deleted||doc.trashed||doc.type!=='notebook'||!doc.pages.some(p=>p.id===pageId))throw Error('Page unavailable');
+   if(JSON.stringify(doc.lockTokens||[])!==JSON.stringify(lockTokens))throw Error('Notebook lock changed. Unlock and reopen.');
+   const prior=await req(events.index('doc').getAll(id));let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
+   const changes=items.map(item=>{
+    const o=doc.objects.find(v=>v.id===item.id&&v.pageId===pageId);
+    if(!o||o.paperBackground||o.cleanup||JSON.stringify(item)!==JSON.stringify(o))throw Error('This page changed. Try again.');
+    const patch=cleanObjectPatch({x:o.x,y:o.y+dy,w:o.w,h:o.h});cleanObject({...o,...patch});
+    return {id:uuid(),docId:id,kind:'object-patch',payload:{id:o.id,patch},clock:clock++};
+   });
+   for(const event of changes){await req(events.add(event));prior.push(event);}
+   await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return updated;
+  });
+ }
  async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted||doc.trashed||object.paperBackground)throw Error('Object not found or locked as paper');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
  async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed||!doc.objects?.some(o=>o.id===objectId&&!o.paperBackground))return doc;return this._write('object-remove',id,{id:objectId});}
  async asset(id,hash){const row=await this._run(['bytes'],'readonly',t=>req(t.objectStore('bytes').get('asset:'+id+':'+hash)));return row?.bytes?asBytes(row.bytes):null;}

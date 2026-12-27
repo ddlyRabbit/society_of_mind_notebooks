@@ -1,3 +1,4 @@
+import {installPhoneEditor} from './phone-editor.js';
 import {localAI,mountLocalAIPanel,sizeText} from './local-ai.js';
 import {readReusablePreset} from './preset-authority.js';
 import {NotebookLock} from './notebook-lock.js';
@@ -80,7 +81,9 @@ const titleBlock=$('titleBlock'),docName=$('docName');
 
 const native=window.Capacitor?.Plugins?.WorkspaceNative;
 const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||/Android/i.test(navigator.userAgent));
-let drawAvailable=!android;
+const phoneSize=matchMedia('(max-width:600px), (max-height:500px) and (max-width:960px)');
+const phonePaper=()=>android&&phoneSize.matches&&current?.type==='notebook'&&continuous.enabled&&!writingMode;
+let phoneEditor=null,drawAvailable=!android;
 if(android)document.body.classList.add('android-notes','no-pen');
 const releasePolicy=createReleasePolicyGate({publicKey:embedded?null:releasePolicyPublicKey,identify:async()=>{
  if(!window.Capacitor?.isNativePlatform?.())return {app:'notebooks',platform:'web',channel:'web',build:notebooksWebBuild};
@@ -142,7 +145,7 @@ async function membershipForeground(){
 
 const library=new Library();await library.open();const ink=await InkStore.open();const sync=new SyncEngine(library,ink,{cloudAdapter:cloud,admitSync:()=>!updateRequired()&&releasePolicy.canStart()});const courses=new CourseNotebooks({library,ink,cloudAdapter:cloud,sync});const privatePdfs=new CoursePdfs({library,cloudAdapter:cloud,sync});sync.onDiscovery=async()=>{await reconcileDriveView();await refreshLibrary();};
 let selectedInk=[],inkMove=null,pencilAdapter=null,pencilReady=false,pendingOpen=null,readyGeometry=null,resizePending=false,resizeEpoch=0,inputFinishing=0,syncViewPending=false,syncViewRefreshing=false,syncViewEpoch=0,renderedRawInk=null;const syncAssetRefreshKeys=new Set();
-function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
+function setPageReady(ready,message='Loading page…',rendering=!ready){pencilReady=ready;phoneEditor?.layout();const frame=$('pageFrame'),area=$('pageArea'),loading=$('pageLoading');frame.dataset.pageReady=String(ready);area.setAttribute('aria-busy',String(rendering));$('inkCanvas').setAttribute('aria-disabled',String(!ready));loading.textContent=message;loading.hidden=ready;if(ready)updateReadOnly();if(!$('writingWindow').hidden)updateWritingLineControls(ready);pencilAdapter?.refresh();}
 let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
 let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool=android?'objects':'pen',drawing=null,busy=false,zoom=1,toastTimeout,fitSize={w:0,h:0};
 const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['cornell','Cornell notes'],['isometric','Isometric'],['music','Music staff']];
@@ -333,10 +336,10 @@ function notifySectionStroke(d,stroke){
  const session=current&&sectionPanels.get(sectionForPage(current,d.page)?.id);if(!session||session.controller.signal.aborted||inkDocumentId(current)!==d.doc)return;
  const value={docId:current.id,sectionId:session.sectionId,pageId:d.page,strokeId:stroke.id,atMs:Date.now()};for(const f of session.inkListeners)try{Promise.resolve(f(value)).catch(report);}catch(e){report(e);}
 }
-async function addMeeting(){
+async function addMeeting(position=null){
  // Finish what is being typed first; an open text box used to block this.
  await objectEditor.commitText();for(let i=0;i<20&&viewRefreshBlocked();i++)await new Promise(r=>setTimeout(r,50));
- if(!currentPage()||!canEditWorkspace()||viewRefreshBlocked())return;const target=current,area=$('pageArea'),openId=currentPage().id,middle=area.getBoundingClientRect().top+area.clientHeight/2-continuous.root.getBoundingClientRect().top,spot=continuous.spotAt(middle);
+ if(!currentPage()||!canEditWorkspace()||viewRefreshBlocked())return;const target=current,area=$('pageArea'),openId=currentPage().id,middle=area.getBoundingClientRect().top+area.clientHeight/2-continuous.root.getBoundingClientRect().top,spot=position?.pageId?position:continuous.spotAt(middle);
  const last=current.pages.at(-1).id,section=sectionForPage(target,last),auth=await sectionAuthority(target.id,section.id,{write:true});
  const title='Meeting · '+new Date().toLocaleString([],{weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit'}),before=new Set(current.pages.map(p=>p.id));
  let updated=await library.createSection(target.id,{title,type:'meeting',afterPageId:last,replacePlaceholder:false},auth);if(current?.id!==target.id)return;
@@ -380,7 +383,7 @@ function syncViewImpact(result){
  return {refresh:asset||changes.documents.includes(id)||changes.inkPages.some(matches),asset};
 }
 const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>replayDeferredView(),onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
-const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout()});
+const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!phoneEditor?.blocking()&&!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout()});
 let findBar=null;
 findBar=mountFindBar({bar:$('findBar'),area:$('pageArea'),continuous,getDoc:()=>current,getPdf:()=>pdf,readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),inkIds:doc=>ink.pageIds(inkDocumentId(doc)),panels:()=>[...sectionPanels.values()].map(p=>p.root),report});
 $('findText').onclick=()=>findBar.open?findBar.close():findBar.start();
@@ -646,7 +649,7 @@ $('closeLibrary').onclick=closeDrawer;
 wideEnough.addEventListener('change',showDrawer);window.addEventListener('resize',showDrawer);showDrawer();
 $('libraryToggle').onclick=()=>{if(!wideEnough.matches){drawer.over=!drawer.over;showDrawer();return;}slideDrawer(()=>{drawer.open=!drawer.open;saveDrawer();});};
 $('main').addEventListener('pointerdown',e=>{if(!e.target.closest('#libraryToggle'))closeDrawer();},true);$('back').onclick=()=>{drawer.over=true;drawer.open=true;showDrawer();};
-async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
+async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initial=false}={}){phoneEditor?.close();notebookLock.cancelPending();const previous=current,previousGrant=editorWriteSession,wasReady=pencilReady,authority={id,controller:new AbortController()};pendingOpen?.controller?.abort();pendingOpen=authority;continuous.clear();exitWritingWindow(false);let openDelay,openingProgress;pencilAdapter?.cancel();setPageReady(false);const version=++renderVersion;try{if(!embedded){if(membership.requiresVerification())await refreshMembershipIdentity();else void refreshMembershipIdentity();const grant=await membership.beginWriteSession();if(version!==renderVersion)return;editorWriteSession=grant;}const d=await library.get(id);if(version!==renderVersion)return;if(!d||d.deleted||d.trashed)throw Error('Document no longer exists.');let pdfContext=null,pdfAsset=null,pdfAlias=null;
  if(isCoursePdf(d)){
   const available=await privatePdfs.list();
   const course=privatePdf?available.find(c=>c.courseHash===privatePdf.course.courseHash):available.find(c=>c.assets.some(a=>a.docId===d.id));
@@ -674,13 +677,15 @@ if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(i
  }
  return Boolean(pencilReady&&pendingOpen===authority&&current?.id===id);}catch(error){if(pendingOpen===authority){if(authority.controller.signal.aborted){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'PDF opening cancelled. Open it again when ready.',false);return false;}if(version===renderVersion){if(current===previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}else setPageReady(false,'Unable to load this page. Open it again to retry.',false);}}throw error;}finally{clearTimeout(openDelay);closePdfProgress(authority.controller);if(pendingOpen===authority){pendingOpen=null;replayDeferredView();}}}
 function updateHead(){if(!current)return;
+ if(phonePaper()){zoom=1;$('pageArea').scrollLeft=0;}
+ phoneEditor?.layout();
  const context=currentPage()?.context;
  $('courseContext').hidden=!context&&!currentPrivatePdf;$('courseContext').replaceChildren();
  if(currentPrivatePdf){$('courseContext').append(el('strong',currentPrivatePdf.courseTitle+' · Private course PDF'));const url='https://learn.societyofmind.co/c++/?course=drive-'+currentPrivatePdf.courseHash.slice(0,32)+'#/books';$('courseContext').append(el('a','Course materials ↗',{href:url,target:'_blank',rel:'noopener noreferrer'}));}
  if(context){const title=el('strong',context.dayTitle+(context.topicTitle?' · '+context.topicTitle:''));$('courseContext').append(title);
  if(context.sourceUrl){const link=el('a','Course source ↗',{href:context.sourceUrl,target:'_blank',rel:'noopener noreferrer'});$('courseContext').append(link);}
  if(context.conceptIds?.length)$('courseContext').append(el('span','Concepts: '+context.conceptIds.join(' · '),{class:'muted small'}));}
-$('rename').disabled=Boolean(currentPrivatePdf)||!canEditWorkspace();if(document.activeElement!==docName)docName.value=currentPrivatePdf?.title||current.title;docName.disabled=Boolean(currentPrivatePdf)||!canEditWorkspace();showPaper();$('addMeeting').hidden=$('lineSpacing').hidden=current.type!=='notebook';$('pages').hidden=current.type==='notebook';{const own=sectionForPage(current,currentPage()?.id);$('removePage').hidden=current.type!=='notebook'||Boolean(current.course)||!canEditWorkspace()||current.pages.length<2||own?.type!=='handwritten'&&own?.pageIds.length<2;}$('docSub').textContent=(current.type==='pdf'?'PDF · original unchanged':'Notebook')+(current.provider?' · '+providerName(current.provider):'')+(canEditWorkspace()?'':' · Read-only');$('addPage').hidden=current.type==='pdf';$('paperStyle').hidden=current.type==='pdf';$('capturePdf').hidden=current.type!=='pdf';$('findPdf').hidden=current.type!=='pdf';$('pageLabel').textContent=current.pages.length?(pageIndex+1)+' / '+current.pages.length:'No pages';$('prev').disabled=pageIndex===0;$('next').disabled=pageIndex>=current.pages.length-1;renderSectionControls();renderLibrary();}
+$('rename').disabled=Boolean(currentPrivatePdf)||!canEditWorkspace();if(document.activeElement!==docName)docName.value=currentPrivatePdf?.title||current.title;docName.disabled=Boolean(currentPrivatePdf)||!canEditWorkspace();showPaper();$('addMeeting').hidden=$('lineSpacing').hidden=current.type!=='notebook';$('pages').hidden=current.type==='notebook'&&!phonePaper();{const own=sectionForPage(current,currentPage()?.id);$('removePage').hidden=current.type!=='notebook'||Boolean(current.course)||!canEditWorkspace()||current.pages.length<2||own?.type!=='handwritten'&&own?.pageIds.length<2;}$('docSub').textContent=(current.type==='pdf'?'PDF · original unchanged':'Notebook')+(current.provider?' · '+providerName(current.provider):'')+(canEditWorkspace()?'':' · Read-only');$('addPage').hidden=current.type==='pdf';$('paperStyle').hidden=current.type==='pdf';$('capturePdf').hidden=current.type!=='pdf';$('findPdf').hidden=current.type!=='pdf';$('pageLabel').textContent=current.pages.length?(pageIndex+1)+' / '+current.pages.length:'No pages';$('prev').disabled=pageIndex===0;$('next').disabled=pageIndex>=current.pages.length-1;renderSectionControls();renderLibrary();}
 function pageDimensions(w,h){if(continuous.enabled)return continuous.fit(w,h,zoom);const area=$('pageArea'),aw=Math.max(100,area.clientWidth-30),ah=Math.max(100,area.clientHeight-30);
  if(writingMode){
   // Keep width-fit magnification, but tall viewports and landscape paper also
@@ -853,7 +858,12 @@ $('customColor').onclick=()=>{const c=$('customColor').style.getPropertyValue('-
 const TEXT_KEY='som-text-style-2',SIZES=[6,7,8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72],pageUnit=()=>{const p=currentPage(),g=p?pageGeometry(p):null;return g?Math.min(g.width,g.height):595;};
 try{const v=JSON.parse(localStorage.getItem(TEXT_KEY));if(isFont(v?.fontFamily)&&v.fontSize>=.008&&v.fontSize<=.2)Object.assign(objectEditor.textStyle,{fontFamily:v.fontFamily,fontSize:v.fontSize});}catch{}
 void ensureFonts([DEFAULT_FONT,objectEditor.textStyle.fontFamily]);
-function showTextStyle({fontFamily,fontSize,color,editing,bold,underline}){const face=FONTS[fontFamily]||FONTS[DEFAULT_FONT];$('textFont').textContent=face.label;$('textFont').style.fontFamily=face.css;$('textFont').dataset.font=fontFamily;$('textBold').setAttribute('aria-pressed',String(!!bold));$('textUnderline').setAttribute('aria-pressed',String(!!underline));$('textColor').style.setProperty('--text-color',color);if(document.activeElement!==$('textSize'))$('textSize').value=String(Math.round(fontSize*pageUnit()));if(editing||tool==='objects')showColor(color);}
+function showTextStyle({fontFamily,fontSize,color,editing,bold,underline}){const face=FONTS[fontFamily]||FONTS[DEFAULT_FONT];$('textFont').textContent=face.label;$('textFont').style.fontFamily=face.css;$('textFont').dataset.font=fontFamily;$('textBold').setAttribute('aria-pressed',String(!!bold));$('textUnderline').setAttribute('aria-pressed',String(!!underline));$('textColor').style.setProperty('--text-color',color);if(document.activeElement!==$('textSize'))$('textSize').value=String(Math.round(fontSize*pageUnit()));if(editing||tool==='objects')showColor(color);
+ if(phoneEditor&&phonePaper()&&bar.classList.contains('phone-typing')!==editing){
+  bar.classList.toggle('phone-typing',editing);bar.classList.toggle('tools-folded',!editing);
+  if(editing){showTab('insert');bar.querySelector('.phone-format').scrollLeft=0;}
+ }
+}
 function setTextStyle(patch){objectEditor.setTextStyle(patch);try{localStorage.setItem(TEXT_KEY,JSON.stringify(objectEditor.textStyle));}catch{}if(tool!=='objects')selectTool('objects');}
 const setSize=pt=>setTextStyle({fontSize:Math.max(.008,Math.min(.2,pt/pageUnit()))}),stepSize=by=>{const now=Math.round((objectEditor.editing?.object.fontSize||objectEditor.textStyle.fontSize)*pageUnit());setSize(by>0?SIZES.find(n=>n>now)||now:[...SIZES].reverse().find(n=>n<now)||now);};
 for(const b of document.querySelectorAll('#textSmaller,#textLarger,#textColor,#textFont,#textBold,#textUnderline'))b.addEventListener('pointerdown',e=>e.preventDefault());
@@ -886,6 +896,12 @@ if(android){
  const probe=()=>{if(!drawAvailable&&native?.stylusSupport)void native.stylusSupport().then(r=>{if(r.supported)revealPen();}).catch(()=>{});};
  probe();window.addEventListener('focus',probe);
  $('addMeeting').addEventListener('click',()=>bar.classList.add('tools-folded'));
+ phoneEditor=installPhoneEditor({enabled:phonePaper,doc:()=>current,page:currentPage,area:$('pageArea'),bar,editor:objectEditor,pages:continuous,icon,
+  prepare:()=>{if(tool!=='objects')selectTool('objects');showTab('insert');bar.classList.add('tools-folded');},
+  insertSpace:makeRoom,meeting:addMeeting,ready:()=>pencilReady&&!busy&&!pendingOpen&&!drawing&&!objectEditor.drag&&activePointer===null,report,canEdit:canEditWorkspace,afterGesture:replayDeferredView});
+ phoneSize.addEventListener('change',()=>phoneEditor.layout());
+ if(phoneSize.matches&&objectEditor.textStyle.fontSize===.0165)objectEditor.textStyle.fontSize=16/Math.max(320,Math.min(innerWidth,innerHeight));
+
 }
 new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
@@ -1188,6 +1204,26 @@ for(const b of document.querySelectorAll('[data-paper]'))b.onclick=safe(async()=
  await objectEditor.commitText();const id=currentPage().id;current=await library.setPageTemplate(current.id,id,style);await showPage();scheduleSync();
 });
 /** Add a page after the last one, or after the open one, with the last paper used. */
+async function makeRoom(hit){
+ const doc=current,id=hit.id;
+ if(!canEditWorkspace()||currentPage()?.id!==id)return;
+ const items=objectEditor.objects.filter(o=>!o.paperBackground&&o.y>=hit.y-.005);
+ // The page edge, handwriting and meeting anchors stay fixed. Never split an item.
+ const limit=Math.min(1,...[...continuous.insets.values()].filter(v=>v.pageId===id&&v.y>hit.y).map(v=>v.y));
+ const moving=items.filter(o=>o.y<limit),bottom=Math.max(hit.y,...moving.map(o=>o.y+o.h));
+ const delta=Math.min(.16,limit-bottom-.015);
+ const blocked=moving.some(o=>o.cleanup)||objectEditor.rawInk?.some(s=>{
+  let low=1,high=0;for(const p of s.points){low=Math.min(low,p.y);high=Math.max(high,p.y);}
+  return high+s.width>=hit.y&&low-s.width<=bottom+delta;
+ });
+ if(!moving.length||delta<.055||blocked||moving.length>100){
+  const more=async()=>{close();if(current?.id===doc.id&&canEditWorkspace()){const next=await appendPage(id);if(next)await jumpToPageId(next);}};
+  modal('Extra space',el('p',!moving.length?'There’s already room here. Add a blank page after this one?':'There isn’t room to move everything down safely. Add a blank page after this one?'),actions(button('Cancel',close),button('Add page',more,'primary')));return;
+ }
+ const changed=await library.shiftPageItems(doc.id,id,moving,delta,doc.lockTokens||[]);
+ await editOrder.together(async()=>{for(const o of moving)objectEditor.history.record(doc.id,id,o,changed.objects.find(v=>v.id===o.id));});
+ await objectEditor.onChange(changed);
+}
 async function appendPage(afterId=current?.pages.at(-1)?.id){
  const doc=current,openId=currentPage()?.id,before=new Set(doc.pages.map(p=>p.id)),context=doc.pages.find(p=>p.id===afterId)?.context,updated=doc.course?await courses.addPage(doc.id,context,afterId,lastPaper(),{paper:newPaper()}):await library.addPage(doc.id,lastPaper(),afterId,{paper:newPaper()});
  if(current?.id!==doc.id)return null;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===openId));continuous.prepare(current,pageIndex,pdf,zoom);scheduleSync();return current.pages.find(p=>!before.has(p.id))?.id||null;
@@ -1528,7 +1564,7 @@ $('languageOpen').onclick=languageDialog;showLanguage();
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
 const mobileTour=()=>{
  const steps=TOUR.filter(step=>drawAvailable||step.tab!=='draw').map(step=>{
-  if(step.title==='Type and insert')return {...step,title:'Type a note',text:'Tap the page to type. Drag with a finger to scroll. Tap Text to see formatting and meeting tools.',targets:['[data-show=insert]']};
+  if(step.title==='Type and insert')return {...step,title:'Type a note',text:'Tap to type, swipe to scroll. Hold an item to move it or hold blank paper to insert. Tap Aa to format.',targets:['[data-show=insert]']};
   if(step.title==='Your library')return {...step,text:'Choose a folder from All notes in portrait. Use the menu beside a notebook to move it. Import brings in PDFs, scans and links.',targets:['.columns']};
   if(step.title==='Keep it safe')return {...step,text:'Open Accounts to connect Google Drive, manage local AI or export your notebooks.',targets:['#accountsMenu']};
   return step;
@@ -1627,7 +1663,7 @@ function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
 /** Nothing changed here; see whether another device has something new. */
 const lookForChanges=()=>syncSchedule.ask({now:true,quiet:true});
 window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)lookForChanges();},60000);
-async function clearCourseView(){findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
+async function clearCourseView(){phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();
 async function openCourseContext(context,readOnly=false){

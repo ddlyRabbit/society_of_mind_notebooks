@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,cleanTable,changeColumns,outlineNumbers,copyCells,pasteCells} from '../web/src/text-blocks.js';
-import {textLayout,splitOverflow,createTextObject,headingsOf} from '../web/src/objects.js';import {cleanObject,cleanObjectPatch} from '../web/src/object-model.js';import {isEditableText} from '../web/src/pdf-export-core.js';
+import {textLayout,phoneTextLayout,splitOverflow,createTextObject,headingsOf} from '../web/src/objects.js';import {cleanObject,cleanObjectPatch} from '../web/src/object-model.js';import {isEditableText} from '../web/src/pdf-export-core.js';
 const ctx={measureText:t=>({width:t.length*10})};
 test('every kind of line survives a round trip, and ordinary text is left alone',()=>{
  for(const line of ['- milk','  - nested','1. one','      12. deep','- [ ] call','- [x] done','# Head','## Sub','### Small','plain','-dash','1.5 litres','a - b',''])assert.equal(formatLine(parseLine(line)),line);
@@ -34,3 +34,12 @@ test('styled words wrap like plain ones and keep their style on every row',()=>{
 test('fourteen fonts, Calibri first, and every shipped file is present with its licence',()=>{assert.equal(Object.keys(FONTS).length,14);assert.equal(DEFAULT_FONT,'calibri');assert.equal(createTextObject('a').fontFamily,'calibri');assert.equal(isFont('comic'),false);assert.equal(isFont('__proto__'),false);
  for(const f of Object.values(FONTS))for(const [file] of f.files||[]){assert.ok(fs.statSync(new URL('../web/fonts/'+file,import.meta.url)).size>50000,file);}assert.equal(fs.readdirSync(new URL('../web/fonts/',import.meta.url)).filter(n=>/OFL|LICENSE/.test(n)).length,11);});
 test('a new item lands nearest the middle of the screen, clear of what is there',()=>{assert.equal(findPlacement([],.5,.1,{near:.45}).y,.45);const y=findPlacement([{x:0,y:.4,w:1,h:.2}],.5,.1,{near:.45}).y;assert.ok(y+.1<=.4||y>=.6);assert.ok(Math.abs(y-.45)<.25);assert.equal(findPlacement([{x:0,y:0,w:1,h:1}],.5,.1,{near:.4}),null);});
+
+test('phone text grows only inside the original rectangle and never moves checkboxes',()=>{
+ const note=Object.freeze(createTextObject('Earlier notes',{w:.85,h:.25,fontSize:.016}));
+ const layout=o=>phoneTextLayout(ctx,o,780,1103,390);
+ assert.equal(layout(note).size,32);
+ assert.equal(layout({...note,h:.03}).size,780*.016);
+ assert.equal(layout({...note,text:'- [ ] Recheck'}).size,780*.016);
+ assert.equal(textLayout(ctx,note,780,1103).size,780*.016);
+});

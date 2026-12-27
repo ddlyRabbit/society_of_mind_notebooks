@@ -50,6 +50,66 @@ with sync_playwright() as p:
  assert page.locator('#docName').bounding_box()['y']>=page.locator('.bar').bounding_box()['height']
  assert page.locator('[data-show=draw]').is_hidden()
  cdp=ctx.new_cdp_session(page)
+ # A fixed-width phone note stays aligned through pinch, scroll and editing.
+ def canvas_point(y):
+  r=page.locator('#inkCanvas').bounding_box()
+  return r['y']+r['height']*y
+ def hold(y,dy=0):
+  send('touchStart',[(1,103,y)])
+  page.wait_for_timeout(580)
+  if dy:send('touchMove',[(1,103,y+dy)])
+  send('touchEnd',[])
+ def rows():
+  return page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();
+   return (await l.list())[0].objects.map(o=>({text:o.text,y:o.y,w:o.w,kind:o.kind}))}""")
+ def width_fits():
+  assert page.evaluate("Math.abs(document.querySelector('#pageFrame').offsetWidth-document.querySelector('#pageArea').clientWidth)<=1 && !document.querySelector('#pageArea').scrollLeft")
+ y=canvas_point(.25)
+ send('touchStart',[(1,140,y),(2,230,y)])
+ send('touchMove',[(1,80,y),(2,290,y)])
+ send('touchEnd',[])
+ page.wait_for_timeout(400)
+ width_fits()
+ assert not page.locator('.text-box').count()
+ page.touchscreen.tap(153,y)
+ lines=page.locator('.text-lines')
+ lines.wait_for()
+ assert lines.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)>=15")
+ page.keyboard.insert_text('Field notes')
+ page.keyboard.press('Control+a')
+ page.tap('#textBold')
+ page.tap('#phoneDone')
+ page.locator('.text-box').wait_for(state='detached')
+ page_ready(page)
+ assert rows()[0]['w']>.8 and '**Field notes**' in rows()[0]['text'],rows()
+ original=rows()[0]['y']
+ hold(canvas_point(original)+10,55)
+ page.wait_for_timeout(520)
+ moved=rows()[0]['y']
+ assert moved>original+.06,(original,moved)
+ hold(canvas_point(.12))
+ page.get_by_role('button',name='Extra space',exact=True).tap()
+ page.wait_for_timeout(600)
+ assert rows()[0]['y']>moved+.08,rows()
+ page.tap('#undo')
+ page.wait_for_timeout(600)
+ assert abs(rows()[0]['y']-moved)<.001
+ page.tap('[data-show=page]')
+ page.tap('#phoneRead')
+ page.locator('.phone-reader article',has_text='Field notes').tap()
+ lines.wait_for()
+ page.tap('#phoneDone')
+ page.locator('.text-box').wait_for(state='detached')
+ page_ready(page)
+ page.tap('#phoneAdd')
+ with page.expect_file_chooser() as picker:page.get_by_role('button',name='Image',exact=True).tap()
+ picker.value.set_files({'name':'test.png','mimeType':'image/png','buffer':page.screenshot(clip={'x':10,'y':20,'width':120,'height':40})})
+ page.locator('.object-selection').wait_for()
+ assert any(x['kind']=='image' for x in rows())
+ page.reload();page_ready(page);page.wait_for_timeout(600)
+ assert len(rows())==2
+ width_fits()
+ print('PASS: phone width, format, hold to move, insert space, undo, reflow, image and reopen')
  def swipe():
   y=page.locator('#inkCanvas').bounding_box()['y']+310
   before=page.locator('#pageArea').evaluate('a=>a.scrollTop')
