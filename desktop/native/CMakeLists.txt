@@ -14,12 +14,10 @@ option(SOM_DESKTOP_OPTIMIZED "Build AVX2 CPU variant; launch only after actual C
 option(SOM_DESKTOP_VULKAN "Build the graphics-card engine; the app falls back to a CPU variant" OFF)
 option(SOM_DESKTOP_OPENCL "The same for the graphics chip of a Snapdragon PC" OFF)
 if(WIN32)
- enable_language(RC)
  # Nothing beside the engine files has to be installed for them to start.
  set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
  # Names of files and people in any script, see windows/engine.manifest.
- set(SOM_WINDOWS ${CMAKE_CURRENT_SOURCE_DIR}/windows/engine.rc)
- add_link_options(-Wl,/MANIFEST:NO)
+ set(SOM_WINDOWS ${CMAKE_CURRENT_SOURCE_DIR}/windows/engine.manifest)
  if(SOM_DESKTOP_VULKAN)
   # A computer without a graphics driver has no such file; cards.h looks before it is used.
   add_link_options(-Wl,/DELAYLOAD:vulkan-1.dll)

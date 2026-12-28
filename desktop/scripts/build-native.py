@@ -43,7 +43,7 @@ WINDOWS={'x64':('portable','avx2','vulkan'),'arm64':('portable','dotprod','i8mm'
 ARM={'portable':'armv8-a','dotprod':'armv8.2-a+dotprod+fp16','i8mm':'armv8.2-a+dotprod+fp16+i8mm','opencl':'armv8.2-a+dotprod+fp16'}
 def windows_flags(arch,variant):
  triple={'x64':'x86_64','arm64':'aarch64'}[arch]+'-pc-windows-msvc';vcpkg=Path(os.environ.get('VCPKG_INSTALLATION_ROOT','C:/vcpkg'))/'installed'
- flags=['-G','Ninja','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_RC_COMPILER=llvm-rc','-DCMAKE_C_COMPILER_TARGET='+triple,'-DCMAKE_CXX_COMPILER_TARGET='+triple]
+ flags=['-G','Ninja','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_C_FLAGS=-Wno-incompatible-pointer-types','-DCMAKE_C_COMPILER_TARGET='+triple,'-DCMAKE_CXX_COMPILER_TARGET='+triple]
  if arch=='arm64':flags+=['-DCMAKE_SYSTEM_NAME=Windows','-DCMAKE_SYSTEM_PROCESSOR=arm64','-DSOM_ARM_ARCH='+ARM[variant]]
  if variant=='vulkan':
   x=vcpkg/'x64-windows';glslc=os.environ.get('GLSLC') or shutil.which('glslc')
