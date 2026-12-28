@@ -13,7 +13,7 @@ It needs Visual Studio's libraries, LLVM, CMake and Ninja, and for the graphics 
   x64    glslc in PATH or GLSLC, and vcpkg install vulkan-headers vulkan-loader spirv-headers
   arm64  vcpkg install opencl:arm64-windows-static (Qualcomm's own way to its Adreno chips)
 The result is in native-win/x64 and native-win/arm64."""
-import argparse, hashlib, json, os, platform, shutil, subprocess, tarfile, tempfile, urllib.request
+import argparse, hashlib, json, os, platform, shutil, subprocess, tarfile, urllib.request, zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 NATIVE=ROOT/'native'; BUILD=ROOT/'native-build'; OUT=ROOT/'native-bin'
@@ -67,13 +67,36 @@ def source(engine):
  assert (dest/'LICENSE').is_file()
  shutil.copyfile(dest/'LICENSE',OUT/(name+'-LICENSE.txt'))
  return dest
+# For the NPU of a Windows PC, see native/npu. ONNX Runtime is Microsoft's, under the MIT license.
+# Windows ML, which finds the NPU maker's part, has Microsoft's own terms for whoever ships it.
+PACKAGES={
+ 'microsoft.ml.onnxruntime':('1.30.0','30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2'),
+ 'microsoft.windows.ai.machinelearning':('2.6.93','219bd7862a617f63f95e598c1c7e3b7c21c1e0fa28bf54ff9e6484d72ff6eba6'),
+}
+def package(name):
+ version,digest=PACKAGES[name];file=BUILD/f'{name}.{version}.zip'
+ if not file.exists():
+  with urllib.request.urlopen(f'https://api.nuget.org/v3-flatcontainer/{name}/{version}/{name}.{version}.nupkg',timeout=120) as r:file.write_bytes(r.read())
+ if sha(file)!=digest:raise RuntimeError('Pinned package digest mismatch')
+ return zipfile.ZipFile(file)
+def npu_parts(arch,windows_ml):
+ parts=OUT/'neural';parts.mkdir(exist_ok=True)
+ for f in ('encoder-16.onnx','encoder-32.onnx','encoder.map'):shutil.copyfile(NATIVE/'npu'/f,parts/f)
+ z=package('microsoft.ml.onnxruntime');headers=BUILD/'onnxruntime';headers.mkdir(exist_ok=True)
+ for n in z.namelist():
+  if n.startswith('build/native/include/') and not n.endswith('/'):(headers/Path(n).name).write_bytes(z.read(n))
+ (parts/'onnxruntime.dll').write_bytes(z.read(f'runtimes/win-{arch}/native/onnxruntime.dll'));(parts/'onnxruntime-LICENSE.txt').write_bytes(z.read('LICENSE'));(parts/'onnxruntime-notices.txt').write_bytes(z.read('ThirdPartyNotices.txt'))
+ if windows_ml:
+  z=package('microsoft.windows.ai.machinelearning');dll='Microsoft.Windows.AI.MachineLearning.dll'
+  (parts/dll).write_bytes(z.read(f'runtimes/win-{arch}/native/{dll}'));(parts/'windows-ml-LICENSE.txt').write_bytes(z.read('license.txt'));(parts/'windows-ml-notices.txt').write_bytes(z.read('ThirdPartyNotices.txt'))
+ return headers
 def binary(build,name):
  candidates=[build/(name+('.exe' if os.name=='nt' else '')),build/'Release'/(name+('.exe' if os.name=='nt' else ''))]
  found=[x for x in candidates if x.is_file()]
  if len(found)!=1:raise RuntimeError('Missing native output '+name)
  return found[0]
 def main():
- p=argparse.ArgumentParser();p.add_argument('--private-tester',action='store_true');p.add_argument('--jobs',type=int,default=4);p.add_argument('--only',help='one engine, such as speech, or one build, such as speech-vulkan');p.add_argument('--arch',choices=('x64','arm64'),help='on Windows, the chip to build for');args=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--private-tester',action='store_true');p.add_argument('--jobs',type=int,default=4);p.add_argument('--only',help='one engine, such as speech, or one build, such as speech-vulkan');p.add_argument('--arch',choices=('x64','arm64'),help='on Windows, the chip to build for');p.add_argument('--windows-ml',action='store_true',help='on Windows, put Windows ML in, after its license was accepted');args=p.parse_args()
  mac=platform.system()=='Darwin' and platform.machine()=='arm64'
  windows=platform.system()=='Windows'
  if not mac and not windows and (platform.machine().lower()!='x86_64' or platform.system()!='Linux'):raise RuntimeError('Only Windows, x64 Linux and Apple silicon are supported')
@@ -88,12 +111,13 @@ def main():
    # The encoder may run on the Neural Engine, from a Core ML model that the worker names.
    shutil.copyfile(NATIVE/'neural'/'whisper-encoder.mm',src/'src'/'coreml'/'whisper-encoder.mm');(OUT/'neural').mkdir(exist_ok=True)
    for part in ('encoder.mlmodel','encoder.map'):shutil.copyfile(NATIVE/'neural'/part,OUT/'neural'/part)
+  if windows and engine=='speech':headers=npu_parts(arch,args.windows_ml)
   for variant in WINDOWS[arch] if windows else ('metal',) if mac else ('portable','avx2',*(('vulkan',) if platform.system()=='Linux' else ())):
    if args.only not in (None,engine,engine+'-'+variant):continue
    build=BUILD/(engine+'-'+variant)
    flags=['-DSOM_DESKTOP_OPTIMIZED='+('ON' if variant in ('avx2','vulkan') else 'OFF'),'-DSOM_DESKTOP_VULKAN='+('ON' if variant=='vulkan' else 'OFF')]
    if variant in ('avx2','vulkan'):flags+=['-DGGML_AVX=ON','-DGGML_AVX2=ON','-DGGML_FMA=ON','-DGGML_F16C=ON','-DGGML_BMI2=ON','-DGGML_AVX512=OFF','-DGGML_AVX_VNNI=OFF']
-   if windows:flags+=windows_flags(arch,variant)
+   if windows:flags+=windows_flags(arch,variant)+(['-DORT_INCLUDE='+headers.as_posix()] if engine=='speech' else [])
    run(['cmake','-S',NATIVE,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DSOM_ENGINE='+engine,'-D'+('WHISPER_SOURCE' if engine=='speech' else 'LLAMA_SOURCE')+'='+str(src),*flags])
    target='som-desktop-'+engine
    run(['cmake','--build',build,'--config','Release','--parallel',str(max(1,min(8,args.jobs))),'--target',target,'som-cpu-probe'])
