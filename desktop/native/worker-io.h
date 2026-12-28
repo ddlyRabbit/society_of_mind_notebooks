@@ -7,9 +7,18 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#include <cstdlib>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 inline void binary_stdio(){
 #ifdef _WIN32
+ // An engine that stops says so by its exit code; Windows shows no window about it. And it keeps its full
+ // speed: Windows 11 slows down programs without a window, and this one works for somebody who waits.
+ SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);_set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
+ PROCESS_POWER_THROTTLING_STATE speed={PROCESS_POWER_THROTTLING_CURRENT_VERSION,PROCESS_POWER_THROTTLING_EXECUTION_SPEED,0};SetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&speed,sizeof speed);
  _setmode(_fileno(stdin),_O_BINARY);_setmode(_fileno(stdout),_O_BINARY);
 #endif
 }

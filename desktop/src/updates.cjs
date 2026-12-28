@@ -23,11 +23,12 @@ class DesktopUpdates{constructor({dir,shell,dialog,window,version,config=disable
  async download(){const r=this.release;if(!r)throw Error('Check for verified update first');await fs.mkdir(this.dir,{recursive:true,mode:0o700});const temp=path.join(this.dir,'.partial-'+crypto.randomUUID()+path.extname(r.artifactName)),dest=path.join(this.dir,r.artifactName);try{const res=await response(r.url,this.config.approvedDownloadHosts),h=crypto.createHash('sha256');let n=0;const t=new Transform({transform(b,_enc,cb){n+=b.length;if(n>r.sizeBytes)return cb(Error('Oversized update'));h.update(b);cb(null,b);}});await pipeline(res,t,fss.createWriteStream(temp,{flags:'wx',mode:0o600}));if(n!==r.sizeBytes||h.digest('hex')!==r.sha256)throw Error('Update integrity mismatch');await verifyPackage(temp,r);await fs.rename(temp,dest);this.ready=dest;return {status:'ready',channel:'direct',version:r.version};}finally{await fs.rm(temp,{force:true}).catch(()=>{});}}
  async install(){if(!this.release||!this.ready)throw Error('Download verified update first');await verifyPackage(this.ready,this.release);const confirm=await this.dialog.showMessageBox(this.window(),{type:'question',title:'Install verified update',message:'Open the system installer for this verified Notebooks update?',detail:'Your notebooks and downloaded models stay in the app data folder. Installation may require your operating system’s permission.',buttons:['Cancel','Open installer'],defaultId:0,cancelId:0});if(confirm.response!==1)return {status:'ready',channel:'direct'};const failure=await this.shell.openPath(this.ready);if(failure)throw Error('System installer unavailable. Open the verified package manually.');return {status:'installerOpened',channel:'direct'};}
 }
-/** A Mac hears about a new version here and gets it from the website: a copy that Apple hasn't checked
- * can't replace itself. The site's list says only which version is out. */
+/** A Mac or a PC hears about a new version here and gets it from the website: a copy that Apple or Microsoft
+ * hasn't checked can't replace itself. The site's list says only which version is out. The Microsoft Store
+ * updates its own copies. */
 const SITE='https://notebooks.societyofmind.co';
-class MacUpdates{constructor({shell,version,list=()=>limitedJSON(SITE+'/api/versions',['notebooks.societyofmind.co'])}){Object.assign(this,{shell,installed:version,list});}
- async check(){const all=await this.list(),v=all?.mac?.version;if(!v)return {status:'current',channel:'mac-direct',installedVersion:this.installed};return newer(v,this.installed)?{status:'available',channel:'mac-direct',installedVersion:this.installed,version:v}:{status:'current',channel:'mac-direct',installedVersion:this.installed};}
- async open(){await this.shell.openExternal(SITE+'/download');return {status:'storeOpened',channel:'mac-direct',installedVersion:this.installed};}
+class SiteUpdates{constructor({shell,version,app='mac',store=false,list=()=>limitedJSON(SITE+'/api/versions',['notebooks.societyofmind.co'])}){Object.assign(this,{shell,installed:version,app,store,channel:app+'-direct',list});}
+ async check(){if(this.store)return {status:'store',channel:'microsoft-store',installedVersion:this.installed};const own={channel:this.channel,installedVersion:this.installed},v=(await this.list())?.[this.app]?.version;return v&&newer(v,this.installed)?{status:'available',...own,version:v}:{status:'current',...own};}
+ async open(){await this.shell.openExternal(SITE+'/download');return {status:'storeOpened',channel:this.channel,installedVersion:this.installed};}
 }
-module.exports={DesktopUpdates,MacUpdates,verifyManifest,safeURL,newer};
+module.exports={DesktopUpdates,SiteUpdates,verifyManifest,safeURL,newer};

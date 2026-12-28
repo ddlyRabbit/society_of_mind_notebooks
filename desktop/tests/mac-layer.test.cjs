@@ -27,7 +27,7 @@ test('text gets the system’s menu, and paper gets none',()=>{
  assert.deepEqual(labels({isEditable:false,selectionText:'harbor',editFlags:flags}),['Look Up “harbor”','separator','copy']);
 });
 test('the Mac hears which version is out, and only opens the website for it',async()=>{
- const {MacUpdates}=require('../src/updates.cjs'),opened=[],at=(list,version='1.0.7')=>new MacUpdates({shell:{openExternal:async u=>opened.push(u)},version,list:async()=>list});
+ const {SiteUpdates}=require('../src/updates.cjs'),opened=[],at=(list,version='1.0.7')=>new SiteUpdates({shell:{openExternal:async u=>opened.push(u)},version,list:async()=>list});
  assert.deepEqual(await at({mac:{version:'1.0.10'}}).check(),{status:'available',channel:'mac-direct',installedVersion:'1.0.7',version:'1.0.10'});for(const l of [{},{ubuntu:{version:'2.0.0'}},{mac:{version:'1.0.7'}},{mac:{version:'1.0.6'}}])assert.equal((await at(l).check()).status,'current');
  await assert.rejects(at({mac:{version:'https://x'}}).check());assert.equal((await at({}).open()).status,'storeOpened');assert.deepEqual(opened,['https://notebooks.societyofmind.co/download']);
 });

@@ -34,6 +34,10 @@ def visual_studio(arch):
  host='arm64' if platform.machine().lower()=='arm64' else 'amd64';want='amd64' if arch=='x64' else 'arm64'
  out=subprocess.check_output(f'"{root}\\VC\\Auxiliary\\Build\\vcvarsall.bat" {host if host==want else host+"_"+want} >nul && set',shell=True,text=True)
  os.environ.update(dict(line.split('=',1) for line in out.splitlines() if '=' in line))
+ # Its own clang fits its libraries; another one may be too old for them.
+ clang=Path(root)/'VC/Tools/Llvm'/('ARM64' if host=='arm64' else 'x64')/'bin'
+ if (clang/'clang.exe').is_file():os.environ['PATH']=str(clang)+os.pathsep+os.environ['PATH']
+ print(subprocess.check_output(['clang','--version'],text=True).splitlines()[0],flush=True)
 # On Windows: the engines for each chip, and what each may expect of it.
 WINDOWS={'x64':('portable','avx2','vulkan'),'arm64':('portable','dotprod','i8mm','opencl')}
 ARM={'portable':'armv8-a','dotprod':'armv8.2-a+dotprod+fp16','i8mm':'armv8.2-a+dotprod+fp16+i8mm','opencl':'armv8.2-a+dotprod+fp16'}

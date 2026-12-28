@@ -2,7 +2,7 @@
 const {spawn}=require('node:child_process');
 const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard,ClipboardItem}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
-const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates,MacUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
+const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates,SiteUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:false,allowServiceWorkers:false,stream:true}}]);
 const root=path.resolve(__dirname,'../../web');
@@ -13,6 +13,10 @@ let win=null,workspace=null,models=null,updates=null,capture=null,drive=null,dri
 // evaluated before any Chromium/profile storage or single-instance lock.
 const profileArg=process.argv.find(x=>x.startsWith("--som-private-test-profile="));
 if(profileArg){const dir=profileArg.slice("--som-private-test-profile=".length);if(!path.isAbsolute(dir)||dir===path.parse(dir).root)throw Error("Invalid private test profile");fss.mkdirSync(dir,{recursive:true,mode:0o700});app.setPath("userData",dir);}
+// The engines that listen and write.
+const nativeRoot=app.isPackaged?path.join(process.resourcesPath,'native-bin'):path.resolve(__dirname,'..',process.platform==='win32'?'native-win/'+process.arch:'native-bin');
+// Everything that only Windows has, before anything is stored.
+const windows=process.platform==='win32'?new (require('./windows.cjs').Windows)({electron,binDir:nativeRoot,test:Boolean(profileArg)}):null;
 // Everything that only a Mac has. Nothing of it runs elsewhere.
 const mac=process.platform==='darwin'?new (require('./mac.cjs').Mac)({electron,dir:app.getPath('userData')}):null;
 function trusted(u){try{const x=new globalThis.URL(u);return x.protocol===SCHEME+':'&&x.host==='notebooks'&&x.pathname==='/index.html';}catch{return false;}}
@@ -24,15 +28,15 @@ async function start(){
  await app.whenReady();if(!mac)Menu.setApplicationMenu(null);protocol.handle(SCHEME,fileHandler);const ses=session.defaultSession;
  ses.setPermissionCheckHandler((contents,permission,origin,details)=>contents===win?.webContents&&permission==='media'&&origin.replace(/\/$/,'')===ORIGIN);
  // Pressing Record, or opening the camera, is the person's yes. Ubuntu has no question of its
- // own for it; macOS asks by itself, once, in its own words.
+ // own for it; macOS asks by itself, once, in its own words. Windows has a switch for all apps.
  ses.setPermissionRequestHandler(async(contents,permission,callback,details)=>{
   const kinds=Array.isArray(details.mediaTypes)?details.mediaTypes:[];if(contents!==win?.webContents||permission!=='media'||!trusted(contents.getURL())||kinds.length!==1||!['audio','video'].includes(kinds[0]))return callback(false);
-  try{callback(mac&&!profileArg?await mac.media(kinds[0]):true);}catch{callback(false);}});
+  try{callback(mac&&!profileArg?await mac.media(kinds[0]):windows&&!profileArg?await windows.media(kinds[0]):true);}catch{callback(false);}});
  // No public web content, authentication in a remote webview, screen capture,
  // arbitrary IPC, or automatic file downloads in this local renderer.
  ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,callback)=>callback({cancel:true}));
  ses.on('will-download',(_event,item)=>{item.cancel();});
- const dir=app.getPath('userData'),nativeRoot=app.isPackaged?path.join(process.resourcesPath,'native-bin'):path.resolve(__dirname,'../native-bin');
+ const dir=app.getPath('userData');
  workspace=new Workspace({dir:path.join(dir,'workspace-native'),dialog,shell,window:()=>win});await workspace.init();
  // Ubuntu's own Firefox may not look into hidden folders, so there the copy waits beside other downloads.
  workspace.copied=new CopiedFile({dir:process.platform==='linux'&&!profileArg?path.join(app.getPath('downloads'),'Notebooks copy'):path.join(dir,'copied'),note:path.join(dir,'copied-file.json'),write:items=>clipboard.write([new ClipboardItem(items)])});workspace.copied.clear();
@@ -43,7 +47,7 @@ async function start(){
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
  models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{memory:Number(process.env.SOM_TEST_MEMORY),processorToo:process.env.SOM_TEST_GEMMA_PROCESSOR==='1'}:{}),...(profileArg&&process.env.SOM_TEST_NEURAL==='1'?{neural:true,neuralAnyway:true,quiet:3000}:{}),emit:e=>{mac?.progress(e);if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
  if(mac)mac.models=models;void models.retire();
- updates=mac?new MacUpdates({shell,version:app.getVersion()}):new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
+ updates=mac||windows?new SiteUpdates({shell,version:app.getVersion(),app:mac?'mac':'windows',store:process.windowsStore===true}):new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
  // The client file can ship inside the app, or be added once by the user.
  const secrets=new SecretStore({dir:path.join(dir,'secrets'),safeStorage});drive=new GoogleDrive({secrets,openExternal,clientFiles:[path.join(dir,'google-client.json'),...(app.isPackaged?[path.join(process.resourcesPath,'google-client.json')]:[path.resolve(__dirname,'../google-client.json')])]});driveReady=await drive.configured();
@@ -58,9 +62,9 @@ async function start(){
  ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','googlePhoto','addGoogleClient','readClipboard'],()=>workspace);
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
- ipc('update',mac?['check','open']:['check','download','install'],()=>updates);
+ ipc('update',mac||windows?['check','open']:['check','download','install'],()=>updates);
  win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...mac?.options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
- mac?.attach(win);
+ mac?.attach(win);if(windows)windows.win=win;
  win.webContents.on('will-navigate',(e,url)=>{if(!trusted(url)){e.preventDefault();if(/^https?:/.test(url))void openExternal(url).catch(()=>{});}});
  win.webContents.on('will-redirect',(e,url)=>{if(!trusted(url))e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:/.test(url))void openExternal(url).catch(()=>{});return {action:'deny'};});
@@ -81,7 +85,7 @@ app.on('window-all-closed',()=>app.quit());
 // Everything is saved by now. If a page, a driver or a download keeps the process from ending,
 // a second start would find it still there and show nothing, so it is ended from outside.
 // The start time tells this process from a later one with the same number, on Ubuntu and macOS.
-const endLater=seconds=>{if(process.platform!=='win32')spawn('/bin/sh',['-c','born() { LC_ALL=C ps -o lstart= -p "$0" 2>/dev/null; }; was=$(born); n=0; while [ -n "$was" ] && [ "$(born)" = "$was" ]; do [ $n -ge "$1" ] && kill -9 "$0"; n=$((n+1)); sleep 1; done',String(process.pid),String(seconds)],{detached:true,stdio:'ignore'}).unref();};
+const endLater=seconds=>{if(windows)windows.endLater(seconds);else spawn('/bin/sh',['-c','born() { LC_ALL=C ps -o lstart= -p "$0" 2>/dev/null; }; was=$(born); n=0; while [ -n "$was" ] && [ "$(born)" = "$was" ]; do [ $n -ge "$1" ] && kill -9 "$0"; n=$((n+1)); sleep 1; done',String(process.pid),String(seconds)],{detached:true,stdio:'ignore'}).unref();};
 // A window that does not go when asked is taken away.
 const letGo=()=>{const w=win;setTimeout(()=>{if(w&&!w.isDestroyed())w.destroy();},5000).unref();};
 app.on('will-quit',()=>endLater(8));
