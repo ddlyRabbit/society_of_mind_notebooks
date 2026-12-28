@@ -52,6 +52,15 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg && bash tests/make-meeting-audio.sh meeting.wav
       - uses: actions/upload-artifact@v4
         with: {name: sound, path: meeting.wav}
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts --no-audit --no-fund && node scripts/pwa-shell-assets.mjs --check && node --test tests/*.test.mjs && python3 tests/newest-downloads.py
   package:
     needs: engines
     runs-on: windows-2025
