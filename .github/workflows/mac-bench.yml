@@ -12,15 +12,14 @@ jobs:
           mkdir l m; curl -sSfL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/7fe450e19305b828c199d602c23a8337aaa1f03b | tar xz --strip-components 1 -C l
           curl -sSfL -o m/g.gguf https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf & 
           (cmake -S l -B lb -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_COMMON=OFF && cmake --build lb -j3 --target llama) > l.log 2>&1 || tail -30 l.log
-          sed -e 's/if(metal&&borrowedChip())/if(false)/' -e 's/if(metal)mp.tensor/if(metal\&\&!getenv("PLAIN"))mp.tensor/' -e 's/ if(!text||!raw)return;auto/ if(text)fputs(text,stderr);if(!text||!raw)return;auto/' native/qwen-apple/SomQwen.cpp > q.cpp
+          sed -e 's/if(metal&&borrowedChip())/if(false)/' -e 's/per_layer_model_proj|/" NAMES "/' -e 's/ if(!text||!raw)return;auto/ if(text)fputs(text,stderr);if(!text||!raw)return;auto/' native/qwen-apple/SomQwen.cpp > q.cpp
           cat > t.cpp <<'P'
           #include "q.cpp"
           int main(int c,char**v){Request r{};llama_log_set(observe,&r);const bool metal=v[2][0]=='g';const int bad=load(v[1],metal,r);printf("load %d\n",bad);if(bad)return 1;
            auto cp=llama_context_default_params();cp.n_ctx=512;cp.n_batch=64;cp.n_ubatch=64;cp.n_threads=3;cp.n_threads_batch=3;auto*x=llama_init_from_model(cached,cp);
            llama_token t[5]={2,818,5279,529,7001};printf("decode %d\n",llama_decode(x,llama_batch_get_one(t,5)));const float*l=llama_get_logits_ith(x,-1);const int n=llama_vocab_n_tokens(llama_model_get_vocab(cached));std::vector<int>o(n);for(int i=0;i<n;i++)o[i]=i;std::partial_sort(o.begin(),o.begin()+6,o.end(),[&](int a,int b){return l[a]>l[b];});printf("%s:",v[2]);for(int i=0;i<6;i++)printf(" %d=%.3f",o[i],l[o[i]]);puts("");}
           P
-          clang++ -std=c++17 -O2 -mmacosx-version-min=13.3 -Il/include -Il/ggml/include -Inative/qwen-apple t.cpp $(find lb -name '*.a') $(find lb -name '*.a') -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -o t; wait; ls -l m t
+          clang++ -std=c++17 -O2 -mmacosx-version-min=13.3 -Il/include -Il/ggml/include -Inative/qwen-apple t.cpp $(find lb -name '*.a') $(find lb -name '*.a') -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -DNAMES='""' -o t; wait; ls -l m t
       - run: |
-          set +e; ./t m/g.gguf cpu 2>/dev/null
-          (sleep 20; footprint $(pgrep -x t) | grep -E "Footprint|phys" ; memory_pressure | tail -1) & perl -e 'alarm 1200; exec @ARGV' /usr/bin/time -l ./t m/g.gguf gpu 2> g.txt; grep -E "buffer size|maximum resident|peak memory|real" g.txt; wait
-          PLAIN=1 perl -e 'alarm 900; exec @ARGV' /usr/bin/time -l ./t m/g.gguf gpu 2> p.txt; grep -E "buffer size|maximum resident|peak memory|real" p.txt
+          set +e; for n in 'per_layer_model_proj|' ''; do clang++ -std=c++17 -O2 -DNAMES="\"$n\"" -mmacosx-version-min=13.3 -Il/include -Il/ggml/include -Inative/qwen-apple t.cpp $(find lb -name '*.a') $(find lb -name '*.a') -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -o t
+          perl -e 'alarm 900; exec @ARGV' ./t m/g.gguf gpu 2> g.txt; grep "buffer size" g.txt; tail -12 g.txt; done

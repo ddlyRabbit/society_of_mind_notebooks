@@ -93,7 +93,7 @@ int32_t load(const char *model,bool metal,Request &r){
 #ifdef __APPLE__
    if(metal&&borrowedChip()){release();return -12;}
 #if TARGET_OS_OSX
-   if(metal)mp.tensor_buft_overrides=smallOnesApart();
+   if(metal&&!std::getenv("SOM_GEMMA_WHOLE"))mp.tensor_buft_overrides=smallOnesApart();
 #endif
 #else
    ggml_backend_dev_t chosen[2]={nullptr,nullptr};

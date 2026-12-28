@@ -39,6 +39,10 @@ test('no card, a full card or a crash: the processor answers the same request an
   await withEngines(failure,answer('processor'),async(m,x)=>{assert.equal(await m.textRun(x,true),'processor');assert.equal(m.textBackend,'native-cpu');assert.ok(m.gpuRest>Date.now());assert.equal(await m.textRun(x,true),'processor');});
  await withEngines(null,answer('processor'),async(m,x)=>assert.equal(await m.textRun(x,true),'processor'));
 });
+test('on a Mac the graphics chip gets a second chance, with the model loaded the ordinary way',linux,async()=>{
+ await withEngines('if(process.env.SOM_GEMMA_WHOLE!=="1")process.kill(process.pid,"SIGABRT");'+answer('card'),answer('processor'),async(m,x)=>{m.apart=true;assert.equal(await m.textRun(x,true),'card');assert.equal(m.gpuRest,0);assert.equal(await m.textRun(x,true),'card');});
+ await withEngines('process.exit(7)',answer('processor'),async(m,x)=>{m.apart=true;assert.equal(await m.textRun(x,true),'processor');assert.ok(m.gpuRest>Date.now());});
+});
 test('an unusable answer is not asked for twice, and cancelling starts nothing new',linux,async()=>{
  await withEngines('process.stdin.once("data",()=>process.exit(5))',answer('processor'),async(m,x)=>{await assert.rejects(m.textRun(x,true));assert.equal(m.gpuRest,0);});
  await withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{const run=m.textRun(x,true);setTimeout(()=>m.closeEngine('text'),100);await assert.rejects(run,/cancelled/);assert.equal(m.workers.size,0);});
