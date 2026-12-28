@@ -92,7 +92,8 @@ test('a graphics chip that fails in the middle: the processor hears the same cli
 });
 // The same engine file prepares the Neural Engine's model, and uses it when it is named last.
 const withNeural=(normal,neural,prepare='require("fs").mkdirSync(require("path").join(process.argv[5],"encoder.mlmodelc"));process.exit(0)')=>`if(process.argv[2]==='prepare'){${prepare};}else if(process.argv.length===7){if(!require("fs").existsSync(process.argv[6]))process.exit(7);${neural}}else{${normal}}`;
-const tried=async m=>{Object.assign(m,{neural:true,quiet:50,ready:async()=>true});m.neuralSoon();for(let i=0;i<400&&!m.speechChip.neural;i++)await new Promise(r=>setTimeout(r,25));return m.speechChip.neural;};
+// Until the trial is over, and not only decided: it closes its engine last. These tests ask the engine directly, without waiting their turn as the app does.
+const tried=async m=>{const run=m.tryNeural.bind(m);let over;m.tryNeural=()=>over=run();Object.assign(m,{neural:true,quiet:50,ready:async()=>true});m.neuralSoon();for(let i=0;i<400&&!m.speechChip.neural;i++)await new Promise(r=>setTimeout(r,25));await over;m.tryNeural=run;return m.speechChip.neural;};
 test('the Neural Engine is kept only where it hears the same words in less time',linux,async()=>{
  const words='The meeting is tomorrow.',cpu=hears('native-cpu',words,500),gpu=hears('native-gpu',words,200),fast=hears('native-gpu',words,20),model=m=>fs.access(m.neuralModel()).then(()=>true,()=>false);
  await withSpeech(withNeural(gpu,fast),cpu,async(m,check)=>{
@@ -101,7 +102,7 @@ test('the Neural Engine is kept only where it hears the same words in less time'
   // An update of macOS makes it prepare again, so the check is repeated.
   const stamp=m.neuralStamp;m.neuralStamp=()=>'newer';assert.equal((await m.readChip()).neural,undefined);m.neuralStamp=stamp;
  });
- for(const [other,state] of [[gpu,'slower'],[hears('native-gpu','The meeting is on Monday.',20),'other words'],['process.exit(7)','failed']])await withSpeech(withNeural(gpu,other),cpu,async(m,check)=>{await check();assert.equal((await tried(m)).use,false);assert.equal(m.speechOn().neural,state);assert.equal(await model(m),false);assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,'native-gpu');assert.equal(m.workers.get('speech').neural,false);});
+ for(const [other,state] of [[hears('native-gpu',words,320),'slower'],[hears('native-gpu','The meeting is on Monday.',20),'other words'],['process.exit(7)','failed']])await withSpeech(withNeural(gpu,other),cpu,async(m,check)=>{await check();assert.equal((await tried(m)).use,false);assert.equal(m.speechOn().neural,state);assert.equal(await model(m),false);assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,'native-gpu');assert.equal(m.workers.get('speech').neural,false);});
  await withSpeech(withNeural(gpu,fast,'process.exit(8)'),cpu,async(m,check)=>{await check();assert.equal((await tried(m)).none,true);assert.equal(m.speechOn().neural,'none');});
 });
 test('a Neural Engine that stops is followed by the graphics chip, then by the processor',linux,async()=>{
