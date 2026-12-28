@@ -74,6 +74,8 @@ export class InkStore{
  return {ops,history:{key:uuid(),time:Date.now(),state:'undo',kind:'change',before,after:after.map(s=>({id:s.id}))},clearRedo:true,result:after};
  }
  async addStroke(doc,page,stroke){return this._apply(doc,page,()=>{const out=this._change(doc,page,[],[stroke],[]);return {...out,result:out.result[0]};})}
+ /** Several strokes as one step, for writing that moves here from another page. */
+ async addStrokes(doc,page,strokes){return this._apply(doc,page,()=>this._change(doc,page,[],strokes,[]));}
  async erase(doc,page,ids){if(!Array.isArray(ids))throw new Error('Invalid targets');return this._apply(doc,page,ops=>{const wanted=new Set(ids),selected=materialize(ops).filter(s=>wanted.has(s.id));if(!selected.length)return {ops:[],result:[]};const out=this._change(doc,page,selected,[],selected);return {...out,result:selected.map(s=>s.id)};})}
  // Replacements (partial erase, shape correction, move/resize) are committed atomically.
  // A concurrent deletion wins against the replaced ID: stale replacements are skipped.

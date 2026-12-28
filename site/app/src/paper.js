@@ -2,7 +2,6 @@
 export const NOTE_SIZE=Object.freeze({width:595.28,height:841.89});
 // Distance between ruled lines, squares or dots, in points.
 export const MIN_SPACING=5.85,MAX_SPACING=16.9,DEFAULT_SPACING=NOTE_SIZE.width/48;
-export const PAPER_SIZES=[['A4',595.28,841.89],['A5',419.53,595.28],['A3',841.89,1190.55],['Letter',612,792],['Legal',612,1008],['Square',612,612]];
 const hex=/^#[a-fA-F0-9]{6}$/;
 const bounded=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max;
 export function cleanPaper(value){
@@ -14,6 +13,8 @@ export function cleanPaper(value){
 }
 export function withoutBackground(paper){if(!paper)return null;const {backgroundId,...rest}=paper;return cleanPaper(rest);}
 export function pageGeometry(page){return page?.paper?{width:page.paper.width,height:page.paper.height}:NOTE_SIZE;}
+/** How much of a page's height one ruled row, square or dot row takes. */
+export function rowShare(page){const g=pageGeometry(page),mark=page?.paper?Math.min(MAX_SPACING,page.paper.spacing):DEFAULT_SPACING*g.width/NOTE_SIZE.width;return 1/Math.max(1,Math.round(g.height/mark));}
 export function cleanPageMeta(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof raw.id!=='string'||!/^[-\w]{1,80}$/.test(raw.id))throw Error('Invalid page metadata');
  const out={id:raw.id};
@@ -46,6 +47,7 @@ export function drawPaper(ctx,w,h,template,paper=null){
   // Lines run edge to edge with a whole number of rows per page, so pages join
   // without a visible break in continuous scrolling.
   const rowStep=h/Math.max(1,Math.round(h/mark)),colStep=w/Math.max(1,Math.round(w/mark));
+  // Cornell and music paper are no longer offered. Pages that have them keep their lines.
   if(template==='cornell')for(let y=margin;y<h-margin;y+=step)line(margin,y,w-margin,y);
   // Ruled and squared lines are a quarter thicker: a whole dot and a light edge beside it.
   if(['ruled','grid'].includes(template))thick*=1.25;

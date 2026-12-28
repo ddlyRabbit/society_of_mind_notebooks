@@ -86,8 +86,7 @@ button:has(.ui-icon){display:inline-flex;align-items:center;justify-content:cent
 .create button{min-width:0;padding:8px 7px;white-space:normal;font-size:13px;line-height:1.2}
 .create button span{overflow-wrap:anywhere}
 .create .primary{font-size:15px;min-height:44px}
-#moreTools{display:none}
-@media(max-width:720px){#moreTools{display:inline-flex}.extra-tools button{min-height:44px}.extra-tools{scroll-padding-inline:6px}.tools{scrollbar-width:thin}}
+@media(max-width:720px){.extra-tools button{min-height:44px}.extra-tools{scroll-padding-inline:6px}.tools{scrollbar-width:thin}}
 /* Preserve release-note line breaks, never treat them as HTML. */
 .update-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:12rem;overflow:auto}
 
@@ -123,8 +122,6 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 .writing-window-controls{display:flex;align-items:center;gap:6px;overflow:auto;padding:5px 10px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0}
 .writing-window-controls button{min-height:36px;padding:4px 9px}
 .writing-window-controls label{font-size:12px;white-space:nowrap;display:flex;gap:4px;align-items:center}
-.paper-custom{border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:14px}
-.paper-custom summary{cursor:pointer;font-weight:600}
 .page-nav-tabs{display:flex;gap:5px;overflow:auto;padding:4px 0}
 .page-nav-tabs button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
 .page-nav-row{align-items:stretch;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:5px 0}
@@ -192,7 +189,7 @@ body[data-release-required=true] .shell{height:calc(100dvh - 66px - env(safe-are
 #pageFrame{overflow:visible}#pageArea{user-select:none}.page-inset,.text-box{user-select:text}
 .continuous-page-label{display:none}
 .page-inset{position:absolute;z-index:3;background:var(--note-paper,#fffdf8);color:#1c1e2a;color-scheme:light;--panel:#fffdf8;--ink:#1c1e2a;--muted:#5d5e68;--border:#dfd9d2;--soft:#efeaf6;--accent:#4d418d;--accent2:#3e3475;--bg:#fff;--btn:#4e418e;--on-color:#fff}
-.text-box{position:absolute;z-index:6;border:1px solid var(--accent);border-top-width:0;background:#fffdf8f2;color:#202020;touch-action:auto}
+.text-box{position:absolute;z-index:6;border:1px solid var(--accent);border-top-width:0;background:none;color:#202020;touch-action:auto}
 .text-box .grip{position:absolute;left:-1px;right:-1px;top:-15px;height:15px;background:var(--accent);border-radius:5px 5px 0 0;cursor:move;touch-action:none}.text-box .side{position:absolute;top:0;right:-7px;width:13px;height:100%;cursor:ew-resize;touch-action:none}
 .text-box .remove{position:absolute;right:0;top:-15px;min-height:15px;height:15px;padding:0 7px;border:0;background:none;color:#fff;font-size:12px;line-height:14px}
 .text-lines{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;min-height:1.35em}.text-lines .h1{font-size:1.7em;font-weight:700}.text-lines .h2{font-size:1.35em;font-weight:700}.text-lines .h3{font-size:1.12em;font-weight:700}
@@ -386,7 +383,6 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
 .phone-paper #pageArea{overflow-x:hidden;scrollbar-gutter:auto;overscroll-behavior-x:none;background:var(--note-paper,#fffdf8)}
 .phone-paper #pageArea :is(.continuous-preview,#inkCanvas){touch-action:none}
 .phone-paper .text-box:not(.has-table){border:0;caret-color:#514399}
-.phone-paper .text-box.text-expanded{background:#fffdf8;box-shadow:0 0 0 4px #fffdf8}
 .phone-paper .text-box:not(.has-table) .grip{left:0;right:auto;top:-20px;width:45px;height:21px;background:none;display:grid;place-items:center}
 .phone-paper .text-box:not(.has-table) .grip::after{content:"";height:3px;width:30px;background:#7566af;border-radius:3px}
 .phone-paper .text-box:not(.has-table) .remove{top:-24px;right:-10px;color:#655b89;font-size:20px;height:28px;width:32px}
@@ -434,7 +430,9 @@ dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-heigh
  .android-notes #library .search input::placeholder{color:var(--muted);opacity:1}
 }
 #paperWarmth,#extraSpace{padding-inline:8px}
-.phone-paper #extraSpace{display:none!important}
+.android-notes #extraSpace,body:not(.android-notes) #recordAudio{display:none!important}
+#pageArea.typing-room{padding-bottom:60vh}
+.open-space{position:absolute;z-index:3;pointer-events:none;background:var(--note-paper,#fffdf8);box-shadow:inset 0 2px #6554ab,inset 0 -2px #6554ab;min-height:2px}
 #pageArea.placing-space :is(#pageFrame,.continuous-pages,.continuous-preview),#pageArea.placing-space :is(#pageFrame,.continuous-preview) *{cursor:row-resize!important;touch-action:none!important}
 #dialog:has([aria-label="Paper warmth"]){margin:auto auto max(16px,env(safe-area-inset-bottom));width:min(400px,94vw)}
 #dialog:has([aria-label="Paper warmth"])::backdrop{background:#17152d18}
@@ -448,7 +446,7 @@ dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-heigh
 }
 /* The title, the contents and the meetings lie on the same paper. */
 #pageArea.tinted .meeting-sheet{position:relative;isolation:isolate}
-#pageArea.tinted :is(.meeting-sheet,.text-box)::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--paper-light);mix-blend-mode:darken;z-index:9}
+#pageArea.tinted .meeting-sheet::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--paper-light);mix-blend-mode:darken;z-index:9}
 .drop-gap{position:absolute;z-index:2;background:var(--note-paper,#fffdf8);pointer-events:none}
 
 /* Transient navigation stays within the editor, clear of the recording bar. */

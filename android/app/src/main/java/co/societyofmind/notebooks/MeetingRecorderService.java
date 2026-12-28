@@ -202,7 +202,7 @@ public final class MeetingRecorderService extends Service {
         PendingIntent toggle=PendingIntent.getService(this,request,command(this,paused?RESUME:PAUSE,scope,id),flags);
         long elapsed=timeline();
         NotificationCompat.Builder builder=new NotificationCompat.Builder(this,CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setSmallIcon(R.drawable.ic_recording)
                 .setContentTitle(paused?"Recording paused":"Recording meeting")
                 .setContentText(paused?android.text.format.DateUtils.formatElapsedTime(elapsed/1000)+" recorded · Tap to open meeting":"Tap to open meeting")
                 .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
@@ -211,12 +211,21 @@ public final class MeetingRecorderService extends Service {
                 .addAction(paused?android.R.drawable.ic_media_play:android.R.drawable.ic_media_pause,paused?"Resume":"Pause",toggle)
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",stop);
         // Android owns the timer and the choice of status chip or ordinary notification.
-        if(Build.VERSION.SDK_INT>=36&&getSystemService(NotificationManager.class).canPostPromotedNotifications()){
+        // Always asked for: Android drops the request until the person allows it, then shows it at once.
+        if(Build.VERSION.SDK_INT>=36){
             builder.setRequestPromotedOngoing(true);
             if(paused)builder.setShortCriticalText("Paused");
         }
         return builder.build();
     }
+    static boolean liveUpdatesAllowed(Context context){
+        return Build.VERSION.SDK_INT>=36&&context.getSystemService(NotificationManager.class).canPostPromotedNotifications();
+    }
+    /** Back from the settings: post the running recording again so a new permission counts straight away. */
+    static void refresh(){synchronized(GUARD){
+        final MeetingRecorderService service=liveService;if(service==null)return;
+        service.handler.post(()->{synchronized(GUARD){if(liveService==service&&!service.stopping&&service.foreground)service.updateNotification("paused".equals(service.state.optString("state")));}});
+    }}
     private void updateNotification(boolean paused){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION_ID,notification(paused));}
     private void finish(String result,String reason){
         if(stopping)return;stopping=true;handler.removeCallbacks(rotate);

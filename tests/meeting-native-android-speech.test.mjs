@@ -83,3 +83,12 @@ test('opt-in meeting labels use local audio, clear on reset and leave silence un
  await engine.resetSpeakers();assert.deepEqual(engine.tracker.centers,[]);
  pcm.fill(0);assert.equal((await listen()).speakerSuggested,false);engine.stop();
 });
+
+test('an engine at work on another meeting still says it is installed, and one that is only busy is asked again',async()=>{
+ let busy=true,asked=0;const {cap,calls}=fake({status:async()=>{asked++;if(busy)throw Error('Native speech busy or closed');return ready;}}),make=()=>new NativeAndroidSpeech({cap,decodeMono:async()=>new Float32Array(16000)});
+ const first=make(),waiting=first.status(pack);setTimeout(()=>{busy=false;},300);assert.equal((await waiting).installed,true);assert.ok(asked>1);
+ // While the first one works the phone would answer "busy", and between two clips the question would unload the model.
+ busy=true;const before=asked,second=make();assert.equal((await second.status(pack)).verified,true);assert.equal(asked,before);
+ first.stop();second.stop();const third=make();await assert.rejects(third.status(pack,{patience:0}),/busy/);third.stop();
+ const broken=fake({status:async()=>{throw Error('no such file');}}),fourth=new NativeAndroidSpeech({cap:broken.cap,decodeMono:async()=>null});await assert.rejects(fourth.status(pack),/no such file/);fourth.stop();
+});

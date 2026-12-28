@@ -168,7 +168,7 @@ with sync_playwright() as p:
     if PART=='small':
         # 10. 8 GB: no switch, the reason, and recording works. 4 GB: transcription says what it needs and nothing downloads.
         page=phone(ram='8');says(page,'need 12 GB of memory. Copy the transcript into ChatGPT or Claude');says(page,'Transcription is ready');assert panel(page).get_by_role('switch').count()==0;open_accounts(page);shot(page,'8gb');page.context.close()
-        page=phone(ram='4');says(page,'cannot record meetings');page.wait_for_timeout(500);assert calls(page)==[];page.context.close()
+        page=phone(ram='4');says(page,'cannot transcribe');page.wait_for_timeout(500);assert calls(page)==[];page.context.close()
     if PART=='slow':
         # 12. Right after an update the model is tried once, for a minute on a slow device. A meeting opens at once and follows.
         page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('phone.check','7000');localStorage.setItem('calls','[]')}");page.reload();new_notebook(page);skip=page.locator('.tour').get_by_role('button',name='Skip');skip.wait_for();skip.click();tab=page.locator('.bar-tabs [data-show=insert]')

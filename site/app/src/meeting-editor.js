@@ -3,66 +3,50 @@ import {normalizeText} from './meeting-model.js';
 import {rosterEntries,rosterRecord,speakerName,assignmentFor,SPEAKERS} from './meeting-speakers.js';
 
 const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
-function tool(text,label,run){
- const b=node('button',text,'meeting-edit-tool');b.type='button';b.title=label;b.setAttribute('aria-label',label);
- b.onclick=e=>{e.preventDefault();e.stopPropagation();run();};return b;
-}
+// The summary is three lists. Click one and type: Enter starts the next point, Backspace joins it to the one before.
+const plain=line=>line.replace(/^\s*(?:[-*•◦–]|\d+[.)])\s+/,'').replace(/^\[[ xX]?\]\s+/,'').trim();
+export const pastedPoints=text=>String(text).split(/\r?\n+/).map(plain).filter(Boolean);
 export function summaryEditor(summary,{parent,card,editable,save,report}){
  // Serialize writes against the version actually shown. A simultaneous edit
  // elsewhere must cause a conflict, never a replacement of unseen text.
- let base=summary,queued=Promise.resolve(),changed=new Set(),timer,failed=false;
- const lists=Object.fromEntries(fields.map(([,k])=>[k,structuredClone(summary[k]||[])]));
- const snapshot=()=>Object.fromEntries(fields.map(([,k])=>[k,lists[k].filter(r=>r.text.trim()).map(r=>({...r}))]));
+ let base=summary,queued=Promise.resolve(),timer,failed=false;const changed=new Set(),lists={};
  function flush(){
-  clearTimeout(timer);
-  if(!changed.size||failed)return;
-  const keys=[...changed],data=snapshot();changed.clear();
+  clearTimeout(timer);if(!changed.size||failed)return;
+  const keys=[...changed],data=Object.fromEntries(keys.map(k=>[k,lists[k]()]));changed.clear();
   queued=queued.then(async()=>{
    if(failed)return;
    const next={...base,...data,edited:true,editedParts:[...new Set([...(base.editedParts||[]),...keys])]};
    await save(next,base);base=next;
   }).catch(error=>{failed=true;report(error);});
  }
- function toggle(){
-  const editing=parent.classList.toggle('editing-summary');
-  edit.textContent=editing?'Done':'Edit';
-  edit.setAttribute('aria-label',editing?'Finish editing summary':'Edit summary');
-  if(!editing)flush();
- }
- const edit=tool('Edit','Edit summary',toggle);
- if(editable)parent.querySelector('summary').querySelector('span').after(edit);
  const parts=card?node('div','','meeting-parts'):parent;if(card)parent.append(parts);
  for(const [title,key,empty] of fields){
-  const rows=lists[key],part=node('div','','meeting-part');part.dataset.part=key;parts.append(part);
-  const head=node('h4',title),list=node('ul'),placeholder=node('p',empty,'muted');
-  part.append(head,list,placeholder);
-  function draw(focus=-1){
-   list.replaceChildren();placeholder.hidden=!!rows.length;list.hidden=!rows.length;
-   rows.forEach((row,i)=>{
-    const item=node('li'),point=node('span',row.text,'meeting-point');item.append(point);list.append(item);
-    if(!editable)return;
-    point.contentEditable='plaintext-only';point.setAttribute('role','textbox');point.setAttribute('aria-label',title+' '+(i+1));
-    point.oninput=()=>{
-     row.text=normalizeText(point.textContent,4000);
-     changed.add(key);clearTimeout(timer);timer=setTimeout(flush,450);
-    };
-    point.onblur=()=>{flush();if(!row.text&&!point.textContent.trim())queueMicrotask(()=>{
-     if(rows.includes(row)&&!row.text&&!part.contains(document.activeElement)){rows.splice(rows.indexOf(row),1);draw();}
-    });};
-    point.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();point.blur();}};
-    const controls=node('span','','point-actions');
-    const change=to=>{
-     rows.splice(i,1);if(to>=0)rows.splice(to,0,row);
-     changed.add(key);flush();draw();
-    };
-    if(i>0)controls.append(tool('↑','Move point up',()=>change(i-1)));
-    if(i<rows.length-1)controls.append(tool('↓','Move point down',()=>change(i+1)));
-    controls.append(tool('−','Remove point',()=>change(-1)));item.append(controls);
-    if(i===focus)point.focus();
-   });
+  const rows=summary[key]||[],part=node('div','','meeting-part'),list=node('ul','','meeting-list');part.dataset.part=key;parts.append(part);part.append(node('h4',title),list);
+  // A point may carry more than its words; that stays with it.
+  const about=new WeakMap(),add=(text='',row=null)=>{const li=node('li',text);if(!text)li.append(document.createElement('br'));if(row)about.set(li,row);list.append(li);return li;};
+  for(const row of rows)add(row.text,row);
+  if(!editable){if(!rows.length){list.remove();part.append(node('p',empty,'muted'));}continue;}
+  const words=li=>normalizeText(li.textContent,4000),blank=()=>[...list.children].every(li=>!words(li)),show=()=>list.classList.toggle('empty',blank());
+  lists[key]=()=>[...list.children].map(li=>({...(about.get(li)||{}),text:words(li)})).filter(p=>p.text);
+  const caret=li=>{const s=getSelection(),r=document.createRange();r.selectNodeContents(li);r.collapse(false);s.removeAllRanges();s.addRange(r);};
+  const here=()=>{let n=getSelection()?.anchorNode;while(n&&n.parentNode!==list)n=n.parentNode;return n;};
+  // Everything in the list is a point, whatever the keyboard or the browser put there.
+  function tidy(){
+   for(const n of [...list.childNodes])if(n.nodeName!=='LI'){if(n.nodeType===3&&!n.data.trim()||n.nodeName==='BR'){n.remove();continue;}const at=here()===n,li=node('li');n.replaceWith(li);li.append(n);if(at)caret(li);}
+   if(!list.firstChild)caret(add());show();
   }
-  if(editable)head.append(tool('+','Add to '+title,()=>{rows.push({text:''});draw(rows.length-1);}));
-  draw();
+  if(!rows.length)add();show();list.dataset.empty=empty;
+  list.contentEditable='true';list.setAttribute('role','textbox');list.setAttribute('aria-multiline','true');list.setAttribute('aria-label',title);
+  list.addEventListener('beforeinput',e=>{
+   const li=here(),bare=li&&!words(li);
+   if(e.inputType.startsWith('format')||e.inputType==='insertParagraph'&&bare||e.inputType==='deleteContentBackward'&&bare&&list.children.length===1)e.preventDefault();
+   else if(e.inputType==='insertLineBreak'){e.preventDefault();if(!bare)document.execCommand('insertParagraph');}
+  });
+  list.addEventListener('paste',e=>{e.preventDefault();pastedPoints(e.clipboardData?.getData('text/plain')||'').forEach((line,i)=>{if(i)document.execCommand('insertParagraph');document.execCommand('insertText',false,line);});});
+  list.addEventListener('drop',e=>e.preventDefault());
+  list.addEventListener('input',()=>{tidy();changed.add(key);clearTimeout(timer);timer=setTimeout(flush,450);});
+  list.addEventListener('blur',()=>{flush();for(const li of [...list.children])if(!words(li)&&list.children.length>1)li.remove();show();});
+  part.addEventListener('click',e=>{if(!list.contains(e.target)&&getSelection()?.isCollapsed!==false){list.focus();caret(list.lastElementChild);}});
  }
 }
 

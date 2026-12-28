@@ -11,7 +11,7 @@ WRITE THE WAY YOU THINK
 • Handwrite with a pen or your finger, with pens, highlighters, shapes and an eraser
 • Type, make lists and tables, and add pictures on the same page
 • One long page that keeps going, with sections and a contents list
-• Ruled, grid, dotted, Cornell, music and blank paper
+• Ruled, squared, dotted, isometric and plain paper
 
 MARK UP PDFS
 • Open a PDF and write on it. Your original file is never changed

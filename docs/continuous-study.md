@@ -19,11 +19,9 @@ work.
 Pages navigation provides bounded groups of 40 rows, lazily rendered thumbnails,
 bookmarks and editable outline headings. Existing reorder restrictions for
 canonical course-template sections remain intact. Bookmarks, page outline
-headings, custom paper dimensions and styles use the existing immutable
+headings, paper dimensions and styles use the existing immutable
 metadata patch event; old clients ignore optional fields and retain all notes.
-Custom paper supports built-in/physical/custom size, orientation, spacing,
-margin, background color, and named reusable presets drawn from available
-notebooks in the current library. A page's media template may use an explicitly
+A page's media template may use an explicitly
 selected PNG/JPEG or the first page of an explicitly selected PDF (up to 32MiB,
 locally rasterized). The locked paper background reuses the existing hashed
 image asset model and normal cloud sync. It is rendered before editable objects

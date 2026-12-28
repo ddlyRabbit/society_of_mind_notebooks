@@ -33,3 +33,5 @@
 
 .asidehead .mark{border-radius:8px;flex:none;margin-right:10px}
 .meeting-player{display:flex;align-items:center;gap:12px;flex:1 1 320px;min-width:0}.meeting-recording.playing>button:first-of-type{display:none}.meeting-play{width:44px;min-height:40px;padding:0;flex:none;line-height:1}.meeting-player input[type=range]{flex:1;min-width:80px;height:24px;margin:0;accent-color:var(--btn);cursor:pointer}.meeting-player-time{font-variant-numeric:tabular-nums;font-size:14px;color:var(--muted);white-space:nowrap}
+/* The same head as the Android app has. */
+.android-notes .asidehead .mark{display:none}

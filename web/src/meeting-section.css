@@ -128,22 +128,21 @@
 .phone-paper .meeting-card .meeting-detail>summary{border-radius:0}
 .phone-paper .meeting-card .meeting-bar[data-state]{padding-inline:0;background:none;border:0;border-radius:0}
 
-/* Keep the reading view quiet. Structural controls appear only during editing. */
 .meeting-workspace .meeting-detail>summary{display:flex;align-items:center;flex-wrap:wrap;column-gap:6px}
 .meeting-workspace .meeting-detail>summary>span{flex:1;min-width:max-content}
-.meeting-workspace .meeting-body :is(.meeting-edit-tool,.speaker-label){
+.meeting-workspace .meeting-body .speaker-label{
  background:none!important;box-shadow:none;border:0;padding:2px 5px!important;min-height:30px;
  color:var(--accent2,var(--accent));font-size:13px;font-weight:600;line-height:1.35
 }
 .meeting-workspace .meeting-body .speaker-label{padding-left:0!important;text-align:left;overflow-wrap:anywhere;max-width:100%}
 .spoken-words{min-width:0}
-.meeting-workspace .meeting-detail:not(.editing-summary) :is(.point-actions,h4 .meeting-edit-tool){display:none}
-.meeting-point{overflow-wrap:anywhere;outline-offset:3px;min-width:0}
-.meeting-point[contenteditable]{display:inline-block;min-height:1.45em;min-width:40px;width:100%;vertical-align:top}
-.meeting-point[contenteditable]:focus{outline:1px solid var(--accent);border-radius:4px}
-.meeting-workspace .editing-summary h4{display:flex;justify-content:space-between;align-items:center}
-.meeting-workspace .editing-summary li{display:flex;gap:5px;align-items:flex-start;padding-block:5px}
-.meeting-workspace .editing-summary ul{padding-left:0}
-.meeting-workspace .point-actions{display:inline-flex;align-items:center;flex:none}
-.meeting-workspace .editing-summary :is(h4,.point-actions) button.meeting-edit-tool{min-width:34px;min-height:36px;font-size:19px}
+/* Three lists, each typed in directly. */
+.meeting-part:has([contenteditable]){cursor:text}
+.meeting-list[contenteditable]{min-height:1.5em;outline:0;caret-color:var(--accent)}
+.meeting-part:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.phone-paper .meeting-card .meeting-part:focus-within{box-shadow:none}
+.meeting-list.empty:not(:focus){list-style:none;padding-left:0}
+.meeting-list.empty:not(:focus)::before{content:attr(data-empty);color:var(--muted)}
+.meeting-list.empty:not(:focus)>li{height:0;overflow:hidden;margin:0}
+.meeting-live-hint{grid-column:1/-1!important;grid-row:auto!important;justify-self:start}
 .ask-dialog :is(select,input){width:100%;margin-bottom:10px}

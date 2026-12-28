@@ -67,11 +67,14 @@ function validateResult(r,duration){
   noSpeechProbability:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.noSpeechProbability:undefined,
   repeatedTrigramRatio:qualityAvailable?r.repeatedTrigramRatio:undefined,tokenCount:qualityAvailable&&Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?r.tokenCount:undefined,silence:r.silence,backend:r.backend};
 }
+// The phone has one speech engine. Asking it whether it is installed while it transcribes another meeting
+// gets no answer, and between two clips the question would make it load again. An engine at work is an answer.
+const engines=new Set(),atWork=me=>[...engines].find(e=>e!==me&&e.plugin===me.plugin&&e.installed&&!e.closed),later=ms=>new Promise(r=>setTimeout(r,ms));
 export class NativeAndroidSpeech{
  constructor({signal,decodeMono,cap}={}){
   const plugin=nativePlugin(cap);if(!plugin||typeof decodeMono!=='function')throw Error('Native Android speech unavailable');
   this.plugin=plugin;this.decodeMono=decodeMono;this.signal=signal;this.closed=false;this.busy=false;this.installed=false;this.switchVerified=false;
-  this.session=crypto.randomUUID();this.abort=()=>this.stop();signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.stop();
+  this.session=crypto.randomUUID();engines.add(this);this.abort=()=>this.stop();signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.stop();
  }
  assert(){if(this.closed||this.signal?.aborted)throw invalid();}
  // Half a minute of speech can take a slow phone several minutes; the limit is for work that hangs.
@@ -82,11 +85,18 @@ export class NativeAndroidSpeech{
   }finally{clearTimeout(timer);this.reject=null;this.busy=false;}
  }
  assertPack(pack){if(pack!==ANDROID_NATIVE_SPEECH_PACK)throw Error('Only the selected TheWhisper model is supported');}
- async status(pack){this.assertPack(pack);const row=await this.request('status',pack,{}),status=readiness(row);noteSpeechChip(row);this.installed=status.installed;this.switchVerified=status.sustainedSwitchVerified;return status;}
+ async status(pack,{patience=120000}={}){
+  this.assertPack(pack);let row;
+  for(let waited=0;;waited+=250){
+   const other=atWork(this);if(other){this.assert();this.installed=true;this.switchVerified=other.switchVerified;this.known=other.known;return {...other.known};}
+   try{row=await this.request('status',pack,{});break;}catch(e){if(this.closed||waited>=patience||!/\bbusy\b/i.test(e?.message||''))throw e;}
+   await later(250);
+  }
+  const status=this.known=readiness(row);noteSpeechChip(row);this.installed=status.installed;this.switchVerified=status.sustainedSwitchVerified;return status;}
  async install(pack,progress){
   this.assertPack(pack);this.assert();let listener;
   try{listener=await this.plugin.addListener('modelProgress',p=>{if(!this.closed&&p?.session===this.session&&p.total===ANDROID_NATIVE_SPEECH_BYTES&&Number.isSafeInteger(p.loaded)&&p.loaded>=0&&p.loaded<=p.total)progress?.({loaded:p.loaded,total:p.total});});
-   this.assert();const row=await this.request('install',pack,{confirmed:true},3600000),status=readiness(row);noteSpeechChip(row);
+   this.assert();const row=await this.request('install',pack,{confirmed:true},3600000),status=this.known=readiness(row);noteSpeechChip(row);
    if(!status.installed)throw Error('Exact speech/VAD runtime self-test did not pass');this.installed=true;this.switchVerified=status.sustainedSwitchVerified;return status;
   }finally{await listener?.remove?.().catch?.(()=>{});}
  }
@@ -129,7 +139,7 @@ export class NativeAndroidSpeech{
  }
  resetSpeakers(){this.assert();this.tracker={centers:[]};return Promise.resolve({ok:true});}
  stop(){
-  this.tracker=null;if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);this.reject?.(invalid());
+  this.tracker=null;if(this.closed)return;this.closed=true;engines.delete(this);this.signal?.removeEventListener('abort',this.abort);this.reject?.(invalid());
   Promise.resolve().then(()=>this.plugin.close({session:this.session})).catch(()=>{});
  }
 }

@@ -32,8 +32,7 @@ const EDITS={
  'src/meeting-section.js':[
   [/const plainMic=e=>.*?;\n/,"const plainMic=e=>globalThis.somWeb.plain(e);\n"],
   ["status.textContent=String(e?.message||e).slice(0,220);};","status.textContent=globalThis.somWeb.plain(e).slice(0,220);};"],
-  ["processing:{state:'queued',pack:auto.pack,language:'auto',includeNotes:true,origin:installation}};\n   await save(RECORDINGS,id,meta);captureJournal","};\n   await save(RECORDINGS,id,meta);captureJournal"],
-  [/\.\.\.\(localSpeechAllowed&&auto\.enabled\?/g,'...(localSpeechAllowed&&auto.enabled&&!aiStatus.recordsOnly?'],
+  [/\.\.\.\((?:notes|localSpeechAllowed&&auto\.enabled)\?\{processing:\{[^}]*\}\}:\{awaitsNotes:true\}\)/g,'...({})'],
   [/if\(ctx\.createProcessingJournal\)await enqueueMeetingProcessing\(await ctx\.createProcessingJournal\(id\)\);else scheduleAutomatic\(\);/g,''],
   ['if(retry.length&&aiStatus.ready&&ctx.canWrite())','if(retry.length&&aiStatus.ready&&!aiStatus.recordsOnly&&ctx.canWrite())'],
   ["summaryHelp=()=>{","summaryHelp=()=>{if(aiStatus.recordsOnly)return globalThis.somWeb.whatNext({recorded:finished().some(s=>s.elapsedMs>0),transcript:transcriptLines().length>0});"],

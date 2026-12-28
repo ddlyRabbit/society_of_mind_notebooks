@@ -53,15 +53,10 @@ def exercise(browser,w,h,android=True):
     drag();assert page.evaluate(read)['blockLayout']['position']['y']>0
     page.locator('#undo').click();page.wait_for_timeout(330);assert page.evaluate(read)['blockLayout']['position']['y']==0
     print('Drag',w,flush=True)
-    point=page.locator('.meeting-point').first
-    point.fill('Edited point');point.press('Tab');page.wait_for_timeout(350)
-    assert page.evaluate(read)['meetingSummary']['session1']['keyPoints'][0]['text']=='Edited point'
-    page.get_by_label('Edit summary',exact=True).click()
-    page.get_by_label('Move point down',exact=True).first.click()
-    page.get_by_label('Add to Action items',exact=True).click()
-    new=page.get_by_role('textbox',name='Action items 2',exact=True);new.fill('Compare slopes');new.press('Tab')
-    page.get_by_label('Remove point',exact=True).first.click()
-    page.get_by_label('Finish editing summary',exact=True).click();page.wait_for_timeout(500)
+    point=page.locator('.meeting-list li').first
+    point.click();page.keyboard.press('End');page.keyboard.type(' Edited')
+    page.locator('.meeting-list').nth(1).locator('li').last.click();page.keyboard.press('End');page.keyboard.press('Enter');page.keyboard.type('Compare slopes');page.keyboard.press('Tab');page.wait_for_timeout(700)
+    saved=page.evaluate(read)['meetingSummary']['session1'];assert saved['keyPoints'][0]['text']=='Ramp stability tests. Edited' and [p['text'] for p in saved['actions']]==['Test on gravel.','Compare slopes'],saved
     print('Summary',w,flush=True)
     page.locator('.meeting-detail summary span',has_text='Transcript').click()
     page.get_by_role('button',name='Speakers',exact=True).click()
@@ -77,6 +72,7 @@ def exercise(browser,w,h,android=True):
     print('Speakers',w,flush=True)
     tab(page,'page');page.locator('#paperStyle').click()
     page.get_by_text('Applies to all existing and future pages.').wait_for()
+    assert page.locator('.paper-option').all_text_contents()==['Plain','Ruled','Squared','Dotted','Isometric'] and page.get_by_text('Custom paper').count()==0
     page.locator('.paper-option').nth(2).click()
     page.wait_for_timeout(400)
     page.locator('#lineSpacing').focus()
@@ -91,7 +87,7 @@ def exercise(browser,w,h,android=True):
     page.get_by_role('button',name='Done',exact=True).click()
     page.reload();page_ready(page);point.wait_for();page.wait_for_timeout(280)
     assert page.locator('#pageArea').evaluate("e=>e.classList.contains('tinted')")
-    assert page.locator('.meeting-point').all_text_contents()[:3]==['Edited point','Test on gravel.','Compare slopes'],page.locator('.meeting-point').all_text_contents()
+    assert page.locator('.meeting-list li').all_text_contents()==['Ramp stability tests. Edited','The robot held a steady gait.','Test on gravel.','Compare slopes','How does the gait change on wet ground?'],page.locator('.meeting-list li').all_text_contents()
     assert page.locator('.speaker-label').all_text_contents()==['Mira','Speaker 2','Speaker 2']
     assert not errors,errors
     print('PASS',w,'px, drag, cancel, undo, summary, speakers, warmth, restart',flush=True)
@@ -135,8 +131,8 @@ def hosted(browser):
       window.saved=records;
       await mount(document.querySelector('main'),ctx);
     }""",page.evaluate(read))
-    point=page.locator('.meeting-point').first
-    point.fill('Updated in the browser');point.press('Tab')
+    point=page.locator('.meeting-list li').first
+    point.click();page.keyboard.press('Home');page.keyboard.press('Shift+End');page.keyboard.type('Updated in the browser');page.keyboard.press('Tab')
     page.wait_for_function("saved.meetingSummary.session1.keyPoints[0].text==='Updated in the browser'")
     page.locator('.meeting-detail summary span',has_text='Transcript').click()
     page.get_by_role('button',name='Speakers',exact=True).click()

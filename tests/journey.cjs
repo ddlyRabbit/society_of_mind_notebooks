@@ -72,10 +72,9 @@ async function tab(page,name){const b=page.locator(`.bar-tabs [data-show=${name}
 /** Handwriting to text, through the button a person presses. */
 async function handwriting(page,{name='Shop list',minutes=60,reading=null,elsewhere=false}={}){
  await notebook(page,name);await write(page,LINES);await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await open(page,name);await page.waitForFunction(INK);await shot(page,'handwriting-before');
- if(await page.locator('body.no-pen').count()){
-  await page.getByRole('button',{name:'More tools',exact:true}).click();
-  await page.getByRole('button',{name:'Clean up handwriting',exact:true}).click();
- }else{await tab(page,'draw');await page.locator('#cleanInk').click();}const download=page.locator('dialog[open]').getByRole('button',{name:/^Download · /}),label=()=>page.locator('#cleanInk').textContent().then(t=>t.trim()).catch(()=>'');
+ // The first touch of a pen brings the drawing tools, on a phone as well.
+ if(await page.locator('body.no-pen').count()){await page.evaluate(()=>document.querySelector('#inkCanvas').dispatchEvent(new PointerEvent('pointerover',{pointerType:'pen',bubbles:true})));await page.locator('body:not(.no-pen)').waitFor({state:'attached'});}
+ await tab(page,'draw');await page.locator('#cleanInk').click();const download=page.locator('dialog[open]').getByRole('button',{name:/^Download · /}),label=()=>page.locator('#cleanInk').textContent().then(t=>t.trim()).catch(()=>'');
  await Promise.race([download.waitFor({timeout:15000}).then(()=>download.click()).catch(()=>{}),page.waitForFunction(()=>/Reading/.test(document.querySelector('#cleanInk')?.textContent||''),null,{timeout:15000}).catch(()=>{})]);
  const started=Date.now();let s,last='',beside=false;
  for(;;){s=await state(page,name);const toast=await page.locator('#toast').textContent().catch(()=>''),now=await label()+' | '+toast;if(now!==last){last=now;log('  '+now);if(/Reading 2 of/.test(now)){reading?.();reading=null;
@@ -122,10 +121,21 @@ async function localAIOn(page,{minutes=60}={}){
 /** Everything a meeting needs. Version 1.0.1 had one button for it, in the meeting itself. */
 async function models(page,bar,minutes,writes=true){
  const old=bar.getByRole('button',{name:/Download meeting models/}),started=Date.now();
- for(let last='';!await bar.getByRole('button',{name:'Import audio'}).isVisible();){if(await old.isVisible())await old.click();const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' ').trim(),n=text.slice(0,120);if(broke(text))throw Error('Models: '+text);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
+ // Recording is offered at once; the line beside it says while transcription is still on its way.
+ for(let last='';!await bar.getByRole('button',{name:'Import audio'}).isVisible()||await bar.locator('.meeting-speech').isVisible()||await old.isVisible();){if(await old.isVisible())await old.click();const text=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.innerText||document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' ').trim(),n=text.slice(0,120);if(broke(text))throw Error('Models: '+text);if(n!==last&&(/\d0%/.test(n)||!/%/.test(n))){last=n;log('  '+n);}if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(2000);}
  if(!writes)return;const get=page.locator('.meeting-help').getByRole('button',{name:/^Download Gemma 4 · /});if(!await get.isVisible())return;
  log(await get.textContent());await get.click();for(;;){if(!await page.locator('.meeting-help').isVisible())break;const text=await aiText(page);if(broke(text))throw Error('Models: '+text);if(Date.now()-started>minutes*60000)throw Error('Models took too long: '+text);await page.waitForTimeout(3000);}
  log('PASS models downloaded and checked in',Math.round((Date.now()-started)/1000),'s');
+}
+/** While one meeting is being transcribed another can be recorded; the first one is finished afterwards. */
+async function recordWhileBusy(page,pick,{live=async()=>{},minutes=40}={}){
+ const first='Earlier meeting',second='Next meeting';await notebook(page,first);await tab(page,'insert');await page.locator('#addMeeting').click();let bar=page.locator('.meeting-bar').first();await bar.waitFor();await models(page,bar,minutes,false);await pick(page);
+ const until=async(what,test,ms)=>{const from=Date.now();for(;;){const s=await meetingState(page,first);if(test(s))return s;if(Date.now()-from>ms)throw Error(what+' took too long: '+JSON.stringify(s?.sessions));await page.waitForTimeout(500);}};
+ await until('Starting to transcribe',s=>s?.sessions.some(x=>x[1]==='running'),300000);
+ await notebook(page,second);await tab(page,'insert');await page.locator('#addMeeting').click();bar=page.locator('.meeting-bar').first();const record=bar.getByRole('button',{name:'● Record',exact:true});await record.waitFor({timeout:8000});assert.ok(await record.isEnabled());assert.doesNotMatch(await bar.innerText(),/verified|busy|did not answer/);await shot(page,'record-while-transcribing');
+ log('  the other meeting is',JSON.stringify((await meetingState(page,first)).sessions));await record.click();await bar.locator('.meeting-live').waitFor({timeout:60000});await page.waitForTimeout(3000);await live();
+ await bar.getByRole('button',{name:'Stop',exact:true}).click();await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor({timeout:30000});assert.equal((await meetingState(page,second)).sessions[0][0],'stopped');log('PASS a meeting was recorded while another was being transcribed');
+ const s=await until('Finishing the first meeting',s=>s.sessions.every(x=>x[1]==='complete')&&s.transcript,minutes*60000);for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w);log('PASS the first one was finished afterwards');
 }
 /** A recording becomes a transcript and notes. pick(page) gives the app the sound file.
  * With notes false this is a device that cannot write the summary, and must say so. */
@@ -185,4 +195,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

@@ -40,6 +40,15 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     await J.handwriting(page,{elsewhere:true,reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,pick);memory();}
+   // The recording shows in Android's own status area: the notification asks to be a live one, and is.
+   else if(step==='record-while-busy'){
+    for(const p of ['RECORD_AUDIO','POST_NOTIFICATIONS'])adb('shell','pm','grant',APP,'android.permission.'+p);
+    await J.recordWhileBusy(page,pick,{live:async()=>{
+     const all=adb('shell','dumpsys','notification','--noredact'),mine=all.split(/(?=NotificationRecord\()/).find(n=>n.includes('pkg='+APP)&&/Recording meeting/.test(n))||'';assert.ok(mine,'the recording has no notification');
+     assert.match(mine,/requestPromotedOngoing=Boolean \(true\)/);J.log('  live notification:',/flags=[^\n]*/.exec(mine)?.[0].slice(0,160),'| allowed',JSON.stringify(await page.evaluate(()=>Capacitor.Plugins.MeetingNative.liveUpdates())));
+     adb('shell','input','keyevent','KEYCODE_HOME');await sleep(2500);await device.screenshot({path:'/tmp/shots/recording-home.png'});adb('shell','cmd','statusbar','expand-notifications');await sleep(2000);await device.screenshot({path:'/tmp/shots/recording-shade.png'});adb('shell','cmd','statusbar','collapse');
+     adb('shell','am','start','-n',APP+'/.MainActivity');await sleep(2500);
+    }});}
    // A phone without Gemma, because it was turned off: it records and transcribes, says how to get the
    // summary, and its meeting goes to the person's own Drive.
    else if(step==='drive-without-ai'){
