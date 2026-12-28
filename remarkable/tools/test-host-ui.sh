@@ -28,3 +28,7 @@ g++ -std=c++17 -O2 -fPIC -I"$host/usr/include" -I"$host/usr/include/QtCore" -I"$
  "$root/tests/ink-preview-test.cpp" "$root/src/inkcanvas.cpp" "$out/moc_inkcanvas.cpp" "$root/src/pagepaint.cpp" "$root/src/graphite.cpp" \
  "$W/lib/libQt6Core.so.6" "$W/lib/libQt6Gui.so.6" "$W/lib/libQt6Qml.so.6" "$W/lib/libQt6Quick.so.6" -Wl,--allow-shlib-undefined -o "$out/ink-preview-test"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_PLUGIN_PATH="$W/plugins" LD_LIBRARY_PATH="$W/lib" "$out/ink-preview-test"
+# A notebook's PDF: the meeting where it stands in its page. It measures text, so it needs the fonts of the screen part.
+g++ -std=c++17 -fPIC -I"$host/usr/include" -I"$host/usr/include/QtCore" -I"$host/usr/include/QtGui" -I"$host/usr/include/QtQml" -I"$host/usr/include/QtNetwork" -I"$out/pdfium-headers" -I"$root/src" -I"$out" \
+ "$root/tests/notebook-pdf.cpp" "${core[@]}" "$W/lib/libQt6Core.so.6" "$W/lib/libQt6Gui.so.6" "$W/lib/libQt6Qml.so.6" "$W/lib/libQt6Network.so.6" "$PDFIUM_HOST_LIB" -lz -Wl,--allow-shlib-undefined -o "$out/notebook-pdf-test"
+QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH="$W/plugins" LD_LIBRARY_PATH="$W/lib:$(dirname "$PDFIUM_HOST_LIB")" "$out/notebook-pdf-test"

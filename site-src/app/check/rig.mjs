@@ -1,7 +1,7 @@
 // A private copy of the web, for tests only: the built site plus a stand-in for
 // Google sign-in and Drive. No real account, no real files. The host names point
 // here through the test machine's own hosts file.
-import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createRequire} from 'node:module';
+import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createHash} from 'node:crypto';import {createRequire} from 'node:module';
 import {onRequest} from '../../../functions/api/link.js';import {onRequest as onPass} from '../../../functions/api/pass.js';import {CLIENT_ID} from '../../community/settings.js';
 const serve=createRequire(import.meta.url)('../../check/serve.cjs');
 export const G={person:'A',people:{A:{permissionId:'1001',displayName:'Asha Test',emailAddress:'asha@example.test'},B:{permissionId:'2002',displayName:'Bilal Test',emailAddress:'bilal@example.test'}},deny:false,life:3600,asked:[],calls:[],odd:[],files:new Map(),n:0,offline:false,models:null};
@@ -51,8 +51,13 @@ export async function start({cert,key}){
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
   const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(G.revoked?.has(q.headers.authorization?.slice(7)))return js(r,{},401);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
   if(G.broken>0){G.broken--;return js(r,{error:{code:503}},503);}
-  G.calls.push({id,m:q.method,p:u.pathname});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
+  G.calls.push({id,m:q.method,p:u.pathname,...(u.searchParams.get('alt')==='media'?{media:true}:{})});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,sha256Checksum:f.body?f.sha??=createHash('sha256').update(f.body).digest('hex'):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
   if(u.pathname==='/drive/v3/about')return js(r,{user:who});
+  // What changed since a mark, file by file, as Google tells it: whoever did it, and removed for good or in the bin.
+  if(u.pathname.startsWith('/drive/v3/changes')&&q.method==='GET'){
+   G.news??={};const all=[...G.files.values()].filter(f=>f.owner===id),now=new Map(all.map(f=>[f.id,JSON.stringify([f.name,f.parent,f.trashed,f.app,f.body?.length])])),n=G.news[id]??={log:[],was:now};
+   for(const x of new Set([...n.was.keys(),...now.keys()]))if(n.was.get(x)!==now.get(x))n.log.push({fileId:x,removed:!now.has(x),...(now.has(x)?{file:{trashed:G.files.get(x).trashed===true}}:{})});n.was=now;
+   if(u.pathname.endsWith('/startPageToken'))return js(r,{startPageToken:String(n.log.length+1)});return js(r,{changes:n.log.slice(Number(u.searchParams.get('pageToken'))-1),newStartPageToken:String(n.log.length+1)});}
   if(u.pathname==='/drive/v3/files'&&q.method==='GET'){const w=u.searchParams.get('q')||'';const tag=[...w.matchAll(/appProperties has \{ key='([^']+)' and value='([^']+)' \}/g)].map(m=>f=>f.app?.[m[1]]===m[2]),named=/name contains '([^']+)'/.exec(w)?.[1];if(tag.length&&!named)return js(r,{files:mine.filter(tag[0]).map(pub)});if(named)return js(r,{files:mine.filter(f=>f.name?.startsWith(named)||w.includes(' or ')&&tag.some(t=>t(f))).map(pub)});const p=/'([^']+)' in parents/.exec(w)?.[1];if(!p||p==='root'){G.odd.push('wide listing '+w);return js(r,{files:[]});}return js(r,{files:mine.filter(f=>f.parent===p).map(pub)});}
   if(u.pathname==='/drive/v3/files'&&q.method==='POST'){const v=JSON.parse(body);return js(r,pub(add({name:v.name,mimeType:v.mimeType,app:v.appProperties,parent:v.parents[0]})));}
   if(u.pathname==='/upload/drive/v3/files'&&q.method==='POST'){

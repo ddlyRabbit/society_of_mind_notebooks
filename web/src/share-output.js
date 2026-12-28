@@ -1,8 +1,10 @@
 import {bytesBase64,TRANSFER_CHUNK} from './library.js';
 import {MAX_ARCHIVE_BYTES} from './stored-zip.js';
+/** The Ubuntu and Mac apps can put a file on the clipboard. No browser lets a page do that. */
+export const copiesFiles=()=>Boolean(globalThis.somDesktop?.native&&globalThis.Capacitor?.Plugins?.WorkspaceNative?.presentTransferExport);
 export async function shareOutput(bytes,{name,mime='application/pdf',mode='save',signal=new AbortController().signal,progress=()=>{},authorize=async()=>{},maxBytes=MAX_ARCHIVE_BYTES}={}){
  const ext=mime==='application/pdf'?'.pdf':mime==='application/zip'?/\.zip$/i.test(name||'')?'.zip':'.somnb':null;
- if(!ext||!['save','share'].includes(mode))throw Error('Unsupported export type');
+ if(!ext||!['save','share','copy'].includes(mode)||mode==='copy'&&!copiesFiles())throw Error('Unsupported export type');
  const clean=String(name||'Notebook').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,155);name=clean.toLowerCase().endsWith(ext)?clean:clean+ext;
  const blob=bytes instanceof Blob?bytes:new Blob([bytes],{type:mime});if(blob.size<1||blob.size>maxBytes)throw Error('Export exceeds 200 MiB');
  const file=new File([blob],name,{type:mime});const check=async()=>{if(signal?.aborted)throw new DOMException('Aborted','AbortError');await authorize();if(signal?.aborted)throw new DOMException('Aborted','AbortError');};await check();
@@ -26,4 +28,4 @@ export async function shareOutput(bytes,{name,mime='application/pdf',mode='save'
  if(mode==='share')return {unavailable:true};
  await check();const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);return {downloadStarted:true};
 }
-export const exportResultMessage=r=>r?.cancelled?'Export cancelled.':r?.unavailable?'Sharing is unavailable here. Choose Save to download the file.':r?.saved?'File saved. Original unchanged.':r?.presented?'Share options opened. Original unchanged.':r?.downloadStarted?'Download started. Original unchanged.':'Export completed. Original unchanged.';
+export const exportResultMessage=r=>r?.cancelled?'Export cancelled.':r?.unavailable?'Sharing is unavailable here. Choose Save to download the file.':r?.copied?'PDF copied. Paste it in Gmail or wherever you like.':r?.saved?'File saved. Original unchanged.':r?.presented?'Share options opened. Original unchanged.':r?.downloadStarted?'Download started. Original unchanged.':'Export completed. Original unchanged.';

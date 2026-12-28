@@ -24,7 +24,7 @@ bash "$root/tools/bundle-reducers.sh" "$out/reducers_bundle.h"
 "$host/usr/libexec/moc" "$root/src/drive.h" -o "$out/moc_drive.cpp"
 mkdir -p "$out/core"
 core=()
-for name in workspace notestore wire reducer pdf pagepaint graphite penmodel; do
+for name in workspace notestore wire reducer pdf pagepaint graphite penmodel notebookpdf; do
   obj="$out/core/$name.o";g++ "${flags[@]}" -c "$root/src/$name.cpp" -o "$obj";core+=("$obj")
 done
 for name in workspace reducer; do

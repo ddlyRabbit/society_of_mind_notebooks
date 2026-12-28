@@ -6,7 +6,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mj
 import {NOTE_SIZE,pageGeometry,drawPaper} from './paper.js';
 import {PDF_RANGE_THRESHOLD,PDF_RANGE_CHUNK,memoryPdfByteSource,abortIfNeeded} from './pdf-byte-source.js';
 import {createPdfExport,isEditableText,pageSelection} from './pdf-export-core.js';
-import {appendStructuredSections} from './section-export.js';
+import {composeNotebook} from './section-export.js';
 export {pageSelection};
 export {NOTE_SIZE,drawPaper};
 const PDF_OPTIONS={isEvalSupported:false,enableXfa:false,disableFontFace:false,useSystemFonts:true,
@@ -98,17 +98,18 @@ async function exportSession(config,{signal,worker=true}={}){
 }
 export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,options={}){
  if(doc.deleted||doc.trashed)throw Error('Document is no longer available.');
- const {signal,mode='flattened',selection=null,worker=true}=options;
+ const {signal,mode='flattened',selection=null,worker=true,whole,contents}=options;
  abortIfNeeded(signal);
  const count=doc.pages.length,selected=pageSelection(count,selection),specs=doc.pages.map(pg=>pageGeometry(pg));
  const session=await exportSession({type:doc.type,bytes,pageSpecs:specs,selection:selected,mode},{signal,worker});
- const paperKeys=new Set();let result;
+ const paperKeys=new Set(),lowest=[];let result;
  try{
   for(let index=0;index<selected.length;index++){
    abortIfNeeded(signal);const n=selected[index]-1,pg=doc.pages[n],pageId=pg?.id||'pdf-'+(n+1),g=session.geometry[index];
    let marks=await ink.getPage(inkDocumentId(doc),pageId);abortIfNeeded(signal);
    const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),projection=projectPageCleanup(objects,marks);marks=null;
    const strokes=projection.visible,texts=mode==='editable'?objects.filter(isEditableText):[],flattened=objects.filter(o=>!texts.includes(o));
+   lowest[index]=Math.max(0,...objects.filter(o=>!o.paperBackground).map(o=>o.y+o.h),...strokes.map(s=>s.points.reduce((m,p)=>Math.max(m,p.y),0)));
    let paper=null,raster=null;
    if(doc.type==='notebook'){
     const key=JSON.stringify([pg.template,pg.paper||null,g.width,g.height,g.rotation]),first=!paperKeys.has(key);
@@ -123,6 +124,6 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
    abortIfNeeded(signal);await session.addPage({index,paper,raster,strokes,texts});abortIfNeeded(signal);progress(index+1,selected.length,{phase:'rendering',page:n+1});
   }
   progress(selected.length,selected.length,{phase:'saving'});
-  result=await session.finish();abortIfNeeded(signal);result=await appendStructuredSections(result,doc,selected,{signal,authorize:options.authorize});abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
+  result=await session.finish();abortIfNeeded(signal);result=await composeNotebook(result,doc,selected,{signal,authorize:options.authorize,whole,contents,lowest});abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
  }finally{session.close();}
 }

@@ -150,6 +150,32 @@ footer.end{background:linear-gradient(transparent,var(--card) 130px);color:var(-
 .trio .btn{padding-inline:12px;font-size:15px}.trio .btn.soon::after{margin-left:7px;padding-inline:7px}
 table.fold thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}table.fold tr{display:grid;gap:4px;padding:18px 0;border-top:1px solid var(--edge)}table.fold th,table.fold td{border:0;padding:0;width:auto}table.fold td::before{content:attr(data-l) ": ";font-weight:600;color:var(--ink)}}
 @keyframes lanev{to{background-position:0 14px}}
+.sends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(32px,4vw,64px)}
+.scene{position:relative;border-radius:18px;background:var(--bg);padding:clamp(10px,1.6vw,22px)}.scene svg{width:100%;height:auto;font:500 13px "Instrument Sans",system-ui,sans-serif}
+.scene .play{position:absolute;right:10px;top:10px;min-height:44px;padding:8px 15px;border-radius:12px;border:0;background:#15161ce0;color:#fff;font:600 14px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+@media(max-width:700px){.scene .play{position:static;margin:8px 0 0 auto;display:block}.scene .play[hidden]{display:none}}
+.send figcaption{color:var(--ink);font-size:17px;display:grid;gap:12px;margin-top:22px}.send ol{padding-left:1.3em;display:grid;gap:6px}.send li::marker{color:var(--link);font-weight:650}
+.k-paper,.k-card,.k-chip,.k-him{fill:#fffdf8}.k-box{fill:#fffdf8;stroke:#d9d0e6}.k-card,.k-chip{stroke:#cfc8e2}.k-top,.k-tint{fill:#efe6dc}.k-tint{fill:#e6e0f3}.k-bar{fill:#4d418d}.k-line{stroke:#c9c4d4;stroke-width:5;stroke-linecap:round}.k-line2{fill:none;stroke:#8d86a8}.k-rule{stroke:#e5dfe9}.k-ink path{fill:none;stroke:#2c2a63;stroke-width:3;stroke-linecap:round}
+.k-btn{fill:#4e418e}.k-dark{fill:#1c1e26}.k-key{fill:#fffdf8;stroke:#4e418e;stroke-width:2}.k-pdf{fill:#b3261e}.k-chat{fill:#ece5dd}.k-wa{fill:#0b5e54}.k-me{fill:#d9f5cf}.k-face{fill:#e6e0f3}.k-seen{fill:none;stroke:#1b6f9c;stroke-width:1.8}.k-mouse{fill:#1c1e26;stroke:#fff;stroke-width:1.4}.k-tap{fill:#4e418e55;stroke:#4e418e;stroke-width:2}
+.k-a1{fill:#3b5fa8}.k-a2{fill:#0f7a4f}.k-a3{fill:#a8322a}.k-a4{fill:#7a5a10}
+.scene text{fill:#1c1e2a}.scene .k-b,.scene .k-h,.scene .k-h2,.scene .k-on{font-weight:650}.scene .k-h{font-size:21px}.scene .k-h2{font-size:16px}.scene .k-s{fill:#5d5e68;font-size:11.5px}.scene .k-xs{font-size:9.5px}.scene .k-tiny{fill:#fff;font-size:9px;font-weight:700}.scene .k-on{fill:#fff}.scene .k-tint-t{fill:#3e3475;font-weight:650}
+/* One round is ten seconds. What stands still here is the last picture. */
+.s-menu,.s-toast,.s-keys,.s-mouse,.s-sheet,.s-tap{opacity:0}
+.go :is([class^=s-],[class*=" s-"]){animation:10s ease-in-out infinite both}
+.go .s-menu{animation-name:s-menu}.go .s-copy{animation-name:s-copy}.go .s-toast{animation-name:s-toast}.go .s-mail{animation-name:s-mail}.go .s-keys{animation-name:s-keys}.go .s-chip{animation-name:s-chip}.go .s-mouse{animation-name:s-mouse}
+.go .s-sheet{animation-name:s-sheet}.go .s-app2{animation-name:s-app2}.go .s-chat{animation-name:s-chat}.go .s-sent{animation-name:s-sent}.go .s-tap{animation-name:s-tap}
+@keyframes s-mouse{0%{opacity:1;transform:translate(300px,250px)}10%,13%{opacity:1;transform:translate(414px,46px)}24%,30%{opacity:1;transform:translate(266px,192px)}36%{opacity:1;transform:translate(330px,250px)}40%,100%{opacity:0;transform:translate(330px,250px)}}
+@keyframes s-menu{0%,12%{opacity:0;transform:translateY(-8px)}15%,28%{opacity:1;transform:none}31%,100%{opacity:0;transform:none}}
+@keyframes s-copy{0%,25%{fill:#4e418e}27%{fill:#2a2157}30%,100%{fill:#4e418e}}
+@keyframes s-toast{0%,30%{opacity:0;transform:translateY(8px)}33%,46%{opacity:1;transform:none}49%,100%{opacity:0;transform:none}}
+@keyframes s-mail{0%,47%{opacity:0;transform:translateX(34px)}52%,97%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes s-keys{0%,56%{opacity:0;transform:translateY(8px)}59%,61%{opacity:1;transform:none}62.5%{opacity:1;transform:translateY(4px)}65%{opacity:1;transform:none}68%,100%{opacity:0;transform:none}}
+@keyframes s-chip{0%,63.5%{opacity:0;transform:translateY(8px)}67%,100%{opacity:1;transform:none}}
+@keyframes s-tap{0%,5%{opacity:0;transform:translate(350px,39px) scale(1.6)}9%{opacity:1;transform:translate(350px,39px) scale(1)}13%{opacity:0;transform:translate(350px,39px) scale(1.3)}28%{opacity:0;transform:translate(254px,280px) scale(1.6)}33%{opacity:1;transform:translate(254px,280px) scale(1)}37%,100%{opacity:0;transform:translate(254px,280px) scale(1.3)}}
+@keyframes s-sheet{0%,12%{opacity:1;transform:translateY(160px)}18%,38%{opacity:1;transform:none}42%,100%{opacity:0;transform:none}}
+@keyframes s-app2{0%,32%{fill:#0f7a4f}34%{fill:#084a30}38%,100%{fill:#0f7a4f}}
+@keyframes s-chat{0%,38%{opacity:0;transform:translateX(60px)}44%,97%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes s-sent{0%,52%{opacity:0;transform:translateY(14px)}57%,100%{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}.long{height:auto}.long .pin{position:static;height:auto}}
 .still .long{height:auto}.still .long .pin{position:static;height:auto}
 @media print{header.top,.pens,.play{display:none}}

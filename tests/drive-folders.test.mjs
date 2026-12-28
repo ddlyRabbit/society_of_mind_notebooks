@@ -13,7 +13,7 @@ const ink={pendingPages:async()=>[],pending:async()=>[],markSynced:async()=>{},m
 function connect(drive){cloud.configureCloudForTests({});const c={provider:'google',mode:'selected',accountId:'person-1',folderId:'root-1',accessToken:'stand-in',expiresAt:Date.now()+1e7};globalThis.Capacitor={Plugins:{CapacitorHttp:{request:drive.request},WorkspaceNative:{getSecret:async({key})=>({value:/google/.test(key)?JSON.stringify(c):null}),setSecret:async()=>({}),deleteSecret:async()=>({})}}};}
 /** Every file with the folders above it, as Drive shows them. */
 const tree=d=>{const by=new Map(d.files.map(f=>[f.id,f])),path=f=>{const p=by.get(f.parents[0]);return (p?path(p)+'/':'')+f.name;};return d.files.filter(f=>!f.trashed&&!f.mimeType.endsWith('folder')).map(path).sort();};
-let n=0;const device=async()=>{const library=await new Library({name:'folders-'+(++n)}).open(),engine=new SyncEngine(library,ink,{cloudAdapter:cloud});return {library,engine,sync:async()=>{await engine.sync('google');await syncFolderCatalog(library,scope,await engine._backend(scope));await engine.sync('google');}};};
+let n=0;const device=async()=>{/* another device has seen nothing yet */cloud.lookAfresh('google');const library=await new Library({name:'folders-'+(++n)}).open(),engine=new SyncEngine(library,ink,{cloudAdapter:cloud});return {library,engine,sync:async()=>{await engine.sync('google');await syncFolderCatalog(library,scope,await engine._backend(scope));await engine.sync('google');}};};
 const pdf=new TextEncoder().encode('%PDF-1.7\n%%EOF'),TOP='Society of Mind Notebooks/';
 test('titles and folders as in the app; renaming, moving and Trash follow',async()=>{
  const d=makeDrive([structuredClone(ROOT)]);connect(d);const a=await device(),b=await device();

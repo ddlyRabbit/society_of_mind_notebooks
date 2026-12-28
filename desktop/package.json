@@ -81,6 +81,10 @@
       "artifactName": "Notebooks-${version}-ubuntu-amd64.deb"
     },
     "deb": {
+      "recommends": [
+        "libappindicator3-1",
+        "xdg-desktop-portal"
+      ],
       "depends": [
         "libgtk-3-0t64 | libgtk-3-0",
         "libnotify4",

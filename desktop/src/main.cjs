@@ -1,8 +1,8 @@
 'use strict';
 const {spawn}=require('node:child_process');
-const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard}=electron;
+const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard,ClipboardItem}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
-const {Workspace}=require('./workspace.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates,MacUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
+const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates,MacUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:false,allowServiceWorkers:false,stream:true}}]);
 const root=path.resolve(__dirname,'../../web');
@@ -34,6 +34,10 @@ async function start(){
  ses.on('will-download',(_event,item)=>{item.cancel();});
  const dir=app.getPath('userData'),nativeRoot=app.isPackaged?path.join(process.resourcesPath,'native-bin'):path.resolve(__dirname,'../native-bin');
  workspace=new Workspace({dir:path.join(dir,'workspace-native'),dialog,shell,window:()=>win});await workspace.init();
+ // Ubuntu's own Firefox may not look into hidden folders, so there the copy waits beside other downloads.
+ workspace.copied=new CopiedFile({dir:process.platform==='linux'&&!profileArg?path.join(app.getPath('downloads'),'Notebooks copy'):path.join(dir,'copied'),note:path.join(dir,'copied-file.json'),write:items=>clipboard.write([new ClipboardItem(items)])});workspace.copied.clear();
+ // What Ubuntu holds for an app that has closed cannot be pasted any more. A Mac keeps it.
+ if(process.platform==='linux')app.on('will-quit',()=>workspace.copied.clear());
  // Explicit private diagnostic package may enable candidate UI, not installed
  // readiness. Production remains unset pending signed admission.
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}

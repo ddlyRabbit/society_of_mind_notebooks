@@ -25,6 +25,7 @@ import {latestSummary} from './meeting-details.js';
 import {mountFindBar} from './find-bar.js';
 import {openColorPicker} from './color-picker.js';
 import {importVault} from './obsidian-import.js';
+import {vaultGuide} from './vault-guide.js';
 import {outlineNumbers} from './text-blocks.js';
 import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
@@ -64,7 +65,7 @@ import {activeCapture,mountRecordingIndicator,captureJournalBusy} from './meetin
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {scopeHash as meetingScopeHash,sortedRecords as meetingRecords,CHUNKS as MEETING_CHUNKS} from './meeting-model.js';
 import {createNativeMeetingAudioContext} from './native-meeting-audio.js';
-import {sectionsFor,sectionForPage,recordCurrent,canConvertSection} from './section-model.js';
+import {sectionsFor,sectionForPage,recordCurrent,canConvertSection,blockSpot} from './section-model.js';
 import {folderScope,reduceFolders} from './folder-model.js';
 import {createFolderUI} from './folder-ui.js';
 const embedded=window.parent!==window&&new URLSearchParams(location.search).get('embed')==='1';
@@ -76,9 +77,10 @@ const cloud=embedded?(await import('./host-cloud.js')).studyDriveAdapter:standal
 const hostSend=message=>{if(embedded)window.parent.postMessage(message,location.origin);};
 
 import {SyncEngine,inkDocumentId} from './sync.js';
-import {SyncSchedule,SYNCING,FAILED,SIGN_IN} from './sync-schedule.js';
+import {DriveNews,OFTEN,APART} from './drive-news.js';
+import {SyncSchedule,SYNCING,FAILED,SIGN_IN,SYNCED} from './sync-schedule.js';
 import {loadPdf,loadPdfFromLibrary,drawPaper,NOTE_SIZE,exportAnnotated,pageSelection} from './reader.js';
-import {shareOutput,exportResultMessage} from './share-output.js';
+import {shareOutput,exportResultMessage,copiesFiles} from './share-output.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
 import {prepareLink,checkedLink,fallbackInstructions} from './link-import.js';
 import {scanImage,renderScanPage,buildScannedPdf,SCAN_LIMITS,validateCrop} from './document-scan.js';
@@ -248,8 +250,6 @@ async function makeProcessingJournal(docId,sectionId,recordingId,{grant=null}={}
 async function enqueueDetachedProcessing(docId,sectionId,recordingId,grant){const queue=await processingQueue();if(!queue?.enqueue)return;const journal=await makeProcessingJournal(docId,sectionId,recordingId,{grant});const r=(await journal.getRecords()).meetingSessions?.[recordingId];if(!r?.processing||!['queued','running'].includes(r.processing.state)||!finalizedMeetingEligible(r)){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}
 async function scanMeetingProcessing(){if(embedded||meetingUpdateRequired()||document.visibilityState!=='visible')return;if(processingScanning){processingScanPending=true;return;}processingScanning=true;const generation=processingScanGeneration;try{const queue=await processingQueue();for(const doc of await library.list()){if(generation!==processingScanGeneration)return;if(doc.type!=='notebook'||doc.trashed||doc.deleted||!await notebookLock.canRead(doc.id))continue;let authority;try{authority=await reliability.authority(doc);}catch{continue;}const binding=authority.local?null:authority;let origin;try{origin=localStorage.getItem('som-meeting-device');}catch{}if(!origin)continue;for(const section of sectionsFor(doc))for(const session of Object.values(section.records?.meetingSessions||{})){if(generation!==processingScanGeneration)return;if(!queue?.enqueue||!finalizedMeetingEligible(session)||!['queued','running'].includes(session.processing?.state)||session.processing.origin!==origin||section.records?.meetingAudioDeletion?.[session.recordingId])continue;try{const journal=await makeProcessingJournal(doc.id,section.id,session.recordingId);if(generation!==processingScanGeneration){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}catch{/* locked, unavailable or read-only; resume after authorized reopen */}}}}finally{processingScanning=false;if(processingScanPending){processingScanPending=false;queueMicrotask(()=>void scanMeetingProcessing());}}}
 function sectionSignature(section){return JSON.stringify([section.title,section.type,section.records,section.pageIds]);}
-// A meeting sits at any height: {pageId, y} is where on which page it was dropped.
-const blockSpot=(doc,section)=>{const p=section.records?.blockLayout?.position;return p?.pageId==='@end'?{pageId:'@end',y:0}:doc.pages.some(x=>x.id===p?.pageId)?{pageId:p.pageId,y:p.y>0&&p.y<1?p.y:0}:{pageId:section.pageIds[0],y:0};};
 // Never cut through a word or a line of text: slide to the nearest clear gap.
 async function occupiedBands(doc,pageId){
  const spot={pageId},busy=[];
@@ -441,14 +441,18 @@ let contentsSignature='';
 function goToHeading(h){
  const top=h.block?continuous.insets.get('section:'+h.block)?.element.offsetTop-8:continuous.topOf(h.pageId,h.y)-24;if(Number.isFinite(top))$('pageArea').scrollTo({top:Math.max(0,top),behavior:'smooth'});
 }
+/** Every heading and meeting of a notebook, from the top down. */
+function contentsOf(doc){
+ if(doc.type!=='notebook')return [];const order=new Map(doc.pages.map((p,i)=>[p.id,i])).set('@end',Infinity),meetings=sectionsFor(doc).filter(s=>s.type==='meeting'&&s.pageIds.length).map(s=>{const spot=blockSpot(doc,s);return {level:1,text:meetingInfo(s.records).title||'Untitled meeting',when:s.title,pageId:spot.pageId,y:spot.y||-1,x:0,block:s.id};});
+ return [...headingsOf(doc),...meetings].sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
+}
+const plainStart=(doc,list)=>!list.length||quietContents(doc,list)||android&&list.length===1&&list[0].block&&list[0].pageId===doc.pages[0].id&&list[0].y===-1;
+/** The same list for a PDF or a copy, with its numbers. */
+function printedContents(doc){const list=contentsOf(doc);if(plainStart(doc,list))return [];const numbers=outlineNumbers(list.map(h=>h.level));return list.map((h,i)=>({number:numbers[i],level:numbers[i].split('.').length,text:h.text,when:h.when||''}));}
 function updateContents(){
  if(!current?.pages.length||!continuous.enabled){contentsSignature='';if(continuous.insets.has('contents'))continuous.setInset('contents',null,null);return;}
- continuous.setInset('contents',current.pages[0].id,titleBlock);let list=[];
- if(current.type==='notebook'){
-  const order=new Map(current.pages.map((p,i)=>[p.id,i])).set('@end',Infinity),meetings=sectionsFor(current).filter(s=>s.type==='meeting'&&s.pageIds.length).map(s=>{const spot=blockSpot(current,s);return {level:1,text:meetingInfo(s.records).title||'Untitled meeting',when:s.title,pageId:spot.pageId,y:spot.y||-1,x:0,block:s.id};});
-  list=[...headingsOf(current),...meetings].sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
- }
- const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length||quietContents(current,list)||android&&list.length===1&&list[0].block&&list[0].pageId===current.pages[0].id&&list[0].y===-1)return;
+ continuous.setInset('contents',current.pages[0].id,titleBlock);const list=contentsOf(current);
+ const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(plainStart(current,list))return;
  const nav=el('nav',undefined,{class:'contents','aria-label':'Contents'}),numbers=outlineNumbers(list.map(h=>h.level));nav.append(el('h2','Contents'));
  for(const [i,h] of list.entries()){const b=el('button',undefined,{type:'button',class:'level-'+numbers[i].split('.').length}),text=el('span',h.text);if(h.when)text.append(el('small',h.when,{class:'contents-when'}));b.append(el('span',numbers[i],{class:'contents-number'}),text);b.onclick=()=>goToHeading(h);nav.append(b);}
  titleBlock.append(nav);
@@ -794,7 +798,7 @@ async function openDoc(id,{keepPage=false,privatePdf=null,onUnlocked=null,initia
   if(!pdfAsset)throw Error('Course PDF removed or unavailable.');pdfContext={courseHash:course.courseHash,assetId:pdfAsset.id};pdfAlias={...pdfContext,title:pdfAsset.title,courseTitle:course.courseTitle};
   await privatePdfs.assertAccess(d,null,pdfContext);
  }else if(d.course)await courses.assertAccess(d);else if(embedded)await courses.assertDriveNotebook(d);else await reliability.authority(d);if(version!==renderVersion)return;
- if(!await notebookLock.canRead(id)){if(version!==renderVersion)return;if(current?.id===id)await clearCourseView();else if(previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}if(!initial)showLocked(d,onUnlocked||(()=>openDoc(id,{keepPage,privatePdf})));return false;}if(version!==renderVersion)return;if(!keepPage){const saved=d.type==='notebook'?null:await library.cacheState('resume:'+id);if(version!==renderVersion)return;pageIndex=Math.max(0,d.pages.findIndex(p=>p.id===saved?.pageId));zoom=Number.isFinite(saved?.zoom)?Math.max(.5,Math.min(4,saved.zoom)):1;continuous.setEnabled(true);}current=d;currentPrivatePdf=pdfAlias;const reusable=d.type==='pdf'&&previous?.id===id&&previous.contentHash===d.contentHash&&pdf;
+ if(!await notebookLock.canRead(id)){if(version!==renderVersion)return;if(current?.id===id)await clearCourseView();else if(previous&&wasReady){editorWriteSession=previousGrant;setPageReady(true);}if(!initial)showLocked(d,onUnlocked||(()=>openDoc(id,{keepPage,privatePdf})));return false;}if(version!==renderVersion)return;if(previous&&previous.id!==id)syncSchedule.hurry();if(!keepPage){const saved=d.type==='notebook'?null:await library.cacheState('resume:'+id);if(version!==renderVersion)return;pageIndex=Math.max(0,d.pages.findIndex(p=>p.id===saved?.pageId));zoom=Number.isFinite(saved?.zoom)?Math.max(.5,Math.min(4,saved.zoom)):1;continuous.setEnabled(true);}current=d;currentPrivatePdf=pdfAlias;const reusable=d.type==='pdf'&&previous?.id===id&&previous.contentHash===d.contentHash&&pdf;
 if(!reusable){const oldPdf=pdf;pdf=null;if(oldPdf)await oldPdf.destroy().catch(()=>{});}
 if(d.type==='pdf'&&!reusable){
  const signal=authority.controller.signal;
@@ -1302,7 +1306,8 @@ async function nativeVault(){
 $('importObsidian').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(!await checkNewWorkspace())return;
  // Android's file picker cannot return a folder, so it uses the system folder picker.
- if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();
+ const choose=async()=>{close();if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
+ modal('Bring your Obsidian notes',...vaultGuide({el,icon,browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.()}),actions(button('Cancel',close),button('Choose folder',choose,'primary')));$('dialogBody').querySelector('.primary').focus({preventScroll:true});
 });
 $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$('vaultInput').value='';if(!list.length||vaultJob)return;await runVaultImport(list[0].webkitRelativePath.split('/')[0],list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),read:async()=>f})));});
 // Paste a link in the library: a PDF is copied, a web page is printed to PDF.
@@ -1589,8 +1594,10 @@ $('paperStyle').onclick=()=>{if(!canEditWorkspace()||pendingOpen||!pencilReady||
 function exportPdfMenu(){
  if(!current||busy||pendingOpen)return;const doc=current,scope=select([['all','Whole document'],['current','Current page'],['selection','Selected pages']]),range=input('');range.placeholder='1, 3-5';const rangeField=field('Page numbers or ranges',range);rangeField.hidden=true;scope.onchange=()=>{rangeField.hidden=scope.value!=='selection';};
  const format=select([['flattened','Exactly as it looks here'],['editable','Notes editable in other PDF apps']]);
- modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),button(onPhone()?'Prepare PDF':'Save PDF',async()=>{
-  const selection=scope.value==='all'?await usedPages(doc):scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value);await preparePdfExport(doc,{selection,mode:format.value});
+ const pages=async()=>({selection:scope.value==='all'?await usedPages(doc):scope.value==='current'?[pageIndex+1]:pageSelection(doc.pages.length,range.value),mode:format.value,whole:scope.value==='all'}),
+  copy=copiesFiles()?button('Copy PDF',async()=>preparePdfExport(doc,{...await pages(),copy:true})):null;if(copy)copy.title='Copy the PDF, to paste it in Gmail or wherever you like';
+ modal('Export PDF',field('Pages',scope),rangeField,field('Format',format),actions(button('Cancel',close),...(copy?[copy]:[]),button(onPhone()?'Prepare PDF':'Save PDF',async()=>{
+  await preparePdfExport(doc,await pages());
  },'primary')));
 }
 async function authorizePdfExport(id,binding){
@@ -1599,22 +1606,22 @@ async function authorizePdfExport(id,binding){
  if(isCoursePdf(doc)||doc.course||embedded){if(isCoursePdf(doc))await privatePdfs.assertAccess(doc,null,currentPrivatePdf);else if(doc.course)await courses.assertAccess(doc);else await courses.assertDriveNotebook(doc);}
  await reliability.authority(doc);const latest=await sync.bindingFor(id);if(JSON.stringify(latest)!==JSON.stringify(binding))throw Error('Storage account changed. Export again.');
 }
-async function preparePdfExport(doc,{selection,mode,share=false}){
+async function preparePdfExport(doc,{selection,mode,share=false,copy=false,whole=share}){
  if(busy||current?.id!==doc.id)return;busy=true;$('exportPDF').disabled=true;
  const controller=new AbortController(),signal=controller.signal,progress=pdfProgressDialog('Preparing PDF',controller,'Checking private document…');
  try{
   const binding=await sync.bindingFor(doc.id),authorize=()=>authorizePdfExport(doc.id,binding);await authorize();const snapshot=await library.get(doc.id);abortIfNeeded(signal);
   let bytes=null;if(snapshot.type==='pdf'){bytes=await library.bytes(snapshot.id);if(!bytes){progress('Downloading and verifying the private original…',0,0);bytes=await sync.ensurePdf(snapshot.id,{signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});}}
   abortIfNeeded(signal);await authorize();
-  const output=await exportAnnotated(snapshot,bytes,ink,(i,n,info)=>{progress(info?.phase==='saving'?'Finalizing PDF…':'Preparing page '+i+' of '+n,i,n);},(d,o)=>sync.ensureAsset(d.id,o),{selection,mode,signal,authorize});
+  const output=await exportAnnotated(snapshot,bytes,ink,(i,n,info)=>{progress(info?.phase==='saving'?'Finalizing PDF…':'Preparing page '+i+' of '+n,i,n);},(d,o)=>sync.ensureAsset(d.id,o),{selection,mode,signal,authorize,whole,contents:printedContents(snapshot)});
   bytes=null;abortIfNeeded(signal);await authorize();
-  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(share?'':selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
+  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(share||copy?'':selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
   // Final explicit click supplies Web Share's transient activation even for
   // a long export. No external service or recipient is contacted automatically.
   pdfDialogOperation=null;preparedPdfExport={output,name,authorize,id:doc.id};
   const deliver=async mode=>{
    const saved=preparedPdfExport;if(!saved)return;const sendController=new AbortController();pdfDialogOperation=sendController;
-   const status=pdfProgressDialog(share?'Share':'Export PDF',sendController,mode==='share'?'Preparing share options…':'Saving PDF…');
+   const status=pdfProgressDialog(share?'Share':'Export PDF',sendController,mode==='share'?'Preparing share options…':mode==='copy'?'Copying PDF…':'Saving PDF…');
    try{const result=await shareOutput(saved.output,{name:saved.name,mime:'application/pdf',mode,signal:sendController.signal,authorize:saved.authorize,progress:(i,n)=>status('Preparing file…',i,n)});
     if(result?.unavailable){pdfDialogOperation=null;preparedPdfExport=saved;showPreparedPdf('Sharing is unavailable on this device. Choose Save PDF.');return;}
     pdfDialogOperation=null;preparedPdfExport=null;close();if(!share)toast(exportResultMessage(result));
@@ -1623,7 +1630,7 @@ async function preparePdfExport(doc,{selection,mode,share=false}){
   };
   const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
   // A phone offers saving and sharing; elsewhere the file is simply saved.
-  if(share)await deliver('share');else if(onPhone())showPreparedPdf();else await deliver('save');
+  if(share)await deliver('share');else if(copy)await deliver('copy');else if(onPhone())showPreparedPdf();else await deliver('save');
  }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
  finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
 }
@@ -1642,7 +1649,8 @@ const exportStatus=text=>{const p=$('exportStatus');p.hidden=!text;p.textContent
 /** Every page up to the last one in use. The empty page a notebook keeps ready is not exported. */
 async function usedPages(doc){
  if(doc.type!=='notebook')return null;const used=new Set((await ink.pageIds(inkDocumentId(doc))).map(String));for(const o of doc.objects||[])used.add(o.pageId);
- for(const s of sectionsFor(doc))if(Object.values(s.records||{}).some(r=>Object.keys(r||{}).length))for(const id of [s.pageIds[0],blockSpot(doc,s)?.pageId])used.add(id);
+ // A meeting counts where it stands. The page it was made with is often still empty, further down.
+ for(const s of sectionsFor(doc))if(s.pageIds.length&&(s.type!=='handwritten'||Object.values(s.records||{}).some(r=>Object.keys(r||{}).length)))used.add(blockSpot(doc,s).pageId);
  let last=doc.pages.length;while(last>1&&!used.has(doc.pages[last-1].id))last--;return last===doc.pages.length?null:Array.from({length:last},(_,i)=>i+1);
 }
 /** Roughly how large the zip becomes: PDFs and pictures as stored, about 60 KB for a written page. */
@@ -1660,7 +1668,7 @@ async function exportLibrary(){
   const render=async({id})=>{
    const d=await check(id);let bytes=null;
    if(d.type==='pdf'){bytes=await library.bytes(id)||await file(d);if(!d.objects?.length&&!(await ink.pageIds(inkDocumentId(d))).length&&!sectionsFor(d).some(s=>Object.keys(s.records||{}).length))return bytes;}
-   return exportAnnotated(d,bytes,ink,()=>{},(doc,o)=>sync.ensureAsset(doc.id,o),{selection:await usedPages(d),mode:'flattened',signal,authorize:()=>check(id)});
+   return exportAnnotated(d,bytes,ink,()=>{},(doc,o)=>sync.ensureAsset(doc.id,o),{selection:await usedPages(d),mode:'flattened',signal,authorize:()=>check(id),whole:true,contents:printedContents(d)});
   };
   const about=exportSize(list).replace(/^./,c=>c.toUpperCase());exportStatus(about);
   const now=new Date(),day=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
@@ -1986,7 +1994,7 @@ async function refreshCurrentFromSync({asset=false}={}){
 }
 const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused?'Sync paused':navigator.onLine?null:'Offline';
 const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
-$('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}syncSchedule.ask({now:true,asked:true});});
+$('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}cloud.lookAfresh?.('google');syncSchedule.ask({now:true,asked:true});});
 async function signInToSync(){
  if(embedded){await cloudDialog();return;}
  const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();accountView?.open();$('storagePanel').querySelector('button')?.focus();return;}
@@ -1995,11 +2003,17 @@ async function signInToSync(){
 // Local writes already rendered when they committed, so a sync that only sent things needs no new
 // view. A fault while showing what came in is reported, but it is not a failed sync.
 async function afterSync(error,work){try{if(error){await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}else await work();}catch(e){report(e);}}
+const driveNews=new DriveNews({ask:accountId=>cloud.anyNews('google',{accountId})});
+let folderToWatch=false;
+/** The Google account notebooks go to, when it can be asked what is new. */
+const newsAccount=async()=>typeof cloud.anyNews==='function'&&!folderToWatch?(await cloud.listConnections()).find(c=>c.provider==='google')?.accountId||null:null;
 async function syncAllStorage(){
  // A sync someone else started may have read this device before the latest change.
  while(sync.running.size)await Promise.allSettled([...sync.running.values()]);
- let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
+ driveNews.look();let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
  const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
+ // A folder on this device has nobody to ask, so with one of those a look stays a whole one.
+ folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded))driveNews.came();
  await afterSync(null,async()=>{
   const access=await reconcileDriveView();
   // Incoming changes in other documents or pages must not suspend the user's active page.
@@ -2019,8 +2033,17 @@ async function runSync(provider,expectedAccountId=null){
 }
 function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
 /** Nothing changed here; see whether another device has something new. */
-const lookForChanges=()=>syncSchedule.ask({now:true,quiet:true});
-window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)lookForChanges();},60000);
+async function lookForChanges(ticking=false){
+ // Trouble, or nothing synced yet: the whole look, which also says what is wrong.
+ if(syncSchedule.label===SYNCED&&!syncStop()&&!syncSchedule.running&&!await driveNews.due(await newsAccount().catch(()=>null),{ticking}))return;
+ if(ticking&&syncSchedule.label!==SYNCED&&Date.now()-driveNews.looked<APART)return;
+ syncSchedule.ask({now:true,quiet:true});
+}
+window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void lookForChanges();membershipForeground();}else{syncSchedule.hurry();notebookLock.background();}});window.addEventListener('blur',()=>syncSchedule.hurry());window.addEventListener('pagehide',()=>syncSchedule.hurry());
+// On its way to the tab's cross, perhaps. A pen leaves the screen after every stroke, so only a mouse counts.
+document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')syncSchedule.hurry();});
+for(const name of ['pointerdown','pointermove','keydown','wheel'])window.addEventListener(name,()=>{if(driveNews.touch())void lookForChanges();},{capture:true,passive:true});
+setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)void lookForChanges(true);},OFTEN);
 async function clearCourseView(){stopPlacing();noteJumps.hide();phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();

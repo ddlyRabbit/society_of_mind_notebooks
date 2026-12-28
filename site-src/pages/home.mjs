@@ -1,3 +1,4 @@
+import {sending} from '../send.mjs';
 export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Android, Mac, Ubuntu, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
 export const body=({SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,was,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
@@ -34,7 +35,8 @@ ${show('film-link','A link to an arXiv paper pasted into the library, saved as a
 <figure class="big">${win('desk-library','The library open beside a notebook, with folders on the left and notebooks and PDFs on the right','(max-width:1320px) 90vw, 1200px')}<figcaption><h3>A library you can hold in your head</h3><p>Drag to sort. Bring in your Obsidian notes, folders and all.</p></figcaption></figure>
 <figure>${win('desk-pdf','A PDF handout about the Moon with a yellow highlight and a handwritten note','(max-width:760px) 90vw, 580px')}<figcaption><h3>Write straight on PDFs</h3><p>The original stays as it was.</p></figcaption></figure>
 <figure>${win('desk-search','The word mirror typed in search, with one notebook found and the matching text shown','(max-width:760px) 90vw, 580px')}<figcaption><h3>Find the word, not the file</h3><p>Searches typed notes, tables and PDFs.</p></figcaption></figure>
-</div></div></section>
+</div>
+${sending({macCopies:facts.macCopies,android:releases.android.state==='out'})}</div></section>
 
 <section class="band" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?'Ubuntu, Mac, Android phones and tablets, reMarkable and any browser. iPhone and iPad are coming.':'Ubuntu, reMarkable and any browser. Android phones and tablets, iPhone, iPad and Mac are coming.'}</p></div>
 ${facts.sync?show('film-sync','A line written by hand on a phone appears on a laptop, and a line typed on the laptop appears on the phone',[[films.sync.at[0],'Write on one','Saved there first, even offline.'],[films.sync.at[1],'It goes to your Drive','Not a server of ours.'],[films.sync.at[2],'It’s on the other','Ink, text, PDFs, recordings.']]):''}
@@ -49,4 +51,6 @@ ${remarkableReel()}</div></div></section>
 <div class="row gap"><a class="btn" href="/privacy">What leaves your device, and when</a></div></div></section>
 
 ${facts.prices?`<section class="band"><div class="wrap close"><h2>Free forever without sync</h2><p class="lede">Sync: three months free, then ${money('month')} a month, or ${was()} ${money('once')} once for a perpetual licence. Limited discount.</p><div class="row"><a class="btn" href="/pricing">See pricing</a><a class="btn line" href="/download">Downloads</a></div></div></section>`
-:`<section class="band" id="source"><div class="wrap close"><h2>Free, with the code in the open</h2><p class="lede">Every feature, sync included. Help us improve it, or fork it, change it and run your own.</p><div class="row"><a class="btn" href="${SOURCE}">Source code on GitHub</a><a class="btn line" href="/download">Downloads</a></div><p class="small">The code is free for any noncommercial use, under the <a href="${SOURCE}/blob/main/LICENSE">PolyForm Noncommercial licence</a>. <a href="${SOURCE}/blob/main/CONTRIBUTING.md">How to help</a></p></div></section>`}`;
+:`<section class="band" id="source"><div class="wrap close"><h2>Free, with the code in the open</h2><p class="lede">Every feature, sync included. Help us improve it, or fork it, change it and run your own.</p><div class="row"><a class="btn" href="${SOURCE}">Source code on GitHub</a><a class="btn line" href="${SOURCE}/blob/main/CONTRIBUTING.md">How to help</a></div><p class="small">The code is free for any noncommercial use, under the <a href="${SOURCE}/blob/main/LICENSE">PolyForm Noncommercial licence</a>.</p></div></section>`}
+
+<section class="band tint" id="try"><div class="wrap close"><h2>Try it</h2><p class="lede">Like it? Bring all your Obsidian notes along.</p><div class="row">${facts.web==='open'?'<a class="btn" href="/app/">Open web app</a><a class="btn line" href="/download">Downloads</a>':'<a class="btn" href="/download">Downloads</a>'}</div></div></section>`;

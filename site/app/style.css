@@ -507,3 +507,20 @@ dialog.hello::backdrop{background:var(--bg)}
 #strokeSize path{stroke-linecap:round}
 .bar.tight #cleanInk:not(.active)>span{display:none}.bar.tight #cleanInk:not(.active){min-width:32px;padding:5px}
 .android-notes .bar.tabbed #strokeSize{min-height:34px;height:34px}
+/* The Obsidian import: a vault on the left, the library on the right. Nine seconds a round. */
+.vault-stage{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:26px;width:min(430px,100%);margin:2px auto 14px;--round:9s}
+.vault-card{display:grid;gap:5px;align-content:start;min-width:0;padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}.vault-card b{font-size:13px;margin-bottom:2px}
+.vault-row{display:flex;align-items:center;gap:7px;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13px;line-height:1.2}.vault-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vault-row .ui-icon{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}.vault-card.to .vault-row{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,var(--border))}.vault-card.to .vault-row>span{color:var(--ink)}
+.vault-steps{--round:9s;display:grid;gap:5px;margin:0 0 10px;padding-left:22px}.vault-steps li{padding-left:2px}.vault-steps li::marker{font-weight:700;color:var(--accent)}
+.vault-hand{position:absolute;left:26%;top:58%;width:20px;height:20px;margin:-10px;border-radius:50%;background:color-mix(in srgb,var(--accent) 45%,transparent);border:2px solid var(--accent);opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ .vault-stage .from{animation:vault-pick var(--round) infinite}.vault-hand{animation:vault-press var(--round) infinite}
+ .vault-stage .to .vault-row{animation:vault-fly var(--round) cubic-bezier(.3,.7,.3,1) infinite backwards;animation-delay:calc(var(--n)*.32s)}.vault-stage .to .vault-row:nth-of-type(1){--n:0}.vault-stage .to .vault-row:nth-of-type(2){--n:1}.vault-stage .to .vault-row:nth-of-type(3){--n:2}.vault-stage .to .vault-row:nth-of-type(4){--n:3}
+ .vault-steps li{animation:vault-say var(--round) infinite backwards}.vault-steps li:nth-child(2){animation-name:vault-say2}.vault-steps li:nth-child(3){animation-name:vault-say3}
+}
+@keyframes vault-press{0%{opacity:0;transform:translate(70px,60px)}8%{opacity:1}15%{opacity:1;transform:none}18%{transform:scale(.72)}21%{opacity:1;transform:none}26%,100%{opacity:0;transform:none}}
+@keyframes vault-pick{0%,16%{border-color:var(--border);box-shadow:none}19%,60%{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}68%,100%{border-color:var(--border);box-shadow:none}}
+@keyframes vault-fly{0%,24%{opacity:0;transform:translateX(calc(-100% - 47px))}27%{opacity:1;transform:translateX(calc(-100% - 47px))}42%,92%{opacity:1;transform:none}96%,100%{opacity:0;transform:none}}
+@keyframes vault-say{0%,22%{opacity:1}28%,96%{opacity:.66}100%{opacity:1}}
+@keyframes vault-say2{0%,22%{opacity:.66}28%,56%{opacity:1}62%,100%{opacity:.66}}
+@keyframes vault-say3{0%,56%{opacity:.66}62%,94%{opacity:1}100%{opacity:.66}}
