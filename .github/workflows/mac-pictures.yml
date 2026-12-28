@@ -1,0 +1,13 @@
+name: Mac pictures, to look at
+on: {push: {branches: [claude/mac-pictures]}}
+permissions: {contents: read, actions: read}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "id=$(cat run-id)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with: {run-id: '${{ env.id }}', pattern: 'mac-[jwg]*', path: a, github-token: '${{ github.token }}'}
+      - run: |
+          cd a; for f in $(find . -name '*.png' | sort); do convert "$f" -resize '1280x1280>' -quality 72 /tmp/o.jpg; echo "PIC $f $(base64 -w0 /tmp/o.jpg)"; done
