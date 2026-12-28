@@ -17,7 +17,7 @@ import {logWork,lastTextBackend} from './speed-log.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
 import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
-import {InkStore,renderInk,penStroke,MARKER_POINTS} from './ink.js';
+import {InkStore,renderInk,penStroke,pencilPoint,MARKER_POINTS} from './ink.js';
 import {LANGUAGES,hasPrimaryLanguage,primaryLanguage,suggestedLanguage,setPrimaryLanguage,languageName} from './primary-language.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingInfo} from './meeting-header.js';
@@ -29,7 +29,11 @@ import {outlineNumbers} from './text-blocks.js';
 import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
 import {openFontMenu} from './font-menu.js';
+import {openContextMenu} from './context-menu.js';
 import {createTour,TOUR} from './tour.js';
+import {openWelcome} from './welcome-ui.js';
+import {isNew,welcomed,makeStarters,settleStarters,joiningFolders} from './starter-workspace.js';
+import {structurePlan,originalPlan,templateOf,planEvents,quietContents} from './starter-notebooks.js';
 import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
@@ -138,7 +142,7 @@ function openMembership(){
 function updateReadOnly(){
  const allowed=canEditWorkspace();
  if(!current)return;
- const editing=['pen','highlighter','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','insertCamera','insertTable','bulletList','numberList','todoList','lineSpacing','paperStyle','cleanInk','recordAudio','capturePdf','addPage','addMeeting','heading1','heading2','heading3'];
+ const editing=['pen','pencil','highlighter','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','insertCamera','insertTable','bulletList','numberList','todoList','lineSpacing','paperStyle','cleanInk','recordAudio','capturePdf','addPage','addMeeting','heading1','heading2','heading3'];
  for(const id of editing){const b=$(id);if(b)b.disabled=!allowed||(id==="rename"&&Boolean(currentPrivatePdf));}
  if(!allowed&&!['pan','objects'].includes(tool))selectTool('pan');
 }
@@ -440,7 +444,7 @@ function updateContents(){
   const order=new Map(current.pages.map((p,i)=>[p.id,i])).set('@end',Infinity),meetings=sectionsFor(current).filter(s=>s.type==='meeting'&&s.pageIds.length).map(s=>{const spot=blockSpot(current,s);return {level:1,text:meetingInfo(s.records).title||'Untitled meeting',when:s.title,pageId:spot.pageId,y:spot.y||-1,x:0,block:s.id};});
   list=[...headingsOf(current),...meetings].sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
  }
- const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length||android&&list.length===1&&list[0].block&&list[0].pageId===current.pages[0].id&&list[0].y===-1)return;
+ const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length||quietContents(current,list)||android&&list.length===1&&list[0].block&&list[0].pageId===current.pages[0].id&&list[0].y===-1)return;
  const nav=el('nav',undefined,{class:'contents','aria-label':'Contents'}),numbers=outlineNumbers(list.map(h=>h.level));nav.append(el('h2','Contents'));
  for(const [i,h] of list.entries()){const b=el('button',undefined,{type:'button',class:'level-'+numbers[i].split('.').length}),text=el('span',h.text);if(h.when)text.append(el('small',h.when,{class:'contents-when'}));b.append(el('span',numbers[i],{class:'contents-number'}),text);b.onclick=()=>goToHeading(h);nav.append(b);}
  titleBlock.append(nav);
@@ -617,7 +621,7 @@ function androidLibrary(){
  function sortMenu(on){if(on)expand(false);library.classList.toggle('sort-open',on);sort.setAttribute('aria-expanded',String(on));}
  $('librarySort').addEventListener('click',()=>sortMenu(false));strip.append(picker,sort);$('folderColumn').before(strip);
  function expand(open){if(open)sortMenu(false);library.classList.toggle('folders-open',open);picker.setAttribute('aria-expanded',String(open));}
- $('folderColumn').addEventListener('click',e=>{if(e.target.closest('button'))expand(false);});
+ $('folderColumn').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.dataset.held)expand(false);});
  function switchView(on){
   toggle(true);expand(false);library.classList.toggle('in-accounts',on);
   title.textContent=on?'Accounts':'Notebooks';setup.replaceChildren(icon(on?'back':'person'),on?'Notes':'Accounts');
@@ -628,18 +632,51 @@ function androidLibrary(){
  library.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open){switchView(false);setup.focus();}});
 }
 if(android)androidLibrary();
+// Hold a folder, or right-click it, for a small menu there.
+function holdFolder(row,id){
+ let timer=0,x=0,y=0,touch=false;const stop=()=>{clearTimeout(timer);timer=0;},ask=at=>{stop();if(row.dataset.held)return;
+  // Letting go of a held folder must not open it as well.
+  if(touch){row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);}void safe(folderMenu)(id,at);};
+ row.addEventListener('contextmenu',e=>{e.preventDefault();const r=row.getBoundingClientRect();ask(e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:{x:r.left+20,y:r.bottom});});
+ row.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';if(!touch)return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(()=>ask({x,y}),550);});
+ row.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});for(const name of ['pointerup','pointercancel','pointerleave'])row.addEventListener(name,stop);
+}
+/** The same folder again, as it first came or as it is now, without what is written in it. */
+async function folderMenu(id,at){
+ const folder=folderList().find(f=>f.id===id);if(!folder||folderLocks.locked(id)||!canDelete()||embedded)return;
+ const template=templateOf(id,await library.list({includeDeleted:true,includeTrashed:true})),copy=from=>safe(()=>duplicateStructure(folder,from))();
+ openContextMenu(at,'Duplicate structure',[...(template?[['Copy original template',()=>copy(template)]]:[]),['Copy current template',()=>copy('')],['Delete folder',()=>safe(removeFolder)(folder),'danger']]);
+}
+/** A folder is only deleted after a question, and what is in it goes to Trash with it. */
+function removeFolder(folder){
+ const count=folderNotes(folder).length,some=count===1?'1 notebook':count+' notebooks',yes=button('Delete',async()=>{close();await deleteFolder(folder);},'danger');
+ modal('Delete “'+folder.name+'”?',el('p',count?'Its '+some+' will move to Trash.':'There are no notebooks in it.'),actions(button('Cancel',close),yes));
+}
+const folderNotes=folder=>docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&folderOf(d)===folder.id);
+async function deleteFolder(folder){
+ await objectEditor.commitText();const inside=folderNotes(folder);if(inside.some(d=>d.id===activeCapture()?.docId))throw Error('A meeting is being recorded in this folder. Stop it first.');
+ for(const d of inside)await library.trashDocument(d.id);await folderUI.materialize(folder);await library.changeFolder(folder.binding,'delete',{id:folder.id});if(openFolder===folder.id)openFolder='';
+ if(inside.some(d=>d.id===current?.id)){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast(inside.length?'Folder deleted. Its notebooks are in Trash.':'Folder deleted.');
+}
+async function duplicateStructure(folder,original=''){
+ if(!await checkNewWorkspace())return;await objectEditor.commitText();await folderUI.materialize(folder);
+ const inside=[];for(const d of docs)if(!isCoursePdf(d)&&!d.lockMasked&&!d.hiddenIn&&folderOf(d)===folder.id){const live=await library.get(d.id);if(live)inside.push(live);}inside.sort((a,b)=>b.createdAt-a.createdAt);
+ const names=new Set(folderList().map(f=>f.name));let name=folder.name.slice(0,74)+' copy',n=2;while(names.has(name))name=folder.name.slice(0,72)+' copy '+n++;
+ const template=original||templateOf(folder.id,await library.list({includeDeleted:true,includeTrashed:true})),made=await library.addPlan(({uuid,clock})=>planEvents(original?originalPlan(name,original):structurePlan(name,inside,template),{uuid,clock}),{binding:folder.binding}),target=await activeStorage().catch(()=>null);
+ if(folder.binding&&target)for(const d of [...made.docs].reverse())await target.bind(d.id);
+ openFolder=made.folders[0].id;await refreshLibrary();scheduleSync(true);const field=$('folderHead').querySelector('input');field?.focus();field?.select();
+}
 function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
- const row=(id,name,count)=>{const b=button('',()=>{openFolder=id;renderLibrary();},'folder-row');b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
+ const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdFolder(b,id);b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
  const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn');column.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));if(canDelete())column.append(button('+ New folder',createFolder,'folder-new'));
  if(android)$('folderPicker').querySelector('span').textContent=column.querySelector('[aria-selected=true] span').textContent;
  const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
  // A name or password being typed survives a sync; a button just pressed does not keep the old row.
  if(head.dataset.id===openFolder&&folder&&!folderLocks.locked(folder.id)&&(typing===head.querySelector('input')||!$('folderDoor').hidden&&$('folderDoor').contains(typing)))return;head.hidden=!folder||folderLocks.locked(folder.id);head.dataset.id=openFolder;head.replaceChildren();showFolderDoor(folder);if(head.hidden)return;
  const name=input(folder.name);name.maxLength=80;name.setAttribute('aria-label','Folder name');name.onkeydown=e=>{if(e.key==='Enter')name.blur();};name.onchange=safe(async()=>{if(!name.value.trim()){name.value=folder.name;return;}await folderUI.materialize(folder);await library.changeFolder(folder.binding,'rename',{id:folder.id,name:name.value.trim()});await refreshLibrary();scheduleSync();});
- const remove=button('×',async()=>{await folderUI.materialize(folder);await library.changeFolder(folder.binding,'delete',{id:folder.id});openFolder='';await refreshLibrary();scheduleSync();toast('Folder removed. Its notebooks are in All notes.');},'icon');remove.title='Remove folder, keep its notebooks';remove.setAttribute('aria-label',remove.title);
  const tool=(glyph,title,fn)=>{const b=button('',fn,'icon');b.append(icon(glyph));b.title=title;b.setAttribute('aria-label',title);return b;};
- head.append(name,...(folder.lock?[tool('lock','Lock this folder now',async()=>{folderLocks.close(folder.id);await refreshLibrary();}),tool('unlock','Remove the password',()=>showFolderDoor(folder,'remove'))]:[tool('lock','Protect this folder with a password',()=>showFolderDoor(folder,'set'))]),remove);
+ head.append(name,...(folder.lock?[tool('lock','Lock this folder now',async()=>{folderLocks.close(folder.id);await refreshLibrary();}),tool('unlock','Remove the password',()=>showFolderDoor(folder,'remove'))]:[tool('lock','Protect this folder with a password',()=>showFolderDoor(folder,'set'))]),...(canDelete()&&!embedded?[tool('more','Duplicate or delete this folder',()=>{const r=head.lastElementChild.getBoundingClientRect();return folderMenu(folder.id,{x:r.left,y:r.bottom});})]:[]));
 }
 // The password form sits where the folder's notebooks would be.
 function showFolderDoor(folder,mode=null){
@@ -683,18 +720,16 @@ function renderLibrary(){
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
  const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
- if(android){
+ // On a phone or tablet a notebook is filed from its options; on a computer it is dragged.
+ if(android&&!doc.course){
   const more=button('',()=>{
-   const choices=el('div',undefined,{class:'note-actions'});
-   if(!doc.course){
-    const folders=folderList().filter(f=>!folderLocks.locked(f.id));
-    const target=select([['','No folder'],...folders.map(f=>[f.id,f.name])]);target.value=folderOf(doc)||'';
-    choices.append(field('Folder',target),button('Move',async()=>{await moveToFolder(doc.id,target.value);close();}));
-   }
-   x.className='';x.textContent='Move to Trash';x.addEventListener('click',close);
-   modal(title,choices,actions(x,button('Done',close,'primary')));
+   const choices=el('div',undefined,{class:'note-actions'}),folders=folderList().filter(f=>!folderLocks.locked(f.id));
+   const target=select([['','No folder'],...folders.map(f=>[f.id,f.name])]);target.value=folderOf(doc)||'';
+   choices.append(field('Folder',target),button('Move',async()=>{await moveToFolder(doc.id,target.value);close();}));
+   modal(title,choices,actions(button('Done',close,'primary')));
   },'icon');more.append(icon('more'));more.setAttribute('aria-label','Options for '+title);row.append(more);
- }else row.append(x);}list.append(row);};
+ }
+ row.append(x);}list.append(row);};
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
   card(doc,doc.title,()=>openDoc(doc.id));
  }
@@ -790,9 +825,9 @@ function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()
 if(d.tool==='lasso'){ctx.save();ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();d.points.forEach((p,i)=>i?ctx.lineTo(p.x*canvas.width,p.y*canvas.height):ctx.moveTo(p.x*canvas.width,p.y*canvas.height));ctx.stroke();ctx.restore();}
 else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.value)*canvas.width/fitSize.w;ctx.save();ctx.strokeStyle='#8b81bc';ctx.lineWidth=2;ctx.beginPath();ctx.arc(last.x*canvas.width,last.y*canvas.height,Math.max(4,r),0,Math.PI*2);ctx.stroke();ctx.restore();}
 else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
-else renderInk(ctx,[d],canvas.width,canvas.height);});}
+else renderInk(ctx,[d],canvas.width,canvas.height,{live:true});});}
 
-function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
+function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
 const strokeWidth=(kind,id)=>kind==='highlighter'?MARKER_POINTS/pagePoints(id):penStroke({},pagePoints(id)).width;
 function eraseNear(p){const threshold=Math.max(10,Number(width.value)*2)/Math.min(fitSize.w,fitSize.h);const sx=fitSize.w/Math.min(fitSize.w,fitSize.h),sy=fitSize.h/Math.min(fitSize.w,fitSize.h);for(const s of strokes){if(drawing.erased.has(s.id))continue;let hit=false;for(let i=0;i<s.points.length;i++){const a=s.points[i],b=s.points[i+1]||a,dx=(b.x-a.x)*sx,dy=(b.y-a.y)*sy,px=(p.x-a.x)*sx,py=(p.y-a.y)*sy,t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(px-t*dx,py-t*dy)<threshold+s.width/2){hit=true;break;}}if(hit)drawing.erased.add(s.id);}if(drawing.erased.size!==drawing.lastErased){drawing.lastErased=drawing.erased.size;baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,strokes.filter(s=>!drawing.erased.has(s.id)),base.width,base.height);}}
@@ -811,14 +846,14 @@ function selectionDialog(){
 // each page it touches, so writing ignores page joins.
 let stray=null;
 function strayPoint(s,e){
- const hit=continuous.locate(e.clientX,e.clientY);if(!hit)return;const pressure=s.tool==='pen'?penStroke(e,1).pressure:.5;let run=s.runs.at(-1);
+ const hit=continuous.locate(e.clientX,e.clientY);if(!hit)return;const nib=s.tool==='pencil'?pencilPoint(e):{pressure:s.tool==='pen'?penStroke(e,1).pressure:.5};let run=s.runs.at(-1);
  if(run?.key!==hit.key){
   const rows=continuous.rows,at=key=>rows.findIndex(r=>r.key===key),to=at(hit.key),from=at(run?.key||s.from),next={page:hit.id,key:hit.key,points:[],width:strokeWidth(s.tool,hit.id)};
   // Meet at the join, so the line has no gap between two pages or slices.
-  const last=run?.points.at(-1)||s.last;if(from>=0&&last&&to>=0&&Math.abs(from-to)===1){const down=to>from,A=rows[from],Z=rows[to],leave=down?A.end:A.start,enter=down?Z.start:Z.end,a=Math.abs(leave-last.y)*A.fullH,z=Math.abs(hit.y-enter)*Z.fullH,x=last.x+(hit.x-last.x)*(a/((a+z)||1));(run?.points||s.points).push({x,y:leave,pressure});next.points.push({x,y:enter,pressure});}
+  const last=run?.points.at(-1)||s.last;if(from>=0&&last&&to>=0&&Math.abs(from-to)===1){const down=to>from,A=rows[from],Z=rows[to],leave=down?A.end:A.start,enter=down?Z.start:Z.end,a=Math.abs(leave-last.y)*A.fullH,z=Math.abs(hit.y-enter)*Z.fullH,x=last.x+(hit.x-last.x)*(a/((a+z)||1));(run?.points||s.points).push({x,y:leave,...nib});next.points.push({x,y:enter,...nib});}
   s.runs.push(run=next);
  }
- run.points.push({x:hit.x,y:hit.y,pressure});
+ run.points.push({x:hit.x,y:hit.y,...nib});
  const target=continuous.views.get(hit.key)?.canvas||(hit.key===continuous.activeKey?canvas:null);if(target)renderInk(target.getContext('2d'),[{...run,tool:s.tool,color:s.color,points:run.points.slice(-2)}],target.width,target.height);
 }
 async function commitStray(s){
@@ -827,7 +862,7 @@ async function commitStray(s){
 }
 function previewPointer(id,e,key=null){
  if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'||(android||e.pointerType==='tap')&&e.pointerType!=='pen'&&tool!=='objects')return false;
- if(!['pen','highlighter'].includes(tool)){
+ if(!['pen','pencil','highlighter'].includes(tool)){
   const {clientX,clientY}=e;void (async()=>{await objectEditor.commitText();await continuous.request(id,true,key);if(tool==='objects'&&currentPage()?.id===id){const hit=continuous.locate(clientX,clientY);if(hit?.id===id)objectEditor.clickAt(hit);}})().catch(report);return true;
  }
  const s=stray={tool,color:color.value,runs:[]};strayPoint(s,e);
@@ -855,7 +890,7 @@ function beginPointer(e){
  }
  if(tool==='objects'){objectEditor.pointerDown(e);return;}
  // A to-do box can be ticked with the pen in hand.
- if(['pen','highlighter'].includes(tool)&&objectEditor.toggleTodoAt(objectEditor.point(e))){e.preventDefault();return;}
+ if(['pen','pencil','highlighter'].includes(tool)&&objectEditor.toggleTodoAt(objectEditor.point(e))){e.preventDefault();return;}
  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);
  if(tool==='pan'){panStart={x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;}
  const p=point(e);
@@ -863,6 +898,8 @@ function beginPointer(e){
  drawing={doc:inkDocumentId(current),page:currentPage().id,tool,points:[p],color:color.value,width:strokeWidth(tool,currentPage().id),erased:new Set()};
  if(tool==='eraser')eraseNear(p);else{if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}ctx.clearRect(0,0,canvas.width,canvas.height);preview(drawing);}
 }
+// A pencil reports its lean and pressure all the time; samples that add nothing to see are left out.
+const crowded=(a,b)=>Math.hypot((a.x-b.x)*fitSize.w,(a.y-b.y)*fitSize.h)<.4&&Math.abs(a.pressure-b.pressure)<.06&&Math.abs(a.tilt-b.tilt)<6;
 function movePointer(e){
  if(e.pointerType==='touch'&&touches.has(e.pointerId)){touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch){if(touches.size>=2){const [a,b]=touches.values();pinch.scale=Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance;}e.preventDefault();return;}}
  if(tool==='objects'&&!panStart){objectEditor.pointerMove(e);return;}if(activePointer!==e.pointerId)return;
@@ -870,7 +907,7 @@ function movePointer(e){
   if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
   panStart.tap=false;$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
- if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000)drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
+ if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
 }
 async function finish(e,cancelled=false){
  if(e.pointerType==='touch'){
@@ -889,7 +926,7 @@ async function finish(e,cancelled=false){
  if(activePointer!==e.pointerId)return;activePointer=null;
 
  if(inkMove){const move=inkMove;inkMove=null;if(!cancelled){const dx=move.point.x-move.start.x,dy=move.point.y-move.start.y;if(Math.hypot(dx,dy)<.006){selectionDialog();paint();return;}const result=await ink.replaceStrokes(inkDocumentId(current),currentPage().id,transformSelection(strokes,selectedInk,{dx,dy}));selectedInk=result.map(s=>s.id);}await reloadInk();return;}
- if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&!d.stray&&e.type==='pointerup'&&d.points.length<250000)d.points.push(point(e));
+ if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&!d.stray&&e.type==='pointerup'&&d.points.length<250000){const end=point(e),last=d.points.at(-1);/* A lifted pencil presses and leans no more; its last mark stays as it was. */d.points.push(d.tool==='pencil'?{...end,pressure:last.pressure,tilt:last.tilt}:end);}
  if(cancelled&&d.points.length<=1&&!d.erased.size){paint();return;}
  let committed=null;try{
  if(d.tool==='lasso'){selectedInk=selectLasso(strokes,d.points);paint();if(selectedInk.length)toast('Drag selection to move it; tap inside to resize or delete.');else toast('No ink selected.');return;}
@@ -926,10 +963,10 @@ function selectTool(id){
  if(id!=='lasso')selectedInk=[];
  if(id!=='objects')objectEditor.clearSelection();
  if(id!=='objects')void objectEditor.commitText();
- if(toolColors[id])color.value=toolColors[id];
+ if(toolColors[id==='pencil'?'pen':id])color.value=toolColors[id==='pencil'?'pen':id];
  if(id!=='objects'&&!temporaryEraser&&canEditWorkspace())drawTool=id;
  if(id!==tool)priorTool=tool;tool=id;canvas.style.cursor=id==='pan'?'grab':id==='objects'?'move':'crosshair';
- for(const v of ['pen','highlighter','eraser','pan','lasso'])$(v).setAttribute('aria-pressed',String(v===id));$('insertText').setAttribute('aria-pressed',String(id==='objects'));showColor(id==='objects'?objectEditor.textColor||'#000000':color.value);
+ for(const v of ['pen','pencil','highlighter','eraser','pan','lasso'])$(v).setAttribute('aria-pressed',String(v===id));$('insertText').setAttribute('aria-pressed',String(id==='objects'));showColor(id==='objects'?objectEditor.textColor||'#000000':color.value);
  if(!['line','rectangle','ellipse','arrow'].includes(id))$('shapeKind').value='';
  paint();pencilAdapter?.refresh();
 }
@@ -937,7 +974,7 @@ function showColor(value){let known=false;for(const b of document.querySelectorA
 // One colour for pen and text. The marker keeps its own.
 function setColor(value){
  if(tool==='highlighter'){toolColors.highlighter=value;selectTool('highlighter');return;}
- toolColors.pen=value;if(tool==='objects'||objectEditor.editing){objectEditor.setTextColor(value);showColor(value);return;}objectEditor.textColor=value;selectTool('pen');
+ toolColors.pen=value;if(tool==='objects'||objectEditor.editing){objectEditor.setTextColor(value);showColor(value);return;}objectEditor.textColor=value;selectTool(tool==='pencil'||drawTool==='pencil'?'pencil':'pen');
 }
 for(const b of document.querySelectorAll('.swatch')){b.addEventListener('pointerdown',e=>e.preventDefault());if(b.dataset.color)b.onclick=()=>setColor(b.dataset.color);}
 $('customColor').onclick=()=>{const c=$('customColor').style.getPropertyValue('--swatch').trim();setColor(c);openColorPicker($('customColor'),c,setColor);};
@@ -991,6 +1028,7 @@ if(android){
 }
 new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
+$('pencil').onclick=()=>selectTool('pencil');
 $('penKind').onchange=()=>selectTool($('penKind').value);
 $('highlighter').onclick=()=>selectTool('highlighter');
 
@@ -1489,7 +1527,7 @@ async function authorizePdfExport(id,binding){
  if(isCoursePdf(doc)||doc.course||embedded){if(isCoursePdf(doc))await privatePdfs.assertAccess(doc,null,currentPrivatePdf);else if(doc.course)await courses.assertAccess(doc);else await courses.assertDriveNotebook(doc);}
  await reliability.authority(doc);const latest=await sync.bindingFor(id);if(JSON.stringify(latest)!==JSON.stringify(binding))throw Error('Storage account changed. Export again.');
 }
-async function preparePdfExport(doc,{selection,mode}){
+async function preparePdfExport(doc,{selection,mode,share=false}){
  if(busy||current?.id!==doc.id)return;busy=true;$('exportPDF').disabled=true;
  const controller=new AbortController(),signal=controller.signal,progress=pdfProgressDialog('Preparing PDF',controller,'Checking private document…');
  try{
@@ -1498,26 +1536,34 @@ async function preparePdfExport(doc,{selection,mode}){
   abortIfNeeded(signal);await authorize();
   const output=await exportAnnotated(snapshot,bytes,ink,(i,n,info)=>{progress(info?.phase==='saving'?'Finalizing PDF…':'Preparing page '+i+' of '+n,i,n);},(d,o)=>sync.ensureAsset(d.id,o),{selection,mode,signal,authorize});
   bytes=null;abortIfNeeded(signal);await authorize();
-  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
+  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(share?'':selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
   // Final explicit click supplies Web Share's transient activation even for
   // a long export. No external service or recipient is contacted automatically.
   pdfDialogOperation=null;preparedPdfExport={output,name,authorize,id:doc.id};
   const deliver=async mode=>{
    const saved=preparedPdfExport;if(!saved)return;const sendController=new AbortController();pdfDialogOperation=sendController;
-   const status=pdfProgressDialog('Export PDF',sendController,mode==='share'?'Preparing share options…':'Saving PDF…');
+   const status=pdfProgressDialog(share?'Share':'Export PDF',sendController,mode==='share'?'Preparing share options…':'Saving PDF…');
    try{const result=await shareOutput(saved.output,{name:saved.name,mime:'application/pdf',mode,signal:sendController.signal,authorize:saved.authorize,progress:(i,n)=>status('Preparing file…',i,n)});
     if(result?.unavailable){pdfDialogOperation=null;preparedPdfExport=saved;showPreparedPdf('Sharing is unavailable on this device. Choose Save PDF.');return;}
-    pdfDialogOperation=null;preparedPdfExport=null;close();toast(exportResultMessage(result));
+    pdfDialogOperation=null;preparedPdfExport=null;close();if(!share)toast(exportResultMessage(result));
    }catch(e){if(sendController.signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
    finally{closePdfProgress(sendController);}
   };
   const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Ready.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
   // A phone offers saving and sharing; elsewhere the file is simply saved.
-  if(onPhone())showPreparedPdf();else await deliver('save');
+  if(share)await deliver('share');else if(onPhone())showPreparedPdf();else await deliver('save');
  }catch(e){if(signal.aborted)toast('Export cancelled.');else throw e;}
  finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
 }
-$('exportPDF').onclick=exportPdfMenu;
+// In the Android app this is Share: one press, the whole notebook as a PDF that looks like the page, and Android's own
+// menu with every app that takes one.
+const sharesPdf=Boolean(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.presentTransferExport);
+async function sharePdf(){
+ if(!current||busy||pendingOpen)return;const doc=current;await objectEditor.commitText();if(current?.id!==doc.id)return;
+ await preparePdfExport(current,{selection:await usedPages(current),mode:'flattened',share:true});
+}
+if(sharesPdf){$('exportPDF').textContent='Share';$('exportPDF').title='Share as PDF';}
+$('exportPDF').onclick=sharesPdf?safe(sharePdf):exportPdfMenu;
 // Everything in the library as one zip of PDFs, in the library's own folders.
 let exportJob=null;
 const exportStatus=text=>{const p=$('exportStatus');p.hidden=!text;p.textContent=text||'';showExportSize();};
@@ -1685,16 +1731,22 @@ async function syncDriveRecordings(){
  }
  if(failure)throw failure;
 }
+/** Whether this account's own storage already has notebooks or PDFs in it. */
+async function holdsNotebooks({provider,accountId}){
+ for(const prefix of ['n/','m/','p/'])if((await cloud.listPrivate(provider,prefix,{accountId})).some(f=>typeof f?.path==='string'&&!f.path.startsWith('n/folders/')))return true;return false;
+}
 function adoptLocalWork(){return adopting||=(async()=>{
  if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
- for(const doc of await library.list()){
-  if(doc.course||isCoursePdf(doc)||doc.deleted||await sync.bindingFor(doc.id)||activeCapture()?.docId===doc.id||[...processingJournals.values()].some(j=>j.docId===doc.id))continue;
+ const waiting=binding?await settleStarters({library,ink,bindingFor:id=>sync.bindingFor(id),holds:()=>holdsNotebooks(target),onRemove:async id=>{if(current?.id===id)await clearCourseView();}}):new Set();
+ // The oldest first: joining is a change to each, and the list stays in the order it had.
+ for(const doc of (await library.list()).reverse()){
+  if(waiting.has(doc.id)||doc.course||isCoursePdf(doc)||doc.deleted||await sync.bindingFor(doc.id)||activeCapture()?.docId===doc.id||[...processingJournals.values()].some(j=>j.docId===doc.id))continue;
   await target.bind(doc.id);count++;const bound=await sync.bindingFor(doc.id);binding??={provider:bound.provider,accountId:bound.accountId};
   // Recorded audio is filed under its storage account, so it moves too.
   for(const s of sectionsFor(doc))for(const id of Object.keys(s.records?.meetingSessions||{})){const scope=b=>meetingScopeHash({docId:doc.id,sectionId:s.id,binding:b});await audioStore.move(await scope(null),await scope(binding),id);}
   if(current?.id===doc.id){current=await library.get(doc.id);stopSectionPanel();void safe(ensureSectionPanel)();}
  }
- if(binding){const events=await library.folderEvents(null);if(events.length)await library.mergeFolderEvents(binding,events);}
+ if(binding){const events=await joiningFolders(library,waiting.size>0);if(events.length)await library.mergeFolderEvents(binding,events);}
  return count;
 })().finally(()=>{adopting=null;});}
 async function afterConnect(){const n=await adoptLocalWork();await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
@@ -1713,6 +1765,10 @@ function showPerson(active){
  if(!accountView)return;const google=active?.provider==='google',photo=accountPhoto.of(google?active.accountId:null),name=google&&active.person!=='Google Drive'?active.person:'';
  accountView.person({name,photo});if(google)void accountPhoto.look();
 }
+async function signInChoices(){
+ const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
+ return {google:desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone)&&(phone!=='ios'||(await native?.googleReady?.().catch(()=>null))?.ready===true):Boolean(webDrive?.available),microsoft:!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available))};
+}
 let storageRender=0;
 async function renderStorage(){
  const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}
@@ -1730,8 +1786,7 @@ async function renderStorage(){
  }
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
- const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
- const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone)&&(phone!=='ios'||(await native?.googleReady?.().catch(()=>null))?.ready===true):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));if(mine!==storageRender)return;
+ const {google,microsoft}=await signInChoices();if(mine!==storageRender)return;
  host.append(el('p',google||microsoft?'Sync your notebooks and meeting recordings':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
@@ -1756,11 +1811,47 @@ function showLanguage(){$('languageOpen').textContent=languageName(primaryLangua
 $('languageOpen').onclick=languageDialog;showLanguage();
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
+// ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
+// never had. With an account connected that is known only after the first sync, so it waits for one that worked.
+let hello=null,unsure=false,sawFirstSync=[];
+const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='ios'?'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
+/** What transcription is about to download by itself. Not waited for long: the notebooks matter more. */
+const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
+async function firstStart(){
+ if(globalThis.notebooksQuiet)return;// set by checks of other things
+ // A first start used to begin with the language, so having one means this is not the first.
+ const begun=hasPrimaryLanguage()&&!globalThis.somWeb,target=await activeStorage().catch(()=>null);
+ if(begun||updateRequired()||!await isNew(library)){if(!hasPrimaryLanguage()&&!globalThis.somWeb)languageDialog();return;}
+ if(target)unsure=true;else await showWelcome();
+}
+/** After every sync that worked. The first one says whether this account is new. */
+async function afterFirstSync(){
+ for(const tell of sawFirstSync.splice(0))tell();if(!unsure)return;unsure=false;const target=await activeStorage();
+ if(!hello?.open&&!current&&!busy&&!updateRequired()&&await isNew(library,target&&target.provider!=='native'?target:null))await showWelcome();
+}
+async function showWelcome(){
+ if(hello?.open)return;const connected=Boolean(await activeStorage().catch(()=>null)),choices=connected?{}:await signInChoices().catch(()=>({}));
+ const settle=async persona=>{if(!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}tour.finish();await welcomed(library,persona);};
+ hello=openWelcome({report,
+  choose:async persona=>{
+   const target=await activeStorage().catch(()=>null),made=await makeStarters(library,persona,{...starterDevice(),download:await speechDownload()},{settled:Boolean(target)});await settle(persona);
+   if(target)await adoptLocalWork().catch(()=>{});await refreshLibrary();const first=made?.docs[0]||docs[0];if(first&&!current)await openDoc(first.id);
+   drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();if(made?.folders.length&&android&&!$('library').classList.contains('folders-open'))$('folderPicker').click();scheduleSync(true);if(made)toast('Your notebooks are ready.');
+  },
+  signIn:choices.google||choices.microsoft?async say=>{
+   const synced=new Promise(ok=>sawFirstSync.push(()=>ok(true)));await connectStorage(choices.google?'google':'microsoft');
+   const target=await activeStorage();if(!target)return 'stayed';say('Looking for your notebooks…');
+   if(!await Promise.race([synced,new Promise(r=>setTimeout(()=>r(false),45000))]))throw Error('Signed in. Your notebooks are still on their way.');
+   if(await isNew(library,target))return 'empty';await settle(null);await refreshLibrary();const first=docs.find(d=>!d.lockMasked);if(first&&!current)await openDoc(first.id,{initial:true});
+   drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();return 'found';
+  }:null});
+}
 const mobileTour=()=>[
  {title:'Your notebook',text:'Tap the title to rename it. Scroll with one finger to move through the pages.',targets:['#titleBlock']},
  {title:'Write and format',text:'Tap to type. Hold an item to move it, or hold blank paper to insert. Tap Aa to format.'+(drawAvailable?' Write with your pen.':''),tab:'insert',targets:['[data-show=insert]']},
  {title:'Add a meeting',text:'Choose Meeting from Insert, then Record. You can edit the transcript and summary right on the page.',targets:['#phoneAdd','#addMeeting','[data-show=insert]']},
  {title:'Your library',text:'Choose a folder from All notes in portrait. Import brings in PDFs, scans and links.',drawer:true,targets:['.columns']},
+ {title:'Use a folder again',text:'Hold a folder and duplicate its structure: the original template, or the notebooks and headings as they are now. Your notes stay out of the copy.',drawer:true,targets:['#folderColumn','#folderPicker','.columns']},
  {title:'Keep it safe',text:'Open Accounts to connect Drive, manage local AI or export your notebooks.',drawer:true,targets:['#accountsMenu']}
 ];
 const tour=createTour({steps:android?mobileTour:TOUR,
@@ -1841,6 +1932,7 @@ async function syncAllStorage(){
   if(!access||error||folders.changed||results.some(r=>r.result?.downloaded||r.result?.uploaded||r.result?.courseCatalogChanged||r.result?.coursePdfIssues))await refreshLibrary();
   const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(error||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
  });
+ if(!error&&results.length)await afterFirstSync().catch(report);
  if(!error&&results.length)try{await syncDriveRecordings();}catch(error){return {error};}
  if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
  return {error};
@@ -1897,7 +1989,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

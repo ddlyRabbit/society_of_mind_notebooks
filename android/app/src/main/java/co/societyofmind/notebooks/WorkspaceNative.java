@@ -641,6 +641,8 @@ public class WorkspaceNative extends Plugin {
                 }else{
                     Uri uri=androidx.core.content.FileProvider.getUriForFile(getContext(),getContext().getPackageName()+".fileprovider",entry.file);
                     Intent send=new Intent(Intent.ACTION_SEND).setType(entry.spec.mime).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    // The name shown above the apps, and the subject when one of them is email.
+                    String title=entry.spec.name.replaceFirst("\\.[A-Za-z]{2,5}$","");send.putExtra(Intent.EXTRA_TITLE,entry.spec.name).putExtra(Intent.EXTRA_SUBJECT,title);
                     send.setClipData(android.content.ClipData.newRawUri(entry.spec.name,uri));
                     getActivity().startActivity(Intent.createChooser(send,"Share file"));call.resolve(new JSObject().put("presented",true));
                 }

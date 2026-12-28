@@ -15,6 +15,7 @@ class Workspace : public QObject {
  Q_PROPERTY(QVariantList documents READ documents NOTIFY changed)
  Q_PROPERTY(QVariantList pages READ pages NOTIFY changed)
  Q_PROPERTY(QVariantList folders READ folders NOTIFY changed)
+ Q_PROPERTY(QVariantList trash READ trash NOTIFY changed)
  Q_PROPERTY(QString selectedFolder READ selectedFolder NOTIFY changed)
  Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY changed)
  Q_PROPERTY(bool editable READ editable NOTIFY changed)
@@ -25,7 +26,7 @@ class Workspace : public QObject {
  Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 public:
  explicit Workspace(const QString &root,QObject *parent=nullptr);
- QVariantList documents() const; QVariantList pages() const; QVariantList folders() const;
+ QVariantList documents() const; QVariantList pages() const; QVariantList folders() const; QVariantList trash() const;
  QString selectedFolder()const{return selectedFolder_;} QString searchQuery()const{return search_;} bool editable()const; bool isPdf()const; bool isCourse()const;
  QString active()const{return active_;} QString title()const; QString error()const{return error_;}
  Q_INVOKABLE void create(const QString &title,const QString &paper);
@@ -42,6 +43,9 @@ public:
  Q_INVOKABLE void setSearch(const QString &query);
  Q_INVOKABLE void createFolder(const QString &name);
  Q_INVOKABLE void renameFolder(const QString &id,const QString &name);
+ /** How many notebooks a folder has, and what deleting it does: they go to Trash, then the folder goes. */
+ Q_INVOKABLE int folderSize(const QString &id)const;
+ Q_INVOKABLE bool removeFolder(const QString &id);
  Q_INVOKABLE bool unlockFolder(const QString &id,const QString &password);
  Q_INVOKABLE void moveDocuments(const QStringList &docs,const QString &folder);
  Q_INVOKABLE QVariantList pageObjects(const QString &page)const;
@@ -50,9 +54,19 @@ public:
  Q_INVOKABLE void addTyped(const QString &page,const QString &text);
  Q_INVOKABLE void editTyped(const QString &id,const QString &text);
  Q_INVOKABLE void trashDocument(const QString &id);
+ Q_INVOKABLE void restoreDocument(const QString &id);
  Q_INVOKABLE void importPdf(const QUrl &path);
  Q_INVOKABLE QImage pdfImage(const QString &page,int width,int height);
  Q_INVOKABLE void exportPdf(const QUrl &destination);
+ // The first start: is there anyone here yet, what can they choose, and the notebooks they get.
+ Q_INVOKABLE bool isNew()const;
+ Q_INVOKABLE bool isEmpty()const;
+ Q_INVOKABLE QVariantList workspaces()const;
+ Q_INVOKABLE QVariantList welcomeArt()const;
+ Q_INVOKABLE bool startWith(const QString &persona);
+ /** The template a folder came from, empty for a folder of one's own. */
+ Q_INVOKABLE QString folderTemplate(const QString &folder)const;
+ Q_INVOKABLE bool duplicateStructure(const QString &folder,bool original=false);
  Q_INVOKABLE void insertImage(const QString &page,const QUrl &source);
   QString rootPath()const{return root_.absolutePath();}
   void switchRoot(const QString &path);
@@ -77,6 +91,8 @@ private:
  QString inkKey(const QString &page)const; QString inkAuthority()const; QString originalPath(const QJsonObject &doc)const; QJsonObject reduce(const QJsonArray &);
  bool readable(const QJsonObject &)const; bool folderReadable(const QString &)const;
  bool folderEvent(const QString &kind,const QString &id,const QString &name);
+ bool make(const QJsonObject &plan,bool starters);
+ void finishStarters();
  bool write(const QString &path,const QByteArray &bytes);
  bool event(const QString &doc,const QString &kind,const QJsonObject &payload);
  bool commitInk(const QString &page,const QJsonArray &ops); QJsonArray pageOps(const QString &page);

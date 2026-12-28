@@ -1,5 +1,6 @@
 #include "reducer.h"
 #include "reducers_bundle.h"
+#include "wire.h"
 #include <QUrl>
 #include <QUrlQuery>
 #include <QJsonDocument>
@@ -19,13 +20,14 @@ QVariantMap ReducerPlatform::parseUrl(const QString &text) const {
  QString origin="https://"+u.host(QUrl::FullyEncoded);if(u.port(-1)!=-1&&u.port()!=443)origin+=":"+QString::number(u.port());
  return {{"valid",true},{"href",u.toString(QUrl::FullyEncoded)},{"hostname",u.host()},{"username",u.userName()},{"password",u.password()},{"protocol","https:"},{"origin",origin},{"pathname",u.path(QUrl::FullyEncoded)},{"keys",keys},{"query",query}};
 }
+QString ReducerPlatform::uuid()const{return Wire::uuid();}
 Reducer::Reducer(){
  QQmlEngine::setObjectOwnership(&platform_,QQmlEngine::CppOwnership);
  engine_.globalObject().setProperty("__somPlatform",engine_.newQObject(&platform_));
  auto init=engine_.evaluate(QString::fromUtf8(SoMReducersSource),"som-shared-reducers.js");
  if(init.isError())throw std::runtime_error(("Shared reducer initialization failed: "+init.toString()).toStdString());
  auto fn=[&](const QString &name){auto val=engine_.evaluate("(function(input){return JSON.stringify(SoMShared."+name+"(JSON.parse(input)));})");if(!val.isCallable())throw std::runtime_error("Cannot bind shared reducer");return val;};
- meeting_=fn("meetingDisplay");
+ meeting_=fn("meetingDisplay");workspaces_=fn("workspaces");art_=fn("welcomeArt");notebooks_=fn("newNotebooks");lines_=fn("textLines");template_=fn("folderTemplate");
  doc_=fn("reduceEvents");folders_=fn("reduceFolders");folderEvent_=fn("cleanFolderEvent");matches_=engine_.evaluate("(function(input,query){return SoMShared.matchesStudy(JSON.parse(input),query);})");if(!matches_.isCallable())throw std::runtime_error("Cannot bind shared search reducer");
 }
 QJsonValue Reducer::call(const QJSValue &function,const QJsonValue &arg){
@@ -51,6 +53,11 @@ QJsonObject Reducer::document(const QJsonArray &events){
 QJsonObject Reducer::meetingDisplay(const QJsonObject &records)const{
  return call(meeting_,records).toObject();
 }
+QJsonArray Reducer::workspaces()const{return call(workspaces_,QJsonObject{}).toArray();}
+QJsonArray Reducer::welcomeArt()const{return call(art_,QJsonObject{}).toArray();}
+QJsonObject Reducer::newNotebooks(const QJsonObject &request)const{return call(notebooks_,request).toObject();}
+QString Reducer::folderTemplate(const QString &folder,const QJsonArray &docs)const{return call(template_,QJsonObject{{"id",folder},{"docs",docs}}).toObject()["template"].toString();}
+QJsonArray Reducer::textLines(const QString &text)const{return call(lines_,QJsonObject{{"text",text}}).toArray();}
 QJsonArray Reducer::folders(const QJsonArray &events){return call(folders_,events).toArray();}
 QJsonObject Reducer::folderEvent(const QJsonObject &event){return call(folderEvent_,event).toObject();}
 

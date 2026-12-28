@@ -1,12 +1,12 @@
 // Staying signed in: a reload, a later visit, a pass that ran out, other tabs, signing out, another
 // person, and taking the consent back. Same stand-in Google as the other checks.
-import {chromium,firefox,webkit} from 'playwright';import fs from 'node:fs';import {start,G,drawer,account} from './rig.mjs';
+import {chromium,firefox,webkit} from 'playwright';import fs from 'node:fs';import {start,G,drawer,account,quiet} from './rig.mjs';
 const OUT=process.env.OUT,E=process.argv[2],U='https://notebooks.societyofmind.co/app/',KEY='som-web-account';fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/signed-in-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t)bad++;log((t?'pass ':'FAIL ')+m);};
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await {chromium,firefox,webkit}[E].launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false}}:E==='chromium'?{args:['--ignore-certificate-errors']}:{});log('info '+E+' '+b.version());
 const errs=[],wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(f,ms=20000)=>{for(const end=Date.now()+ms;Date.now()<end;await wait(150))if(await f().catch(()=>false))return true;return false;};
 // Notes whether the sign-in screen was ever shown while a page opened.
 const watch=`if(location.protocol==='https:'){globalThis.sawDoor=false;new MutationObserver(()=>{if(document.querySelector('#door.ask'))globalThis.sawDoor=true;}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});if(sessionStorage.getItem('test-offline'))Object.defineProperty(navigator,'onLine',{get:()=>!sessionStorage.getItem('test-offline')});}`;
-const context=async()=>{const c=await b.newContext({viewport:{width:1280,height:860},ignoreHTTPSErrors:true});await c.addInitScript(watch);return c;};
+const context=async()=>{const c=await quiet(b).newContext({viewport:{width:1280,height:860},ignoreHTTPSErrors:true});await c.addInitScript(watch);return c;};
 const page=async c=>{const p=await c.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push('error '+e.message));p.on('dialog',d=>void d.accept());return p;};
 const inside=p=>p.locator('#door').waitFor({state:'detached'}),atDoor=p=>p.waitForFunction(()=>document.querySelector('#door.ask')&&!document.querySelector('#doorGo').disabled),saw=p=>p.evaluate(()=>globalThis.sawDoor),stored=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),KEY),change=(p,v)=>p.evaluate(([k,v])=>localStorage.setItem(k,JSON.stringify({...JSON.parse(localStorage.getItem(k)),...v})),[KEY,v]);
 const ticks=async(p,n=2)=>{const t=p.locator('#doorTerms label:not([hidden]) input');await t.first().waitFor();const got=await t.count();for(let i=0;i<got;i++)await t.nth(i).check();return got===n;};

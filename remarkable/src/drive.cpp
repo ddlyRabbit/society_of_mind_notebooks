@@ -112,7 +112,19 @@ void verifyContent(const QString &path,const QString &digest,const QByteArray &b
  else check(parts[2]==digest+".pdf"&&bytes.size()<=PdfDocument::maxBytes,"Invalid PDF original");
 }
 void atomicFile(const QString &path,const QByteArray &bytes){QSaveFile f(path);check(f.open(QIODevice::WriteOnly)&&f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)&&f.write(bytes)==bytes.size()&&f.commit(),"Could not persist private record");}
-void adopt(const QString &base,const QString &scope){
+/**
+ * The notebooks this tablet made at its first start which nobody has written in since, and the folders that held only
+ * those. In a Drive that has notebooks already they would be a second set, so they stay out of it.
+ */
+struct Untouched{QSet<QString> notebooks,folders;};
+Untouched untouched(const QDir &from){
+ Untouched out;QFile f(from.filePath("starters.json"));if(!f.open(QIODevice::ReadOnly))return out;const auto kept=QJsonDocument::fromJson(f.readAll()).object();const auto docs=kept["docs"].toObject();
+ for(auto d=docs.begin();d!=docs.end();++d)if(NoteStore::size(from,d.key())==qint64(d.value().toDouble()))out.notebooks.insert(d.key());
+ Reducer reducer;const auto library=NoteStore::library(from,reducer);if(!library.foldersOk)return {};QSet<QString> used;for(auto d=library.docs.begin();d!=library.docs.end();++d)if(!out.notebooks.contains(d.key())&&!d.value()["deleted"].toBool())used.insert(d.value()["folderId"].toString());
+ for(const auto &v:kept["folders"].toArray())if(!used.contains(v.toString()))out.folders.insert(v.toString());
+ return out;
+}
+void adopt(const QString &base,const QString &scope,bool full){
  const QString local=base+"/local",prefix="adopt-"+scope+"-",dest=base+"/account-"+scope;
  QDir().mkpath(dest);QFile::setPermissions(dest,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
  // Rename into an account-specific staging namespace first. On a crash
@@ -122,9 +134,10 @@ void adopt(const QString &base,const QString &scope){
  QDir().mkpath(local);QFile::setPermissions(local,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
  for(const auto &batch:QDir(base).entryList({prefix+"*"},QDir::Dirs|QDir::NoDotAndDotDot)){
   const QDir from(base+"/"+batch);check(NoteStore::convert(from).isEmpty(),"A local notebook failed its check; original kept");
+  const auto left=full?untouched(from):Untouched{};
   for(const auto &id:NoteStore::notebooks(from)){
-   QHash<QString,QString> there;for(const auto &r:NoteStore::rows(QDir(dest),id).list)there[r.path]=r.digest;QList<NoteStore::Record> add;
-   for(const auto &r:NoteStore::rows(from,id).list){if(there.contains(r.path)){check(there[r.path]==r.digest,"Local notebook collision");continue;}add.append({r.path,NoteStore::read(from,id,r)});}
+   if(left.notebooks.contains(id))continue;QHash<QString,QString> there;for(const auto &r:NoteStore::rows(QDir(dest),id).list)there[r.path]=r.digest;QList<NoteStore::Record> add;
+   for(const auto &r:NoteStore::rows(from,id).list){if(id==NoteStore::Folders&&left.folders.contains(r.path.section('/',2,2)))continue;if(there.contains(r.path)){check(there[r.path]==r.digest,"Local notebook collision");continue;}add.append({r.path,NoteStore::read(from,id,r)});}
    NoteStore::append(QDir(dest),id,add);
   }
   QDirIterator it(base+"/"+batch,QStringList{"wk1-*"},QDir::Files|QDir::NoSymLinks);
@@ -300,7 +313,8 @@ void Drive::start(bool signIn,const QString &requestedPdf){
    auto catalog=scanCatalog(dest,reducer);
    for(auto it=remote.begin();it!=remote.end();++it)if(allowed(catalog,it.key(),true,requestedPdf))getRecord(it.key(),it.value(),&catalog);
    if(signIn){
-     adopt(base,scope);
+     bool full=false;for(const auto &book:packed.keys()+loose.keys())if(book!=NoteStore::Folders)full=true;
+     adopt(base,scope,full);
      catalog=scanCatalog(dest,reducer);
      post([this,acct,folder,token,refresh,dest,tokenExpires]{account_=acct;rootId_=folder;access_=token;remember(refresh);expiry_=tokenExpires;code_.clear();url_.clear();workspace_->switchRoot(dest);status_="Signed in; uploading private notes…";emit changed();});
    }

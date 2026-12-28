@@ -34,6 +34,7 @@ Canvas {
         case "back": ctx.path = "M15 5L8 12L15 19"; break
         case "next": ctx.path = "M9 5L16 12L9 19"; break
         case "down": ctx.path = "M5 9L12 16L19 9"; break
+        case "trash": ctx.path = "M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17"; break
         case "check": ctx.path = "M4 12L10 18L20 6"; break
         case "pencil": ctx.path = "M3 18L5 12L15 2L20 7L10 17L3 18ZM5 12L10 17M8 14L17 5M3 21H11M14 21H18M21 21H22"; break
         case "pen": ctx.path = "M4 20L8 19.1L20 7L17 4L5 16L4 20ZM14 7L17 10M5 16L8 19"; break

@@ -24,6 +24,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
   for(const step of process.argv.slice(2)){J.log('—',step);
    if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
    else if(step==='first'){await J.firstStart(page);await J.skipTour(page);}
+   else if(step==='updated'){await J.updated(page);await J.skipTour(page);}
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
    else if(step==='offline'){adb('shell','svc','wifi','disable');adb('shell','svc','data','disable');await sleep(3000);assert.equal(await page.evaluate(()=>Promise.race([fetch('https://huggingface.co',{mode:'no-cors'}).then(()=>true,()=>false),new Promise(r=>setTimeout(()=>r(false),8000))])),false);J.log('no internet');}
@@ -53,6 +54,14 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    // summary, and its meeting goes to the person's own Drive.
    else if(step==='drive-without-ai'){
     fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),DRIVE);keepDrive=await Drive.onPhone(page,DRIVE);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,pick,keepDrive);
+   }
+   // One press on Share, and Android's own menu is there with the notebook as a PDF.
+   else if(step==='share'){
+    const exports=()=>adb('shell','run-as',APP,'find','cache/exports','-name','*.pdf').split('\n').map(x=>x.trim()).filter(Boolean),title=await page.locator('#docName').inputValue();let before=[];try{before=exports();}catch{}
+    const tab=page.locator('[data-show=page]'),press=page.locator('#exportPDF');if(!await press.isVisible())await tab.click();assert.equal((await press.innerText()).trim(),'Share');await press.click();
+    let top='';for(let i=0;i<30&&!/Chooser|Resolver/.test(top);i++){await sleep(1000);top=(adb('shell','dumpsys','activity','activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/)||[''])[0];}await sleep(1500);await device.screenshot({path:'/tmp/shots/share-menu.png'});assert.match(top,/Chooser|Resolver/,'the share menu did not open: '+top);J.log('  in the menu:',seen());
+    const [file]=exports().filter(x=>!before.includes(x));assert.ok(file?.endsWith('/'+title.replace(/[\\/:*?"<>|]/g,'_')+'.pdf'),file);assert.equal(adb('shell','run-as',APP,'head','-c','5',"'"+file+"'"),'%PDF-');
+    adb('shell','input','keyevent','KEYCODE_BACK');await sleep(2000);assert.equal(await page.locator('dialog[open]').count(),0);await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');J.log('PASS Share opens the menu of the phone with',file.split('/').at(-1));
    }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);

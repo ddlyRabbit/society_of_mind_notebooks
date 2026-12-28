@@ -40,15 +40,18 @@ QRect InkCanvas::previewDamage()const{
  qreal sx=width()/previewPixels_.width(),sy=height()/previewPixels_.height();
  return QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());
 }
-void InkCanvas::clearPreview(){for(auto &layer:preview_)layer=QImage();previewBounds_=QRect();previewPixels_=QSize();previewFallback_=false;}
+void InkCanvas::clearPreview(){preview_=QImage();pencil_.reset();previewBounds_=QRect();previewPixels_=QSize();previewFallback_=false;}
 QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &pixels){
  const auto pos=[&](const QVariantMap &m){return QPointF(m.value("x").toDouble()*pixels.width(),m.value("y").toDouble()*pixels.height());};
+ const auto screen=[&](const QRect &part){const double sx=width()/pixels.width(),sy=height()/pixels.height();return QRectF(part.x()*sx,part.y()*sy,part.width()*sx,part.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());};
+ if(activeTool_=="pencil"){
+  // The same line the page will keep, so nothing changes when the pen is lifted.
+  if(!pencil_||pencil_->page()!=pixels){clearPreview();previewPixels_=pixels;pencil_=std::make_unique<Graphite::Line>(activeWidth_,pixels,activeColor_);}
+  try{const auto part=pencil_->add(pending_,96);previewBounds_=pencil_->box();return part.isEmpty()?QRect():screen(part);}
+  catch(...){clearPreview();previewFallback_=true;return {};}
+ }
  const auto w=activeWidth_*qMin(pixels.width(),pixels.height());
- const bool graphite=activeTool_=="pencil";
- const int layers=graphite?3:1;
- const auto radius=[&](const QVariantMap &m,int layer=0){
-  if(graphite)return PagePaint::graphiteRadius(w,m,layer);
-  return qMax(.5,w*qMax(.2,1.5*m.value("pressure").toDouble()))/2;};
+ const auto radius=[&](const QVariantMap &m){return qMax(.5,w*qMax(.2,1.5*m.value("pressure").toDouble()))/2;};
  const bool marker=activeTool_=="highlighter";const QPointF b=pos(point),a=previous?pos(*previous):b;
  const double pad=(marker?w/2:qMax(radius(point),previous?radius(*previous):0.))+2;
  const QRect dirty=QRectF(a,b).normalized().adjusted(-pad,-pad,pad,pad).toAlignedRect().intersected(QRect(QPoint(0,0),pixels));
@@ -60,32 +63,28 @@ QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previo
  if(previewPixels_!=pixels){clearPreview();previewPixels_=pixels;}
  if(!previewBounds_.contains(dirty)){
   const QRect bounds=previewBounds_.united(tiles);
-  for(int layer=0;layer<layers;layer++){
-   QImage next(bounds.size(),QImage::Format_ARGB32_Premultiplied);
-   if(next.isNull()){clearPreview();previewFallback_=true;return {};}
-   next.fill(Qt::transparent);
-   auto &image=preview_[layer];
-   if(!image.isNull()){QPainter copy(&next);copy.drawImage(previewBounds_.topLeft()-bounds.topLeft(),image);}
-   image=std::move(next);
-  }
+  QImage next(bounds.size(),QImage::Format_ARGB32_Premultiplied);
+  if(next.isNull()){clearPreview();previewFallback_=true;return {};}
+  next.fill(Qt::transparent);
+  if(!preview_.isNull()){QPainter copy(&next);copy.drawImage(previewBounds_.topLeft()-bounds.topLeft(),preview_);}
+  preview_=std::move(next);
   previewBounds_=bounds;
  }
- // Each pressure band is opaque on its own tile. Apply opacity only
- // when compositing, so overlapping samples cannot darken a single pass.
- for(int layer=0;layer<layers;layer++){
-  QPainter p(&preview_[layer]);p.translate(-previewBounds_.topLeft());p.setRenderHint(QPainter::Antialiasing);
+ // Opaque here. Opacity is applied only when compositing, so overlapping
+ // samples cannot darken a single pass.
+ {
+  QPainter p(&preview_);p.translate(-previewBounds_.topLeft());p.setRenderHint(QPainter::Antialiasing);
   if(marker){ // Apply alpha once at composition, not once per overlap.
    p.setPen(QPen(activeColor_,qMax(.5,w),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
    p.drawLine(a,b==a?b+QPointF(.01,0):b);
   }else{
-   const double rb=radius(point,layer),ra=previous?radius(*previous,layer):rb;
+   const double rb=radius(point),ra=previous?radius(*previous):rb;
    QPainterPath path;path.setFillRule(Qt::WindingFill);path.addEllipse(b,rb,rb);
    if(previous){path.addEllipse(a,ra,ra);const auto delta=b-a;const auto len=std::hypot(delta.x(),delta.y());if(len>0){QPointF n(delta.y()/len,-delta.x()/len);path.addPolygon(QPolygonF{a+n*ra,b+n*rb,b-n*rb,a-n*ra});path.closeSubpath();}}
    p.fillPath(path,activeColor_);
   }
  }
- const double sx=width()/pixels.width(),sy=height()/pixels.height();
- return QRectF(dirty.x()*sx,dirty.y()*sy,dirty.width()*sx,dirty.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());
+ return screen(dirty);
 }
 void InkCanvas::paint(QPainter *p){
  const QSize pixels=rasterSize();const QSizeF dim(pixels);
@@ -105,17 +104,15 @@ void InkCanvas::paint(QPainter *p){
  if(active_&&!pending_.isEmpty()&&activeTool_!="erase"){
   // Responsive preview rasterizes only the new segment on sample. All exact
   // normalized points survive; final persistence/export still uses PagePaint.
-  if(!previewFallback_&&(previewPixels_!=pixels||preview_[0].isNull())){
-   clearPreview();QVariantMap previous;for(int i=0;i<pending_.size();i++){auto m=pending_[i].toMap();stampPreview(m,i?&previous:nullptr,pixels);if(previewFallback_)break;previous=m;}
+  if(!previewFallback_&&(previewPixels_!=pixels||preview_.isNull()&&!pencil_)){
+   clearPreview();QVariantMap previous;for(int i=0;i<pending_.size();i++){auto m=pending_[i].toMap();stampPreview(m,i?&previous:nullptr,pixels);if(previewFallback_||pencil_)break;previous=m;}
   }
   if(previewFallback_)PagePaint::stroke(*p,QSizeF(width(),height()),{{"tool",activeTool_},{"color",activeColor_.name()},{"width",activeWidth_},{"points",pending_}});
-  else if(!preview_[0].isNull()){
+  else if(const QImage &line=pencil_?pencil_->image():preview_;!line.isNull()){
    const qreal sx=width()/pixels.width(),sy=height()/pixels.height();
    p->save();if(activeTool_=="highlighter")p->setOpacity(.30);
-   const bool graphite=activeTool_=="pencil";
-   if(graphite)p->setOpacity(PagePaint::graphiteOpacity);
    const QRectF target(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy);
-   for(int layer=0;layer<(graphite?3:1);layer++)p->drawImage(target,preview_[layer]);
+   p->drawImage(target,line);
    p->restore();
   }
  }
@@ -140,8 +137,8 @@ void InkCanvas::sample(QPointF p,double pressure,bool stylus,double tilt){
   }
   const bool hadPrevious=!pending_.isEmpty();QVariantMap previous=hadPrevious?pending_.last().toMap():QVariantMap();
   pending_.append(point);if(previewFallback_){update();return;}const auto pixels=rasterSize();
-  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_[0].isNull()&&hadPrevious)){clearPreview();update();return;}
-  const auto dirty=stampPreview(point,hadPrevious?&previous:nullptr,pixels);if(dirty.isEmpty())update();else update(dirty);
+  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_.isNull()&&!pencil_&&hadPrevious)){clearPreview();update();return;}
+  const auto dirty=stampPreview(point,hadPrevious?&previous:nullptr,pixels);if(!dirty.isEmpty())update(dirty);else if(!pencil_)update();
  }
 }
 void InkCanvas::finish(){

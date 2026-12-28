@@ -1,9 +1,13 @@
 #include "pagepaint.h"
+#include "graphite.h"
+#include <QPaintEngine>
 #include <QPainterPath>
 #include <QFontDatabase>
 #include <QDir>
 #include <QMap>
 #include <QtMath>
+#include <QRegularExpression>
+#include <QFontMetricsF>
 void PagePaint::registerFonts(){
  QDir dir(":/som-fonts");for(auto name:dir.entryList({"*.ttf"},QDir::Files))QFontDatabase::addApplicationFont(dir.filePath(name));
 }
@@ -42,50 +46,44 @@ void PagePaint::paper(QPainter &p,QSizeF size,const QString &style,const QVarian
   p.restore();
  }
 }
-// Mirror the shared ink renderer. Keep the upright tip fine. Beyond
-// normal writing angles the side of the lead creates a broad, soft band.
-// Pressure expands the darker inner layers. Fill each layer only once
-// so slow, densely sampled strokes do not turn into a series of dark dots.
-double PagePaint::graphiteRadius(double width,const QVariantMap &point,int layer){
- const double p=point.value("pressure").toDouble();
- double t=qBound(0.,(point.value("tilt").toDouble()-30.)/65.,1.);
- t=t*t*(3.-2.*t);
- const double outer=qMax(.5,width*(.45+.8*p+t*(2.8+2.*p)));
- const double factor=layer==0?1.:layer==1?.55+.4*p-.28*t:.12+.70*p-.10*t;
- return outer*factor/2.;
-}
 void PagePaint::stroke(QPainter &painter,QSizeF size,const QVariantMap &s){
  QPainter *p=&painter;auto width=[&]{return size.width();};auto height=[&]{return size.height();};
  auto pts=s.value("points").toList();if(pts.isEmpty())return;
  auto tool=s.value("tool").toString();auto color=QColor(s.value("color").toString());const double d=qMin(width(),height()),w=s.value("width").toDouble()*d;
  auto pos=[&](QVariant v){auto m=v.toMap();return QPointF(m["x"].toDouble()*width(),m["y"].toDouble()*height());};
  auto pressure=[](QVariant v){return v.toMap()["pressure"].toDouble();};
- p->save();p->setRenderHint(QPainter::Antialiasing);p->setOpacity(tool=="highlighter"?.30:tool=="marker"?.68:tool=="pencil"?.72:1.);
+ p->save();p->setRenderHint(QPainter::Antialiasing);p->setOpacity(tool=="highlighter"?.30:tool=="marker"?.68:1.);
+ if(tool=="pencil"){
+  // On screen dot for dot. A PDF gets the line as a picture, finer than its points.
+  const bool pdf=p->paintEngine()&&p->paintEngine()->type()==QPaintEngine::Pdf;const QSize page=pdf?Graphite::pdfPage(size):QSize(qRound(width()),qRound(height()));
+  Graphite::Line line(s.value("width").toDouble(),page,color);line.add(pts);
+  if(!line.box().isEmpty()){
+   const auto box=line.box();if(!pdf)p->drawImage(box.topLeft(),line.image());
+   else{p->setRenderHint(QPainter::LosslessImageRendering);const double sx=width()/page.width(),sy=height()/page.height();p->drawImage(QRectF(box.x()*sx,box.y()*sy,box.width()*sx,box.height()*sy),line.image());}
+  }
+  p->restore();return;
+ }
  if(tool=="highlighter"||tool=="marker"){
   QPainterPath path(pos(pts.first()));for(int i=1;i<pts.size();i++)path.lineTo(pos(pts[i]));if(pts.size()==1)path.lineTo(pos(pts.first())+QPointF(.01,0));
   p->setPen(QPen(color,qMax(.5,w),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p->drawPath(path);
  }else{
-  const bool graphite=tool=="pencil"&&pts.first().toMap().contains("tilt");
-  if(graphite)p->setOpacity(graphiteOpacity);
-  for(int layer=0;layer<(graphite?3:1);++layer){
-   QPainterPath path;path.setFillRule(Qt::WindingFill);
-   QPointF prior;double oldR=0;
-   for(int i=0;i<pts.size();++i){
-    const auto a=pos(pts[i]);
-    const auto v=pressure(pts[i]);
-    const double n=tool=="ballpoint"?.85+.3*v:tool=="fountain"?.2+1.75*qPow(v,1.15):tool=="pencil"?.45+.8*v:qMax(.2,1.5*v);
-    const double r=graphite?graphiteRadius(w,pts[i].toMap(),layer):qMax(.5,w*n)/2.;
-    path.addEllipse(a,r,r);
-    const auto delta=a-prior;const double len=std::hypot(delta.x(),delta.y());
-    if(i&&len>0){
-     const QPointF normal(delta.y()/len,-delta.x()/len);
-     path.addPolygon(QPolygonF{prior+normal*oldR,a+normal*r,a-normal*r,prior-normal*oldR});
-     path.closeSubpath();
-    }
-    prior=a;oldR=r;
+  QPainterPath path;path.setFillRule(Qt::WindingFill);
+  QPointF prior;double oldR=0;
+  for(int i=0;i<pts.size();++i){
+   const auto a=pos(pts[i]);
+   const auto v=pressure(pts[i]);
+   const double n=tool=="ballpoint"?.85+.3*v:tool=="fountain"?.2+1.75*qPow(v,1.15):qMax(.2,1.5*v);
+   const double r=qMax(.5,w*n)/2.;
+   path.addEllipse(a,r,r);
+   const auto delta=a-prior;const double len=std::hypot(delta.x(),delta.y());
+   if(i&&len>0){
+    const QPointF normal(delta.y()/len,-delta.x()/len);
+    path.addPolygon(QPolygonF{prior+normal*oldR,a+normal*r,a-normal*r,prior-normal*oldR});
+    path.closeSubpath();
    }
-   p->fillPath(path,color);
+   prior=a;oldR=r;
   }
+  p->fillPath(path,color);
  }
  p->restore();
 }
@@ -117,6 +115,51 @@ static void paintTable(QPainter &p,const QRectF &rect,const QString &text,const 
   y+=height;
  }
 }
+// Headings, lists, to-dos and bold or underlined words, laid out as in web/src/objects.js.
+static void paintLines(QPainter &p,const QRectF &rect,double size,const QVariantMap &o){
+ constexpr double head[]={1,1.7,1.35,1.12};
+ struct Piece{QString text;QFont font;bool underline;double width;};
+ const QFont base=p.font();const QColor ink=p.pen().color();const auto align=o["align"].toString();
+ const double pad=qMax(2.,size*.22),inner=qMax(size*.25,rect.width()-pad*2);double top=pad;
+ p.save();p.setRenderHint(QPainter::Antialiasing);
+ for(const auto &v:o["lines"].toList()){
+  const auto line=v.toMap();const int level=qBound(0,line["level"].toInt(),3),depth=line["depth"].toInt();const auto list=line["list"].toString();
+  const double em=size*head[level],indent=list.isEmpty()?0:qMin(inner*.6,size*1.55*(depth+1)),room=inner-indent;
+  const bool done=line["done"].toBool();QFont font=base;font.setPixelSize(qMax(1,qRound(em)));if(level)font.setBold(true);
+  // Words into rows. A word wider than the box is divided.
+  QList<QList<Piece>> rows{{}};double used=0;
+  auto put=[&](const QString &text,const QFont &f,bool underline){
+   const double w=QFontMetricsF(f).horizontalAdvance(text);if(used>0&&used+QFontMetricsF(f).horizontalAdvance(text.trimmed().isEmpty()?QString():QString(text).remove(QRegularExpression("\\s+$")))>room+.01){rows.append(QList<Piece>{});used=0;}
+   rows.last().append({text,f,underline,w});used+=w;};
+  for(const auto &r:line["runs"].toList()){
+   const auto run=r.toMap();QFont f=font;if(run["bold"].toBool())f.setBold(true);const QFontMetricsF fm(f);const bool under=run["underline"].toBool();
+   static const QRegularExpression word("\\S*\\s*");auto it=word.globalMatch(run["text"].toString());
+   while(it.hasNext()){auto t=it.next().captured();if(t.isEmpty())continue;
+    if(fm.horizontalAdvance(t.trimmed())<=room){put(t,f,under);continue;}
+    for(const auto &c:t)put(QString(c),f,under);}
+  }
+  for(int i=0;i<rows.size();i++,top+=em*1.35){
+   if(top+em>rect.height()+1)break;
+   const QFontMetricsF fm(font);const double baseline=rect.y()+top+em*.17+em*fm.ascent()/qMax(1.,fm.ascent()+fm.descent()),left=rect.x()+pad+indent;
+   double wide=0;for(const auto &x:rows[i])wide+=x.width;
+   if(!i&&!list.isEmpty()){
+    const double y=rect.y()+top;p.setPen(ink);p.setBrush(Qt::NoBrush);
+    if(list=="number"){p.setFont(font);const auto mark=line["mark"].toString();p.drawText(QPointF(left-em*.4-fm.horizontalAdvance(mark),baseline),mark);}
+    else if(list=="bullet"){p.setPen(QPen(ink,em*.07));if(depth%2==0)p.setBrush(ink);p.drawEllipse(QPointF(left-em*.8,y+em*.68),em*.14,em*.14);}
+    else{
+     const QRectF box(left-em*1.28,y+em*.2,em*.92,em*.92);const QColor plum("#4d418d");
+     p.setPen(QPen(done?plum:ink,qMax(1.,em*.08),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));if(done)p.setBrush(plum);p.drawRoundedRect(box,em*.16,em*.16);
+     if(done){p.setBrush(Qt::NoBrush);p.setPen(QPen(Qt::white,em*.12,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.drawPolyline(QPolygonF{box.topLeft()+QPointF(box.width()*.22,box.height()*.52),box.topLeft()+QPointF(box.width()*.43,box.height()*.73),box.topLeft()+QPointF(box.width()*.79,box.height()*.29)});}
+    }
+   }
+   double x=!list.isEmpty()||align=="left"||align.isEmpty()?left:align=="center"?rect.x()+(rect.width()-wide)/2:rect.right()-pad-wide;const double from=x;
+   p.setPen(ink);if(done)p.setOpacity(.55);
+   for(const auto &part:rows[i]){p.setFont(part.font);p.drawText(QPointF(x,baseline),part.text);if(part.underline)p.fillRect(QRectF(x,rect.y()+top+em*1.1,part.width,qMax(1.,em*.055)),ink);x+=part.width;}
+   if(done){p.fillRect(QRectF(from,rect.y()+top+em*.72,wide,qMax(1.,em*.06)),ink);p.setOpacity(1);}
+  }
+ }
+ p.restore();
+}
 void PagePaint::objects(QPainter &painter,QSizeF size,const QVariantList &items){
  QPainter *p=&painter;auto width=[&]{return size.width();};auto height=[&]{return size.height();};
  for(auto v:items){
@@ -129,7 +172,8 @@ void PagePaint::objects(QPainter &painter,QSizeF size,const QVariantList &items)
     auto face=o["fontFamily"].toString();static QMap<QString,QString> fonts{{"calibri","Carlito"},{"handwriting","Caveat"},{"courierprime","Courier Prime"},{"patrickhand","Patrick Hand"},{"dancing","Dancing Script"},{"nunito","Nunito"},{"poppins","Poppins"},{"oswald","Oswald"},{"lora","Lora"},{"playfair","Playfair Display"},{"robotoslab","Roboto Slab"},{"mono","monospace"},{"serif","serif"},{"sans","sans-serif"}};font.setFamily(fonts.value(face,"sans-serif"));
     font.setPixelSize(qMax(1,int(o["fontSize"].toDouble()*qMin(width(),height()))));font.setBold(o["bold"].toBool());font.setItalic(o["italic"].toBool());p->setFont(font);p->setPen(QColor(o["color"].toString()));
     const auto columns=o["table"].toMap()["widths"].toList();
-    if(columns.isEmpty()){
+    if(o.contains("lines")&&columns.isEmpty())paintLines(*p,rect,qMax(1.,o["fontSize"].toDouble()*qMin(width(),height())),o);
+    else if(columns.isEmpty()){
      const auto align=o["align"].toString();
      int flags=Qt::TextWordWrap|Qt::AlignTop|(align=="center"?Qt::AlignHCenter:align=="right"?Qt::AlignRight:Qt::AlignLeft);
      p->drawText(rect.adjusted(2,2,-2,-2),flags,o["text"].toString());

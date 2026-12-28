@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="22e86dd77015b161caca";
+const SHELL_VERSION="ea0d52b3538e7be0d5e7";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -46,6 +46,7 @@ const SHELL_FILES=[
  "src/cloud.js",
  "src/color-picker.js",
  "src/config.js",
+ "src/context-menu.js",
  "src/continuous-pages.js",
  "src/course-notebooks.js",
  "src/course-pdfs.js",
@@ -60,6 +61,7 @@ const SHELL_FILES=[
  "src/font-menu.js",
  "src/fonts.js",
  "src/gemma-reader.js",
+ "src/graphite.js",
  "src/handwriting.js",
  "src/ink-pako-LICENSE.txt",
  "src/ink-pako.js",
@@ -129,6 +131,8 @@ const SHELL_FILES=[
  "src/section-templates.js",
  "src/share-output.js",
  "src/speed-log.js",
+ "src/starter-notebooks.js",
+ "src/starter-workspace.js",
  "src/stay-awake.js",
  "src/storage-action-ui.js",
  "src/stored-zip.js",
@@ -152,6 +156,8 @@ const SHELL_FILES=[
  "src/web-google-drive.js",
  "src/web-microsoft-drive.js",
  "src/web-record.js",
+ "src/welcome-art.js",
+ "src/welcome-ui.js",
  "style.css",
  "vendor/google-signin-dark.png",
  "vendor/google-signin.png",

@@ -13,8 +13,18 @@ async function shot(page,name){
   fs.writeFileSync(path.join(process.env.SHOTS,name+'-system.png'),png);
  }
  if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.png')}).catch(e=>log('no picture',name,String(e).slice(0,80)));}
-async function firstStart(page){
- await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
+async function firstStart(page,persona='student'){
+ // Two screens and the library: a page that writes itself, one choice, and notebooks to work in.
+ const hello=page.locator('dialog.hello');await hello.waitFor({timeout:60000});await shot(page,'welcome');await hello.getByRole('button',{name:'Get started'}).click();await shot(page,'welcome-choice');await hello.locator('[data-persona='+persona+']').click();await hello.waitFor({state:'detached',timeout:60000});
+ const made=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});assert.equal(made[0],'Getting started');assert.ok(made.length>=6&&made.length<=9,made.join());assert.equal(await page.locator('.tour').count(),0);await shot(page,'welcome-library');log('PASS first start:',made.join(', '));
+}
+/** Someone who used Notebooks before is not welcomed and gets no notebooks. A version from before the welcome, and
+ * whoever never chose a language, is asked for that. */
+async function language(page){
+ await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});assert.equal(await page.locator('dialog.hello').count(),0);await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
+}
+async function updated(page){
+ const titles=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),before=await titles();assert.ok(before.length>0);await language(page);await page.waitForTimeout(1500);assert.equal(await page.locator('dialog.hello').count(),0);assert.deepEqual(await titles(),before);log('PASS after the update: no welcome, and nothing added to',before.join(', '));
 }
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
@@ -51,7 +61,9 @@ const state=(page,name)=>page.evaluate(async name=>{
  * version has other screens, so there the notes are saved the way it saves them. */
 async function seed(page,{older=false}={}){
  if(older)await page.evaluate(async()=>{const {Library}=await import('./src/library.js');await (await new Library().open()).createNotebook('Harbor cafe','ruled');});
- else{await firstStart(page);await notebook(page,'Harbor cafe');}
+ else{
+  // This may be an earlier version, whose first question was the language.
+  await page.locator('dialog.hello[open],#dialog[open]').first().waitFor({timeout:60000});if(await page.locator('dialog.hello').count())await firstStart(page);else await language(page);await notebook(page,'Harbor cafe');}
  await write(page,LINES.slice(0,2),{name:'Harbor cafe'});
  await page.evaluate(async()=>{
   const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title==='Harbor cafe'),page=doc.pages[0].id;
@@ -62,6 +74,7 @@ async function seed(page,{older=false}={}){
  const s=await state(page,'Harbor cafe');log('seeded',JSON.stringify(s));assert.equal(s.objects.length,2);assert.ok(s.strokes>10);return s;
 }
 async function kept(page,before){
+ assert.equal(await page.locator('dialog.hello').count(),0,'welcomed again');
  await page.locator('#documents .document',{hasText:'Harbor cafe'}).first().waitFor({state:'attached',timeout:60000});const s=await state(page,'Harbor cafe');assert.deepEqual(s,before);
  await open(page,'Harbor cafe');await page.waitForFunction(INK);await shot(page,'after-update');log('PASS notes from the earlier version are all here',JSON.stringify(s));
 }
@@ -154,15 +167,22 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 /** After a restart the meeting and its notes are read back from storage, a moment after its notebook opens. */
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
-async function connectDrive(page,{agreed=false}={}){
+async function connectDrive(page,{agreed=false,empty=false}={}){
  await account(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  if(agreed){
   // The yes given on another device is in the person's Drive, so nobody is asked twice.
-  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);return;
+  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);await noSecondSet(page,{agreed});return;
  }
  // Two empty boxes at the first sign-in; ticking both goes on by itself.
  const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
- await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
+ await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);await noSecondSet(page,{empty});
+}
+/** An empty Drive takes the starters in the order they had. One with notebooks never gets them, or a second set. */
+async function noSecondSet(page,{agreed=false,empty=false}={}){
+ const all=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),starters=['Getting started','Quick notes','Lecture notes','Assignments','Revision','Deadlines','Study plan'];
+ for(const t of starters)assert.ok(all.filter(x=>x===t).length<=1,'twice: '+t+' in '+all.join());
+ if(empty){assert.deepEqual(all.filter(t=>starters.includes(t)),starters);log('PASS the starters joined an empty Drive, in their order');}
+ else if(!agreed){assert.ok(!all.some(t=>starters.includes(t)),all.join());log('PASS starter notebooks nobody touched stayed out of a Drive with notebooks:',all.join(', '));}
 }
 /** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in
  * tests/fixtures/web-meetings.json and is transcribed here, without a button. */
@@ -197,4 +217,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={updated,recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

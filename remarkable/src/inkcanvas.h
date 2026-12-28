@@ -4,6 +4,8 @@
 #include <QTabletEvent>
 #include <QMouseEvent>
 #include <QImage>
+#include <memory>
+#include "graphite.h"
 class InkCanvas:public QQuickPaintedItem{
  Q_OBJECT
  Q_PROPERTY(QVariantList strokes READ strokes WRITE setStrokes NOTIFY strokesChanged)
@@ -36,12 +38,13 @@ protected:
  bool event(QEvent *)override;
  void mousePressEvent(QMouseEvent *)override;void mouseMoveEvent(QMouseEvent *)override;void mouseReleaseEvent(QMouseEvent *)override;
 private:
- QVariantList strokes_,pending_,objects_; QImage background_,settled_,preview_[3]; QRect previewBounds_; QSize previewPixels_; int cachedStrokeCount_=0; QVariantMap paperMeta_; bool cacheDirty_=true,previewFallback_=false;QString tool_="pen",paper_="ruled";QColor color_="#000000";
+ QVariantList strokes_,pending_,objects_; QImage background_,settled_,preview_; QRect previewBounds_; QSize previewPixels_; int cachedStrokeCount_=0; QVariantMap paperMeta_; bool cacheDirty_=true,previewFallback_=false;QString tool_="pen",paper_="ruled";QColor color_="#000000";
  QString activeTool_; QColor activeColor_; double activeWidth_=0;
  bool mouseDrawing_=false,rawInput_=false,editable_=true,active_=false,tablet_=false;double paperWidth_=595.28,paperHeight_=841.89;
  QStringList erased_;
  void start(QPointF,double,bool,double tilt=0);void sample(QPointF,double,bool,double tilt=0);void finish();
  QSize rasterSize() const;
+ std::unique_ptr<Graphite::Line> pencil_; // the pencil line being drawn, which keeps what it has
  QRect stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &size);
  QRect previewDamage()const;
  void clearPreview();

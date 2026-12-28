@@ -57,7 +57,7 @@ struct Mock {
    }
    QMutexLocker lock(&mutex);return {200,json({{"access_token","token-"+next},{"refresh_token","refresh-"+next},{"expires_in",3600}}),{},{}};
   }
-  auto acct=QString::fromUtf8(token).remove("token-");require(acct=="A"||acct=="B","wrong auth token");
+  auto acct=QString::fromUtf8(token).remove("token-");require(acct=="A"||acct=="B"||acct=="C","wrong auth token");
   QMutexLocker locker(&mutex);
   auto p=url.path();QUrlQuery q(url);
   if(p=="/drive/v3/about")return {200,json({{"user",QJsonObject{{"permissionId",wrongIdentity?(acct=="A"?"B":"A"):acct}}}}),{},{}};
@@ -117,7 +117,9 @@ struct Mock {
  QMap<QString,QByteArray> book(const QString &acct,const QString &id){QMutexLocker lock(&mutex);QMap<QString,QByteArray> all;for(auto record:records[acct])if(Wire::parsePhysical(record.name).first().startsWith("n/"+id+"/"))all.insert(NoteStore::unpack(record.bytes,id));return all;}
  bool containsTitle(const QString &acct,const QString &title){QMutexLocker lock(&mutex);for(auto record:records[acct]){const auto path=Wire::parsePhysical(record.name).first();if(path.startsWith("n/")){for(const auto &b:NoteStore::unpack(record.bytes,path.section('/',1,1)))if(b.contains(title.toUtf8()))return true;}else if(record.bytes.contains(title.toUtf8()))return true;}return false;}
 };
-void settle(Drive &d,int timeout=15000){QElapsedTimer t;t.start();do{QCoreApplication::processEvents(QEventLoop::AllEvents,100);QThread::msleep(5);require(t.elapsed()<timeout,"Drive fixture timed out");}while(d.busy());QCoreApplication::processEvents();}
+// The app also syncs by itself a moment after a notebook is closed. When that starts in the last look at the events
+// below, it is waited for as well: otherwise the next step would run beside it.
+void settle(Drive &d,int timeout=15000){QElapsedTimer t;t.start();do{do{QCoreApplication::processEvents(QEventLoop::AllEvents,100);QThread::msleep(5);require(t.elapsed()<timeout,"Drive fixture timed out");}while(d.busy());QCoreApplication::processEvents();}while(d.busy());}
 void remotePdf(Mock &m,const QByteArray &bytes){
  auto hash=Wire::hash(bytes);
  QJsonArray pages{QJsonObject{{"id","pdf-1"},{"template","blank"}},QJsonObject{{"id","pdf-2"},{"template","blank"}}};
@@ -228,6 +230,20 @@ int main(int argc,char **argv){
   {
    Workspace app5(base+"/local");Drive session(&app5,base);settle(session);
    require(!session.connected()&&mock.refreshes==4,"revoked grant retried");
+  }
+  {
+   // A new tablet signs in to a Drive with notebooks: what nobody wrote in stays out, with its folder.
+   mock.revoked=false;mock.next="A";mock.expectedGrant="refresh-A";QTemporaryDir fresh;write(fresh.path()+"/device-oauth.json",json({{"client_id","test-client"},{"client_secret","test-secret"}}));
+   Workspace n(fresh.path()+"/local");Drive session(&n,fresh.path());require(n.isNew()&&n.startWith("student"),"first start");
+   QString mine;for(const auto &d:n.documents())if(d.toMap()["title"]=="Quick notes")mine=d.toMap()["id"].toString();n.open(mine);n.addTyped(n.pages()[0].toMap()["id"].toString(),"Mine");
+   for(const auto &f:n.folders())if(f.toMap()["name"]=="Semester"){n.selectFolder(f.toMap()["id"].toString());for(const auto &d:n.documents())if(d.toMap()["title"]=="Deadlines"){n.open(d.toMap()["id"].toString());n.rename("Exams in May");}}n.selectFolder({});
+   session.connectDrive();settle(session);const auto names=mock.shown("A");QStringList folders;for(const auto &f:n.folders())folders.append(f.toMap()["name"].toString());
+   if(!session.connected())qWarning()<<session.status();
+   require(session.connected()&&names.contains("Notebooks/Quick notes.som")&&names.contains("Notebooks/Semester/Exams in May.som"),"their own starters did not join");
+   require(!mock.containsTitle("A","Getting started")&&!mock.containsTitle("A","Study plan")&&!mock.containsTitle("A","My first course")&&folders.contains("Semester")&&!folders.contains("My first course")&&!n.isNew(),"a second set joined the account");session.disconnectDrive();settle(session);require(!n.isNew(),"welcomed again after signing out");
+   // An empty Drive takes all of them.
+   mock.next="C";mock.folders["C"]="root-C";QTemporaryDir other;write(other.path()+"/device-oauth.json",json({{"client_id","test-client"},{"client_secret","test-secret"}}));
+   Workspace e(other.path()+"/local");Drive empty(&e,other.path());require(e.startWith("founder"),"founder");empty.connectDrive();settle(empty);require(empty.connected()&&mock.containsTitle("C","Getting started")&&mock.shown("C").contains("Notebooks/Product/Roadmap.som")&&e.folders().size()==3,"an empty account did not get the notebooks");empty.disconnectDrive();settle(empty);
   }
   std::cout<<"Encrypted restart, offline retry, grant rotation, corruption, client mismatch and revocation passed.\n";
   std::cout<<"Simulated Google device flow, scoped account adoption, private lazy PDF download, root/identity mismatch, disconnect cancellation, and retained ink passed. No real account used.\n";return 0;

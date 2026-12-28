@@ -69,6 +69,7 @@ QList<Row> append(const QDir &dir,const QString &id,const QList<Record> &records
  if(!saved){f.resize(end);throw std::runtime_error("Could not save. Device storage may be full.");}
  ends()[name]=end+data.size();return out;
 }
+void discard(const QDir &dir,const QString &id){QMutexLocker lock(&writing());const auto name=fileOf(dir,id);ends().remove(name);QFile::remove(name);}
 void verify(const QString &path,const QString &digest,const QByteArray &bytes){
  check(!notebookOf(path).isEmpty()&&Wire::hash(bytes)==digest,"Private record hash mismatch or unsupported path");const auto parts=path.split('/');
  if(parts[0]=="m"){check(bytes.size()<=2*1024*1024,"Metadata too large");const auto o=object(bytes);check(o["docId"].toString()==parts[1]&&o["id"].toString()+".json"==parts[2],"Metadata identity mismatch");}

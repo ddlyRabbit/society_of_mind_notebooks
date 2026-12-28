@@ -1,11 +1,11 @@
 // Every notebook opens with its heading in view: new ones, ones left and opened again, after a reload and on
 // a device that gets them from Drive. The page a reader has scrolled to stays where it is.
-import * as pw from 'playwright';import fs from 'node:fs';import {start,G} from './rig.mjs';
+import * as pw from 'playwright';import fs from 'node:fs';import {start,G,quiet} from './rig.mjs';
 const OUT=process.env.OUT,E=process.argv[2];fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/open-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t)bad++;log((t?'pass ':'FAIL ')+m);};
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await pw[E].launch({...(process.env.BROWSER_FILE?{executablePath:process.env.BROWSER_FILE,args:['--no-sandbox']}:{}),...(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false}}:{})});
 const APP='https://notebooks.societyofmind.co/app/';
 async function device(viewport){
- const c=await b.newContext({viewport,ignoreHTTPSErrors:true}),p=await c.newPage(),wait=ms=>p.waitForTimeout(ms),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
+ const c=await quiet(b).newContext({viewport,ignoreHTTPSErrors:true}),p=await c.newPage(),wait=ms=>p.waitForTimeout(ms),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
  const signIn=async()=>{await p.waitForFunction(()=>{const d=document.querySelector('#door');return !d||d.classList.contains('ask')&&!document.querySelector('#doorGo').disabled;});if(await p.locator('#door').count()){await p.locator('#doorGo').click();const t=p.locator('#doorTerms input');for(let i=0;i<60;i++){if(await t.count()===2&&await t.first().isVisible()){await t.nth(0).check();await t.nth(1).check();break;}if(!await p.locator('#door').count())break;await wait(100);}}await p.locator('#door').waitFor({state:'detached'});await wait(600);};
  const drawer=async()=>{if(!await p.locator('#library').isVisible())await p.locator('#libraryToggle').click();await wait(300);},shut=async()=>{if(viewport.width<700&&await p.locator('#closeLibrary').isVisible()){await p.locator('#closeLibrary').click();await wait(300);}};
  // Still for ten frames: whatever moves the page after opening has happened.

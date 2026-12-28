@@ -1,11 +1,13 @@
 // Standard interoperable PDF output. No original is rasterized: flattened ink
 // uses PDF vector paths, editable ink uses real annotation dictionaries/APs.
+// Only the pencil is a small picture per line, because its shade and grain are.
 // PDF-lib runs in a module worker where supported. All PDF operators below are
 // composed exclusively from finite validated coordinates and standard fonts.
 import {PDFDocument,PDFName,PDFString,PDFHexString,PDFDict,PDFArray,StandardFonts} from '../vendor/pdf-lib.mjs';
-import {nibWidth,isGraphite,graphiteFactor,graphiteOpacity} from './ink.js';
+import {nibWidth} from './ink.js';
+import {isPencil,PencilLine} from './graphite.js';
 const N=PDFName.of;
-const alphaFor=s=>isGraphite(s)?graphiteOpacity:s.tool==='highlighter'?.30:s.tool==='marker'?.68:s.tool==='pencil'?.72:1;
+const alphaFor=s=>s.tool==='highlighter'?.30:s.tool==='marker'?.68:1;
 const allowedTools=new Set(['pen','ballpoint','fountain','pencil','marker','highlighter']);
 const modeFor=x=>{if(!['flattened','editable'].includes(x))throw Error('Invalid PDF export format');return x;};
 const num=x=>{if(!Number.isFinite(x))throw Error('Invalid PDF coordinate');return String(Math.round(x*1000)/1000);};
@@ -49,28 +51,7 @@ function circle(x,y,r,end='f'){const z=.5522847498307936*r;return [num(x+r)+' '+
 function inkCommands(s,g,offset=[0,0],gs){
  verifyStroke(s);const pts=s.points,p=pts.map(q=>rel(XY(q,g),offset)),color=join(rgb(s.color)),commands=['q',color+' RG',color+' rg','1 J','1 j'];
  if(gs)commands.push(gs+' gs');
- if(isGraphite(s)){
-  // Same winding for the round tips and their connecting quads. A single
-  // fill per band prevents sampling frequency from changing the shade.
-  for(let band=0;band<3;band++){
-   let previousRadius=0;
-   for(let i=0;i<p.length;i++){
-    const [x,y]=p[i],r=nibPt(s,pts[i],g)*graphiteFactor(pts[i],band)/2;
-    commands.push(circle(x,y,r,'h'));
-    if(i){
-     const [a,b]=p[i-1],len=Math.hypot(x-a,y-b);
-     if(len>0){
-      const nx=(y-b)/len,ny=(a-x)/len;
-      commands.push(join([a+nx*previousRadius,b+ny*previousRadius])+' m',
-       join([x+nx*r,y+ny*r])+' l',join([x-nx*r,y-ny*r])+' l',
-       join([a-nx*previousRadius,b-ny*previousRadius])+' l h');
-     }
-    }
-    previousRadius=r;
-   }
-   commands.push('f');
-  }
- }else if(s.tool==='marker'||s.tool==='highlighter'){
+ if(s.tool==='marker'||s.tool==='highlighter'){
   const w=Math.max(minPenWidth(g),s.width*Math.min(g.viewW,g.viewH));commands.push(num(w)+' w',join(p[0])+' m');
   if(p.length===1)commands.push(join([p[0][0]+.001,p[0][1]])+' l');else for(let i=1;i<p.length;i++)commands.push(join(p[i])+' l');
   commands.push('S');
@@ -177,6 +158,17 @@ export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flat
   if(!alphaRefs.has(value))alphaRefs.set(value,context.register(context.obj({Type:'ExtGState',CA:value,ca:value})));
   return alphaRefs.get(value);
  }
+ // About 200 dots per inch on ordinary paper, the pencil exactly as it is on the page.
+ const PENCIL_DOTS=1700;
+ function pencilImage(s,g){
+  const k=PENCIL_DOTS/Math.min(g.viewW,g.viewH),line=new PencilLine(verifyStroke(s),g.viewW*k,g.viewH*k);line.add(s.points);if(!line.box)return null;
+  const [x0,y0,x1,y1]=line.box,w=x1-x0,h=y1-y0,alpha=new Uint8Array(w*h);line.opacity(line.box,(i,a)=>{alpha[i]=a;});
+  const mask=context.register(context.flateStream(alpha,{Type:'XObject',Subtype:'Image',Width:w,Height:h,ColorSpace:'DeviceGray',BitsPerComponent:8}));
+  // One colour everywhere; the mask says how much of it.
+  const ref=context.register(context.flateStream(new Uint8Array(Math.ceil(w/8)*h),{Type:'XObject',Subtype:'Image',Width:w,Height:h,ColorSpace:['Indexed','DeviceRGB',0,PDFHexString.of(s.color.slice(1))],BitsPerComponent:1,SMask:mask}));
+  const at=(x,y)=>XY({x:x/line.width,y:y/line.height},g);return {ref,corner:at(x0,y1),right:at(x1,y1),top:at(x0,y0)};
+ }
+ const pencilCommands=({corner:c,right:r,top:t},name,offset=[0,0])=>'q '+join([r[0]-c[0],r[1]-c[1],t[0]-c[0],t[1]-c[1],c[0]-offset[0],c[1]-offset[1]])+' cm '+name+' Do Q';
  function appearance(rect,content,resources={}){
   const w=rect[2]-rect[0],h=rect[3]-rect[1];
   const stream=context.flateStream('q\n0 0 '+join([w,h])+' re W n\n'+content+'\nQ\n',{Type:'XObject',Subtype:'Form',FormType:1,BBox:[0,0,w,h],Resources:resources});
@@ -188,13 +180,13 @@ export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flat
  function drawFlattened(page,strokes,g){
   if(!strokes.length)return;
   const names=new Map(),commands=['q',join([g.x,g.y,g.width,g.height])+' re W n'];
-  for(const s of strokes){const a=alphaFor(s);if(!names.has(a))names.set(a,page.node.newExtGState('SomInk',alphaRef(a)).asString());commands.push(inkCommands(s,g,[0,0],names.get(a)));}
+  for(const s of strokes){if(isPencil(s)){const image=pencilImage(s,g);if(image)commands.push(pencilCommands(image,page.node.newXObject('SomPencil',image.ref).asString()));continue;}const a=alphaFor(s);if(!names.has(a))names.set(a,page.node.newExtGState('SomInk',alphaRef(a)).asString());commands.push(inkCommands(s,g,[0,0],names.get(a)));}
   commands.push('Q');page.node.addContentStream(context.register(context.flateStream(commands.join('\n')+'\n')));
  }
  function drawInkAnnot(page,s,g){
   verifyStroke(s);const pts=s.points.map(p=>XY(p,g)),pad=s.points.reduce((max,p)=>Math.max(max,nibPt(s,p,g)),s.width*Math.min(g.viewW,g.viewH)*2)/2+1;
-  const rect=bounds(pts,pad,g),a=alphaFor(s),quad=nearHorizontalHighlight(s,g),width=Math.max(minPenWidth(g),s.width*Math.min(g.viewW,g.viewH));
-  const ap=appearance(rect,inkCommands(s,g,[rect[0],rect[1]],'/SomA'),{ExtGState:{SomA:alphaRef(a)}});
+  const rect=bounds(pts,pad,g),image=isPencil(s)?pencilImage(s,g):null,a=isPencil(s)?.75:alphaFor(s),quad=nearHorizontalHighlight(s,g),width=Math.max(minPenWidth(g),s.width*Math.min(g.viewW,g.viewH));
+  const ap=isPencil(s)?appearance(rect,image?pencilCommands(image,'/SomP',rect):'',image?{XObject:{SomP:image.ref}}:{}):appearance(rect,inkCommands(s,g,[rect[0],rect[1]],'/SomA'),{ExtGState:{SomA:alphaRef(a)}});
   const common={Subtype:quad?'Highlight':'Ink',Rect:rect,C:rgb(s.color),CA:a,AP:{N:ap},NM:PDFString.of(String(s.id||'').slice(0,180)),M:PDFString.fromDate(new Date())};
   if(quad)annotation(page,{...common,QuadPoints:quad});else annotation(page,{...common,InkList:[(pts.length===1?[pts[0],[pts[0][0]+.001,pts[0][1]]]:pts).flat()],BS:{W:width,S:'S'}});
  }
@@ -218,7 +210,7 @@ export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flat
  let cursor=0;
  return {geometry,selected,
   async addPage({index,paper,raster,strokes=[],texts=[]}){
-   if(index!==cursor||index>=pages.length)throw Error('PDF export page order changed');if(strokes.reduce((n,s)=>n+(isGraphite(s)?16:1)*(s.points?.length||0),0)>2000000)throw Error('This page has too much ink to export safely. Simplify a private copy or export other pages.');const page=pages[index],g=geometry[index];cursor++;
+   if(index!==cursor||index>=pages.length)throw Error('PDF export page order changed');if(strokes.reduce((n,s)=>n+(s.points?.length||0),0)>2000000)throw Error('This page has too much ink to export safely. Simplify a private copy or export other pages.');const page=pages[index],g=geometry[index];cursor++;
    if(paper){let image=paperImages.get(paper.key);if(!image){if(!paper.png)throw Error('Notebook paper export is incomplete');image=await pdf.embedPng(paper.png);paperImages.set(paper.key,image);}page.drawImage(image,{x:g.x,y:g.y,width:g.width,height:g.height});}
    if(raster?.length){const image=await pdf.embedPng(raster);page.drawImage(image,{x:g.x,y:g.y,width:g.width,height:g.height});}
    if(mode==='editable'){for(const o of texts)await freeText(page,o,g);for(const s of strokes)drawInkAnnot(page,s,g);}

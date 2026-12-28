@@ -7,6 +7,8 @@
 #include <QJsonDocument>
 #include <QDirIterator>
 #include <QSet>
+#include <QHash>
+#include <QRegularExpression>
 #include <QPasswordDigestor>
 #include <QCryptographicHash>
 #include <QImageReader>
@@ -31,6 +33,7 @@ Workspace::Workspace(const QString &root,QObject *parent):QObject(parent),root_(
 }
 void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();search_.clear();unlocked_.clear();root_=QDir(path);reload();}
 void Workspace::reload(){
+ finishStarters();
  auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkRows_.clear();inkLru_.clear();history_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;
  root_.mkpath("."); QFile::setPermissions(root_.absolutePath(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
  // Only notebooks that changed since the last look are read; the rest come from the kept list.
@@ -73,6 +76,81 @@ QVariantList Workspace::pages()const{
  auto list=d["pages"].toArray().toVariantList();if(isPdf()&&pdf_)try{for(int i=0;i<list.size();i++){auto pg=list[i].toMap();auto size=pdf_->size(i);pg["paper"]=QVariantMap{{"width",size.width()},{"height",size.height()}};list[i]=pg;}}catch(...){return {};}
  return list;
 }
+// starters.json says which notebooks this tablet made at the first start, and how large each file was then: one that
+// is still that size was never written in. Drive (drive.cpp) leaves those out when the account has notebooks already.
+namespace {
+const QString startersFile=QStringLiteral("starters.json");
+bool saveStarters(const QDir &root,const QJsonObject &o){QSaveFile f(root.filePath(startersFile));const auto b=json(o);return f.open(QIODevice::WriteOnly)&&f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)&&f.write(b)==b.size()&&f.commit();}
+void takeBack(const QDir &root,const QJsonObject &kept){
+ for(const auto &id:kept["docs"].toObject().keys())NoteStore::discard(root,id);
+ const auto folders=kept["folders"].toArray();bool own=true;for(const auto &r:NoteStore::rows(root,NoteStore::Folders).list)if(!folders.contains(r.path.section('/',2,2)))own=false;
+ if(own)NoteStore::discard(root,NoteStore::Folders);
+}
+}
+bool Workspace::isEmpty()const{return docs_.isEmpty()&&folderEvents_.isEmpty()&&broken_.isEmpty()&&folderCatalogOk_;}
+bool Workspace::isNew()const{
+ // Nothing here now or ever, no account, and not started before.
+ if(!isEmpty()||root_.dirName()!="local"||QFile::exists(root_.filePath(startersFile)))return false;
+ QDir base(root_);base.cdUp();return base.entryList({"account-*","adopt*"},QDir::Dirs|QDir::NoDotAndDotDot).isEmpty()&&!QFile::exists(base.filePath("drive-session.enc"));
+}
+QVariantList Workspace::workspaces()const{return reducer_.workspaces().toVariantList();}
+QVariantList Workspace::welcomeArt()const{return reducer_.welcomeArt().toVariantList();}
+void Workspace::finishStarters(){
+ // The tablet switched off while they were being made: start again with nothing.
+ QFile f(root_.filePath(startersFile));if(!f.open(QIODevice::ReadOnly))return;const auto kept=QJsonDocument::fromJson(f.readAll()).object();f.close();
+ if(kept["making"].toBool())try{takeBack(root_,kept);f.remove();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
+}
+bool Workspace::startWith(const QString &persona){
+ if(!isEmpty())return false;
+ try{
+  const auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);
+  if(!make(reducer_.newNotebooks({{"persona",persona.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(persona)},{"clock",double(now)}}),true))return false;
+  selectedFolder_.clear();emit changed();return true;
+ }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+}
+QString Workspace::folderTemplate(const QString &id)const{
+ // Only where notebooks came from matters here, also for those deleted since.
+ QJsonArray docs;for(const auto &d:docs_)if(d["source"].toObject()["home"].toString()==id)docs.append(QJsonObject{{"source",d["source"]}});
+ if(id.isEmpty()||docs.isEmpty())return {};try{return reducer_.folderTemplate(id,docs);}catch(...){return {};}
+}
+bool Workspace::duplicateStructure(const QString &id,bool original){
+ const auto folder=folderMap_.value(id);if(id.isEmpty()||!folderReadable(id)||!folder["created"].toBool()||folder["deleted"].toBool())return false;
+ QList<QJsonObject> inside;for(const auto &d:docs_)if(d["folderId"].toString()==id&&readable(d)&&!d["id"].toString().startsWith("pdf-"))inside.append(d);
+ std::sort(inside.begin(),inside.end(),[](const auto &a,const auto &b){return a["createdAt"].toDouble()>b["createdAt"].toDouble();});QJsonArray docs;for(const auto &d:inside)docs.append(d);
+ QSet<QString> names;for(const auto &f:folderMap_)if(f["created"].toBool()&&!f["deleted"].toBool())names.insert(f["name"].toString());
+ const auto old=folder["name"].toString();auto name=old.left(74)+" copy";for(int n=2;names.contains(name);n++)name=old.left(72)+" copy "+QString::number(n);
+ try{
+  const auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);const auto from=folderTemplate(id);if(original&&from.isEmpty())return false;
+  const auto plan=reducer_.newNotebooks(original?QJsonObject{{"copy",name},{"original",from},{"clock",double(now)}}:QJsonObject{{"copy",name},{"docs",docs},{"template",from},{"clock",double(now)}});
+  if(!make(plan,false))return false;selectFolder(plan["folders"].toArray().first().toObject()["folderId"].toString());return true;
+ }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+}
+/** Several notebooks and folders at once. Everything is checked before the first is saved; one failure takes all back. */
+bool Workspace::make(const QJsonObject &plan,bool starters){
+ auto history=folderEvents_;QList<NoteStore::Record> folders;QJsonArray folderIds;
+ for(const auto &v:plan["folders"].toArray()){const auto e=v.toObject();const auto id=e["folderId"].toString();folders.append({"f/v1/"+id+"/"+e["id"].toString()+".json",reducer_.folderBytes(e)});history.append(e);folderIds.append(id);}
+ const auto catalog=reducer_.folders(history);
+ struct Book{QString id;QJsonArray events;QJsonObject doc;QList<NoteStore::Record> records;};QList<Book> books;
+ for(const auto &v:plan["docs"].toArray()){
+  Book b;b.id=v.toObject()["id"].toString();b.events=v.toObject()["events"].toArray();b.doc=reduce(b.events);if(!Wire::validId(b.id)||b.doc.isEmpty())throw std::runtime_error("The new notebooks could not be made.");
+  for(const auto &x:b.events){const auto e=x.toObject();b.records.append({"m/"+b.id+"/"+e["id"].toString()+".json",json(e)});}books.append(b);
+ }
+ if(books.isEmpty()&&folders.isEmpty())return false;
+ QJsonObject sizes;for(const auto &b:books)sizes[b.id]=0;QJsonObject kept{{"v",1},{"making",true},{"docs",sizes},{"folders",folderIds}};
+ try{
+  if(starters&&!saveStarters(root_,kept))throw std::runtime_error("Could not save. Device storage may be full.");
+  NoteStore::append(root_,NoteStore::Folders,folders);for(const auto &b:books){NoteStore::append(root_,b.id,b.records);sizes[b.id]=double(NoteStore::size(root_,b.id));}
+  kept.remove("making");kept["docs"]=sizes;if(starters&&!saveStarters(root_,kept))throw std::runtime_error("Could not save. Device storage may be full.");
+ }catch(const std::exception &e){
+  const auto why=QString::fromUtf8(e.what());
+  try{if(starters){takeBack(root_,kept);QFile::remove(root_.filePath(startersFile));}
+   else{for(const auto &b:books)NoteStore::discard(root_,b.id);QHash<QString,bool> there;for(const auto &r:NoteStore::rows(root_,NoteStore::Folders).list)there[r.path.section('/',2,2)]=true;for(const auto &id:folderIds)if(there.contains(id.toString())){reload();folderEvent("delete",id.toString(),{});}}
+  }catch(...){}
+  fail(why);return false;
+ }
+ folderEvents_=history;folderMap_.clear();for(const auto &v:catalog){const auto f=v.toObject();folderMap_[f["id"].toString()]=f;}
+ for(const auto &b:books){docs_[b.id]=b.doc;events_[b.id]=b.events;}clock_=qMax(clock_,qint64(plan["clock"].toDouble()));return true;
+}
 void Workspace::selectFolder(const QString &id){if(!id.isEmpty()&&(!folderReadable(id)||folderMap_.value(id)["deleted"].toBool()))return;active_.clear();pdf_.reset();selectedFolder_=id;search_.clear();emit changed();}
 void Workspace::setSearch(const QString &query){auto clean=query.left(200);if(clean==search_)return;search_=clean;emit changed();}
 bool Workspace::folderEvent(const QString &kind,const QString &id,const QString &name){
@@ -85,6 +163,21 @@ bool Workspace::folderEvent(const QString &kind,const QString &id,const QString 
 }
 void Workspace::createFolder(const QString &name){auto id=Wire::uuid();if(folderEvent("create",id,name))selectFolder(id);}
 void Workspace::renameFolder(const QString &id,const QString &name){if(folderReadable(id)&&folderMap_.contains(id)&&!folderMap_[id]["deleted"].toBool())folderEvent("rename",id,name);}
+int Workspace::folderSize(const QString &id)const{int n=0;for(const auto &d:docs_)if(d["folderId"].toString()==id&&!d["deleted"].toBool()&&!d["trashed"].toBool()&&!d.contains("course")&&!d["id"].toString().startsWith("pdf-"))n++;return n;}
+bool Workspace::removeFolder(const QString &id){
+ if(id.isEmpty()||!folderReadable(id)||!folderMap_.contains(id)||folderMap_[id]["deleted"].toBool())return false;
+ QStringList inside;for(const auto &d:docs_)if(d["folderId"].toString()==id&&!d["deleted"].toBool()&&!d["trashed"].toBool()&&!d.contains("course")&&!d["id"].toString().startsWith("pdf-"))inside.append(d["id"].toString());
+ for(const auto &doc:inside)if(broken_.contains(doc)||!event(doc,"patch",{{"trash",QJsonObject{{"action","trash"},{"scope","document"}}}}))return false;
+ if(!folderEvent("delete",id,{}))return false;if(inside.contains(active_)){active_.clear();pdf_.reset();}if(selectedFolder_==id)selectedFolder_.clear();emit changed();return true;
+}
+QVariantList Workspace::trash()const{
+ QList<QJsonObject> found;for(const auto &d:docs_)if(d["trashed"].toBool()&&!d["deleted"].toBool()&&!d["locked"].toBool()&&!broken_.contains(d["id"].toString())&&folderReadable(d["folderId"].toString()))found.append(d);
+ std::sort(found.begin(),found.end(),[](const auto &a,const auto &b){return a["updatedAt"].toDouble()>b["updatedAt"].toDouble();});QVariantList out;for(const auto &d:found)out.append(QVariantMap{{"id",d["id"].toString()},{"title",d["title"].toString()}});return out;
+}
+void Workspace::restoreDocument(const QString &id){
+ const auto d=docs_.value(id);if(!d["trashed"].toBool()||d["deleted"].toBool()||!folderReadable(d["folderId"].toString()))return;
+ const auto tokens=d["trashTokens"].toObject()["document"].toArray();if(!tokens.isEmpty())event(id,"patch",{{"trash",QJsonObject{{"action","restore"},{"scope","document"},{"tokens",tokens}}}});
+}
 bool Workspace::unlockFolder(const QString &id,const QString &password){
  auto lock=folderMap_.value(id)["lock"].toObject();if(lock.isEmpty()||!folderCatalogOk_)return false;
  auto hash=QPasswordDigestor::deriveKeyPbkdf2(QCryptographicHash::Sha256,password.normalized(QString::NormalizationForm_KC).toUtf8(),QByteArray::fromHex(lock["salt"].toString().toLatin1()),lock["rounds"].toInt(),32).toHex();
@@ -100,7 +193,11 @@ void Workspace::moveDocuments(const QStringList &ids,const QString &folder){
 QVariantList Workspace::pageObjects(const QString &page)const{
  QVariantList out;auto d=docs_.value(active_);if(!readable(d)||indexOf(d["pages"].toArray(),page)<0)return out;
  for(auto v:d["objects"].toArray())if(v.toObject()["pageId"].toString()==page){
-  auto o=v.toObject();auto m=o.toVariantMap();if(o["kind"]=="image")try{
+  auto o=v.toObject();auto m=o.toVariantMap();
+  // Headings, lists and to-dos are painted as such; plain words go the same way as always.
+  static const QRegularExpression marked("(^|\n)(#{1,3} |(  ){0,3}(-|\\d{1,4}\\.) )|\\*\\*|</?u>");
+  if(o["kind"]=="text"&&!o.contains("table")&&marked.match(o["text"].toString()).hasMatch())try{m["lines"]=reducer_.textLines(o["text"].toString()).toVariantList();}catch(...){}
+  if(o["kind"]=="image")try{
     auto digest=o["assetHash"].toString(),logical="a/"+active_+"/"+digest;QFile f(root_.filePath(Wire::physical(logical,digest)));
     if(f.open(QIODevice::ReadOnly)&&f.size()==qint64(o["assetSize"].toDouble())&&f.size()<=8*1024*1024){
       auto bytes=f.readAll();if(Wire::hash(bytes)==digest){QBuffer buffer(&bytes);buffer.open(QIODevice::ReadOnly);QImageReader r(&buffer);r.setDecideFormatFromContent(true);auto n=r.size();if(n.isValid()&&n.width()==o["pixelWidth"].toInt()&&n.height()==o["pixelHeight"].toInt()&&qint64(n.width())*n.height()<=24000000){r.setScaledSize(n.scaled(2048,2048,Qt::KeepAspectRatio));m["image"]=r.read();}}

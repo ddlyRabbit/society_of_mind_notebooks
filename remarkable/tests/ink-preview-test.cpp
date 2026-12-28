@@ -67,15 +67,21 @@ int main(int argc,char **argv){
  lead.beginStylus({100,100},.5,0);lead.moveStylus({250,100},.5,0);
  lead.moveStylus({450,100},.5,1);lead.moveStylus({650,100},.5,1);
  auto live=render(lead);lead.endStylus();auto saved=render(lead);
+ if(live!=saved)return 18; // nothing changes when the pen is lifted
  for(const auto &frame:{live,saved}){
   if(thickness(frame,180,100)<1||thickness(frame,550,100)<3*thickness(frame,180,100))return 10;
-  if(qRed(frame.pixel(550,100))>=qRed(frame.pixel(550,106)))return 11;
+  // Averaged along the line, because the paper has a grain: darkest in the middle, and no step on the way out.
+  QVector<double> rows;for(int y=85;y<116;y++){double sum=0;for(int x=480;x<640;x++)sum+=255-qRed(frame.pixel(x,y));rows.append(sum/160);}
+  const double most=*std::max_element(rows.begin(),rows.end());if(rows[15]<.9*most||rows[15]<=rows[21])return 11;
+  for(int i=1;i<rows.size();i++)if(std::abs(rows[i]-rows[i-1])>.3*most){qWarning()<<"A step in the pencil's shade"<<rows;return 16;}
+  double spread=0,mean=0;for(int x=480;x<640;x++)mean+=qRed(frame.pixel(x,100))/160.;for(int x=480;x<640;x++)spread+=std::pow(qRed(frame.pixel(x,100))-mean,2)/160;if(spread<4){qWarning()<<"No grain"<<spread;return 17;}
  }
  if(completed["tool"]!="pencil"||completed["points"].toList().last().toMap()["tilt"].toInt()!=100)return 12;
  lead.beginStylus({100,180},.05,.95);lead.moveStylus({250,180},.05,.95);
  lead.moveStylus({450,180},1,.95);lead.moveStylus({650,180},1,.95);
  lead.endStylus();auto dark=render(lead);
- if(thickness(dark,550,180)<=thickness(dark,180,180)||qRed(dark.pixel(550,184))>=qRed(dark.pixel(180,184)))return 13;
+ if(thickness(dark,550,180)<=thickness(dark,180,180))return 13;
+ {const auto shade=[&](int x,int y){double sum=0;for(int i=0;i<60;i++)sum+=qRed(dark.pixel(x+i,y));return sum/60;};if(shade(520,184)>=shade(150,184))return 13;}
  lead.beginStylus({100,220},.9,1);lead.moveStylus({700,220},.7,1);
  if(render(lead)==dark)return 14;lead.cancelStylus();if(render(lead)!=dark)return 15;
  QVector<double> shades;

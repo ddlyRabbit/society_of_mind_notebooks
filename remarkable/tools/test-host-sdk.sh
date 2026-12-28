@@ -24,13 +24,13 @@ bash "$root/tools/bundle-reducers.sh" "$out/reducers_bundle.h"
 "$host/usr/libexec/moc" "$root/src/drive.h" -o "$out/moc_drive.cpp"
 mkdir -p "$out/core"
 core=()
-for name in workspace notestore wire reducer pdf pagepaint penmodel; do
+for name in workspace notestore wire reducer pdf pagepaint graphite penmodel; do
   obj="$out/core/$name.o";g++ "${flags[@]}" -c "$root/src/$name.cpp" -o "$obj";core+=("$obj")
 done
 for name in workspace reducer; do
   obj="$out/core/moc_$name.o";g++ "${flags[@]}" -c "$out/moc_$name.cpp" -o "$obj";core+=("$obj")
 done
-for test in wire reducers workspace notestore pdf-test pen-test; do
+for test in wire reducers workspace notestore starters pencil-lines pdf-test pen-test; do
   binary="$test-test";[[ "$test" == "pdf-test" ]] && binary=pdf-test
   [[ "$test" == "pen-test" ]] && binary=pen-test
   [[ "$test" == "reducers" ]] && binary=reducer-test
@@ -44,6 +44,10 @@ printf '<RCC><qresource prefix="/drive"><file>device-oauth.json</file></qresourc
 g++ -DSOM_DRIVE_TEST "${flags[@]}" "$out/drive-client.cpp" "$root/tests/drive-test.cpp" "$root/src/drive.cpp" "$root/src/drivesession.cpp" -lcrypto "$out/moc_drive.cpp" "${core[@]}" "${libs[@]}" -o "$out/drive-test"
 python3 "$root/tools/drive-client.py" --inside "$out/drive-test" "$out/drive-client/device-oauth.json"
 "$loader" --library-path "$lib" "$out/pen-test"
+"$loader" --library-path "$lib" "$out/starters-test"
+node "$root/tests/pencil-lines.mjs" generate "$out/pencil-lines.json"
+"$loader" --library-path "$lib" "$out/pencil-lines-test" "$out/pencil-lines.json" "$out/pencil-lines-native.json"
+node "$root/tests/pencil-lines.mjs" verify "$out/pencil-lines-native.json"
 node "$root/tests/notebook-file.mjs" generate "$out/web.som"
 "$loader" --library-path "$lib" "$out/notestore-test" "$out/web.som" "$out/tablet.som"
 node "$root/tests/notebook-file.mjs" verify "$out/tablet.som"
