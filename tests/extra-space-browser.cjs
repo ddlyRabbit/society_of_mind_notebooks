@@ -168,7 +168,10 @@ async function sizes(browser,url){
   for(const t of tools){await drawing();await page.locator('#'+t).click();await line();}for(const [i,t] of tools.entries()){await set(t,[7,1,5][i]);await line();}for(const t of tools){await drawing();await page.locator('#'+t).click();await line();}
   const {pages,widths}=await drawn(),n=tools.length;assert.equal(pages,2,'a new notebook has two pages');assert.equal(widths.length,n*3,JSON.stringify(widths));
   tools.forEach((t,i)=>{const [was,is,later]=[0,1,2].map(k=>widths[k*n+i]);assert.deepEqual([was[0],is[0],later[0]],[t,t,t]);assert.ok(near(is[1]/was[1],2**(([7,1,5][i]-3)/2),.01),name+' '+t+' '+is[1]/was[1]);assert.equal(later[1],is[1],'each keeps its own');});
-  await shot(page,'sizes-'+name);await page.reload();await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('som-stroke-size-v1')).pen),7,'also after a restart');assert.deepEqual(errors,[],name);await context.close();}
+  await shot(page,'sizes-'+name);
+  // The tools take one row on a tablet, lying down and standing up; a second one would be taken from the page.
+  if(name==='tablet')for(const width of [1280,800]){await page.setViewportSize({width,height:820});await page.waitForFunction(()=>document.querySelector('.bar').offsetHeight<60,null,{timeout:6000}).catch(()=>assert.fail('two rows of tools at '+width));assert.ok(await page.getByRole('button',{name:'Ink to text',exact:true}).isVisible());}
+await page.reload();await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('som-stroke-size-v1')).pen),7,'also after a restart');assert.deepEqual(errors,[],name);await context.close();}
  console.log('PASS pen, pencil and highlighter each keep their own width, and a new notebook has two pages');
 }
 async function lines(browser,url){

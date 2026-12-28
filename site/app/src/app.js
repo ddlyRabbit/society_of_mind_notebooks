@@ -530,7 +530,7 @@ async function restoreCleanup(){
 // minute, so writing, other pages and other notebooks stay free meanwhile. The button shows
 // how far it is, and stops it. Lines that were changed since are left as ink.
 let reading=null;
-const inkLabel=text=>{const b=$('cleanInk');b.querySelector('span').textContent=text||'Ink to text';b.title=text?'Stop reading':'Turn the handwriting on this page into text';b.classList.toggle('active',Boolean(text));};
+const inkLabel=text=>{const b=$('cleanInk');b.querySelector('span').textContent=text||'Ink to text';b.setAttribute('aria-label',text||'Ink to text');b.title=text?'Stop reading':'Turn the handwriting on this page into text';b.classList.toggle('active',Boolean(text));};
 function stopReading(){reading?.controller.abort();}
 const quietPage=async(d,pg,signal)=>{while(!signal.aborted&&(busy||current?.id===d&&currentPage()?.id===pg&&viewRefreshBlocked()))await new Promise(r=>setTimeout(r,300));};
 async function readPage(doc,page,geometry,language){
@@ -1025,7 +1025,12 @@ $('insertTable').onclick=safe(()=>{selectTool('objects');return objectEditor.ins
 $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.takePhoto();});
 // When the tools no longer fit in one row they are grouped into three tabs.
 const bar=document.querySelector('.bar'),showTab=name=>{if(!drawAvailable&&name==='draw')name='insert';bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));};
-function fitBar(){bar.classList.remove('tabbed');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);}
+function fitBar(){
+ bar.classList.remove('tabbed','tight');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);
+ // One row leaves more of the page. When only a little is missing, Ink to text goes without its words.
+ const rows=()=>{const all=[...bar.children].filter(e=>e.offsetWidth),top=Math.min(...all.map(e=>e.offsetTop));return all.some(e=>e.offsetTop>top+30);};
+ if(bar.classList.contains('tabbed')&&bar.dataset.active==='draw'&&rows()){bar.classList.add('tight');if(rows())bar.classList.remove('tight');}
+}
 for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{const to=b.dataset.show;
  if(android)bar.classList.toggle('tools-folded',bar.dataset.active===to&&!bar.classList.contains('tools-folded'));
  showTab(to);if(!canEditWorkspace())return;/* Insert types; Draw goes back to the tool last used there; Page changes nothing */if(to==='insert'&&tool!=='objects')selectTool('objects');else if(to==='draw'&&tool==='objects')selectTool(drawTool);};}showTab('draw');
