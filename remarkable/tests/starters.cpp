@@ -51,17 +51,22 @@ int main(int argc,char **argv){
    const auto back=w.trash().first().toMap();w.restoreDocument(back["id"].toString());need(w.trash().size()==before+1&&titles(w).contains(back["title"].toString()),"restored");w.trashDocument(back["id"].toString());need(w.trash().size()==before+2,"and thrown away again");}
   {Workspace w(root);need(w.folders().size()==5,"copies are kept");w.selectFolder(folder(w,"Semester copy"));need(titles(w)==QStringList({"Deadlines","Study plan"}),"with their notebooks");}
   {
-   // Whoever used the tablet before is never taken for new, whatever they deleted.
-   QTemporaryDir a;{Workspace w(a.path()+"/local");w.create("Mine","ruled");w.trashDocument(w.active());need(w.documents().isEmpty()&&!w.isNew()&&!w.startWith("student"),"trashed");}{Workspace w(a.path()+"/local");need(!w.isNew(),"trashed, later");}
-   QTemporaryDir b;{Workspace w(b.path()+"/local");w.createFolder("Only");need(!w.isNew(),"a folder");}
+   // A notebook, any notebook, and nobody is welcomed. All thrown away, someone starts over: Trash and folders left empty do not count.
+   QTemporaryDir a;{Workspace w(a.path()+"/local");w.create("Mine","ruled");w.trashDocument(w.active());need(w.documents().isEmpty()&&w.trash().size()==1&&w.isNew(),"trashed");w.createFolder("Left over");w.selectFolder({});}{Workspace w(a.path()+"/local");need(w.isNew()&&w.startWith("student")&&!w.isNew()&&!w.startWith("student")&&w.folders().size()==3&&w.trash().size()==1,"starts over beside what was left");for(const auto &d:w.trash())w.restoreDocument(d.toMap()["id"].toString());}{Workspace w(a.path()+"/local");need(!w.isNew()&&titles(w).contains("Mine"),"and from Trash it comes back");}
+   QTemporaryDir b;{Workspace w(b.path()+"/local");w.createFolder("Only");need(w.isNew(),"a folder is not a notebook");w.create("Mine","ruled");need(!w.isNew(),"a notebook is");}
    QTemporaryDir c;QDir(c.path()).mkpath("account-x");{Workspace w(c.path()+"/local");need(!w.isNew(),"signed in before");}
-   QTemporaryDir d;{Workspace w(d.path()+"/local");need(w.startWith({})&&titles(w)==QStringList{"Getting started"}&&w.folders().isEmpty(),"skipped");}
+   QTemporaryDir d;{Workspace w(d.path()+"/local");need(w.startWith({})&&titles(w)==QStringList{"Getting started"}&&w.folders().isEmpty(),"skipped");w.trashDocument(doc(w,"Getting started"));need(w.isEmpty()&&!w.isNew(),"skipped is an answer");w.leaveAccount(d.path()+"/local");need(w.isNew(),"until someone signs out");need(w.startWith("founder")&&!QFile::exists(d.path()+"/start-over"),"and chosen");}
+   // Signed out: with notebooks in that account nobody is asked, with none left it starts from the beginning, also after a restart.
+   QTemporaryDir e;QDir(e.path()).mkpath("account-x");QDir(e.path()).mkpath("local");{Workspace w(e.path()+"/account-x");w.create("Kept","ruled");w.leaveAccount(e.path()+"/local");need(!w.isNew(),"their notebooks wait in the account");w.switchRoot(e.path()+"/account-x");w.trashDocument(doc(w,"Kept"));w.leaveAccount(e.path()+"/local");need(w.isNew(),"nothing left");}{Workspace w(e.path()+"/local");need(w.isNew()&&w.startWith("student"),"after a restart");}
   }
   {
    // Switched off while they were being made: nothing is left, and it starts again.
    QTemporaryDir a;const auto local=a.path()+"/local";{Workspace w(local);need(w.startWith("creative"),"creative");}
    QFile f(local+"/starters.json");need(f.open(QIODevice::ReadOnly),"note");auto kept=QJsonDocument::fromJson(f.readAll()).object();f.close();kept["making"]=true;const auto first=kept["docs"].toObject().keys().first();need(QFile::remove(local+"/notes-"+first+".som")&&f.open(QIODevice::WriteOnly),"cut off");f.write(QJsonDocument(kept).toJson());f.close();
    {Workspace w(local);need(w.documents().isEmpty()&&w.folders().isEmpty()&&w.isNew()&&w.startWith("creative")&&w.folders().size()==2,"cut off halfway");}
+   // The same beside a folder that was there before.
+   QTemporaryDir c;const auto more=c.path()+"/local";{Workspace w(more);w.createFolder("Before");need(w.startWith("creative")&&w.folders().size()==3,"beside a folder");}QFile g(more+"/starters.json");need(g.open(QIODevice::ReadOnly),"note");auto half=QJsonDocument::fromJson(g.readAll()).object();g.close();half["making"]=true;need(g.open(QIODevice::WriteOnly),"again");g.write(QJsonDocument(half).toJson());g.close();
+   {Workspace w(more);need(w.documents().isEmpty()&&w.folders().size()==1&&w.isNew()&&w.startWith("creative")&&w.folders().size()==3,"only what was being made is gone");}
    // A full tablet: nothing half made.
    QTemporaryDir b;const auto full=b.path()+"/local";Workspace w(full);need(w.isNew(),"new");QFile::setPermissions(full,QFileDevice::ReadOwner|QFileDevice::ExeOwner);const bool made=w.startWith("student");QFile::setPermissions(full,QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
    if(!made){need(w.documents().isEmpty()&&w.folders().isEmpty()&&!w.error().isEmpty(),"told, and nothing half made");w.reload();need(w.isNew()&&w.startWith("student"),"and again");}

@@ -20,12 +20,11 @@
     "size": ""
   },
   "mac": {
-    "state": "testing",
-    "version": "",
-    "file": "",
-    "url": "",
-    "sha256": "",
-    "size": ""
+    "_": "signed: true once Apple has checked the app (docs/mac-release.md). The page then leaves out the steps that let it open.",
+    "state": "out",
+    "file": "Notebooks-mac-apple-silicon.dmg",
+    "url": "https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/Notebooks-mac-apple-silicon.dmg",
+    "signed": false
   },
   "remarkable": {
     "_": "The four USB installers, at addresses that always give the newest release.",
@@ -46,7 +45,8 @@
     "meetingAudio": "auto",
     "drive": {
       "ubuntu": true,
-      "android": true
+      "android": true,
+      "mac": true
     },
     "importsSync": true,
     "androidRecordGB": 6,

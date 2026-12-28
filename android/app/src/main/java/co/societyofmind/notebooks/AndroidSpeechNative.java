@@ -143,6 +143,18 @@ public final class AndroidSpeechNative extends Plugin {
     private void release(Session s){SpeechGpu gpu;synchronized(lock){if(s.engine!=0){closeEngine(s.engine);s.engine=0;}gpu=s.gpu;s.gpu=null;}if(gpu!=null)gpu.close();}
     private void cancel(Session s){s.cancelled=true;if(s.request!=null)s.request.cancel();if(s.engine!=0)cancelEngine(s.engine);SpeechGpu gpu=s.gpu;if(gpu!=null)gpu.cancel();}
     private interface Work { JSObject run(Session s)throws Exception; }
+    /** In memory only while it works: with no clip for a few seconds the engine goes and the session stays. The next clip loads it. */
+    private static final long IDLE_SECONDS=5;
+    private final java.util.concurrent.ScheduledExecutorService rest=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    private long lastWork;
+    private void idle(){
+        try{rest.schedule(()->{
+            final Session s;
+            synchronized(lock){s=current;if(destroyed||busy||s==null||s.engine==0&&s.gpu==null||System.nanoTime()-lastWork<java.util.concurrent.TimeUnit.SECONDS.toNanos(IDLE_SECONDS)-200_000_000L)return;
+                // Under the lock: no clip can begin while the engine is taken down.
+                release(s);}
+        },IDLE_SECONDS,java.util.concurrent.TimeUnit.SECONDS);}catch(java.util.concurrent.RejectedExecutionException ignored){}
+    }
     private void submit(PluginCall c,Work work){
         final Session s;String id=c.getString("session");
         if(!available()||!PACK.equals(c.getString("pack"))||!validSession(id)){c.reject("Selected native speech model is not available in this build or device");return;}
@@ -154,8 +166,9 @@ public final class AndroidSpeechNative extends Plugin {
         try{worker.execute(()->{
             JSObject result=null;String failure=null;
             try{s.stage="operation";check(s);result=work.run(s);check(s);}catch(Exception|LinkageError e){failure=s.cancelled?"Native speech cancelled":problem(s.stage,NativeModelPolicy.diagnostic(s.stage,e));}
-            synchronized(lock){busy=false;if(s.cancelled||destroyed||failure!=null){release(s);if(current==s)current=null;if(s.cancelled||destroyed)failure="Native speech cancelled";}
+            synchronized(lock){busy=false;lastWork=System.nanoTime();if(s.cancelled||destroyed||failure!=null){release(s);if(current==s)current=null;if(s.cancelled||destroyed)failure="Native speech cancelled";}
                 if(failure!=null)c.reject(failure);else c.resolve(result);}
+            idle();
         });}catch(java.util.concurrent.RejectedExecutionException e){synchronized(lock){busy=false;if(current==s){cancel(s);release(s);current=null;}}c.reject("Native speech session closed");}
     }
     private JSObject state(boolean ready){
@@ -367,5 +380,5 @@ public final class AndroidSpeechNative extends Plugin {
             byte[] bytes=Base64.decode(encoded,Base64.NO_WRAP);return new JSObject(languageProbe(s,bytes).toString());});
     }
     @PluginMethod public void close(PluginCall c){String id=c.getString("session");synchronized(lock){if(current!=null&&current.id.equals(id)){Session s=current;cancel(s);if(!busy){release(s);current=null;}}}c.resolve();}
-    @Override protected void handleOnDestroy(){synchronized(lock){destroyed=true;if(current!=null){cancel(current);if(!busy){release(current);current=null;}}}worker.shutdown();}
+    @Override protected void handleOnDestroy(){synchronized(lock){destroyed=true;if(current!=null){cancel(current);if(!busy){release(current);current=null;}}}worker.shutdown();rest.shutdownNow();}
 }

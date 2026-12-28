@@ -9,6 +9,6 @@ const inference={...bridge('inference',['probe','summaryCapability','modelStatus
 }};
 const capture={...bridge('capture',['capture','cancel']),onProgress:callback=>{const fn=(_e,data)=>callback(data);ipcRenderer.on('som:captureProgress',fn);return ()=>ipcRenderer.removeListener('som:captureProgress',fn);}};
 const cloudReady=ipcRenderer.sendSync('som:cloud-ready')===true;
-const update=bridge('update',['check','download','install']);
+const update=bridge('update',process.platform==='darwin'?['check','open']:['check','download','install']);
 contextBridge.exposeInMainWorld('Capacitor',Object.freeze({getPlatform:()=>({win32:'windows',darwin:'macos'})[process.platform]||'linux',isNativePlatform:()=>true,Plugins:Object.freeze({WorkspaceNative:workspace,MeetingInferenceNative:Object.freeze(inference),DesktopUpdateNative:update,CapacitorHttp:bridge('cloud',['request'])})}));
 contextBridge.exposeInMainWorld('somDesktop',Object.freeze({native:true,cloudConfigured:cloudReady,cloudProviders:['google'],capture:Object.freeze(capture),...(process.platform==='darwin'?{mac:Object.freeze({state:s=>ipcRenderer.send('som:mac-state',s)})}:{})}));

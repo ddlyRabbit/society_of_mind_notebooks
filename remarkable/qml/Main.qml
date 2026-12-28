@@ -237,14 +237,33 @@ Window {
     property color penColor: "#000000"
     property color markerColor: "#ffcc00"
     property color inkColor: tool === "highlighter" ? markerColor : penColor
+    // How thick each of the three draws, as on the other apps: 3 is the usual line, two steps more are twice as thick.
+    property var lineSteps: ({ pen: workspace.lineWidth("pen"), pencil: workspace.lineWidth("pencil"), highlighter: workspace.lineWidth("highlighter") })
+    readonly property int lineStep: lineSteps[tool] ?? 3
+    function lineFactor(step) { return Math.pow(2, (step - 3) / 2); }
+    function setLineStep(step) {
+        workspace.setLineWidth(tool, step);
+        lineSteps = Object.assign({}, lineSteps, { [tool]: step });
+    }
     property string paper: "ruled"
     property string selectedPage: ""
+    // A finger is opening or closing space on a page; nothing scrolls meanwhile.
+    property bool spacing: false
+    property bool signedIn: false
     property string currentNotebook: ""
     property bool penDown: false
     property var activeInk: null
     property bool controlPen: false
     property string savedPenTool: ""
     property point lastPen: Qt.point(0, 0)
+    // What did not fit on this page went on to another: show it.
+    function showPage(id) {
+        if (id === "" || id === selectedPage)
+            return;
+        for (let i = 0; i < pageModel.count; i++)
+            if (pageModel.get(i).pageId === id)
+                goToPage(i);
+    }
     function goToPage(index) {
         if (index < 0 || index >= pageModel.count)
             return;
@@ -382,6 +401,7 @@ Window {
     Component.onCompleted: {
         penInput.attachWindow(win);
         refreshPages();
+        signedIn = drive.connected;
         if (workspace.isNew())
             welcome.visible = true;
     }
@@ -389,6 +409,14 @@ Window {
     Connections {
         target: drive
         function onChanged() {
+            // Signed out with nothing left: from the beginning.
+            const left = win.signedIn && !drive.connected;
+            win.signedIn = drive.connected;
+            if (left && !welcome.visible && workspace.isNew()) {
+                accounts.close();
+                welcome.screen = 1;
+                welcome.visible = true;
+            }
             if (!welcome.visible || !welcome.asking)
                 return;
             if (drive.connected) {
@@ -413,7 +441,7 @@ Window {
         id: imageImport
         title: "Insert image"
         nameFilters: ["Images (*.png *.jpg *.jpeg)"]
-        onAccepted: workspace.insertImage(win.selectedPage, selectedFile)
+        onAccepted: win.showPage(workspace.insertImage(win.selectedPage, selectedFile))
     }
     FileDialog {
         id: pdfExport
@@ -795,7 +823,7 @@ Window {
             if (objectId)
                 workspace.editTyped(objectId, typed.text);
             else
-                workspace.addTyped(win.selectedPage, typed.text);
+                win.showPage(workspace.addTyped(win.selectedPage, typed.text));
         }
     }
     ColumnLayout {
@@ -1529,6 +1557,47 @@ Window {
                     }
                 }
             }
+            RowLayout {
+                objectName: "lineWidths"
+                visible: win.paletteOpen && win.tool !== "erase"
+                Layout.fillWidth: true
+                Layout.margins: 6 * win.u
+                Layout.topMargin: 0
+                spacing: 1
+                Repeater {
+                    model: 8
+                    AbstractButton {
+                        id: widthKey
+                        required property int index
+                        objectName: "width_" + index
+                        Layout.fillWidth: true
+                        implicitHeight: 54 * win.u
+                        Accessible.name: "Line width " + (index + 1) + " of 8"
+                        enabled: win.canWrite
+                        onClicked: {
+                            win.setLineStep(index);
+                            win.paletteOpen = false;
+                        }
+                        background: Rectangle {
+                            radius: 9 * win.u
+                            color: widthKey.pressed || win.lineStep === widthKey.index ? win.tint : "transparent"
+                            border.color: win.lineStep === widthKey.index ? win.accent : "transparent"
+                            border.width: Math.max(1, Math.round(2 * win.u))
+                        }
+                        contentItem: Item {
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: Math.min(parent.width * .7, 46 * win.u)
+                                // As thick as it will be on the page. The marker gets thicker than this row is high, so its samples only compare.
+                                height: win.tool === "highlighter" ? parent.height * .78 * (widthKey.index + 1.5) / 8.5 : Math.max(1, Math.min(parent.height * .72, 1.92 * win.lineFactor(widthKey.index) * pages.width / 595.28))
+                                radius: Math.min(width, height) / 2
+                                color: win.inkColor
+                                opacity: win.tool === "highlighter" ? .45 : 1
+                            }
+                        }
+                    }
+                }
+            }
             Line {
                 visible: !win.focusMode
             }
@@ -1540,7 +1609,10 @@ Window {
                 clip: true
                 spacing: 12
                 cacheBuffer: 0
-                interactive: !win.penDown && !penInput.inProximity
+                interactive: !win.penDown && !penInput.inProximity && !win.spacing
+                // Let go while moving, the paper goes on and slows down, also after a quick flick over several pages.
+                flickDeceleration: 1500 * win.u
+                maximumFlickVelocity: 5000 * win.u
                 model: pageModel
                 // One finger turns a single page horizontally. The ListView retains
                 // vertical scrolling. Never turn pages on a cancelled drag or pen stroke.
@@ -1680,6 +1752,7 @@ Window {
                             height: width * pageItem.paperHeight / pageItem.paperWidth
                             tool: win.tool
                             color: win.inkColor
+                            widthFactor: win.lineFactor(win.lineStep)
                             paper: pageItem.templateName
                             paperWidth: pageItem.paperWidth
                             paperHeight: pageItem.paperHeight
@@ -1717,6 +1790,93 @@ Window {
                                 function onChanged() {
                                     canvas.refresh();
                                     pageItem.meetings = workspace.meetingBlocks(pageItem.pageId);
+                                }
+                            }
+                            // Hold a finger on empty paper, then drag: down for room, up to close what is empty. Nothing moves
+                            // until it is let go; a band shows how much, which suits the paper screen.
+                            Item {
+                                id: gap
+                                objectName: "gap_" + pageItem.pageId
+                                property bool on: false
+                                property var at: ({})
+                                property real from: 0
+                                property int rows: 0
+                                readonly property bool blocked: win.penDown || penInput.inProximity
+                                onBlockedChanged: if (blocked) stop()
+                                function stop() {
+                                    held.stop();
+                                    if (!on)
+                                        return;
+                                    on = false;
+                                    rows = 0;
+                                    win.spacing = false;
+                                }
+                                function begin(y) {
+                                    if (blocked || pages.moving || !workspace.editable || workspace.isPdf)
+                                        return;
+                                    const found = workspace.spaceAt(pageItem.pageId, y / canvas.height);
+                                    if (found.row === undefined)
+                                        return;
+                                    at = found;
+                                    from = y;
+                                    rows = 0;
+                                    on = true;
+                                    win.spacing = true;
+                                    win.selectedPage = pageItem.pageId;
+                                }
+                                function move(y) {
+                                    const most = Math.floor(.9 / at.row);
+                                    rows = Math.max(-Math.min(at.up, most), Math.min(most, Math.round((y - from) / (at.row * canvas.height))));
+                                }
+                                function finish() {
+                                    const n = rows, line = at.line;
+                                    stop();
+                                    if (n)
+                                        workspace.space(pageItem.pageId, line, n);
+                                }
+                                visible: on
+                                x: 0
+                                width: canvas.width
+                                y: on ? (rows < 0 ? at.edge + rows * at.row : at.line) * canvas.height : 0
+                                height: on ? Math.max(3, Math.abs(rows) * at.row * canvas.height) : 0
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: win.tint
+                                    border.color: win.accent
+                                    border.width: Math.max(2, Math.round(2 * win.u))
+                                }
+                                Copy {
+                                    anchors.centerIn: parent
+                                    visible: Math.abs(gap.rows) > 1
+                                    text: gap.rows > 0 ? "+ " + gap.rows + " lines" : "− " + -gap.rows + " lines"
+                                    font.bold: true
+                                }
+                            }
+                            Timer {
+                                id: held
+                                interval: 420
+                                onTriggered: if (finger.active) gap.begin(finger.point.position.y)
+                            }
+                            PointHandler {
+                                id: finger
+                                acceptedDevices: PointerDevice.TouchScreen
+                                enabled: workspace.editable && !workspace.isPdf
+                                onActiveChanged: {
+                                    if (active && !gap.blocked)
+                                        held.restart();
+                                    else if (!active) {
+                                        held.stop();
+                                        if (gap.on)
+                                            gap.finish();
+                                    }
+                                }
+                                onPointChanged: {
+                                    if (!active)
+                                        return;
+                                    if (gap.on)
+                                        gap.move(point.position.y);
+                                    else if (Math.hypot(point.position.x - point.pressPosition.x, point.position.y - point.pressPosition.y) > 10 * win.u)
+                                        held.stop();
                                 }
                             }
                             PointHandler {

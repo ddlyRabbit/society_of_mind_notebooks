@@ -24,11 +24,15 @@ const cancelled=()=>new DOMException('Local processing cancelled','AbortError');
 function validPack(pack){if(!Object.hasOwn(NATIVE_APPLE_SPEECH_PACKS,pack))throw Error('Unsupported Apple native speech model');return pack;}
 const uuid=()=>crypto.randomUUID();
 const pcmBase64=samples=>{const bytes=new Uint8Array(samples.length*4),view=new DataView(bytes.buffer);for(let i=0;i<samples.length;i++){/* Decoded loud speech can pass full scale a little; clip it as any player would. */if(!Number.isFinite(samples[i])||Math.abs(samples[i])>8)throw Error('Invalid PCM audio');view.setFloat32(i*4,Math.max(-1,Math.min(1,samples[i])),true);}let binary='';for(let i=0;i<bytes.length;i+=0x4000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x4000));return btoa(binary);};
+const IDLE_MS=5000;
 export class NativeSpeech {
  constructor({signal,decoder}={}){this.api=bridge();if(!this.api)throw Error('Desktop or Apple native local speech unavailable');this.signal=signal;this.decoder=decoder;this.closed=false;this.pending=null;this.installed=new Set();this.tracker={centers:[]};this.abort=()=>this.stop(cancelled());signal?.addEventListener('abort',this.abort,{once:true});if(signal?.aborted)this.abort();}
- call(method,args={},timeout=180000,progress){if(this.closed||this.signal?.aborted)return Promise.reject(cancelled());if(this.pending)return Promise.reject(Error('Native engine busy'));
+ /** In memory only while it works: with nothing asked for a few seconds the model goes. The next request loads it. */
+ rest(){clearTimeout(this.resting);if(!this.closed)this.resting=setTimeout(()=>{if(!this.closed&&!this.pending)Promise.resolve(this.letGo()).catch(()=>{});},IDLE_MS);this.resting?.unref?.();}
+ letGo(){return this.api.releaseEngine?.();}
+ call(method,args={},timeout=180000,progress){clearTimeout(this.resting);if(this.closed||this.signal?.aborted)return Promise.reject(cancelled());if(this.pending)return Promise.reject(Error('Native engine busy'));
   const id=uuid();return new Promise((resolve,reject)=>{const task={id,resolve,reject,listener:null,timer:null,completed:false};this.pending=task;
-   const finish=(error,value)=>{if(task.completed)return;task.completed=true;clearTimeout(task.timer);task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;if(error)reject(error);else resolve(value);};task.finish=finish;
+   const finish=(error,value)=>{if(task.completed)return;task.completed=true;clearTimeout(task.timer);task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;this.rest();if(error)reject(error);else resolve(value);};task.finish=finish;
    task.timer=setTimeout(()=>{this.api.cancel({requestId:id}).catch(()=>{});finish(Error('Native local processing timed out. Recording retained.'));},timeout);
    void (async()=>{try{if(progress&&this.api.addListener){const listener=await this.api.addListener('modelProgress',e=>{if(!task.completed&&e?.requestId===id&&Number.isSafeInteger(e.loaded)&&Number.isSafeInteger(e.total)&&e.total>0&&e.loaded>=0&&e.loaded<=e.total)progress({loaded:e.loaded,total:e.total});});if(task.completed){await listener?.remove?.();return;}task.listener=listener;}
     if(task.completed||this.closed)return;const result=await this.api[method]({requestId:id,...args});if(this.closed||this.signal?.aborted)throw cancelled();finish(null,result);
@@ -73,7 +77,7 @@ export class NativeSpeech {
   return {segments,silence,backend,engine:NATIVE_APPLE_SPEECH_PACKS[pack].model+' · '+(backend==='native-metal-selected'?'Metal backend selected (CPU operators possible)':backend==='native-mixed'?'mixed native backends':backend==='native-gpu'?'graphics chip':backend==='native-cpu'?'native CPU':'silence check')};
  }
  resetSpeakers(){this.tracker={centers:[]};return Promise.resolve({ok:true});}
- stop(error=cancelled()){if(this.closed)return;this.closed=true;this.signal?.removeEventListener('abort',this.abort);const pending=this.pending;if(pending){this.api.cancel({requestId:pending.id}).catch(()=>{});pending.finish(error);}this.api.releaseEngine?.().catch(()=>{});this.installed.clear();this.tracker={centers:[]};}
+ stop(error=cancelled()){if(this.closed)return;this.closed=true;clearTimeout(this.resting);this.signal?.removeEventListener('abort',this.abort);const pending=this.pending;if(pending){this.api.cancel({requestId:pending.id}).catch(()=>{});pending.finish(error);}this.api.releaseEngine?.().catch(()=>{});this.installed.clear();this.tracker={centers:[]};}
 }
 const summaryCategories=['overview','decisions','actions','questions'];
 function checkedEvidence(rows){
@@ -95,6 +99,7 @@ export class ComputerGemma extends NativeSpeech{
   const {system,user,regex}=readingRequest(language,options),r=await this.call('readPicture',{system,user,png,grammar:'root ::= '+regex.replace('{1,2000}','+')},900000);
   if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return readingText(r.text);
  }
+ letGo(){return this.api.releaseSummary?.();}
  stop(error=cancelled()){if(this.closed)return;super.stop(error);this.api.releaseSummary?.().catch(()=>{});}
 }
 export async function probeComputerGemma(){

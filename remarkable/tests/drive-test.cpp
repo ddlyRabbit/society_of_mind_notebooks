@@ -243,7 +243,12 @@ int main(int argc,char **argv){
    require(!mock.containsTitle("A","Getting started")&&!mock.containsTitle("A","Study plan")&&!mock.containsTitle("A","My first course")&&folders.contains("Semester")&&!folders.contains("My first course")&&!n.isNew(),"a second set joined the account");session.disconnectDrive();settle(session);require(!n.isNew(),"welcomed again after signing out");
    // An empty Drive takes all of them.
    mock.next="C";mock.folders["C"]="root-C";QTemporaryDir other;write(other.path()+"/device-oauth.json",json({{"client_id","test-client"},{"client_secret","test-secret"}}));
-   Workspace e(other.path()+"/local");Drive empty(&e,other.path());require(e.startWith("founder"),"founder");empty.connectDrive();settle(empty);require(empty.connected()&&mock.containsTitle("C","Getting started")&&mock.shown("C").contains("Notebooks/Product/Roadmap.som")&&e.folders().size()==3,"an empty account did not get the notebooks");empty.disconnectDrive();settle(empty);
+   Workspace e(other.path()+"/local");Drive empty(&e,other.path());require(e.startWith("founder"),"founder");empty.connectDrive();settle(empty);require(empty.connected()&&mock.containsTitle("C","Getting started")&&mock.shown("C").contains("Notebooks/Product/Roadmap.som")&&e.folders().size()==3,"an empty account did not get the notebooks");
+   // Everything thrown away there, then signed out: from the beginning, also after a restart. With one notebook kept, not.
+   QStringList all{{}};for(const auto &f:e.folders())all.append(f.toMap()["id"].toString());QString kept;for(const auto &f:all){e.selectFolder(f);for(const auto &d:e.documents()){const auto id=d.toMap()["id"].toString();if(kept.isEmpty())kept=id;else e.trashDocument(id);}}e.selectFolder({});
+   empty.disconnectDrive();settle(empty);require(!e.isNew(),"welcomed although a notebook waits in the account");
+   empty.connectDrive();settle(empty);require(empty.connected(),"signed in again");e.trashDocument(kept);require(e.isEmpty()&&!e.isNew(),"welcomed while signed in");empty.disconnectDrive();settle(empty);require(e.isNew(),"not welcomed after everything was thrown away");
+   {Workspace later(other.path()+"/local");require(later.isNew(),"forgotten after a restart");}
   }
   std::cout<<"Encrypted restart, offline retry, grant rotation, corruption, client mismatch and revocation passed.\n";
   std::cout<<"Simulated Google device flow, scoped account adoption, private lazy PDF download, root/identity mismatch, disconnect cancellation, and retained ink passed. No real account used.\n";return 0;

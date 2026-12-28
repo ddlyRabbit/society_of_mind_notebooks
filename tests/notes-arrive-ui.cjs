@@ -54,6 +54,9 @@ function meeting(word){
    const m=await waiting('Golf');await phone.put('Golf',m.notes);let go;computer.hold={on:false,wait:new Promise(r=>go=r)};await computer.ask();
    await page.waitForFunction(async()=>{const {Library}=await import('./src/library.js');return Object.keys((await (await new Library().open()).list()).find(d=>d.title==='Golf').sections.find(s=>s.type==='meeting').records.meetingSummary||{}).length>0;});
    await page.locator('.meeting-pad input').first().fill('Weekly');await page.waitForTimeout(1200);computer.hold.on=false;go();await computer.sync();assert.deepEqual(await computer.shows('Golf'),all);assert.equal(await page.locator('.meeting-pad input').first().inputValue(),'Weekly');});
+  // Someone starts over on an installed app: everything in Trash, signed out, and the welcome is there at once.
+  await check('starting over',async()=>{const {page}=computer;await page.keyboard.press('Escape');await J.library(page);for(let left=await page.locator('#documents .document').count();left;left--){await page.locator('#documents .document-row').getByRole('button',{name:/^Move .* to Trash$/}).first().click();await page.waitForFunction(n=>document.querySelectorAll('#documents .document').length===n,left-1);}
+   assert.equal(await page.locator('dialog.hello').count(),0,'not while signed in');await computer.sync();await J.account(page);await page.getByRole('button',{name:'Logout',exact:true}).click();await J.firstStart(page,'personal');});
   assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log('PASS notes arrive');
  }finally{clearTimeout(watchdog);await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

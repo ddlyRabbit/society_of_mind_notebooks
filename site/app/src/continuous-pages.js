@@ -20,13 +20,14 @@ export function pageRatio(w,h,preview=false){
  return Math.min(window.devicePixelRatio||1,3,side/Math.max(w,h),Math.sqrt(area/(w*h)));
 }
 // A row is a page, or a slice of one: a block placed part-way down a page splits
-// it on screen only. blocks(id) lists {y,height} from the top of that page.
+// it on screen only. blocks(id) lists {y,height} from the top of that page. A block with a cut hides that much of the
+// page right above it, while empty space is being closed; at y 1 that is the foot of the page.
 export function continuousLayout(pages,dimensions,{width,zoom=1,gap=18,blocks=()=>[],dpr=0}){
  let top=0,maxWidth=0;const rows=[];
  for(const [index,p] of pages.entries()){
   const dim=dimensions.get(p.id)||pageGeometry(p),g=fitContinuous(dim.width,dim.height,width,zoom,dpr),list=[...blocks(p.id)].sort((a,b)=>a.y-b.y),starts=[0,...new Set(list.map(b=>b.y).filter(y=>y>0&&y<1))];
   for(const [n,start] of starts.entries()){
-   const end=starts[n+1]??1,above=list.filter(b=>n?b.y===start:b.y<=0),inset=above.reduce((sum,b)=>sum+b.height,0);
+   const till=starts[n+1]??1,end=Math.max(start,till-list.reduce((m,b)=>b.cut&&(b.y>=1?till===1:b.y===till)?Math.max(m,b.cut):m,0)),above=list.filter(b=>n?b.y===start:b.y<=0),inset=above.reduce((sum,b)=>sum+b.height,0);
    const h=onDot(g.h*end,dpr)-onDot(g.h*start,dpr);rows.push({id:p.id,key:start?p.id+'@'+start:p.id,index,start,end,top:onDot(top+inset,dpr),inset,above,w:g.w,h,fullH:g.h});top=onDot(top+inset,dpr)+h;
   }
   top+=gap;maxWidth=Math.max(maxWidth,g.w);
@@ -100,7 +101,7 @@ export class ContinuousPages{
   element.classList.add('page-inset');this.insets.set(key,{pageId,y,element,height:old?.element===element?old.height:0});if(old?.element!==element){this.root.append(element);this.insetSize.observe(element);}this.relayout();
  }
  /** A block of our own making says how tall it is. */
- sizeInset(key,height){const v=this.insets.get(key);if(!v||v.height===height)return;v.height=height;v.element.style.height=height+'px';this.relayout(null);}
+ sizeInset(key,height,cut=0){const v=this.insets.get(key);if(!v||v.height===height&&(v.cut||0)===cut)return;v.height=height;v.cut=cut;v.element.style.height=height+'px';this.relayout(null);}
  clearInsets(){for(const v of this.insets.values()){this.insetSize.unobserve(v.element);v.element.remove();}this.insets.clear();}
  measureInset(element){for(const v of this.insets.values())if(v.element===element){const height=element.offsetHeight;if(height===v.height)return;const row=this.rows.find(r=>r.above.includes(v));v.height=height;this.relayout(row&&row.top>this.area.scrollTop?null:undefined);return;}}
  tail(){return [...this.insets.values()].filter(v=>v.pageId==='@end');}
@@ -157,6 +158,7 @@ export class ContinuousPages{
   this.rows=layout.rows;this.layoutWidth=Math.max(width,layout.width);this.root.style.width=this.layoutWidth+'px';
   const put=(v,top,w)=>Object.assign(v.element.style,{top:top+'px',left:this.leftOf(w)+'px',width:w+'px'});
   for(const row of layout.rows){let top=row.top-row.inset;for(const v of row.above){put(v,top,row.w);top+=v.height;}}
+  for(const v of this.insets.values())if(v.y>=1&&v.pageId!=='@end'){const row=layout.rows.findLast(r=>r.id===v.pageId);if(row)put(v,row.top+row.h,row.w);}
   let end=layout.height;for(const v of this.tail()){put(v,end,layout.rows[0]?.w||width);end+=v.height;}this.root.style.height=end+'px';
   if(!this.rows.some(r=>r.key===this.activeKey&&r.id===this.activeId)){const own=this.rows.filter(r=>r.id===this.activeId);this.activeKey=part>0&&own.length?own[Math.min(part,own.length-1)].key:this.sliceInView(this.activeId);}
   this.placeFrame();

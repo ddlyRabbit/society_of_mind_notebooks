@@ -13,7 +13,7 @@ const until=async(page,test)=>{for(let i=0;i<60;i++){if(await page.evaluate(test
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']});
  try{
-  const context=await browser.newContext({viewport:{width:1200,height:850}});await context.addInitScript(()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
+  const context=await browser.newContext({viewport:{width:1200,height:850}});await context.addInitScript(()=>{globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
   const shows=page=>page.evaluate(()=>document.querySelector('meta[name=v]').content),upTo=(page,v)=>page.waitForFunction(v=>document.querySelector('meta[name=v]')?.content===String(v)&&document.querySelector('#newNotebook')?.onclick,v,{timeout:20000}),visit=async()=>{const p=await context.newPage();p.setDefaultTimeout(20000);await p.goto(url);await p.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);return p;};
   const left=await visit();await left.evaluate(()=>navigator.serviceWorker.ready);await left.reload();await left.waitForFunction(()=>!!navigator.serviceWorker.controller);assert.equal(await shows(left),'0');
   // 1. An old tab stays open. Opening the app fetches the new version; the next visit has it, and the old tab is whole.

@@ -18,7 +18,7 @@ const MAC=process.platform==='darwin',GEMMA_MEMORY=MAC?8e9:12e9,runsGemma=(memor
 const NEEDS='This needs '+(MAC?8:12)+' GB of memory';
 // With less than this, only one engine is open at a time, it closes soon after its work, and Gemma
 // runs on the graphics chip or not at all: on the processor it would need its memory twice.
-const ROOMY=12e9,CLOSE_AFTER=15000,SHORT='There is not enough free memory for Gemma right now. Close some apps and try again, or copy the transcript into ChatGPT or Claude.';
+const ROOMY=12e9,SHORT='There is not enough free memory for Gemma right now. Close some apps and try again, or copy the transcript into ChatGPT or Claude.';
 /** macOS says how short memory is: 1 is fine, 2 is tight, 4 is critical. Tight is what swap is for. */
 const macPressure=async()=>MAC?exec('/usr/sbin/sysctl',['-n','kern.memorystatus_vm_pressure_level'],{timeout:5000}).then(r=>Number(r.stdout),()=>1):1;
 function gemmaChat(p){const m=/^<\|im_start\|>system\n([\s\S]*?)\n<\|im_end\|>\n<\|im_start\|>user\n([\s\S]*)\n<\|im_end\|>\n<\|im_start\|>assistant\n/.exec(p);if(!m)throw Error('Invalid local text request');return '<bos><|turn>system\n'+m[1]+'<turn|>\n<|turn>user\n'+m[2]+'<turn|>\n<|turn>model\n';}
@@ -74,6 +74,7 @@ function validateSelection(result,ids){if(!result||Object.keys(result).length!==
 function pcm(raw,probe=false){if(typeof raw!=='string'||raw.length>2560000||! /^[A-Za-z0-9+/]*={0,2}$/.test(raw)||raw.length%4)throw Error('Invalid bounded PCM');const x=Buffer.from(raw,'base64');if(x.length<4||x.length>1920000||x.length%4||(probe&&x.length!==512000))throw Error('Invalid PCM length');for(let i=0;i<x.length;i+=4){const v=x.readFloatLE(i);if(!Number.isFinite(v)||Math.abs(v)>1.001)throw Error('Invalid PCM sample');}return x;}
 function fixturePCM(b){const f=Buffer.alloc(b.length*2);for(let i=0;i<b.length;i+=2)f.writeFloatLE(b.readInt16LE(i)/32768,i*2);return f;}
 const FIXTURES=[['thewhisper-selftest.pcm',60160,'9e3ba78f28ec20314c34147a7c44b42355e5d4062f6e1289961d7524edcffaa5'],['thewhisper-probe-selftest.pcm',256000,'6d5a840a89e77ee59a4a01e26e0808c8090e8db3d228d4e1bd297d5d5fe67dea']];
+const IDLE_MS=5000;
 const SPEECH_ARGS={pack:PACK,vadVersion:'6.2.0',vadModelSHA256:MODELS.vad.sha};
 class LocalModels {
  constructor({dir,binDir,fixtures,emit=()=>{},admission=false,memory=os.totalmem(),gemma=runsGemma(memory),small=MAC&&memory<ROOMY,pressure=macPressure,processorToo=false,neural=NEURAL,neuralAnyway=false,quiet=QUIET}){this.neural=neural===true;this.neuralAnyway=neuralAnyway;this.quiet=quiet;this.neuralRest=0;this.trial=null;this.gemma=gemma===true;this.small=small;this.pressure=pressure;this.processorToo=processorToo;this.apart=MAC;this.whole=false;this.gpuPath=null;this.gpuRest=0;this.speechGPU=null;this.speechRest=0;this.speechChip=null;this.dir=dir;this.binDir=binDir;this.fixtures=fixtures;this.emit=emit;this.admission=admission===true;this.jobs=new Map();this.fetches=new Map();this.testing=new Set();this.waiting=new Map();this.workers=new Map();this.variant=null;this.checkPromise=null;this.readyCache=new Map();}
@@ -112,9 +113,9 @@ class LocalModels {
  neuralModel(){return path.join(this.neuralDir(),'encoder.mlmodelc');}
  neuralStamp(){return ['1',os.release(),MODELS.speech.sha.slice(0,16)].join();}
  neuralSoon(ms=this.quiet){if(!this.neural||this.closing||!this.speechChip||this.speechChip.v!==1||!this.speechChip.same||this.speechChip.neural)return;clearTimeout(this.neuralTimer);this.neuralTimer=setTimeout(()=>{void this.tryNeural().catch(()=>{});},ms);this.neuralTimer.unref?.();}
- resting(){return !this.jobs.size&&!this.waiting.size&&!this.testing.size&&!this.fetches.size;}
+ nothingToDo(){return !this.jobs.size&&!this.waiting.size&&!this.testing.size&&!this.fetches.size;}
  async tryNeural(){
-  if(this.trial||!this.neural||this.speechChip?.v!==1||!this.speechChip.same||this.speechChip.neural)return;if(!this.resting()||this.small&&await this.pressure()>=2||!await this.ready('speech'))return this.neuralSoon();
+  if(this.trial||!this.neural||this.speechChip?.v!==1||!this.speechChip.same||this.speechChip.neural)return;if(!this.nothingToDo()||this.small&&await this.pressure()>=2||!await this.ready('speech'))return this.neuralSoon();
   const space=await fs.statfs(this.dir).catch(()=>null);if(space&&space.bavail*space.bsize<NEURAL_ROOM)return;
   const c=this.trial=new AbortController(),signal=c.signal,chip=this.speechChip,exe=this.speechGPU,plain=r=>r.segments.map(x=>x.text).join(' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   this.trialTimes=false;this.trialShared=false;const found={stamp:this.neuralStamp(),use:false};let kept=false;
@@ -132,7 +133,7 @@ class LocalModels {
    const model=[way,this.neuralModel()],first=await hear(model,samples,2400000);found.firstMs=Math.round(first.start);
    // Both are timed one after the other, with nothing else at work.
    for(let i=0;;i++){
-    this.trialShared=!this.resting();this.trialTimes=true;const now=await hear(chip.use?[way]:[],samples,180000),neural=await hear(model,samples,600000);this.trialTimes=false;
+    this.trialShared=!this.nothingToDo();this.trialTimes=true;const now=await hear(chip.use?[way]:[],samples,180000),neural=await hear(model,samples,600000);this.trialTimes=false;
     if(this.trialShared&&i<5){await new Promise((done,no)=>{const t=setTimeout(done,this.quiet);signal.addEventListener('abort',()=>{clearTimeout(t);no(Error('Cancelled'));},{once:true});});continue;}
     Object.assign(found,{same:neural.good&&now.good&&neural.voice===now.voice,ms:Math.round(neural.ms),otherMs:Math.round(now.ms),startMs:Math.round(neural.start),otherStartMs:Math.round(now.start)});break;
    }
@@ -143,7 +144,7 @@ class LocalModels {
   }
   this.trial=null;if(this.speechChip!==chip||this.closing)return;
   if(found.use)kept=true;chip.neural=found;await fs.writeFile(this.chipFile(),JSON.stringify(chip),{mode:0o600}).catch(()=>{});
-  if(!kept)await fs.rm(this.neuralDir(),{recursive:true,force:true}).catch(()=>{});else if(this.resting())this.closeEngine('speech');
+  if(!kept)await fs.rm(this.neuralDir(),{recursive:true,force:true}).catch(()=>{});else if(this.nothingToDo())this.closeEngine('speech');
  }
  /** Work the person asked for comes first. On a small Mac the trial gives way and starts over later;
   * on others only its timing is done again. */
@@ -193,10 +194,14 @@ class LocalModels {
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||this.jobs.has(id)||this.waiting.has(id))throw Error('Local model operation busy or invalid');
   const c=new AbortController();c.engine=engine;
   clearTimeout(this.neuralTimer);this.giveWay();if(!this.testing.has(id)){this.waiting.set(id,c);try{while(this.jobs.size||this.testing.size||this.waiting.keys().next().value!==id){if(c.signal.aborted)throw Error('Local inference cancelled');await new Promise(r=>setTimeout(r,40));}}finally{this.waiting.delete(id);}}
-  this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);if(this.small)this.closeSoon();this.neuralSoon();}}
- /** On a small Mac the memory goes back to the other apps when nothing has been asked for a moment. */
- closeSoon(){clearTimeout(this.idle);this.idle=setTimeout(()=>{if(!this.jobs.size&&!this.waiting.size)for(const k of [...this.workers.keys()])this.closeEngine(k);},CLOSE_AFTER);this.idle.unref?.();}
- async engine(name,signal){clearTimeout(this.idle);if(this.workers.has(name))return this.workers.get(name);
+  this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);this.rest(engine);this.neuralSoon();}}
+ // In memory only while it works: with nothing asked for a few seconds an engine goes, whoever may ask again. The next
+ // request starts it. So a page that was reloaded, or forgot to let go, keeps nothing loaded.
+ rest(engine){
+  this.resting??=new Map();clearTimeout(this.resting.get(engine));if(!this.workers.has(engine))return;
+  const t=setTimeout(()=>{this.resting.delete(engine);if([...this.jobs.values(),...this.waiting.values()].some(c=>c.engine===engine))this.rest(engine);else this.closeEngine(engine);},this.idleMs??IDLE_MS);t.unref?.();this.resting.set(engine,t);
+ }
+ async engine(name,signal){if(this.workers.has(name))return this.workers.get(name);
   if(this.small){const other=name==='text'?'speech':'text';this.closeEngine(other);await Promise.race([this.leaving?.get(other),new Promise(r=>setTimeout(r,this.leaving?.has(other)?4000:0))]);}
   // The last engine first gives its memory back, or the card looks full.
   await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(speechThreads())]:[path.join(this.dir,MODELS.gemma.name),...(name==='text'&&await this.eyesHere()?['eyes='+path.join(this.dir,MODELS.eyes.name)]:[])];const neural=name==='speech'&&this.speechChip?.neural?.use===true&&Date.now()>=this.neuralRest;const card=name==='text'?this.gpuPath:this.speechChip?.use===true||neural?this.speechGPU:null,gpu=card&&(neural||name==='text'&&this.small&&!this.processorToo||Date.now()>=(name==='text'?this.gpuRest:this.speechRest));const w=new Worker(gpu?card:this.executable(name),gpu?[...args,name==='speech'&&this.speechChip?.fast===true?'gpu-fast':'gpu',...(neural?[this.neuralModel()]:[])]:args,this.whole&&name==='text'?{SOM_GEMMA_WHOLE:'1'}:{});w.gpu=!!gpu;w.neural=neural;this.workers.set(name,w);return w;}
@@ -261,6 +266,6 @@ class LocalModels {
   * is using the engine. That work keeps it, and its own release comes when it is done. */
  release(engine){if(![...this.jobs.values()].some(c=>c.engine===engine))this.closeEngine(engine);return {ok:true};}
  releaseEngine(){return this.release('speech');}releaseSummary(){return this.release('text');}
- shutdown(){this.closing=true;clearTimeout(this.neuralTimer);this.trial?.abort();clearTimeout(this.idle);for(const f of this.fetches.values())f.controller.abort();for(const c of [...this.jobs.values(),...this.waiting.values()])c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
+ shutdown(){this.closing=true;clearTimeout(this.neuralTimer);this.trial?.abort();for(const f of this.fetches.values())f.controller.abort();for(const c of [...this.jobs.values(),...this.waiting.values()])c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
 }
 module.exports={LocalModels,download,MODELS,GEMMA,GEMMA_MEMORY,SHORT,RETIRED,runsGemma,PACK,safeURL,validateSelection,selectionInput,textInput,pictureInput,pcm,exact};

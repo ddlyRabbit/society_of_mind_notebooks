@@ -6,7 +6,7 @@ const server=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent
 (async()=>{await new Promise(k=>server.listen(0,'127.0.0.1',k));const url=`http://127.0.0.1:${server.address().port}/`,browser=await chromium.launch({executablePath:process.env.CHROMIUM||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  await Promise.all([['computer',{viewport:{width:1280,height:920}}],['phone',{viewport:{width:393,height:852},hasTouch:true,isMobile:true,deviceScaleFactor:2,colorScheme:'dark'}]].map(async([name,options])=>{
   const context=await browser.newContext({...options,acceptDownloads:true}),page=await context.newPage(),errors=[],asked=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{asked.push(d.message());void d.accept();});
-  await context.addInitScript(()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
+  await context.addInitScript(()=>{globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
   const ready=()=>page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true'),library=async()=>{if(!await page.locator('#library').evaluate(e=>{const r=e.getBoundingClientRect();return r.right>40&&r.left>=0;}))await page.locator('#libraryToggle').click();await page.waitForTimeout(400);};
   const folder=n=>page.locator('#folderColumn .folder-row',{hasText:n}),docs=()=>page.locator('#documents .document').allInnerTexts();
   await page.goto(url);await page.waitForFunction(()=>Boolean(document.querySelector('#newNotebook')?.onclick));await library();

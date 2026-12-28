@@ -58,20 +58,20 @@ function placed(saved,areas){
  const ok=saved&&['x','y','width','height'].every(k=>Number.isSafeInteger(saved[k]))&&saved.width>=320&&saved.height>=480;if(!ok)return null;
  const seen=areas.some(a=>saved.x+saved.width>a.x+80&&saved.x<a.x+a.width-80&&saved.y>=a.y-4&&saved.y<a.y+a.height-60);return seen?{x:saved.x,y:saved.y,width:saved.width,height:saved.height}:null;
 }
-/** The menu bar. run(name) presses the button of that name in the page; s is what the page last said. */
-function menuTemplate({name,run,edit,website,s={}}){
+/** The menu bar holds the app's own menu and no other. macOS wants that one. Everything else is a button
+ * in the page, and its shortcut works from an item that isn't shown: on a Mac also Copy and Paste need one.
+ * run(name) presses the button of that name in the page; s is what the page last said. */
+function menuTemplate({name,run,edit,emoji=()=>{},s={}}){
  const open=s.notebook===true&&!s.dialog,free=!s.dialog,sep={type:'separator'},item=(label,what,accelerator,enabled=open)=>({label,enabled,...(accelerator?{accelerator}:{}),click:()=>run(what)});
- return [
-  {label:name,submenu:[{role:'about'},sep,item('Settings…','settings','Command+,',free),sep,{role:'services'},sep,{role:'hide'},{role:'hideOthers'},{role:'unhide'},sep,{role:'quit'}]},
-  {label:'File',submenu:[item('New Notebook','new','Command+N',free),item('Open PDF…','openPdf','Command+O',free),item('Import Obsidian Vault…','obsidian',null,free),sep,item('Export…','export','Command+E'),item('Export All…','exportAll',null,free),sep,{role:'close'}]},
-  {label:'Edit',submenu:[{label:'Undo',accelerator:'Command+Z',click:()=>edit('undo')},{label:'Redo',accelerator:'Shift+Command+Z',click:()=>edit('redo')},sep,{role:'cut'},{role:'copy'},{role:'paste'},{role:'pasteAndMatchStyle'},{role:'delete'},{role:'selectAll'},sep,item('Find in Notebook…','find','Command+F'),item('Search All Notebooks','search','Shift+Command+F',free),sep,{label:'Speech',submenu:[{role:'startSpeaking'},{role:'stopSpeaking'}]}]},
-  {label:'Insert',submenu:[item('Text','text','Command+T'),item('Table','table','Alt+Command+T'),item('Image…','image'),sep,item('Meeting','meeting','Shift+Command+M')]},
-  {label:'Format',submenu:[item('Bold','bold','Command+B'),item('Underline','underline','Command+U'),sep,item('Heading','heading1','Alt+Command+1'),item('Subheading','heading2','Alt+Command+2'),item('Smaller Heading','heading3','Alt+Command+3'),sep,item('Bulleted List','bullets','Shift+Command+7'),item('Numbered List','numbers','Shift+Command+9'),item('To-do List','todo','Shift+Command+L')]},
-  {label:'Tools',submenu:[item('Pen','pen','Command+1'),item('Pencil','pencil','Command+2'),item('Marker','highlighter','Command+3'),item('Eraser','eraser','Command+4'),item('Lasso','lasso','Command+5'),sep,item('Ink to Text','inkToText')]},
-  {label:'View',submenu:[item(s.library?'Hide Library':'Show Library','library','Control+Command+S'),sep,item('Zoom In','zoomIn','Command+Plus'),item('Zoom Out','zoomOut','Command+-'),sep,{role:'togglefullscreen'}]},
-  {role:'windowMenu'},
-  {role:'help',submenu:[item('Take the Tour','tour',null,free),{label:'Notebooks Website',click:website}]}
- ];
+ const keys=[
+  item('New Notebook','new','Command+N',free),item('Open PDF…','openPdf','Command+O',free),item('Export…','export','Command+E'),{role:'close'},{role:'minimize'},{role:'togglefullscreen'},
+  {label:'Undo',accelerator:'Command+Z',click:()=>edit('undo')},{label:'Redo',accelerator:'Shift+Command+Z',click:()=>edit('redo')},{role:'cut'},{role:'copy'},{role:'paste'},{role:'pasteAndMatchStyle'},{role:'selectAll'},
+  item('Find in Notebook…','find','Command+F'),item('Search All Notebooks','search','Shift+Command+F',free),{label:'Emoji & Symbols',accelerator:'Control+Command+Space',click:emoji},
+  item('Text','text','Command+T'),item('Table','table','Alt+Command+T'),item('Meeting','meeting','Shift+Command+M'),
+  item('Bold','bold','Command+B'),item('Underline','underline','Command+U'),item('Heading','heading1','Alt+Command+1'),item('Subheading','heading2','Alt+Command+2'),item('Smaller Heading','heading3','Alt+Command+3'),item('Bulleted List','bullets','Shift+Command+7'),item('Numbered List','numbers','Shift+Command+9'),item('To-do List','todo','Shift+Command+L'),
+  item('Pen','pen','Command+1'),item('Pencil','pencil','Command+2'),item('Marker','highlighter','Command+3'),item('Eraser','eraser','Command+4'),item('Lasso','lasso','Command+5'),
+  item('Library','library','Control+Command+S'),item('Zoom In','zoomIn','Command+Plus'),item('Zoom Out','zoomOut','Command+-')];
+ return [{label:name,submenu:[{role:'about'},sep,item('Settings…','settings','Command+,',free),sep,{role:'services'},sep,{role:'hide'},{role:'hideOthers'},{role:'unhide'},sep,{role:'quit'},...keys.map(k=>({...k,visible:false,acceleratorWorksWhenHidden:true}))]}];
 }
 /** For text: the system's spelling, dictionary and clipboard, where a page has no menu of its own. */
 function textMenu(p,contents){
@@ -104,8 +104,8 @@ class Mac{
   setInterval(()=>this.power(),5000).unref();
   app.dock?.setMenu(Menu.buildFromTemplate([{label:'New Notebook',click:()=>{this.show();void this.run('new');}}]));this.menu();
  }
- menu(){const s=this.said,key=[s.notebook,s.dialog,s.library].join();if(key===this.menuFor)return;this.menuFor=key;const {Menu,shell}=this.electron;
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({name:'Notebooks',s,run:n=>{this.show();void this.run(n);},edit:n=>void this.edit(n),website:()=>void shell.openExternal(SITE)})));}
+ menu(){const s=this.said,key=[s.notebook,s.dialog].join();if(key===this.menuFor)return;this.menuFor=key;const {Menu,app}=this.electron;
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({name:'Notebooks',s,run:n=>{this.show();void this.run(n);},edit:n=>void this.edit(n),emoji:()=>app.showEmojiPanel()})));}
  run(name){return this.win.webContents.executeJavaScript('globalThis.notebooksMac?.run('+JSON.stringify(name)+')',true).catch(()=>null);}
  async edit(name){if(await this.run(name)==='text')this.win.webContents[name]();}
  show(){const w=this.win;if(!w||w.isDestroyed()||!this.ready)return;if(w.isMinimized())w.restore();w.show();w.focus();}

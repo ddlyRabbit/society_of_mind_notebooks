@@ -27,14 +27,20 @@ async function start(browser,url,device,persona){
  assert.deepEqual(errors,[],name);await context.close();return name;
 }
 async function never(browser,url){
- // Whoever has used the app before, in any way.
- const cases={'has notebooks, from before the language was asked':async l=>{await l.createNotebook('Mine');},'deleted everything':async l=>{const d=await l.createNotebook('Mine');await l.remove(d.id);},'has only a folder':async l=>{await l.changeFolder(null,'create',{name:'Work'});}};
- for(const [what,make] of Object.entries(cases)){
-  const {context,page,errors}=await open(browser,url,'computer',()=>{globalThis.notebooksQuiet=!sessionStorage.getItem('go');});await page.evaluate(async src=>{const {Library}=await import('./src/library.js'),l=await new Library().open();await (0,eval)('('+src+')')(l);l.db.close();sessionStorage.setItem('go','1');},make.toString());const before=await library(page);
-  await page.reload();await page.getByRole('heading',{name:'Your language'}).waitFor();assert.equal(await page.locator('dialog.hello').count(),0,what);await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.waitForTimeout(400);assert.deepEqual(await library(page),before,what+': nothing added');assert.deepEqual(errors,[]);await context.close();
- }
- const {context,page}=await open(browser,url,'computer',()=>localStorage.setItem('som-primary-language','en'));await page.waitForTimeout(700);assert.equal(await page.locator('dialog[open]').count(),0,'has started before, library empty');assert.equal((await library(page)).docs.length,0);await context.close();
- console.log('PASS nobody who has used Notebooks before sees the welcome or gets a notebook');
+ // Whoever has a notebook, from whenever, is not welcomed; without a language they are asked for that.
+ {const {context,page,errors}=await open(browser,url,'computer',()=>{globalThis.notebooksQuiet=!sessionStorage.getItem('go');});await page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();await l.createNotebook('Mine');l.db.close();sessionStorage.setItem('go','1');});const before=await library(page);
+  await page.reload();await page.getByRole('heading',{name:'Your language'}).waitFor();assert.equal(await page.locator('dialog.hello').count(),0);await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.waitForTimeout(400);assert.deepEqual(await library(page),before,'nothing added');assert.deepEqual(errors,[]);await context.close();}
+ console.log('PASS whoever has a notebook is never welcomed and gets nothing');
+}
+async function again(browser,url){
+ // Everything thrown away, also by someone who has used the app for long: from the beginning, with what is in Trash left there.
+ const {context,page,errors}=await open(browser,url,'phone',()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');}),hello=page.locator('dialog.hello');
+ await hello.getByRole('button',{name:'Get started'}).click();await hello.locator('[data-persona=student]').click();await hello.waitFor({state:'detached'});await page.waitForTimeout(500);
+ for(let left=(await library(page)).docs.length;left;left--){await page.locator('#documents .document-row').getByRole('button',{name:/^Move .* to Trash$/}).first().click();await page.waitForFunction(n=>document.querySelectorAll('#documents .document').length===n,left-1);}
+ assert.equal((await library(page)).docs.length,0);await page.reload();await hello.getByRole('button',{name:'Get started'}).click();
+ // Skipped, and Getting started thrown away as well: that is an answer, and it is not asked at every start.
+ await hello.getByRole('button',{name:'Skip'}).click();await hello.waitFor({state:'detached'});await page.waitForTimeout(500);const list=page.locator('#documents .document-row').getByRole('button',{name:/^Move .* to Trash$/});if(!await list.first().isVisible())await page.locator('#libraryToggle').click();await list.first().click();await page.waitForTimeout(500);assert.equal((await library(page)).docs.length,0);await page.reload();await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await page.waitForTimeout(900);assert.equal(await hello.count(),0);
+ assert.deepEqual(errors,[]);await context.close();console.log('PASS everything thrown away brings the welcome back; skipping it is an answer');
 }
 async function interrupted(browser,url){
  // Closed halfway: nothing was made, and it is there again the next time. A failed save says so and can be tried again.
@@ -70,6 +76,6 @@ async function structure(browser,url){
 }
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']});
- const plan=[...PEOPLE.map((p,i)=>[Object.keys(DEVICES)[i%3],p]),['phone','professional'],['tablet','founder'],['computer','student'],['phone',null]],parts={start:async()=>{const done=[];for(let i=0;i<plan.length;i+=4)done.push(...await Promise.all(plan.slice(i,i+4).map(a=>start(browser,url,...a))));console.log('PASS first start:',done.join(', '));},never:()=>never(browser,url),interrupted:()=>interrupted(browser,url),calm:()=>calm(browser,url),structure:()=>structure(browser,url)};
+ const plan=[...PEOPLE.map((p,i)=>[Object.keys(DEVICES)[i%3],p]),['phone','professional'],['tablet','founder'],['computer','student'],['phone',null]],parts={start:async()=>{const done=[];for(let i=0;i<plan.length;i+=4)done.push(...await Promise.all(plan.slice(i,i+4).map(a=>start(browser,url,...a))));console.log('PASS first start:',done.join(', '));},never:()=>never(browser,url),again:()=>again(browser,url),interrupted:()=>interrupted(browser,url),calm:()=>calm(browser,url),structure:()=>structure(browser,url)};
  const done=await Promise.allSettled(Object.entries(parts).filter(([n])=>!process.env.PART||process.env.PART.split(',').includes(n)).map(([,run])=>run()));await browser.close();server.close();const failed=done.filter(d=>d.status==='rejected');for(const f of failed)console.error(f.reason);process.exit(failed.length?1:0);
 })();

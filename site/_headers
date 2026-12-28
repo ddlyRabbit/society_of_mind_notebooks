@@ -6,9 +6,9 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
-/style.f53567a552.css
+/style.e726fe735a.css
   Cache-Control: public, max-age=31536000, immutable
-/site.8375061399.js
+/site.bdb5692435.js
   Cache-Control: public, max-age=31536000, immutable
 /img/*
   Cache-Control: public, max-age=86400

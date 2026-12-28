@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="ea0d52b3538e7be0d5e7";
+const SHELL_VERSION="3737498119ea556c03d0";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -61,6 +61,7 @@ const SHELL_FILES=[
  "src/font-menu.js",
  "src/fonts.js",
  "src/gemma-reader.js",
+ "src/glide.js",
  "src/graphite.js",
  "src/handwriting.js",
  "src/ink-pako-LICENSE.txt",
@@ -136,6 +137,7 @@ const SHELL_FILES=[
  "src/stay-awake.js",
  "src/storage-action-ui.js",
  "src/stored-zip.js",
+ "src/stroke-size.js",
  "src/study.js",
  "src/sync-schedule.js",
  "src/sync.js",

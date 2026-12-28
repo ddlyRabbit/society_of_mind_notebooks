@@ -219,7 +219,7 @@ void Drive::finish(){
  if(disconnectPending_){
   account_.clear();rootId_.clear();access_.clear();refresh_.clear();expiry_=0;
   code_.clear();url_.clear();disconnectPending_=false;status_=signOutReason_;
-  workspace_->switchRoot(base_+"/local");
+  workspace_->leaveAccount(base_+"/local");
  }else if(connected()&&!saved_){
   status_+=" · Session only. Sign in again after restart.";
  }

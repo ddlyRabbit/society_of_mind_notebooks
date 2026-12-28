@@ -3,7 +3,7 @@
 The first start asks for a language and the first notebook starts the tour. Both
 have their own test (tour-ui.py), so the others begin after them.
 """
-RETURNING = "if(location.protocol.startsWith('http')){localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');}"
+RETURNING = "if(location.protocol.startsWith('http')){globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');}"
 READY = "document.querySelector('#pageFrame')?.dataset.pageReady==='true'"
 INK = "(()=>{const c=document.querySelector('#baseInkCanvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()"
 

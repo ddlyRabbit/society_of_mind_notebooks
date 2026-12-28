@@ -89,7 +89,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 **A new version of an app that is already out needs nothing here.** The site links to addresses that always give the newest release:
 
-`https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/` and then `Notebooks.apk`, `Notebooks-ubuntu-amd64.deb` or one of the four reMarkable installers.
+`https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/` and then `Notebooks.apk`, `Notebooks-ubuntu-amd64.deb`, `Notebooks-mac-apple-silicon.dmg` or one of the four reMarkable installers.
 
 - **How they are filled:** each app's release starts the workflow "Newest downloads". It takes the newest public release of every app, compares the checksums and copies the files there (`scripts/newest-downloads.py`). It never goes back to an older version. Start it by hand from `main` if a copy is missing.
 - **Version, size and checksum on the page** come from `versions.json` beside the files, through `/api/versions`. Without an answer the page leaves them out. A new version shows within about ten minutes.
@@ -97,7 +97,8 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 | When | Change in `releases.json`, then build both and push |
 |---|---|
-| iPhone and iPad, or Mac, come out | `state` to `out` and the address. Look at `download.mjs`, whose Mac card says "coming soon" |
+| iPhone and iPad come out | `state` to `out` and the address |
+| Apple has approved the account and the Mac app is signed | `mac.signed` to `true`: the steps with Open Anyway leave the download page |
 | What an app can do changes | `facts` |
 
 ## The signed source for Ubuntu

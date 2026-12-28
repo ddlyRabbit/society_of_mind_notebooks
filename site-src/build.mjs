@@ -27,13 +27,14 @@ function release(key){const r=releases[key];
  return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a>${newest(r.url)?`<p class="small" data-newest="${key} ${esc(r.file)}" hidden></p>`:''}`;}
 /** One button that becomes the right download for the computer it is seen on. Without an address it says Soon. */
 const ours=u=>{if(u&&!/^https:\/\/(github\.com\/ddlyRabbit\/|apps\.apple\.com\/|play\.google\.com\/)/.test(u))throw Error('Not one of our download addresses: '+u);return u||'';};
+/** The Mac's button opens its card: there are steps to read before the file is of use. */
 const get=(label,url,cls='btn',data='')=>url?`<a class="${cls}" href="${esc(url)}"${data}>${label}</a>`:`<span class="${cls} soon"${data}>${label}</span>`;
 const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.stringify(Object.fromEntries(list.map(([os,...x])=>[os,x]))))}"`);
 const link=k=>releases[k].state==='out'?ours(releases[k].url):'';
-const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')],['windows','Download for Windows','']]);
+const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')&&'/download#mac'],['windows','Download for Windows','']]);
 const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download .apk':'Google Play',link('android'),'btn line');
 const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!newest(r[k]||''))throw Error('No fixed reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
-const check=key=>{const r=releases[key];if(r.state!=='out'||!newest(r.url))return '';return `<details class="check" data-sum="${key} ${esc(r.file)}" hidden><summary>Check the file</summary><pre tabindex="0"><code>sha256sum ${esc(r.file)}</code></pre></details>`;};
+const check=key=>{const r=releases[key];if(r.state!=='out'||!newest(r.url))return '';return `<details class="check" data-sum="${key} ${esc(r.file)}" hidden><summary>Check the file</summary><pre tabindex="0"><code>${key==='mac'?'shasum -a 256':'sha256sum'} ${esc(r.file)}</code></pre></details>`;};
 /** The signed source. Say only what the signature does: apt checks it, a file opened by hand is not checked. */
 const source=key=>releases[key].source!==true?'':`<pre tabindex="0"><code>sudo wget -qO /etc/apt/sources.list.d/notebooks.sources ${HOST}/apt/notebooks.sources\nsudo apt update && sudo apt install som-notebooks</code></pre><p>Ubuntu checks our signature, and new versions come with your usual updates. If you open the downloaded .deb instead, Ubuntu may warn that it isn't from a trusted source.</p>`;
 // Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
@@ -65,6 +66,7 @@ delete releases.facts;const web=facts.web==='open',android=releases.android.stat
 facts.syncApp=facts.drive.ubuntu||android&&facts.drive.android;facts.sync=facts.syncApp||web;
 facts.driveLater=facts.drive.ubuntu?'':web?'Drive sync works in the web app today and comes to Ubuntu in its next update.':'Google Drive sync comes in the next update.';
 if(!android)facts.androidMeetings=false;
+const mac=facts.mac=releases.mac.state==='out';
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 // What only the owner can fill in. A gap shows as a gap, and never goes live unnoticed.
 const legal=JSON.parse(read('legal.json')),fill=(k,what)=>{if(legal[k])return esc(legal[k]);if(legal.ready)throw Error('legal.json says ready, but this is empty: '+k);return `<mark>[${esc(what)}]</mark>`;};
@@ -73,7 +75,7 @@ const ORG={'@type':'Organization','@id':HOST+'/#org',name:'Society of Mind',url:
 function data(p,url){
  const page={'@type':'WebPage','@id':url,url,name:p.title,description:p.description,isPartOf:{'@id':HOST+'/#site'},inLanguage:'en'},g=[page];
  const app=(os,more={})=>({'@type':'SoftwareApplication','@id':HOST+'/#app',name:'Notebooks',alternateName:'Society of Mind Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:os,url:HOST+'/',image:HOST+'/icon-512.png',screenshot:HOST+'/share.jpg',publisher:{'@id':HOST+'/#org'},offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},...more});
- if(p.id==='home')g.push(ORG,{'@type':'WebSite','@id':HOST+'/#site',url:HOST+'/',name:'Notebooks',alternateName:'Notebooks by Society of Mind',publisher:{'@id':HOST+'/#org'}},app(['Ubuntu',android?'Android':'','reMarkable OS','Web'].filter(Boolean).join(', '),{downloadUrl:HOST+'/download',featureList:['Handwriting and typed notes on one page','PDF annotation','Meeting recording, transcripts and summaries on the device','Handwriting to text','Folders and search','Sync through your own Google Drive']}));
+ if(p.id==='home')g.push(ORG,{'@type':'WebSite','@id':HOST+'/#site',url:HOST+'/',name:'Notebooks',alternateName:'Notebooks by Society of Mind',publisher:{'@id':HOST+'/#org'}},app(['Ubuntu',releases.mac.state==='out'?'macOS':'',android?'Android':'','reMarkable OS','Web'].filter(Boolean).join(', '),{downloadUrl:HOST+'/download',featureList:['Handwriting and typed notes on one page','PDF annotation','Meeting recording, transcripts and summaries on the device','Handwriting to text','Folders and search','Sync through your own Google Drive']}));
  else{g.push({'@type':'BreadcrumbList',itemListElement:[['Notebooks',HOST+'/'],[p.crumb||p.title.split(':')[0],url]].map(([name,item],i)=>({'@type':'ListItem',position:i+1,name,item}))});if(p.app)g.push(ORG,app(p.app));}
  if(p.film){const f=films[p.film.name.replace('film-','')];g.push({'@type':'VideoObject',name:p.film.title,description:p.film.text,thumbnailUrl:[`${HOST}/img/${p.film.name}.webp`],uploadDate:f.date+'T00:00:00Z',duration:`PT${Math.round(f.seconds)}S`,contentUrl:`${HOST}/film/${p.film.name}.mp4`,publisher:{'@id':HOST+'/#org'}});}
  if(p.asked.length)g.push({'@type':'FAQPage',mainEntity:p.asked.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:plain(a)}}))});

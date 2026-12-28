@@ -8,10 +8,10 @@ export const body=({pic,win,film,release,source,check,faq,facts})=>`
 <div><h3>Handwriting to text</h3><p>Rough notes become text you can edit and search, read by Gemma on your own computer.</p></div>
 <div><h3>Meetings</h3><p>Press Record. The transcript and the summary are written on your computer, with no bot and no cloud.</p></div>
 <div><h3>Bring in Obsidian</h3><p>Import a vault with its folders, pictures and tables. Export every notebook and PDF in one zip.</p></div>
-<div><h3>Sync if you want it</h3><p>Through your own Google Drive, with Android, reMarkable and the web.</p></div></div></div></section>
+<div><h3>Sync if you want it</h3><p>Through your own Google Drive, with Android, Mac, reMarkable and the web.</p></div></div></div></section>
 <section class="band tint" id="install"><div class="wrap two"><div class="stack"><h2>Install it on Ubuntu</h2><p class="lede">Add the source once. New versions then come with your usual updates.</p></div><div class="stack">${source('ubuntu')}${check('ubuntu')}</div></div></section>
 <section class="band"><div class="wrap"><div class="head"><h2>Questions about Notebooks on Linux</h2></div>${faq([
-['Which Linux does it need?','Ubuntu 24.04 or later on a 64-bit Intel or AMD computer. It comes as a .deb. On any other system, the web app opens in Chrome, Edge, Firefox and Safari.'],
+['Which Linux does it need?','Ubuntu 24.04 or later on a 64-bit Intel or AMD computer. It comes as a .deb. There is also an app for Mac. On any other system, the web app opens in Chrome, Edge, Firefox and Safari.'],
 ['Does it work without internet?','Yes. Writing, typing, PDFs and search never need it. Transcription, summaries and handwriting to text work offline once their models are downloaded.'],
 ['Do I need a graphics card?','No. A card makes summaries and handwriting to text faster. Transcripts need 5 GB of memory, summaries 12 GB.'],
 ['Is it free?','Yes, every feature, for good, without sync between devices.'],

@@ -9,4 +9,4 @@ export const body=({money,was,facts,releases})=>`
 <div><h3>No storage to buy</h3><p>Sync uses your own Google Drive.</p></div>
 <div><h3>No AI bill</h3><p>The models run on your device.</p></div>
 <div><h3>Always yours</h3><p>Without paying, everything still opens, edits and exports.</p></div></div></div></section>
-<section class="band tint"><div class="wrap close"><h2>${facts.android?'Start on Ubuntu or Android':'Start on Ubuntu'+(facts.web==='open'?' or in your browser':'')}</h2><div class="row"><a class="btn" href="/download">Downloads</a>${facts.web==='open'?'<a class="btn line" href="/app/">Open web app</a>':''}</div></div></section>`;
+<section class="band tint"><div class="wrap close"><h2>${facts.android?'Start on Mac, Ubuntu or Android':'Start on Ubuntu'+(facts.web==='open'?' or in your browser':'')}</h2><div class="row"><a class="btn" href="/download">Downloads</a>${facts.web==='open'?'<a class="btn line" href="/app/">Open web app</a>':''}</div></div></section>`;

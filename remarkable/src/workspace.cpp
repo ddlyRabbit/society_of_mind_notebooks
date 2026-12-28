@@ -34,7 +34,7 @@ Workspace::Workspace(const QString &root,QObject *parent):QObject(parent),root_(
 void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();search_.clear();unlocked_.clear();root_=QDir(path);reload();}
 void Workspace::reload(){
  finishStarters();
- auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkRows_.clear();inkLru_.clear();history_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;
+ auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkRows_.clear();inkLru_.clear();history_.clear();renamed_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;
  root_.mkpath("."); QFile::setPermissions(root_.absolutePath(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
  // Only notebooks that changed since the last look are read; the rest come from the kept list.
  try{auto l=NoteStore::library(root_,reducer_);docs_=l.docs;folderMap_=l.folders;folderEvents_=l.folderEvents;folderCatalogOk_=l.foldersOk;broken_=l.broken;clock_=l.clock;
@@ -42,7 +42,9 @@ void Workspace::reload(){
  }catch(const std::exception &e){folderCatalogOk_=false;fail(QString::fromUtf8(e.what()));}
  for(auto it=priorUnlocked.begin();it!=priorUnlocked.end();++it)if(folderMap_.value(it.key())["lock"].toObject()["hash"].toString()==it.value())unlocked_[it.key()]=it.value();
  if(!folderReadable(selectedFolder_))selectedFolder_.clear();
- if(!readable(docs_.value(active_))){active_.clear();pdf_.reset();}emit changed();
+ if(!readable(docs_.value(active_))){active_.clear();pdf_.reset();}
+ const auto half=halfMade_;halfMade_.clear();for(const auto &id:half)if(folderMap_.value(id)["created"].toBool()&&!folderMap_.value(id)["deleted"].toBool())folderEvent("delete",id,{});
+ emit changed();
 }
 QJsonObject Workspace::reduce(const QJsonArray &events){return reducer_.document(events);}
 bool Workspace::folderReadable(const QString &id)const{
@@ -81,31 +83,45 @@ QVariantList Workspace::pages()const{
 namespace {
 const QString startersFile=QStringLiteral("starters.json");
 bool saveStarters(const QDir &root,const QJsonObject &o){QSaveFile f(root.filePath(startersFile));const auto b=json(o);return f.open(QIODevice::WriteOnly)&&f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)&&f.write(b)==b.size()&&f.commit();}
-void takeBack(const QDir &root,const QJsonObject &kept){
+/** False: other folders were there before, so the ones that were made are deleted like any folder. */
+bool takeBack(const QDir &root,const QJsonObject &kept){
  for(const auto &id:kept["docs"].toObject().keys())NoteStore::discard(root,id);
  const auto folders=kept["folders"].toArray();bool own=true;for(const auto &r:NoteStore::rows(root,NoteStore::Folders).list)if(!folders.contains(r.path.section('/',2,2)))own=false;
- if(own)NoteStore::discard(root,NoteStore::Folders);
+ if(own)NoteStore::discard(root,NoteStore::Folders);return own;
 }
+const QString overFile=QStringLiteral("start-over");
 }
-bool Workspace::isEmpty()const{return docs_.isEmpty()&&folderEvents_.isEmpty()&&broken_.isEmpty()&&folderCatalogOk_;}
+// No notebook here. What is in Trash, and folders with nothing in them, do not count.
+bool Workspace::isEmpty()const{
+ if(!broken_.isEmpty()||!folderCatalogOk_)return false;
+ for(const auto &d:docs_)if(!d["deleted"].toBool()&&!d["trashed"].toBool())return false;
+ return true;
+}
 bool Workspace::isNew()const{
- // Nothing here now or ever, no account, and not started before.
- if(!isEmpty()||root_.dirName()!="local"||QFile::exists(root_.filePath(startersFile)))return false;
- QDir base(root_);base.cdUp();return base.entryList({"account-*","adopt*"},QDir::Dirs|QDir::NoDotAndDotDot).isEmpty()&&!QFile::exists(base.filePath("drive-session.enc"));
+ if(!isEmpty()||root_.dirName()!="local")return false;
+ // Skipped, and Getting started thrown away as well: that is an answer, until the next time someone signs out.
+ QFile f(root_.filePath(startersFile));if(f.open(QIODevice::ReadOnly)&&QJsonDocument::fromJson(f.readAll()).object()["folders"].toArray().isEmpty())return false;
+ QDir base(root_);base.cdUp();if(QFile::exists(base.filePath("drive-session.enc")))return false;
+ return QFile::exists(base.filePath(overFile))||base.entryList({"account-*","adopt*"},QDir::Dirs|QDir::NoDotAndDotDot).isEmpty();
+}
+void Workspace::leaveAccount(const QString &local){
+ const bool nothing=isEmpty();switchRoot(local);QDir base(root_);base.cdUp();const auto over=base.filePath(overFile);
+ if(!nothing||!isEmpty()){QFile::remove(over);return;}
+ QFile f(over);if(f.open(QIODevice::WriteOnly)){f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner);f.close();QFile::remove(root_.filePath(startersFile));}
 }
 QVariantList Workspace::workspaces()const{return reducer_.workspaces().toVariantList();}
 QVariantList Workspace::welcomeArt()const{return reducer_.welcomeArt().toVariantList();}
 void Workspace::finishStarters(){
  // The tablet switched off while they were being made: start again with nothing.
  QFile f(root_.filePath(startersFile));if(!f.open(QIODevice::ReadOnly))return;const auto kept=QJsonDocument::fromJson(f.readAll()).object();f.close();
- if(kept["making"].toBool())try{takeBack(root_,kept);f.remove();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
+ if(kept["making"].toBool())try{if(!takeBack(root_,kept))for(const auto &id:kept["folders"].toArray())halfMade_.append(id.toString());f.remove();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
 }
 bool Workspace::startWith(const QString &persona){
  if(!isEmpty())return false;
  try{
   const auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);
   if(!make(reducer_.newNotebooks({{"persona",persona.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(persona)},{"clock",double(now)}}),true))return false;
-  selectedFolder_.clear();emit changed();return true;
+  {QDir base(root_);base.cdUp();QFile::remove(base.filePath(overFile));}selectedFolder_.clear();emit changed();return true;
  }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
 }
 QString Workspace::folderTemplate(const QString &id)const{
@@ -143,7 +159,7 @@ bool Workspace::make(const QJsonObject &plan,bool starters){
   kept.remove("making");kept["docs"]=sizes;if(starters&&!saveStarters(root_,kept))throw std::runtime_error("Could not save. Device storage may be full.");
  }catch(const std::exception &e){
   const auto why=QString::fromUtf8(e.what());
-  try{if(starters){takeBack(root_,kept);QFile::remove(root_.filePath(startersFile));}
+  try{if(starters){if(!takeBack(root_,kept)){for(const auto &id:folderIds)halfMade_.append(id.toString());reload();}QFile::remove(root_.filePath(startersFile));}
    else{for(const auto &b:books)NoteStore::discard(root_,b.id);QHash<QString,bool> there;for(const auto &r:NoteStore::rows(root_,NoteStore::Folders).list)there[r.path.section('/',2,2)]=true;for(const auto &id:folderIds)if(there.contains(id.toString())){reload();folderEvent("delete",id.toString(),{});}}
   }catch(...){}
   fail(why);return false;
@@ -245,11 +261,19 @@ void Workspace::addMeeting(const QString &page){
  QString section=Wire::uuid(),pg=Wire::uuid();QJsonObject op{{"v",1},{"op","create"},{"id",section},{"title","Meeting"},{"type","meeting"},{"pageId",pg},{"afterId",previous.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(previous)}};
  event(active_,"page-add",{{"page",QJsonObject{{"id",pg},{"template",pages[indexOf(pages,after)].toObject()["template"]}}},{"afterId",after},{"sectionV1",op}});
 }
-void Workspace::addTyped(const QString &page,const QString &text){
- if(!editable()||text.trimmed().isEmpty()||indexOf(docs_.value(active_)["pages"].toArray(),page)<0)return;
- double y=.09;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page&&!o["paperBackground"].toBool())y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
- if(y+.25>.98){fail("This page has no room for another text box. Continue on a new page.");return;}
- event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","text"},{"x",.09},{"y",y},{"w",.82},{"h",.25},{"text",text.left(16000)},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}}}});
+QString Workspace::pageWithRoom(QString page,double top,double height,double &y){
+ for(;;){
+  const auto doc=docs_.value(active_);const auto pages=doc["pages"].toArray();const int at=indexOf(pages,page);if(at<0)return {};
+  y=top;for(const auto &v:doc["objects"].toArray()){const auto o=v.toObject();if(o["pageId"]==page&&!o["paperBackground"].toBool())y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
+  if(y+height<=.98)return page;
+  if(at+1==pages.size()){grow(page);if(docs_.value(active_)["pages"].toArray().size()==pages.size()){fail(isPdf()?"The last page of this PDF is full.":"No page could be added.");return {};}}
+  page=docs_.value(active_)["pages"].toArray()[at+1].toObject()["id"].toString();
+ }
+}
+QString Workspace::addTyped(const QString &from,const QString &text){
+ if(!editable()||text.trimmed().isEmpty()||indexOf(docs_.value(active_)["pages"].toArray(),from)<0)return {};
+ double y=0;const auto page=pageWithRoom(from,.09,.25,y);if(page.isEmpty())return {};
+ return event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","text"},{"x",.09},{"y",y},{"w",.82},{"h",.25},{"text",text.left(16000)},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}}}})?page:QString();
 }
 void Workspace::editTyped(const QString &id,const QString &text){if(!editable())return;for(auto v:docs_[active_]["objects"].toArray()){auto o=v.toObject();if(o["id"]==id&&o["kind"]=="text"){event(active_,"object-patch",{{"id",id},{"patch",QJsonObject{{"text",text.left(16000)}}}});return;}}}
 void Workspace::trashDocument(const QString &id){if(readable(docs_.value(id))&&!docs_.value(id).contains("course")&&event(id,"patch",{{"trash",QJsonObject{{"action","trash"},{"scope","document"}}}})){if(active_==id){active_.clear();pdf_.reset();}emit changed();}}
@@ -260,17 +284,21 @@ bool Workspace::write(const QString &path,const QByteArray &bytes){
  try{if(auto book=NoteStore::notebookOf(path);!book.isEmpty()){for(const auto &row:NoteStore::append(root_,book,{{path,bytes}}))if(path.startsWith("i/")&&inkRows_.contains(book))inkRows_[book].append(row);return true;}
   auto filename=Wire::physical(path,Wire::hash(bytes));QSaveFile f(root_.filePath(filename));if(!f.open(QIODevice::WriteOnly)||!f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)||f.write(bytes)!=bytes.size()||!f.commit()){fail("Could not save. Device storage may be full.");return false;}return true;}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
 }
-bool Workspace::event(const QString &doc,const QString &kind,const QJsonObject &payload){
- const auto id=Wire::uuid();auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);
- QJsonObject e{{"id",id},{"docId",doc},{"kind",kind},{"clock",double(now)},{"payload",payload}};
- try{if(!events_.contains(doc))events_[doc]=NoteStore::events(root_,doc);auto next=events_.value(doc);next.append(e);auto reduced=reduce(next);if(reduced.isEmpty())return false;
- if(!write("m/"+doc+"/"+id+".json",json(e)))return false;
- clock_=now;events_[doc]=next;docs_[doc]=reduced;emit changed();return true;
+bool Workspace::event(const QString &doc,const QString &kind,const QJsonObject &payload){return events(doc,{{kind,payload}});}
+/** Changes that belong together: all of them are checked before the first is saved, and they are saved in one go. */
+bool Workspace::events(const QString &doc,const QList<QPair<QString,QJsonObject>> &list){
+ if(list.isEmpty())return true;auto now=qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1);
+ try{
+  if(!events_.contains(doc))events_[doc]=NoteStore::events(root_,doc);auto next=events_.value(doc);QList<NoteStore::Record> records;
+  for(const auto &c:list){const auto id=Wire::uuid();const QJsonObject e{{"id",id},{"docId",doc},{"kind",c.first},{"clock",double(now++)},{"payload",c.second}};next.append(e);records.append({"m/"+doc+"/"+id+".json",json(e)});}
+  auto reduced=reduce(next);if(reduced.isEmpty())return false;
+  try{NoteStore::append(root_,doc,records);}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+  clock_=now-1;events_[doc]=next;docs_[doc]=reduced;emit changed();return true;
  }catch(...){fail("The notebook change could not be validated.");return false;}
 }
 void Workspace::create(const QString &title,const QString &paper){
  const auto id=Wire::uuid();auto old=active_;active_=id;
- QJsonObject payload{{"type","notebook"},{"title",title.trimmed().left(180).isEmpty()?"Untitled":title.trimmed().left(180)},{"pages",QJsonArray{QJsonObject{{"id",Wire::uuid()},{"template",paperStyle(paper)}}}}};
+ QJsonObject payload{{"type","notebook"},{"title",title.trimmed().left(180).isEmpty()?"Untitled":title.trimmed().left(180)},{"pages",QJsonArray{QJsonObject{{"id",Wire::uuid()},{"template",paperStyle(paper)}},QJsonObject{{"id",Wire::uuid()},{"template",paperStyle(paper)}}}}}; // two pages, as in the other apps
  if(!selectedFolder_.isEmpty()&&folderReadable(selectedFolder_))payload["folderV1"]=QJsonObject{{"v",1},{"id",selectedFolder_}};
  event(id,"create",payload);
  if(!docs_.contains(id)){active_=old;emit changed();}
@@ -328,7 +356,10 @@ void Workspace::exportPdf(const QUrl &dest){
       QImage overlay(dim,QImage::Format_ARGB32);if(overlay.isNull())throw std::runtime_error("Cannot allocate PDF overlay");overlay.fill(Qt::transparent);QPainter painter(&overlay);PagePaint::objects(painter,dim,objects);painter.end();return overlay;});
 
   }else{
-   const auto pages=d["pages"].toArray();if(pages.isEmpty())throw std::runtime_error("Notebook has no visible pages");
+   auto pages=d["pages"].toArray();if(pages.isEmpty())throw std::runtime_error("Notebook has no visible pages");
+   // Pages at the end with nothing on them are left out, as in the other apps.
+   const auto blank=[&](const QString &id){for(const auto &o:d["objects"].toArray())if(o.toObject()["pageId"].toString()==id&&!o.toObject()["paperBackground"].toBool())return false;return meetingBlocks(id).isEmpty()&&Wire::materialize(pageOps(id)).isEmpty();};
+   while(pages.size()>1&&blank(pages.last().toObject()["id"].toString()))pages.removeLast();
    QSaveFile file(output);if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner))throw std::runtime_error("Cannot create notebook export");
    {
     QPdfWriter writer(&file);writer.setTitle(d["title"].toString());writer.setResolution(72);
@@ -353,22 +384,25 @@ void Workspace::exportPdf(const QUrl &dest){
   fail("Export saved as a separate PDF.");
  }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
 }
-void Workspace::insertImage(const QString &page,const QUrl &source){
- if(!editable()||!source.isLocalFile()||indexOf(docs_.value(active_)["pages"].toArray(),page)<0)return;
+QString Workspace::insertImage(const QString &from,const QUrl &source){
+ if(!editable()||!source.isLocalFile()||indexOf(docs_.value(active_)["pages"].toArray(),from)<0)return {};
  try{QFile f(source.toLocalFile());if(!f.open(QIODevice::ReadOnly)||f.size()<1||f.size()>8*1024*1024)throw std::runtime_error("Choose a PNG or JPEG under 8 MB");
  auto b=f.readAll();QBuffer buf(&b);buf.open(QIODevice::ReadOnly);QImageReader r(&buf);r.setDecideFormatFromContent(true);auto format=r.format();auto sz=r.size();
  if((format!="png"&&format!="jpeg")||!sz.isValid()||qint64(sz.width())*sz.height()>24000000)throw std::runtime_error("Image must be a valid PNG or JPEG");
- auto digest=Wire::hash(b);if(!write("a/"+active_+"/"+digest,b))return;
- double w=.7,h=qMin(.7,w*sz.height()/sz.width()),y=.1;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page&&!o["paperBackground"].toBool())y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
- if(y+h>.98){fail("This page has no room for another image. Continue on a new page.");return;}
- event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","image"},{"x",.1},{"y",y},{"w",w},{"h",h},{"assetHash",digest},{"mime",format=="png"?"image/png":"image/jpeg"},{"assetSize",double(b.size())},{"pixelWidth",sz.width()},{"pixelHeight",sz.height()},{"name",QFileInfo(source.toLocalFile()).fileName().left(180)}}}});
- }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
+ auto digest=Wire::hash(b);if(!write("a/"+active_+"/"+digest,b))return {};
+ const double w=.7,h=qMin(.7,w*sz.height()/sz.width());double y=0;const auto page=pageWithRoom(from,.1,h,y);if(page.isEmpty())return {};
+ return event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","image"},{"x",.1},{"y",y},{"w",w},{"h",h},{"assetHash",digest},{"mime",format=="png"?"image/png":"image/jpeg"},{"assetSize",double(b.size())},{"pixelWidth",sz.width()},{"pixelHeight",sz.height()},{"name",QFileInfo(source.toLocalFile()).fileName().left(180)}}}})?page:QString();
+ }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return {};}
 }
 void Workspace::rename(const QString &title){if(editable()&&!isCourse()&&!title.trimmed().isEmpty())event(active_,"patch",{{"title",title.trimmed().left(180)}});}
 void Workspace::grow(const QString &lastId){
- auto d=docs_.value(active_);auto p=d["pages"].toArray();if(!editable()||isPdf()||p.isEmpty()||p.last().toObject()["id"].toString()!=lastId||p.size()>=3000)return;
- auto old=p.last().toObject();QJsonObject pg{{"id",Wire::uuid()},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return;pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
- event(active_,"page-add",{{"page",pg},{"afterId",lastId}});
+ const auto p=docs_.value(active_)["pages"].toArray();if(!p.isEmpty()&&p.last().toObject()["id"].toString()==lastId)addPage(lastId);
+}
+/** A blank page after that one, with its paper. Empty when there can be none. */
+QString Workspace::addPage(const QString &after){
+ const auto p=docs_.value(active_)["pages"].toArray();const int at=indexOf(p,after);if(!editable()||isPdf()||at<0||p.size()>=3000)return {};
+ auto old=p[at].toObject();const auto id=Wire::uuid();QJsonObject pg{{"id",id},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return {};pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
+ return event(active_,"page-add",{{"page",pg},{"afterId",after}})?id:QString();
 }
 void Workspace::changePaper(const QString &page,const QString &style){
  const auto pages=docs_.value(active_)["pages"].toArray();
@@ -464,7 +498,116 @@ bool Workspace::erase(const QString &page,const QStringList &ids){if(!editable()
  QJsonObject op{{"id",Wire::uuid()},{"doc",inkAuthority()},{"page",page},{"time",double(QDateTime::currentMSecsSinceEpoch())},{"kind","erase"},{"targets",targets}};if(!commitInk(page,QJsonArray{op}))return false;auto &h=history_[inkKey(page)];h.append(QJsonArray{QJsonObject{{"kind","restore"},{"strokes",restore}}});if(h.size()>50)h.removeFirst();return true;
 }
 bool Workspace::undo(const QString &page){if(!editable())return false;auto &h=history_[inkKey(page)];if(h.isEmpty())return false;auto last=h.last()[0].toObject();QJsonArray ops;auto now=double(QDateTime::currentMSecsSinceEpoch());
- if(last["kind"]=="add")ops.append(QJsonObject{{"id",Wire::uuid()},{"doc",inkAuthority()},{"page",page},{"time",now},{"kind","erase"},{"targets",QJsonArray{last["id"]}}});
- else for(auto v:last["strokes"].toArray()){auto s=v.toObject();auto id=Wire::uuid();s["id"]=id;ops.append(QJsonObject{{"id",id},{"doc",inkAuthority()},{"page",page},{"time",now},{"kind","add"},{"stroke",s}});}
+ if(last["kind"]=="space"){if(!takeBackSpace(last))return false;for(auto &list:history_)for(int i=list.size()-1;i>=0;i--)if(list[i][0].toObject()["id"]==last["id"])list.removeAt(i);return true;}
+ if(last["kind"]=="add")ops.append(QJsonObject{{"id",Wire::uuid()},{"doc",inkAuthority()},{"page",page},{"time",now},{"kind","erase"},{"targets",QJsonArray{nowKnownAs(last["id"].toString())}}});
+ else for(auto v:last["strokes"].toArray()){auto s=v.toObject();auto id=Wire::uuid();renamed_[s["id"].toString()]=id;s["id"]=id;ops.append(QJsonObject{{"id",id},{"doc",inkAuthority()},{"page",page},{"time",now},{"kind","add"},{"stroke",s}});}
  if(!commitInk(page,ops))return false;h.removeLast();return true;
+}
+// ---- Extra space. Which things move, and where to, is decided by the code the other apps use.
+namespace {
+QSizeF paperSize(const QJsonObject &page){const auto paper=page["paper"].toObject();return {paper["width"].toDouble(595.28),paper["height"].toDouble(841.89)};}
+QJsonObject placeOf(const QJsonObject &section){return section["records"].toObject()["blockLayout"].toObject()["position"].toObject();}
+}
+QJsonObject Workspace::spaceRequest(const QString &page,double y,QStringList &ids,QList<Thing> &things){
+ const auto d=docs_.value(active_);const auto pages=d["pages"].toArray();const int first=indexOf(pages,page);if(!editable()||isPdf()||first<0)return {};
+ QSet<QString> held;for(const auto &v:d["sections"].toArray()){const auto section=v.toObject();if(section["type"].toString("handwritten")!="handwritten")for(const auto &id:section["pageIds"].toArray())held.insert(id.toString());}
+ QJsonArray out;bool found=false;
+ for(int i=first;i<pages.size();i++){
+  const auto pg=pages[i].toObject();const auto id=pg["id"].toString();const auto size=paperSize(pg);QJsonArray list;bool below=false;
+  const auto put=[&](double top,double bottom,double at,const Thing &t,bool fixed=false){QJsonObject o{{"top",top},{"bottom",qMin(1.,bottom)},{"at",at},{"n",things.size()}};if(fixed)o["fixed"]=true;list.append(o);things.append(t);below=below||at>=y;};
+  for(const auto &v:d["objects"].toArray()){const auto o=v.toObject();if(o["pageId"].toString()!=id||o["paperBackground"].toBool())continue;
+   const double top=o["y"].toDouble();put(top,top+o["h"].toDouble()+(o["caption"].toString().isEmpty()?0:.03),top+.005,{"object",o},o.contains("cleanup"));}
+  // A stroke goes with the side its middle is on.
+  for(const auto &v:Wire::materialize(pageOps(id))){const auto stroke=v.toObject();double low=1,high=0;for(const auto &p:stroke["points"].toArray()){const double at=p.toObject()["y"].toDouble();low=qMin(low,at);high=qMax(high,at);}put(low,high+stroke["width"].toDouble()/2,(low+high)/2,{"stroke",stroke});}
+  for(const auto &v:d["sections"].toArray()){const auto section=v.toObject();const auto own=section["pageIds"].toArray();if(section["type"].toString("handwritten")=="handwritten"||own.isEmpty())continue;
+   const auto at=placeOf(section);const auto there=at["pageId"].toString();const bool placed=indexOf(pages,there)>=0;if(there=="@end"||(placed?there:own.first().toString())!=id)continue;
+   const double h=placed&&at["y"].toDouble()>0&&at["y"].toDouble()<1?at["y"].toDouble():0;put(h,h,h,{"section",QJsonObject{{"id",section["id"]},{"y",h},{"before",at}}});}
+  ids.append(id);out.append(QJsonObject{{"things",list},{"size",QJsonArray{size.width(),size.height()}},{"held",held.contains(id)}});
+  if(found)break;found=ids.size()>1?!list.isEmpty():below;
+ }
+ return {{"pages",out},{"page",pages[first]},{"y",y},{"last",ids.last()==pages.last().toObject()["id"].toString()}};
+}
+QVariantMap Workspace::spaceAt(const QString &page,double y){
+ try{QStringList ids;QList<Thing> things;auto ask=spaceRequest(page,y,ids,things);if(ask.isEmpty())return {};ask["rows"]=0;return reducer_.space(ask).toVariantMap();}
+ catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return {};}
+}
+bool Workspace::space(const QString &page,double y,int rows){
+ if(!rows)return false;
+ // What was done so far, for Undo, and to take it back when a step fails.
+ QJsonObject done{{"kind","space"},{"id",Wire::uuid()}};QSet<QString> touched{page};
+ try{
+  QStringList ids;QList<Thing> things;auto ask=spaceRequest(page,y,ids,things);if(ask.isEmpty())return false;ask["rows"]=rows;const auto plan=reducer_.space(ask);
+  if(plan["fixed"].toBool()){fail("Text made from handwriting by an earlier version can’t be moved.");return false;}
+  if(!plan["add"].isNull()){const auto added=addPage(ids.value(plan["add"].toInt()));if(added.isEmpty()){fail("No page could be added.");return false;}done["added"]=added;touched.insert(added);}
+  const auto name=[&](const QJsonValue &v){return v.isString()?done["added"].toString():ids.value(v.toInt());};
+  QList<QPair<QString,QJsonObject>> list;QJsonArray objects,sections,ink;
+  for(const auto &v:plan["jobs"].toArray()){
+   const auto job=v.toObject();const auto from=name(job["from"]),to=name(job["to"]);const double by=job["by"].toDouble();touched.insert(from);touched.insert(to);
+   for(const auto &n:job["things"].toArray()){
+    const auto &t=things[n.toInt()];auto o=t.value;
+    if(t.kind=="object"){
+     const double h=qBound(0.,o["y"].toDouble()+by,qMax(0.,1-o["h"].toDouble()));QJsonObject before{{"id",o["id"]},{"pageId",from},{"y",o["y"]}};
+     if(from==to)list.append({"object-patch",{{"id",o["id"]},{"patch",QJsonObject{{"x",o["x"]},{"y",h},{"w",o["w"]},{"h",o["h"]}}}}});
+     else{list.append({"object-remove",{{"id",o["id"]}}});o["id"]=Wire::uuid();o["pageId"]=to;o["y"]=h;list.append({"object-add",{{"object",o}}});}
+     before["now"]=o["id"];objects.append(before);
+    }else if(t.kind=="section"){
+     list.append({"patch",{{"sectionV1",QJsonObject{{"v",1},{"op","record"},{"id",o["id"]},{"collection","blockLayout"},{"recordId","position"},{"value",QJsonObject{{"pageId",to},{"y",std::round(qBound(0.,o["y"].toDouble()+by,.999)*1e4)/1e4}}}}}}});sections.append(o);
+    }
+   }
+  }
+  if(!plan["remove"].isNull()){const auto gone=ids.value(plan["remove"].toInt());list.append({"patch",{{"trash",QJsonObject{{"scope","page"},{"id",gone},{"action","trash"}}}}});done["removed"]=gone;}
+  // Writing first: a page is put away only when nothing stands on it any more.
+  for(const auto &v:plan["jobs"].toArray()){
+   const auto job=v.toObject();const auto from=name(job["from"]),to=name(job["to"]);const double by=job["by"].toDouble();QJsonArray targets,adds,was,now;double time=double(qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1));
+   for(const auto &n:job["things"].toArray()){
+    const auto &t=things[n.toInt()];if(t.kind!="stroke")continue;auto stroke=t.value;targets.append(stroke["id"]);was.append(stroke);
+    const auto id=Wire::uuid();QJsonArray points;for(const auto &p:stroke["points"].toArray()){auto o=p.toObject();o["y"]=qBound(0.,std::round((o["y"].toDouble()+by)*65536)/65536,1.);points.append(o);}
+    renamed_[stroke["id"].toString()]=id;stroke["id"]=id;stroke["points"]=points;now.append(id);adds.append(QJsonObject{{"id",id},{"doc",inkAuthority()},{"page",to},{"time",time++},{"kind","add"},{"stroke",stroke}});
+   }
+   if(targets.isEmpty())continue;const QJsonObject erase{{"id",Wire::uuid()},{"doc",inkAuthority()},{"page",from},{"time",time},{"kind","erase"},{"targets",targets}};
+   ink.append(QJsonObject{{"from",from},{"to",to},{"was",was},{"now",now}});done["ink"]=ink;
+   if(from==to)adds.prepend(erase);if(!commitInk(to,adds)||from!=to&&!commitInk(from,QJsonArray{erase})){const auto why=error_;takeBackSpace(done);fail(why);return false;}
+  }
+  done["objects"]=objects;done["sections"]=sections;
+  if(!events(active_,list)){const auto why=error_;done.remove("objects");done.remove("sections");done.remove("removed");takeBackSpace(done);fail(why);return false;}
+ }catch(const std::exception &e){const auto why=QString::fromUtf8(e.what());takeBackSpace(done);fail(why);return false;}
+ for(const auto &id:touched){auto &h=history_[inkKey(id)];h.append(QJsonArray{done});if(h.size()>50)h.removeFirst();}
+ return true;
+}
+/** Everything back where it was. What was changed, erased or deleted since stays as it is now. */
+bool Workspace::takeBackSpace(const QJsonObject &done){
+ try{
+  const auto d=docs_.value(active_);QList<QPair<QString,QJsonObject>> list;
+  if(const auto gone=done["removed"].toString();!gone.isEmpty()){const auto tokens=d["trashTokens"].toObject()["page:"+gone].toArray();if(!tokens.isEmpty())list.append({"patch",{{"trash",QJsonObject{{"scope","page"},{"id",gone},{"action","restore"},{"tokens",tokens}}}}});}
+  for(const auto &v:done["objects"].toArray()){
+   const auto was=v.toObject();const int at=indexOf(d["objects"].toArray(),was["now"].toString());if(at<0)continue;auto o=d["objects"].toArray()[at].toObject();
+   if(o["pageId"]==was["pageId"])list.append({"object-patch",{{"id",o["id"]},{"patch",QJsonObject{{"x",o["x"]},{"y",was["y"]},{"w",o["w"]},{"h",o["h"]}}}}});
+   else{list.append({"object-remove",{{"id",o["id"]}}});o["id"]=Wire::uuid();o["pageId"]=was["pageId"];o["y"]=was["y"];list.append({"object-add",{{"object",o}}});}
+  }
+  for(const auto &v:done["sections"].toArray()){const auto was=v.toObject();const auto before=was["before"].toObject();QJsonObject op{{"v",1},{"op",before.isEmpty()?"delete-record":"record"},{"id",was["id"]},{"collection","blockLayout"},{"recordId","position"}};if(!before.isEmpty())op["value"]=before;list.append({"patch",{{"sectionV1",op}}});}
+  if(!events(active_,list))return false;
+  for(const auto &v:done["ink"].toArray()){
+   const auto job=v.toObject();const auto from=job["from"].toString(),to=job["to"].toString();const auto was=job["was"].toArray(),now=job["now"].toArray();QSet<QString> live;for(const auto &x:Wire::materialize(pageOps(to)))live.insert(x.toObject()["id"].toString());
+   QJsonArray targets,adds;double time=double(qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1));
+   for(int i=0;i<was.size();i++){const auto here=nowKnownAs(now[i].toString());if(!live.contains(here))continue;targets.append(here);auto stroke=was[i].toObject();const auto id=Wire::uuid();renamed_[here]=id;stroke["id"]=id;adds.append(QJsonObject{{"id",id},{"doc",inkAuthority()},{"page",from},{"time",time++},{"kind","add"},{"stroke",stroke}});}
+   if(targets.isEmpty())continue;const QJsonObject erase{{"id",Wire::uuid()},{"doc",inkAuthority()},{"page",to},{"time",time},{"kind","erase"},{"targets",targets}};
+   if(from==to)adds.prepend(erase);if(!commitInk(from,adds)||from!=to&&!commitInk(to,QJsonArray{erase}))return false;
+  }
+  // The page that was added goes again, unless something was put on it since.
+  if(const auto added=done["added"].toString();!added.isEmpty()){
+   const auto after=docs_.value(active_);bool used=indexOf(after["pages"].toArray(),added)<0||after["pages"].toArray().size()<2||!Wire::materialize(pageOps(added)).isEmpty();for(const auto &o:after["objects"].toArray())used=used||o.toObject()["pageId"].toString()==added;
+   if(!used)return event(active_,"patch",{{"trash",QJsonObject{{"scope","page"},{"id",added},{"action","trash"}}}});
+  }
+  return true;
+ }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+}
+// ---- Line width, kept beside the notebooks of every account.
+int Workspace::lineWidth(const QString &tool)const{
+ QDir base(root_);base.cdUp();QFile f(base.filePath("line-width.json"));if(!f.open(QIODevice::ReadOnly)||f.size()>1000)return 3;
+ const auto v=QJsonDocument::fromJson(f.readAll()).object()[tool];return v.isDouble()?qBound(0,v.toInt(3),7):3;
+}
+void Workspace::setLineWidth(const QString &tool,int step){
+ if(!QStringList{"pen","pencil","highlighter"}.contains(tool))return;
+ QJsonObject all;for(const auto &t:{"pen","pencil","highlighter"})all[t]=lineWidth(t);all[tool]=qBound(0,step,7);
+ QDir base(root_);base.cdUp();QSaveFile f(base.filePath("line-width.json"));if(f.open(QIODevice::WriteOnly)){f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner);f.write(json(all));f.commit();}
 }

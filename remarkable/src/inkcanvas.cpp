@@ -119,7 +119,7 @@ void InkCanvas::paint(QPainter *p){
 }
 void InkCanvas::start(QPointF p,double pressure,bool stylus,double tilt){
  if(!editable_||width()<=0||height()<=0)return;
- active_=true;tablet_=stylus;pending_.clear();erased_.clear();clearPreview();activeTool_=tool_;activeColor_=color_;activeWidth_=activeTool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_);sample(p,pressure,stylus,tilt);
+ active_=true;tablet_=stylus;pending_.clear();erased_.clear();clearPreview();activeTool_=tool_;activeColor_=color_;activeWidth_=activeTool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_);if(activeTool_!="erase")activeWidth_*=qBound(.2,widthFactor_,5.);sample(p,pressure,stylus,tilt);
 }
 void InkCanvas::sample(QPointF p,double pressure,bool stylus,double tilt){
  if(!active_||width()<=0||height()<=0)return;double x=qBound(0.,p.x()/width(),1.),y=qBound(0.,p.y()/height(),1.);

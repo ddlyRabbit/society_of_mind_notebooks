@@ -2,7 +2,7 @@
 const {spawn}=require('node:child_process');
 const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
-const {Workspace}=require('./workspace.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
+const {Workspace}=require('./workspace.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates,MacUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:false,allowServiceWorkers:false,stream:true}}]);
 const root=path.resolve(__dirname,'../../web');
@@ -39,7 +39,7 @@ async function start(){
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
  models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{memory:Number(process.env.SOM_TEST_MEMORY),processorToo:process.env.SOM_TEST_GEMMA_PROCESSOR==='1'}:{}),...(profileArg&&process.env.SOM_TEST_NEURAL==='1'?{neural:true,neuralAnyway:true,quiet:3000}:{}),emit:e=>{mac?.progress(e);if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
  if(mac)mac.models=models;void models.retire();
- updates=new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
+ updates=mac?new MacUpdates({shell,version:app.getVersion()}):new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
  // The client file can ship inside the app, or be added once by the user.
  const secrets=new SecretStore({dir:path.join(dir,'secrets'),safeStorage});drive=new GoogleDrive({secrets,openExternal,clientFiles:[path.join(dir,'google-client.json'),...(app.isPackaged?[path.join(process.resourcesPath,'google-client.json')]:[path.resolve(__dirname,'../google-client.json')])]});driveReady=await drive.configured();
@@ -54,7 +54,7 @@ async function start(){
  ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','googlePhoto','addGoogleClient','readClipboard'],()=>workspace);
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
- ipc('update',['check','download','install'],()=>updates);
+ ipc('update',mac?['check','open']:['check','download','install'],()=>updates);
  win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...mac?.options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
  mac?.attach(win);
  win.webContents.on('will-navigate',(e,url)=>{if(!trusted(url)){e.preventDefault();if(/^https?:/.test(url))void openExternal(url).catch(()=>{});}});

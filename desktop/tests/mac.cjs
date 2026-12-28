@@ -8,19 +8,31 @@ const screen=n=>sh('/usr/sbin/screencapture','-x',path.join(shots,n+'.png'));
 async function until(what,fn,ms=15000){const end=Date.now()+ms;for(;;){const v=await fn();if(v)return v;if(Date.now()>end)throw Error('Never happened: '+what);await wait(200);}}
 const open=async()=>{const app=await electron.launch({chromiumSandbox:true,timeout:100000,args:['--som-private-test-profile='+profile],executablePath:exe}),page=await app.firstWindow();page.setDefaultTimeout(20000);page.on('pageerror',e=>{throw e;});await page.waitForSelector('#newNotebook',{state:'attached'});return {app,page};};
 const win=(app,what)=>app.evaluate(({BrowserWindow},what)=>{const w=BrowserWindow.getAllWindows()[0];return what==='bounds'?w.getBounds():what==='full'?w.isFullScreen():w.isVisible();},what);
-const menu=(app,...names)=>app.evaluate(({Menu},names)=>{let items=Menu.getApplicationMenu().items,it;for(const n of names){it=items.find(i=>i.label===n);if(!it)throw Error('No menu item '+n);items=it.submenu?.items||[];}if(!it.enabled)return 'off';it.click();return 'on';},names);
+const menu=(app,label)=>app.evaluate(({Menu},label)=>{const it=Menu.getApplicationMenu().items[0].submenu.items.find(i=>i.label===label);if(!it)throw Error('No menu item '+label);if(!it.enabled)return 'off';it.click();return 'on';},label);
+// Real keys, where this Mac lets a test press them.
+const key=(k,mods='command')=>sh('/usr/bin/osascript','-e','tell application "System Events" to '+(/^\d{2,}$/.test(k)?'key code '+k:'keystroke "'+k+'"')+' using {'+mods.split('+').map(m=>m+' down').join(', ')+'}');
 const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});
 (async()=>{
  fs.mkdirSync(shots,{recursive:true});fs.mkdirSync(profile,{recursive:true});let {app,page}=await open();
  J.log('  notes are kept in',await app.evaluate(({app})=>app.getPath('appData')+'/'+app.getName()),'version',await app.evaluate(({app})=>app.getVersion()));
  await J.firstStart(page);await wait(1200);screen('mac-library');
  const look=await page.evaluate(()=>({mac:document.documentElement.classList.contains('mac'),bold:document.querySelector('#textBold').title,room:getComputedStyle(document.querySelector('#library')).paddingTop}));assert.deepEqual(look,{mac:true,bold:'Bold (⌘B)',room:'42px'});J.log('PASS one surface with the window’s buttons in it');
- const before=(await titles(page)).length;assert.equal(await menu(app,'File','New Notebook'),'on');await until('a new notebook',async()=>(await titles(page)).length===before+1);await J.ready(page);
- assert.equal(await menu(app,'Tools','Marker'),'on');await until('the marker',()=>page.locator('#highlighter[aria-pressed=true]').count());
- assert.equal(await menu(app,'View','Hide Library'),'on');await until('no library',async()=>!await page.locator('#library.open').count());await wait(2500);screen('mac-library-hidden');await until('its other name',()=>app.evaluate(({Menu})=>Menu.getApplicationMenu().items.find(i=>i.label==='View').submenu.items.some(i=>i.label==='Show Library')));await menu(app,'View','Show Library');
- assert.equal(await menu(app,'Notebooks','Settings…'),'on');await page.locator('#accountView').waitFor();await wait(400);screen('mac-settings');await page.locator('#accountClose').click();J.log('PASS the menu bar works the app');
- // Really pressed, where this Mac lets a test press keys.
- const keys=sh('/usr/bin/osascript','-e','tell application "System Events" to keystroke "n" using command down');if(keys!==null){const made=await until('⌘N',async()=>(await titles(page)).length===before+2,8000).catch(()=>false);J.log(made?'PASS ⌘N from the keyboard':'  ⌘N did not reach the app on this test Mac');}
+ const before=(await titles(page)).length;assert.equal(await menu(app,'New Notebook'),'on');await until('a new notebook',async()=>(await titles(page)).length===before+1);await J.ready(page);
+ await page.locator('#libraryToggle').click();await until('no library',async()=>!await page.locator('#library.open').count());await wait(2500);screen('mac-library-hidden');await page.locator('#libraryToggle').click();
+ assert.equal(await menu(app,'Settings…'),'on');await page.locator('#accountView').waitFor();await wait(400);screen('mac-settings');await page.locator('#accountClose').click();
+ // One menu is seen, and every shortcut of the ones that are not works from the keyboard.
+ const shown=sh('/usr/bin/osascript','-e','tell application "System Events" to tell (first process whose frontmost is true) to get name of every menu bar item of menu bar 1');J.log('  in the menu bar:',shown);if(shown!==null)assert.equal(shown,'Apple, Notebooks');
+ if(key('n')!==null){
+  await until('⌘N',async()=>(await titles(page)).length===before+2);await J.ready(page);
+  key('3');await until('⌘3, the marker',()=>page.locator('#highlighter[aria-pressed=true]').count());key('1');await until('⌘1, the pen',()=>page.locator('#pen[aria-pressed=true]').count());
+  key('s','control+command');await until('⌃⌘S, no library',async()=>!await page.locator('#library.open').count());key('s','control+command');await until('⌃⌘S, the library',()=>page.locator('#library.open').count());
+  key('f','command+shift');await until('⇧⌘F',()=>page.evaluate(()=>document.activeElement?.id==='search'));const typed=()=>page.locator('#search').inputValue();
+  await page.locator('#search').fill('harbor');key('a');await wait(300);key('c');await wait(300);key('x');await until('⌘X',async()=>await typed()==='');key('v');await until('⌘V',async()=>await typed()==='harbor');key('v');await until('⌘C and ⌘V',async()=>await typed()==='harborharbor');key('z');await until('⌘Z',async()=>await typed()!=='harborharbor');await page.locator('#search').fill('');
+  key('w');await until('⌘W puts the window away',async()=>!await win(app));await app.evaluate(({app})=>{app.emit('activate');});await until('the window again',()=>win(app));await wait(800);
+  key('f','control+command');await until('⌃⌘F, full screen',()=>win(app,'full'));await wait(1500);key('f','control+command');await until('⌃⌘F, a window',async()=>!await win(app,'full'));await wait(1500);
+  key('f');await until('⌘F',()=>page.locator('dialog[open]').count());await page.keyboard.press('Escape');await until('⌘F closed',async()=>!await page.locator('dialog[open]').count());
+  J.log('PASS one menu, and ⌘N ⌘1 ⌘3 ⌃⌘S ⇧⌘F ⌘A ⌘C ⌘X ⌘V ⌘Z ⌘W ⌃⌘F ⌘F from the keyboard');
+ }
  // The red button puts the window away; the app, and what it does, goes on.
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await until('no window',async()=>!await win(app));await wait(1500);assert.equal(await page.evaluate(()=>1+1),2);assert.equal(await page.evaluate(()=>document.visibilityState),'visible');
  await app.evaluate(({app})=>{app.emit('activate');});await until('the window again',()=>win(app));J.log('PASS closed and opened again from the Dock');
@@ -35,7 +47,7 @@ const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/l
  await app.evaluate(({app})=>{app.quit();});await until('the question',()=>app.evaluate(()=>globalThis.asked.length===1));assert.match((await app.evaluate(()=>globalThis.asked))[0],/Quit anyway/);await wait(800);assert.equal(await win(app),true);
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await until('put away',async()=>!await win(app));await page.evaluate(()=>{globalThis.notebooksBusy=globalThis.wasBusy;});await app.evaluate(({app})=>{app.emit('activate');});await until('back',()=>win(app));J.log('PASS quitting asks while something is being recorded');
  const place={x:60,y:80,width:820,height:560};await app.evaluate(({BrowserWindow},b)=>BrowserWindow.getAllWindows()[0].setBounds(b),place);await wait(1200);const was=await win(app,'bounds');
- const gone=new Promise(r=>app.process().once('exit',r));await app.evaluate(({app})=>{app.quit();}).catch(()=>{});assert.ok(await Promise.race([gone.then(()=>true),wait(15000)]),'Quit ends it');J.log('PASS Quit ends the app');
+ const gone=new Promise(r=>app.process().once('exit',r));if(key('q')===null)await app.evaluate(({app})=>{app.quit();}).catch(()=>{});assert.ok(await Promise.race([gone.then(()=>true),wait(15000)]),'Quit ends it');J.log('PASS Quit ends the app');
  ({app,page}=await open());assert.deepEqual(await win(app,'bounds'),was);assert.ok((await titles(page)).includes('Course outline'));J.log('PASS the window is where it was, with its notes',JSON.stringify(was));
  await app.evaluate(({app})=>{app.__closing=true;app.quit();}).catch(()=>{});await app.close().catch(()=>{});
 })().catch(e=>{screen('mac-stopped-here');console.error(e);process.exit(1);});

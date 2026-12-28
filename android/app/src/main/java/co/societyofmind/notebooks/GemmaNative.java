@@ -55,7 +55,8 @@ public final class GemmaNative extends Plugin {
     static final String URL="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f30ee4d43294517a4ac93abd6163412f07f/"+FILE;
     /** Google lists 12 GB phones for this model. Such a phone reports a little over 11. */
     static final long MEMORY=10_000_000_000L,TEST_MEMORY=8_500_000_000L,FREE=2_800_000_000L,SPARE=700L*1024*1024;
-    private static final long IDLE_SECONDS=20,GPU_SECONDS=120;
+    private static final long IDLE_SECONDS=5,GPU_SECONDS=120;
+    private long lastWork;
     private final ScheduledExecutorService watch=Executors.newSingleThreadScheduledExecutor();
     private final Object lock=new Object();
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
@@ -177,7 +178,7 @@ public final class GemmaNative extends Plugin {
             synchronized(lock){active=s;}
             try{s.stage="operation";s.check();result=task.run(s);s.check();}
             catch(Exception|LinkageError e){failure=NativeModelPolicy.diagnostic(s.stage,e);}
-            synchronized(lock){active=null;work--;}
+            synchronized(lock){active=null;work--;lastWork=System.nanoTime();}
             if(s.cancelled)call.reject("Cancelled");else if(failure!=null)call.reject(message(failure));else call.resolve(result);
             idle();
         });}catch(RejectedExecutionException e){synchronized(lock){work--;}call.reject("Gemma 4 is closed");}
@@ -189,10 +190,11 @@ public final class GemmaNative extends Plugin {
         if(failure.matches(".*:(dns|tls|timeout|connect|route|interrupted|io)"))return "The download stopped. Check the connection and try again; it continues where it stopped.";
         return "Gemma 4 could not finish ("+failure+").";
     }
-    /** Gives the memory back soon after the last user of the model has closed. */
+    /** In memory only while it works: with nothing asked for a few seconds it goes, whoever may ask again. The next request loads it. */
     private void idle(){
-        later(()->{boolean free;synchronized(lock){free=work==0&&sessions.isEmpty();}if(free)engine.close();},IDLE_SECONDS);
+        later(()->{boolean free;synchronized(lock){free=rested(work,System.nanoTime()-lastWork);}if(free)engine.close();},IDLE_SECONDS);
     }
+    static boolean rested(int work,long nanos){return work==0&&nanos>=TimeUnit.SECONDS.toNanos(IDLE_SECONDS)-TimeUnit.MILLISECONDS.toNanos(200);}
     @PluginMethod public void close(PluginCall call){
         String id=call.getString("session");
         synchronized(lock){Session s=sessions.remove(id);if(s!=null){s.cancelled=true;Call c=s.download;if(c!=null)c.cancel();if(active==s)engine.cancel();}}

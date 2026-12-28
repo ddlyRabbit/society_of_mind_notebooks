@@ -30,7 +30,7 @@ done
 for name in workspace reducer; do
   obj="$out/core/moc_$name.o";g++ "${flags[@]}" -c "$out/moc_$name.cpp" -o "$obj";core+=("$obj")
 done
-for test in wire reducers workspace notestore starters pencil-lines pdf-test pen-test; do
+for test in wire reducers workspace notestore starters space pencil-lines pdf-test pen-test; do
   binary="$test-test";[[ "$test" == "pdf-test" ]] && binary=pdf-test
   [[ "$test" == "pen-test" ]] && binary=pen-test
   [[ "$test" == "reducers" ]] && binary=reducer-test
@@ -45,6 +45,7 @@ g++ -DSOM_DRIVE_TEST "${flags[@]}" "$out/drive-client.cpp" "$root/tests/drive-te
 python3 "$root/tools/drive-client.py" --inside "$out/drive-test" "$out/drive-client/device-oauth.json"
 "$loader" --library-path "$lib" "$out/pen-test"
 "$loader" --library-path "$lib" "$out/starters-test"
+"$loader" --library-path "$lib" "$out/space-test"
 node "$root/tests/pencil-lines.mjs" generate "$out/pencil-lines.json"
 "$loader" --library-path "$lib" "$out/pencil-lines-test" "$out/pencil-lines.json" "$out/pencil-lines-native.json"
 node "$root/tests/pencil-lines.mjs" verify "$out/pencil-lines-native.json"

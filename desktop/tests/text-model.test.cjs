@@ -144,3 +144,13 @@ test('a small Mac: the graphics chip or a short answer, never the processor; one
  await withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{let n=0;m.small=true;m.pressure=async()=>n++<1?1:4;const watch=m.watchMemory;m.watchMemory=w=>watch.call(m,w,20);await assert.rejects(m.textRun(x,true),e=>e.message===SHORT);assert.ok(n>=5);});
  assert.match(SHORT,/^[A-Za-z0-9 .,():'-]{1,200}$/,'the page is told this in full');
 });
+test('a model is in memory only while it works, and comes back by itself',linux,()=>withEngines(null,answer('done'),async(m,x)=>{
+ m.idleMs=150;const ask=name=>m.job(name.padEnd(20,'x'),()=>m.textRun(x,true),'text'),wait=ms=>new Promise(r=>setTimeout(r,ms));
+ assert.equal(await ask('one'),'done');const first=m.workers.get('text');await wait(60);assert.equal(await ask('two'),'done');assert.equal(m.workers.get('text'),first,'work that follows at once uses the same engine');
+ // Nobody lets go of it: it goes by itself.
+ await wait(400);assert.equal(m.workers.size,0);await first.gone;assert.ok(first.p.exitCode!==null||first.p.signalCode!==null);
+ assert.equal(await ask('three'),'done');assert.notEqual(m.workers.get('text'),first);
+ // A long job, and one that waits for its turn, are work.
+ const long=m.job('long'.padEnd(20,'x'),async()=>{const r=await m.textRun(x,true);await wait(350);return r;},'text'),next=m.job('speech'.padEnd(20,'x'),()=>wait(300),'speech'),last=ask('last'),kept=m.workers.get('text');await wait(500);assert.equal(m.workers.get('text'),kept);assert.equal(await long,'done');await next;assert.equal(await last,'done');assert.equal(m.workers.get('text'),kept);
+ await wait(400);assert.equal(m.workers.size,0);
+}));
