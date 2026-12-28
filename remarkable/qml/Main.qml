@@ -1588,8 +1588,8 @@ Window {
                             Rectangle {
                                 anchors.centerIn: parent
                                 width: Math.min(parent.width * .7, 46 * win.u)
-                                // As thick as it will be on the page, as far as there is room to show it.
-                                height: Math.max(1, Math.min(parent.height * .72, (win.tool === "highlighter" ? 14 : 1.92) * win.lineFactor(widthKey.index) * pages.width / 595.28))
+                                // As thick as it will be on the page. The marker gets thicker than this row is high, so its samples only compare.
+                                height: win.tool === "highlighter" ? parent.height * .78 * (widthKey.index + 1.5) / 8.5 : Math.max(1, Math.min(parent.height * .72, 1.92 * win.lineFactor(widthKey.index) * pages.width / 595.28))
                                 radius: Math.min(width, height) / 2
                                 color: win.inkColor
                                 opacity: win.tool === "highlighter" ? .45 : 1
