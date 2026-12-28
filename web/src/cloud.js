@@ -156,18 +156,20 @@ export async function accountPhotoLink(provider,options={}){
 }
 // ---- What was last seen in Drive (drive-mirror.js). Used only where the caller says recent:true: the sync engine.
 const mirrors=new Map();
+// Files that Drive said are new. Its list can be a moment behind: a look that lacks one of them is not kept as the picture.
+const awaited=new Map();
 const forgetMirror=c=>{mirrors.delete(c.accountId);};
 /** The picture for this account, once Drive has said that nobody else changed anything. Else null: look for yourself. */
 async function seenBefore(c,options){
  const m=options.recent&&c.provider==='google'?mirrors.get(c.accountId):null;if(!m)return null;
- const holds=m.root===c.folderId&&await m.holds(mark=>jsonApi(c,mkurl(`${GOOGLE}/changes`,{pageToken:mark,pageSize:100,spaces:'drive',fields:'nextPageToken,newStartPageToken,changes(fileId,removed,file(trashed))'})));
- if(holds&&mirrors.get(c.accountId)===m)return m;if(mirrors.get(c.accountId)===m)forgetMirror(c);return null;
+ const holds=m.root===c.folderId&&await m.holds(mark=>jsonApi(c,mkurl(`${GOOGLE}/changes`,{pageToken:mark,pageSize:100,spaces:'drive',fields:'nextPageToken,newStartPageToken,changes(fileId,removed,file(trashed,appProperties))'})),options.afresh);
+ if(holds&&mirrors.get(c.accountId)===m)return m;if(m.news.length)awaited.set(c.accountId,m.news);if(mirrors.get(c.accountId)===m)forgetMirror(c);return null;
 }
 const driveMark=async c=>{const v=(await jsonApi(c,mkurl(`${GOOGLE}/changes/startPageToken`,{fields:'startPageToken'})))?.startPageToken;return typeof v==='string'&&v?v:null;};
 /** Did anyone else change something since this window last looked? One small question. True also when it can't tell. */
-export async function anyNews(provider,options={}){if(assertProvider(provider)!=='google')return true;return withConnection(provider,async c=>!await seenBefore(c,{...options,recent:true}),options);}
+export async function anyNews(provider,options={}){if(assertProvider(provider)!=='google')return true;return withConnection(provider,async c=>!await seenBefore(c,{...options,recent:true,afresh:true}),options);}
 /** The next look is a whole one, whatever was seen before. */
-export function lookAfresh(){mirrors.clear();}
+export function lookAfresh(){mirrors.clear();awaited.clear();}
 async function msAuthorize(mode){const n=ensureBridge();if(!config.microsoftClientId||!config.microsoftRedirectUri)throw Error('Microsoft connection must be configured with a registered public mobile OAuth client before release.');if(typeof n.authorize!=='function')throw Error('Missing system-browser authorization bridge');const p=await makePkce();const url=mkurl(`${config.microsoftAuthority}/authorize`,{client_id:config.microsoftClientId,response_type:'code',redirect_uri:config.microsoftRedirectUri,scope:scopes.microsoft[mode].join(' '),state:p.state,code_challenge:p.challenge,code_challenge_method:'S256',prompt:'consent'});const result=await n.authorize({url,redirectUri:config.microsoftRedirectUri});const code=verifyCallback(result?.url,config.microsoftRedirectUri,p.state);const token=await tokenExchange({grant_type:'authorization_code',client_id:config.microsoftClientId,redirect_uri:config.microsoftRedirectUri,code,code_verifier:p.verifier,scope:scopes.microsoft[mode].join(' ')});if(!token.refresh_token)throw Error('OneDrive offline access not granted');return applyToken({provider:'microsoft',mode},token);}
 export async function connect(provider,mode='selected',options={}){provider=assertProvider(provider);if(mode==='folder'||mode==='app')mode='selected';if(!scopes[provider][mode])throw Error('Invalid cloud access mode');const external=runtimeFor(provider);if(!external)ensureBridge();const owner=external?external.context():null;const runtimeEpoch=external?external.generation():null;if(external&&!owner)throw Error('Sign in to Learn before connecting a private workspace');if(disconnecting.has(provider))throw Error('Cloud disconnect is in progress');const connectEpoch=epoch(provider);let old=await load(provider);if(mode==='selected'&&old?.mode==='full')throw Error('Disconnect your full-access connection and revoke its prior permissions in the provider first, then reconnect in limited mode.');let c=provider==='google'?{provider,mode,...(external?{learnOwner:owner,learnEpoch:runtimeEpoch}:{}),accessToken:await googleToken(mode,true),expiresAt:Date.now()+25*60000}:external?{provider,mode,msOwner:owner,msEpoch:runtimeEpoch,...await external.authorize({mode,interactive:true,force:false})}:await msAuthorize(mode);c=await identify(c);if(old&&old.accountId!==c.accountId)throw Error('Different cloud account. Disconnect the previous account before switching.');if(old?.folderId){if(provider==='microsoft'&&c.folderId!==old.folderId)throw Error('OneDrive app folder changed; reconnect original workspace.');c.folderId=old.folderId;}await verifyPrivateRoot(c,{allowCreate:options.allowCreate??!external});if(connectEpoch!==epoch(provider))throw Error('Cloud connection changed during authorization');advance(provider);return publicConnection(await save(c));}
 export async function disconnect(provider){provider=assertProvider(provider);const runtime=runtimeFor(provider);if(runtime){advance(provider);await runtime.clear();return;}const n=ensureBridge();if(disconnecting.has(provider))return;disconnecting.add(provider);advance(provider);connectionCache.delete(provider);try{await inflight.get(provider)?.catch(()=>{});if(provider==='google'&&typeof n.googleDisconnect==='function')await n.googleDisconnect();}finally{try{await n.deleteSecret({key:key(provider)});}finally{connectionCache.delete(provider);disconnecting.delete(provider);}}}
@@ -207,7 +209,7 @@ async function privateEntries(c,prefix='',options={}){const seen=await seenBefor
   const ids=[...new Set([old.id,...(old.alternateIds||[]),candidate.id])].sort();
   if(ids.length>16)throw Error('Too many duplicate private PDF files; resolve them in Drive before syncing');
   out.set(p.path,{...old,id:ids[0],alternateIds:ids.slice(1)});
- }}const all=[...out.values()].sort((a,b)=>a.path.localeCompare(b.path));if(mark)mirrors.set(c.accountId,new DriveMirror({mark,root,entries:all}));return all;}
+ }}const all=[...out.values()].sort((a,b)=>a.path.localeCompare(b.path));if(mark){const ids=new Set(all.flatMap(e=>[e.id,...(e.alternateIds||[])])),late=awaited.get(c.accountId)?.some(id=>!ids.has(id));awaited.delete(c.accountId);if(!late)mirrors.set(c.accountId,new DriveMirror({mark,root,entries:all}));}return all;}
 export async function listPrivate(provider,prefix='',options={}){if(typeof prefix!=='string')throw Error('Invalid cloud path prefix');return withConnection(provider,c=>privateEntries(c,prefix,options),options);}
 async function googleResumable(c,root,name,bytes,appProperties){
  const init=await rawApi(c,mkurl(`${UPLOAD}/files`,{uploadType:'resumable',fields:'id,name,size,shared,ownedByMe'}),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(bytes.length)},body:JSON.stringify({name,parents:[root],mimeType:'application/octet-stream',...(appProperties?{appProperties}:{})})});
@@ -303,4 +305,4 @@ export async function deletePrivateAudioSession(provider,{scope,id}={},options={
 }
 
 // Test seam only. It does not permit overriding runtime fetch or credential storage.
-export function configureCloudForTests(overrides){config=Object.freeze({...cloudConfig,...overrides});connectionCache.clear();inflight.clear();trees.clear();mirrors.clear();generation.clear();disconnecting.clear();}
+export function configureCloudForTests(overrides){config=Object.freeze({...cloudConfig,...overrides});connectionCache.clear();inflight.clear();trees.clear();mirrors.clear();awaited.clear();generation.clear();disconnecting.clear();}

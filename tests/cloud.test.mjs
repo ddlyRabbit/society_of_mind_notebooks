@@ -156,20 +156,20 @@ test('small records go only after Drive confirms the notebook file that holds th
 
 // A Drive two devices write to. Counts what each step asks.
 function twoDevices(){
- configureCloudForTests({});const secrets=new Map(),files=new Map(),log=[],asked=[];let n=0,share=false;
- const put=(name,app,body,parent='root-folder')=>{const id='f'+(++n);files.set(id,{id,name,app,body,parent});log.push({fileId:id,removed:false,file:{trashed:false}});return id;},drop=(id,bin)=>{if(bin)files.get(id).trashed=true;else files.delete(id);log.push({fileId:id,removed:!bin,...(bin?{file:{trashed:true}}:{})});};
+ configureCloudForTests({});const secrets=new Map(),files=new Map(),log=[],asked=[];let n=0,share=false,hidden=null;
+ const put=(name,app,body,parent='root-folder')=>{const id='f'+(++n);files.set(id,{id,name,app,body,parent});log.push({fileId:id,removed:false,file:{trashed:false,appProperties:app}});return id;},drop=(id,bin)=>{if(bin)files.get(id).trashed=true;else files.delete(id);log.push({fileId:id,removed:!bin,...(bin?{file:{trashed:true}}:{})});};
  globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async({key})=>({value:secrets.get(key)??null}),setSecret:async({key,value})=>secrets.set(key,value),deleteSecret:async({key})=>secrets.delete(key),googleAuthorize:async({scopes})=>({accessToken:'g-token',grantedScopes:scopes})}}};
  const shown=f=>({id:f.id,name:f.name,sha256Checksum:f.app?.somHash,size:String(f.body?.length||0),mimeType:f.mime||'application/octet-stream',ownedByMe:true,shared:false,trashed:!!f.trashed,parents:[f.parent],appProperties:f.app});
  globalThis.fetch=async(url,init={})=>{const u=new URL(url),m=init.method||'GET',at=u.pathname.replace('/drive/v3','');asked.push(m+' '+at.replace(/f\d+$/,':id'));
   if(at==='/about')return json({user:{permissionId:'account-1',displayName:'Test'}});if(at==='/changes/startPageToken')return share==='silent'?json({},500):json({startPageToken:String(log.length+1)});if(at==='/changes')return json({changes:log.slice(Number(u.searchParams.get('pageToken'))-1),newStartPageToken:String(log.length+1)});
-  if(at==='/files'&&m==='GET'){const q=u.searchParams.get('q');if(q.includes('soMWorkspacePrivateV1'))return json({files:[{id:'root-folder',name:'Notebooks',ownedByMe:true,shared:share===true}]});const live=[...files.values()].filter(f=>!f.trashed);return json({files:(q.includes("key='somFolder'")?live.filter(f=>f.app?.somFolder):live.filter(f=>!f.app?.somFolder)).map(shown)});}
+  if(at==='/files'&&m==='GET'){const q=u.searchParams.get('q');if(q.includes('soMWorkspacePrivateV1'))return json({files:[{id:'root-folder',name:'Notebooks',ownedByMe:true,shared:share===true}]});const live=[...files.values()].filter(f=>!f.trashed&&f.id!==hidden);return json({files:(q.includes("key='somFolder'")?live.filter(f=>f.app?.somFolder):live.filter(f=>!f.app?.somFolder)).map(shown)});}
   if(at==='/files'&&m==='POST'){const b=JSON.parse(init.body),id=put(b.name,b.appProperties,null,b.parents[0]);files.get(id).mime=b.mimeType;return json(shown(files.get(id)));}
   if(u.pathname==='/upload/drive/v3/files'){const s=Buffer.from(new Uint8Array(await init.body.arrayBuffer())).toString('latin1'),v=JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(s)[1]),mark='Content-Type: application/octet-stream\r\n\r\n',a=s.indexOf(mark)+mark.length;return json(shown(files.get(put(v.name,v.appProperties,Buffer.from(s.slice(a,s.lastIndexOf('\r\n--')),'latin1'),v.parents[0]))));}
   if(at==='/files/root-folder')return json({id:'root-folder',name:'Notebooks'});
   const f=files.get(at.split('/').pop());if(!f)return json({error:{code:404}},404);if(m==='DELETE'){drop(f.id);return new Response(null,{status:204});}if(m==='PATCH'){const v=JSON.parse(init.body);if(v.name)f.name=v.name;if(v.appProperties)f.app=v.appProperties;log.push({fileId:f.id,removed:false,file:{trashed:false}});return json({id:f.id});}
   if(u.searchParams.get('alt')==='media')return new Response(f.body);return json(shown(f));};
  const file=async(id,text)=>{const body=new TextEncoder().encode(text),hash=await sha256(body);return {path:'n/'+id+'/'+hash.slice(0,32)+'.bin',hash,body};};
- return {files,log,put,drop,file,share:v=>{share=v;},asked:()=>asked.splice(0),other:async(id,text)=>{const f=await file(id,text);return put(id+'.som',{somFile:'1',somPath:f.path,somHash:f.hash},f.body);}};
+ return {files,log,put,drop,file,share:v=>{share=v;},hide:v=>{hidden=v;},asked:()=>asked.splice(0),other:async(id,text)=>{const f=await file(id,text);return put(id+'.som',{somFile:'1',somPath:f.path,somHash:f.hash},f.body);}};
 }
 const RECENT={accountId:'account-1',recent:true},lists=a=>a.filter(x=>x==='GET /files').length;
 test('writing on: after the first look one question for each round, and never another list',async()=>{
@@ -186,10 +186,17 @@ test('whatever another device does brings a whole look: a new file, one of ours 
  const d=twoDevices(),at=Date.now;let t=at();Date.now=()=>t;try{await connect('google');await listPrivate('google','',RECENT);const f=await d.file('mine','mine'),place={name:'Mine.som',folder:'notebooks'},up=await uploadPrivate('google',f.path,f.body,{...RECENT,knownAbsent:true,place});
   const news=async()=>{t+=30000;return anyNews('google',{accountId:'account-1'});},look=async()=>{const e=await listPrivate('google','',RECENT);assert.equal(await news(),false,'known now');return e.map(x=>x.path.split('/')[1]).sort();};
   assert.equal(await news(),false,'our own file is no news');
+  // Someone comes back a second after the last question: they want to know what is there now.
+  const soon=await d.other('soon','soon');t+=1000;assert.equal(await anyNews('google',{accountId:'account-1'}),true);assert.deepEqual(await look(),['mine','soon']);d.drop(soon);
   const theirs=await d.other('theirs','hello');assert.equal(await news(),true);assert.equal(await news(),true,'until someone looks');assert.deepEqual(await look(),['mine','theirs']);
   d.drop(up.id);assert.equal(await news(),true,'ours was replaced');assert.deepEqual(await look(),['theirs']);d.drop(theirs,true);assert.equal(await news(),true,'in the bin');assert.deepEqual(await look(),[]);
   const g=await d.file('two','two'),u2=await uploadPrivate('google',g.path,g.body,{...RECENT,knownAbsent:true,place});assert.equal(await news(),false);d.files.get(u2.id).trashed=true;d.log.push({fileId:u2.id,removed:false,file:{trashed:true}});assert.equal(await news(),true,'our own file, put in the bin by someone');await look();
   d.log.push({fileId:'root-folder',removed:false,file:{trashed:false}});d.share(true);assert.equal(await news(),true,'the folder itself changed');await assert.rejects(listPrivate('google','',RECENT),/shared or not owned/);
+ }finally{Date.now=at;}
+});
+test('Drive tells of a file before its list has it: the next look is a whole one again',async()=>{
+ const d=twoDevices(),at=Date.now;let t=at();Date.now=()=>t;try{await connect('google');await listPrivate('google','',RECENT);const id=await d.other('late','hello');d.hide(id);t+=30000;assert.equal(await anyNews('google',{accountId:'account-1'}),true);assert.deepEqual(await listPrivate('google','',RECENT),[]);
+  d.hide(null);t+=30000;assert.equal(await anyNews('google',{accountId:'account-1'}),true,'not taken for the whole picture');assert.equal((await listPrivate('google','',RECENT)).length,1);t+=30000;assert.equal(await anyNews('google',{accountId:'account-1'}),false,'and then it rests');
  }finally{Date.now=at;}
 });
 test('a file that is gone halfway, a Drive that does not answer, another account: the picture is not trusted',async()=>{
