@@ -33,6 +33,8 @@ The screens are Ubuntu's, unchanged. `desktop/src/windows.cjs` has what is aroun
   Windows ML fetches the part for the PC's own NPU from Intel, AMD or Qualcomm. That library has
   Microsoft's license for whoever ships it, so it is only in a package made with
   `build-native.py --windows-ml`, after the owner has accepted it.
+- **Neither:** the program made for NPUs may still run on the processor, through ONNX Runtime (MIT license), on a PC
+  with 12 GB of memory. It is tried in the same way and kept only when it is clearly quicker.
 - **Gemma does not run on NPUs.** Intel's needs a separate build of the model and was slower than the graphics chip of
   the same PC. AMD's needs another engine and its own copy of the model. Qualcomm's part of llama.cpp is not
   signed for people's PCs. The graphics chip of those PCs does it.
