@@ -58,7 +58,17 @@ the command builds without it and says so.
 
 ## The Mac app
 
-It can be built and opened on your own Mac without any Apple account. It needs Apple
+**Ready-made, without Xcode.** Each run of the **Mac app** workflow keeps a disk image, `mac-app`,
+at the bottom of its page. Unzip it, open the disk image and drag Notebooks to Applications.
+It isn't signed by an Apple account, so the first time macOS refuses: press **Done**, then open
+**System Settings, Privacy & Security**, scroll down and press **Open Anyway**. Every new copy
+asks this again, and asks again for the microphone.
+
+It has no Google sign-in file inside. For Google Drive, quit Notebooks, put the desktop client
+file you made for Ubuntu in `~/Library/Application Support/som-notebooks/` under the name
+`google-client.json`, and open Notebooks again.
+
+**Built on your Mac.** It can be built and opened on your own Mac without any Apple account. It needs Apple
 silicon, and 12 GB of memory for Gemma. With the Google desktop client file that you made
 for Ubuntu, Google Drive works too:
 

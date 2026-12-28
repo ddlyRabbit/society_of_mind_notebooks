@@ -17,14 +17,16 @@ jobs:
   mac:
     # The builder skips even the Mac's own free signature on a pull request unless told. No
     # certificate is involved.
-    runs-on: macos-15
+    # Asked for by hand, it also runs on the newest macOS.
+    strategy: {fail-fast: false, matrix: {os: "${{ fromJSON(github.event_name == 'workflow_dispatch' && '[\"macos-15\",\"macos-26\"]' || '[\"macos-15\"]') }}"}}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env: {PROFILE: /tmp/notebooks-profile, SHOTS: /tmp/shots, AUDIO: /tmp/meeting.wav, SOM_DESKTOP_EXECUTABLE: /Applications/Notebooks.app/Contents/MacOS/Notebooks, CSC_FOR_PULL_REQUEST: 'true'}
     defaults: {run: {working-directory: desktop}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; sysctl hw.memsize hw.ncpu; mkdir -p "$SHOTS"
+      - run: x=/Applications/Xcode_26.3.app; [ -d $x ] || x=/Applications/Xcode.app; sudo xcode-select -s $x/Contents/Developer; sw_vers; xcodebuild -version; sysctl hw.memsize hw.ncpu; mkdir -p "$SHOTS"
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json}
       - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js && npm test
@@ -32,7 +34,7 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: mac-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: ${{ matrix.os }}-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
       - name: Build the speech and notes engines
         if: steps.native.outputs.cache-hit != 'true'
         run: python3 scripts/build-native.py --private-tester --jobs 3
@@ -48,7 +50,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' -c 'Print LSMinimumSystemVersion' -c 'Print CFBundleDocumentTypes' /Applications/Notebooks.app/Contents/Info.plist
           otool -l /Applications/Notebooks.app/Contents/Resources/native-bin/som-desktop-speech-metal | grep -A3 LC_BUILD_VERSION
       - uses: actions/upload-artifact@v4
-        with: {name: mac-app, path: desktop/dist/*.dmg}
+        with: {name: "mac-app${{ matrix.os == 'macos-15' && '' || '-26' }}", path: desktop/dist/*.dmg}
       - name: First start and notes
         timeout-minutes: 10
         run: node tests/journey.cjs seed && node tests/journey.cjs kept
@@ -84,4 +86,4 @@ jobs:
         run: NOTEBOOKS_ENGINES=built NOTEBOOKS_ONLY_BUILD=yes bash ../scripts/install-mac-test.sh && plutil -p "dist/mac-arm64/Notebooks Test.app/Contents/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleName'
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: mac-journey, path: /tmp/shots}
+        with: {name: "mac-journey-${{ matrix.os }}", path: /tmp/shots}

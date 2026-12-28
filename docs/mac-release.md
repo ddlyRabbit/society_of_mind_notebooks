@@ -16,6 +16,24 @@ Only the account's owner can do these, once:
 
 Then run **Publish the Mac app**. With publish off it only makes the file.
 
+## What is different on a Mac
+
+The screens are the ones in `web/`, unchanged. `desktop/src/mac.cjs` adds what is around them:
+
+- The window's buttons sit in the app's own surface, and the window opens where it was.
+- A menu bar with the usual shortcuts, and the Dock's menu. Tooltips say ⌘ instead of Ctrl.
+- The red button puts the window away and a recording goes on. Quit ends the app, and asks first while something is being recorded.
+- PDFs open from Finder and from the Dock icon.
+- Two fingers on the trackpad zoom the page about the pointer.
+- Text gets the system's spelling, Look Up and clipboard menu.
+- The Mac doesn't fall asleep during a recording, a summary or a download, and the Dock icon shows a download.
+- After a refused microphone or camera the app opens the right page of System Settings.
+- An iPhone can be the camera for a photo, with Switch camera.
+
+Speech and Gemma run on the graphics chip (Metal). After its download the speech model is tried
+on the processor and on the graphics chip in two ways, and the fastest one that heard the same
+words is kept. Work left to the processor uses the fast cores only.
+
 ## What only a signed app on a real Mac can show
 - That another Mac opens it without a warning.
 - The system's own questions for the microphone and camera.
