@@ -117,7 +117,9 @@ struct Mock {
  QMap<QString,QByteArray> book(const QString &acct,const QString &id){QMutexLocker lock(&mutex);QMap<QString,QByteArray> all;for(auto record:records[acct])if(Wire::parsePhysical(record.name).first().startsWith("n/"+id+"/"))all.insert(NoteStore::unpack(record.bytes,id));return all;}
  bool containsTitle(const QString &acct,const QString &title){QMutexLocker lock(&mutex);for(auto record:records[acct]){const auto path=Wire::parsePhysical(record.name).first();if(path.startsWith("n/")){for(const auto &b:NoteStore::unpack(record.bytes,path.section('/',1,1)))if(b.contains(title.toUtf8()))return true;}else if(record.bytes.contains(title.toUtf8()))return true;}return false;}
 };
-void settle(Drive &d,int timeout=15000){QElapsedTimer t;t.start();do{QCoreApplication::processEvents(QEventLoop::AllEvents,100);QThread::msleep(5);require(t.elapsed()<timeout,"Drive fixture timed out");}while(d.busy());QCoreApplication::processEvents();}
+// The app also syncs by itself a moment after a notebook is closed. When that starts in the last look at the events
+// below, it is waited for as well: otherwise the next step would run beside it.
+void settle(Drive &d,int timeout=15000){QElapsedTimer t;t.start();do{do{QCoreApplication::processEvents(QEventLoop::AllEvents,100);QThread::msleep(5);require(t.elapsed()<timeout,"Drive fixture timed out");}while(d.busy());QCoreApplication::processEvents();}while(d.busy());}
 void remotePdf(Mock &m,const QByteArray &bytes){
  auto hash=Wire::hash(bytes);
  QJsonArray pages{QJsonObject{{"id","pdf-1"},{"template","blank"}},QJsonObject{{"id","pdf-2"},{"template","blank"}}};
