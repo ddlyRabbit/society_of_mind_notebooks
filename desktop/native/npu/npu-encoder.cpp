@@ -86,6 +86,13 @@ struct Encoder {
   for(size_t i=0;i<m;i+=997)need(std::isfinite(heard[i]),"Not numbers");
  }
 };
+/** A compiler may ask for more memory than the PC can spare: Intel's writes 10 GB for one of its NPUs. Then it
+ * fails here, and the person notices nothing. */
+void modest(){
+ SetPriorityClass(GetCurrentProcess(),BELOW_NORMAL_PRIORITY_CLASS);MEMORYSTATUSEX m{};m.dwLength=sizeof m;if(!GlobalMemoryStatusEx(&m))return;
+ JOBOBJECT_EXTENDED_LIMIT_INFORMATION most{};most.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_PROCESS_MEMORY;most.ProcessMemoryLimit=size_t(m.ullTotalPhys/8*5);
+ const HANDLE job=CreateJobObjectW(nullptr,nullptr);if(job&&SetInformationJobObject(job,JobObjectExtendedLimitInformation,&most,sizeof most))AssignProcessToJobObject(job,GetCurrentProcess());
+}
 void tell(const fs::path& p,const char* text){std::ofstream out(p,std::ios::trunc);out<<text<<"\n";out.close();need(bool(out),"The NPU's files could not be written");}
 }
 void neural_use(const char* model){chosen=model?model:"";loaded=failed=false;}
@@ -93,7 +100,7 @@ bool neural_loaded(){return loaded;}
 bool neural_failed(){return failed;}
 bool neural_prepare(const std::string& model,const std::string& parts,const std::string& folder){
  // Test computers have no NPU. The processor then runs the same program, and must hear the same words.
- const bool test=testing();if(!test&&!has_npu())return false;
+ const bool test=testing();if(!test&&!has_npu())return false;modest();
  const fs::path from=fs::u8path(parts),to=fs::u8path(folder),work=to/L"work";fs::remove_all(work);fs::create_directories(work);
  const auto program=[&](int size){fs::copy_file(from/(size==4?L"encoder-32.onnx":L"encoder-16.onnx"),work/L"encoder.onnx",fs::copy_options::overwrite_existing);write_neural_weights(model,(from/L"encoder.map").u8string(),(work/L"encoder.bin").u8string(),size);};
  if(test){program(2);fs::rename(work/L"encoder.onnx",to/L"encoder.onnx");fs::rename(work/L"encoder.bin",to/L"encoder.bin");tell(to/L"maker.txt","processor");fs::remove_all(work);return true;}

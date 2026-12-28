@@ -157,7 +157,7 @@ jobs:
         run: DRIVE='D:\drive.json' PROFILE='D:\drive' node tests/journey.cjs seed drive sync
       - name: Install over it, then remove it
         if: ${{ !cancelled() }}
-        timeout-minutes: 6
+        timeout-minutes: 15
         run: |
           set -euo pipefail; notes="$USERPROFILE/.societyofmind/notebooks"; models="$LOCALAPPDATA/Society of Mind/Notebooks/meeting-models-v1"; mkdir -p "$models"; echo big > "$models/model"; [ -d "$notes" ]
           "$(ls ../new/*.exe)" //S; sleep 10; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"; [ -f "$models/model" ]; node tests/windows.cjs again

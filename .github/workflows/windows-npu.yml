@@ -15,7 +15,7 @@ jobs:
   compile:
     strategy:
       fail-fast: false
-      matrix: {part: [intel 3720, intel 4000, intel 5010, snapdragon 1, snapdragon 2, same]}
+      matrix: {part: [intel 3720, intel 4000, intel 5010, snapdragon 1, snapdragon 2, same 1]}
     runs-on: windows-2025
     timeout-minutes: 60
     defaults: {run: {shell: bash}}
@@ -34,5 +34,5 @@ jobs:
           node -e "
           const {MODELS}=require('./desktop/src/model-runtime.cjs'),m=MODELS.speech,fs=require('fs');fetch(m.url).then(r=>r.arrayBuffer()).then(b=>{b=Buffer.from(b);if(require('crypto').createHash('sha256').update(b).digest('hex')!==m.sha)throw Error('Another file');fs.writeFileSync('model.ggml',b);});"
           mkdir made; desktop/native-win/x64/som-desktop-speech-portable.exe prepare model.ggml desktop/native-win/x64/neural made; ls -l made
-      - run: python -m pip install -q numpy==2.3.5 openvino==2026.5.1 onnxruntime onnxruntime-qnn==2.9.0
+      - run: python -m pip install -q numpy==2.3.5 openvino==2026.5.1 onnx onnxruntime onnxruntime-qnn==2.9.0
       - run: set -- ${{ matrix.part }}; python desktop/scripts/check-npu-makers.py "$1" made "${@:2}"
