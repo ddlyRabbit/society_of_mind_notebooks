@@ -2,6 +2,20 @@
 
 A standalone local-first handwriting and PDF annotation application for Android, iOS/iPadOS and web, with a native Apple Silicon macOS developer candidate. It is separate from Society of Mind Learn and uses no Learn database, account, or storage service.
 
+**Free for any noncommercial use.** Read it, improve it, fork it, or run your own. Apps to install are at [notebooks.societyofmind.co](https://notebooks.societyofmind.co/download). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Run your own
+
+- **In a browser, without an account:** serve the `web/` folder with any web server, for example `npx serve web`. Notebooks stay in that browser.
+- **Android:** `npm ci`, then `npm run build:android` with the Android SDK, and sign it with your own key.
+- **Ubuntu:** in `desktop/`, run `npm ci`, then `node node_modules/electron/install.js`, then `npm start`. The AI engines are built separately with `desktop/scripts/build-native.py`.
+- **reMarkable:** see [its README](remarkable/README.md).
+- **Google Drive sync:** needs your own free Google client, because ours only works for our addresses and apps. [docs/cloud.md](docs/cloud.md) lists the steps.
+
+## Licence
+
+The code is under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, and so may schools, charities, public research and government. Other parts keep their own licences: `web/vendor`, `web/fonts`, `web/meeting-runtime-notices`, `desktop/notices`, `android/app/src/main/assets/licenses`, and the AI models the apps download. The name Notebooks by Society of Mind and its logo are not part of the licence, so give your version its own.
+
 ## Run
 `npm ci` installs the pinned Capacitor packages. `npm test` runs core unit and mocked provider tests. Serve the `web/` directory on localhost and open it in Chromium to use the web development build. Native builds require the appropriate SDK (see platform release notes in `docs/`).
 
