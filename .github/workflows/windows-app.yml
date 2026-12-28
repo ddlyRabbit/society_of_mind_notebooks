@@ -30,7 +30,7 @@ jobs:
         id: native
         with:
           path: desktop/native-win
-          key: windows-native-${{ matrix.arch }}-${{ matrix.engine }}-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: windows-native-${{ matrix.arch }}-${{ matrix.engine }}-${{ matrix.engine == 'speech' && hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'android/app/src/main/cpp/speech/speech-engine.*') || hashFiles('desktop/native/**', '!desktop/native/npu/**', '!desktop/native/neural/**', '!desktop/native/speech-worker.cpp', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
       - name: What the graphics engines are built with
         if: steps.native.outputs.cache-hit != 'true'
         run: |
@@ -263,7 +263,7 @@ jobs:
       - name: The Store's copy finds the same notes
         run: |
           set -euo pipefail; bundle="$(cygpath -w "$(ls "$PWD"/../store/*.msixbundle)")"; kit="$(ls -d '/c/Program Files (x86)/Windows Kits/10/bin/'10.*/${{ matrix.arch }} | sort -V | tail -1)"
-          powershell -NoProfile -Command "\$ErrorActionPreference='Stop'; \$c=New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject 'CN=1A1F780D-D927-4D1C-B862-98E9199A0A45' -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}'); Export-Certificate \$c -FilePath D:\\test.cer | Out-Null; Import-Certificate D:\\test.cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null; & '$(cygpath -w "$kit/signtool.exe")' sign /fd SHA256 /sha1 \$c.Thumbprint '$bundle'; Add-AppxPackage '$bundle'; Get-AppxPackage SocietyofMind.SoMNotebooks | Format-List Name,Version,Architecture,PackageFamilyName,InstallLocation"
+          powershell -NoProfile -Command "\$ErrorActionPreference='Stop'; \$c=New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject 'CN=1A1F780D-D927-4D1C-B862-98E9199A0A45' -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}'); Export-Certificate -Cert \$c -FilePath D:\\test.cer | Out-Null; Import-Certificate D:\\test.cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null; & '$(cygpath -w "$kit/signtool.exe")' sign /fd SHA256 /sha1 \$c.Thumbprint '$bundle'; Add-AppxPackage '$bundle'; Get-AppxPackage SocietyofMind.SoMNotebooks | Format-List Name,Version,Architecture,PackageFamilyName,InstallLocation"
           node tests/store.cjs
       - name: Microsoft's own check for the Store
         if: ${{ !cancelled() && matrix.arch == 'x64' }}
@@ -290,3 +290,15 @@ jobs:
           powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
           node tests/store-pictures.cjs
       - {uses: actions/upload-artifact@v4, if: always(), with: {name: store-pictures, path: 'D:\shots'}}
+  # The pictures in one place, to look at: https://github.com/ddlyRabbit/society_of_mind_notebooks/tree/windows-shots
+  shots:
+    needs: [window, journey, chips, store, pictures]
+    if: always() && github.ref == 'refs/heads/claude/windows-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {contents: write}
+    steps:
+      - {uses: actions/download-artifact@v4, with: {pattern: '{windows-window-*,windows-journey-*,windows-chips,windows-store-*-shots,store-pictures}', path: all}}
+      - run: |
+          cd all; find . -type f | head -200; git init -q -b x; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A; git commit -qm "Windows app: pictures of run $GITHUB_RUN_ID"; git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" x:windows-shots

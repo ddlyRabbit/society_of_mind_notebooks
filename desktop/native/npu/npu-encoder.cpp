@@ -62,7 +62,9 @@ struct Runtime {
   env.RegisterExecutionProviderLibrary(name,fs::u8path(p).wstring());
   std::vector<Ort::ConstEpDevice> found;for(const auto& d:env.GetEpDevices())if(!std::strcmp(d.EpName(),name)&&d.Device().Type()==OrtHardwareDeviceType_NPU){found.push_back(d);break;}
   if(found.empty())return false;Ort::KeyValuePairs how;
-  if(!std::strcmp(name,"QNNExecutionProvider")){how.Add("htp_performance_mode","burst");how.Add("htp_graph_finalization_optimization_mode","3");}
+  if(!std::strcmp(name,"QNNExecutionProvider")){
+   how.Add("htp_performance_mode","burst");how.Add("htp_graph_finalization_optimization_mode","1"); // 2 takes ten times as long.
+  }
   options.AppendExecutionProvider_V2(env,found,how);return true;
  }
 };

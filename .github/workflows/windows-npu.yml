@@ -26,7 +26,7 @@ jobs:
         id: native
         with:
           path: desktop/native-win
-          key: windows-native-x64-speech-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: windows-native-x64-speech-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'android/app/src/main/cpp/speech/speech-engine.*') }}
           restore-keys: windows-native-x64-speech-
       - name: The encoder with the real weights
         env: {SOM_TEST_NEURAL: '1'}

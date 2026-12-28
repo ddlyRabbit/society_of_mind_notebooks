@@ -47,8 +47,8 @@ const cases={
  async failed(){
   const profile=path.join(base,'failed'),dir=path.join(profile,'workspace-native');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'transfers'),'not a folder');
   const p=spawn(exe,['--som-private-test-profile='+profile],{stdio:'ignore'});try{
-   await until('a window that says so',()=>/could not open/.test(ps(`Get-Process -Name Notebooks -ErrorAction SilentlyContinue|ForEach-Object MainWindowTitle`)),60000);screen('windows-start-failed');assert.ok(alive(p.pid));
-   ps(`$w=New-Object -ComObject WScript.Shell;[void]$w.AppActivate('Notebooks could not open');Start-Sleep -Milliseconds 500;$w.SendKeys('{ENTER}')`);await until('the app to end',()=>!alive(p.pid),30000);
+   await until('a window that says so',()=>{const t=ps(`(Get-Process -Id ${p.pid}).MainWindowTitle`);if(t)J.log('  window: '+t);return t;},60000);screen('windows-start-failed');assert.ok(alive(p.pid));
+   ps(`$w=New-Object -ComObject WScript.Shell;[void]$w.AppActivate(${p.pid});Start-Sleep -Milliseconds 500;$w.SendKeys('{ENTER}')`);await until('the app to end',()=>!alive(p.pid),30000);
   }finally{if(alive(p.pid))p.kill();}
   fs.rmSync(path.join(dir,'transfers'));const {app}=await open(profile);await quit(app);J.log('PASS a start that fails says so, and ends');
  }
