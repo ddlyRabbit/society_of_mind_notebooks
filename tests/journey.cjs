@@ -18,6 +18,14 @@ async function firstStart(page,persona='student'){
  const hello=page.locator('dialog.hello');await hello.waitFor({timeout:60000});await shot(page,'welcome');await hello.getByRole('button',{name:'Get started'}).click();await shot(page,'welcome-choice');await hello.locator('[data-persona='+persona+']').click();await hello.waitFor({state:'detached',timeout:60000});
  const made=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});assert.equal(made[0],'Getting started');assert.ok(made.length>=6&&made.length<=9,made.join());assert.equal(await page.locator('.tour').count(),0);await shot(page,'welcome-library');log('PASS first start:',made.join(', '));
 }
+/** Someone who used Notebooks before is not welcomed and gets no notebooks. A version from before the welcome, and
+ * whoever never chose a language, is asked for that. */
+async function language(page){
+ await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});assert.equal(await page.locator('dialog.hello').count(),0);await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
+}
+async function updated(page){
+ const titles=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),before=await titles();assert.ok(before.length>0);await language(page);await page.waitForTimeout(1500);assert.equal(await page.locator('dialog.hello').count(),0);assert.deepEqual(await titles(),before);log('PASS after the update: no welcome, and nothing added to',before.join(', '));
+}
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
  // Until the last notebook has opened the list shows by itself, and then it goes.
@@ -53,7 +61,9 @@ const state=(page,name)=>page.evaluate(async name=>{
  * version has other screens, so there the notes are saved the way it saves them. */
 async function seed(page,{older=false}={}){
  if(older)await page.evaluate(async()=>{const {Library}=await import('./src/library.js');await (await new Library().open()).createNotebook('Harbor cafe','ruled');});
- else{await firstStart(page);await notebook(page,'Harbor cafe');}
+ else{
+  // This may be an earlier version, whose first question was the language.
+  await page.locator('dialog.hello[open],#dialog[open]').first().waitFor({timeout:60000});if(await page.locator('dialog.hello').count())await firstStart(page);else await language(page);await notebook(page,'Harbor cafe');}
  await write(page,LINES.slice(0,2),{name:'Harbor cafe'});
  await page.evaluate(async()=>{
   const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title==='Harbor cafe'),page=doc.pages[0].id;
@@ -64,6 +74,7 @@ async function seed(page,{older=false}={}){
  const s=await state(page,'Harbor cafe');log('seeded',JSON.stringify(s));assert.equal(s.objects.length,2);assert.ok(s.strokes>10);return s;
 }
 async function kept(page,before){
+ assert.equal(await page.locator('dialog.hello').count(),0,'welcomed again');
  await page.locator('#documents .document',{hasText:'Harbor cafe'}).first().waitFor({state:'attached',timeout:60000});const s=await state(page,'Harbor cafe');assert.deepEqual(s,before);
  await open(page,'Harbor cafe');await page.waitForFunction(INK);await shot(page,'after-update');log('PASS notes from the earlier version are all here',JSON.stringify(s));
 }
@@ -206,4 +217,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={updated,recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};

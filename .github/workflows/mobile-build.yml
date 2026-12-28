@@ -188,7 +188,7 @@ jobs:
         timeout-minutes: 15
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
-          adb install -r journey/new.apk && node tests/android-journey.cjs first share kept
+          adb install -r journey/new.apk && node tests/android-journey.cjs updated share kept
       - name: Handwriting to text with Gemma 4
         if: matrix.part == 'notes'
         timeout-minutes: 40
