@@ -1024,7 +1024,8 @@ for(const [id,block] of [['heading1',{level:1}],['heading2',{level:2}],['heading
 $('insertTable').onclick=safe(()=>{selectTool('objects');return objectEditor.insertTable();});
 $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.takePhoto();});
 // When the tools no longer fit in one row they are grouped into three tabs.
-const bar=document.querySelector('.bar'),showTab=name=>{if(!drawAvailable&&name==='draw')name='insert';bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));};
+const bar=document.querySelector('.bar'),showTab=name=>{if(!drawAvailable&&name==='draw')name='insert';bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));fitBar();};
+/** In one go, before anything is drawn: opening a tab never shows two rows first. */
 function fitBar(){
  bar.classList.remove('tabbed','tight');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);
  // One row leaves more of the page. When only a little is missing, Ink to text goes without its words.
@@ -1054,7 +1055,8 @@ if(android){
  if(phoneSize.matches&&objectEditor.textStyle.fontSize===.0165)objectEditor.textStyle.fontSize=16/Math.max(320,Math.min(innerWidth,innerHeight));
 
 }
-new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
+// Fitting changes the bar's own height, so it waits for the next frame: a size may not change while sizes are told.
+let barFrame=0;new ResizeObserver(()=>{cancelAnimationFrame(barFrame);barFrame=requestAnimationFrame(fitBar);}).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
 $('pencil').onclick=()=>selectTool('pencil');
 $('penKind').onchange=()=>selectTool($('penKind').value);
