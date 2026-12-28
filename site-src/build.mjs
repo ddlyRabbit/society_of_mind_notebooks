@@ -21,8 +21,10 @@ const win=(name,alt,s='(max-width:1000px) 92vw, 800px')=>`<div class="win">${pic
 const film=(name,alt,cls='win',first=false)=>{const m=sizes[name];if(!m){console.warn('No film yet: '+name);return '';}const t=sizes[name+'-tall'],q=' media="(max-width:600px)"';return `<div class="${cls} film${t?' has-tall':''}"><div class="scr"><picture>${t?`<source media="(max-width:600px)" srcset="/img/${name}-tall.webp" width="${t.w}" height="${t.h}">`:''}<img src="/img/${name}.webp" width="${m.w}" height="${m.h}" alt="" ${first?'fetchpriority="high"':'loading="lazy"'} decoding="async"></picture><video data-film="${name}" muted loop playsinline preload="none" width="${m.w}" height="${m.h}" aria-label="${esc(alt)}">${t?`<source${q} src="/film/${name}-tall.mp4" type="video/mp4"><source${q} src="/film/${name}-tall.webm" type="video/webm">`:''}<source src="/film/${name}.mp4" type="video/mp4"><source src="/film/${name}.webm" type="video/webm"></video></div><button class="play" type="button">Play</button></div>`;};
 /** The addresses that always give the newest release. Version, size and checksum are filled in by the page's script, so they are never old. */
 const newest=u=>u.startsWith('https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/');
+/** download: false in releases.json: the page says everything about the app, and only its button waits for the file. */
+const ready=r=>r.state==='out'&&r.download!==false;
 function release(key){const r=releases[key];
- if(r.state!=='out')return '<p class="state">Coming soon</p>';
+ if(r.state!=='out')return '<p class="state">Coming soon</p>';if(!ready(r))return get('Download .'+esc(r.file.split('.').pop()),'');
  if(!/^https:\/\/(github\.com\/ddlyRabbit|apps\.apple\.com|testflight\.apple\.com|play\.google\.com)\//.test(r.url)||/github/.test(r.url)&&!newest(r.url))throw Error('Not a fixed download address: '+key);
  return `<a class="btn" href="${esc(r.url)}">${/apple\.com|play\.google/.test(r.url)?esc(r.label||'Get the app'):'Download .'+esc(r.file.split('.').pop())}</a>${newest(r.url)?`<p class="small" data-newest="${key} ${esc(r.file)}" hidden></p>`:''}`;}
 /** One button that becomes the right download for the computer it is seen on. Without an address it says Soon. */
@@ -30,11 +32,11 @@ const ours=u=>{if(u&&!/^https:\/\/(github\.com\/ddlyRabbit\/|apps\.apple\.com\/|
 /** The Mac's button opens its card: there are steps to read before the file is of use. */
 const get=(label,url,cls='btn',data='')=>url?`<a class="${cls}" href="${esc(url)}"${data}>${label}</a>`:`<span class="${cls} soon"${data}>${label}</span>`;
 const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.stringify(Object.fromEntries(list.map(([os,...x])=>[os,x]))))}"`);
-const link=k=>releases[k].state==='out'?ours(releases[k].url):'';
+const link=k=>ready(releases[k])?ours(releases[k].url):'';
 const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')&&'/download#mac'],['windows','Download for Windows','']]);
 const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download .apk':'Google Play',link('android'),'btn line');
 const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!newest(r[k]||''))throw Error('No fixed reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
-const check=key=>{const r=releases[key];if(r.state!=='out'||!newest(r.url))return '';return `<details class="check" data-sum="${key} ${esc(r.file)}" hidden><summary>Check the file</summary><pre tabindex="0"><code>${key==='mac'?'shasum -a 256':'sha256sum'} ${esc(r.file)}</code></pre></details>`;};
+const check=key=>{const r=releases[key];if(!ready(r)||!newest(r.url))return '';return `<details class="check" data-sum="${key} ${esc(r.file)}" hidden><summary>Check the file</summary><pre tabindex="0"><code>${key==='mac'?'shasum -a 256':'sha256sum'} ${esc(r.file)}</code></pre></details>`;};
 /** The signed source. Say only what the signature does: apt checks it, a file opened by hand is not checked. */
 const source=key=>releases[key].source!==true?'':`<pre tabindex="0"><code>sudo wget -qO /etc/apt/sources.list.d/notebooks.sources ${HOST}/apt/notebooks.sources\nsudo apt update && sudo apt install som-notebooks</code></pre><p>Ubuntu checks our signature, and new versions come with your usual updates. If you open the downloaded .deb instead, Ubuntu may warn that it isn't from a trusted source.</p>`;
 // Pictures and films are kept by browsers and by Cloudflare for a day. A mark made from the file's own bytes brings a new one at once.
