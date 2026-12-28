@@ -10,13 +10,15 @@
 #include <QImage>
 #include <QPainter>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 static void need(bool ok,const char *what){if(!ok)throw std::runtime_error(what);}
 static QStringList titles(const Workspace &w){QStringList out;for(const auto &d:w.documents())out.append(d.toMap()["title"].toString());out.sort();return out;}
 static QString folder(const Workspace &w,const QString &name){for(const auto &f:w.folders())if(f.toMap()["name"]==name)return f.toMap()["id"].toString();return {};}
 static QString doc(const Workspace &w,const QString &title){for(const auto &d:w.documents())if(d.toMap()["title"]==title)return d.toMap()["id"].toString();return {};}
 int main(int argc,char **argv){
- qputenv("QT_QPA_PLATFORM","offscreen");QGuiApplication app(argc,argv);
+ // With a folder to save to it also paints the pages, which needs a screen, if only a made-up one.
+ qputenv("QT_QPA_PLATFORM","offscreen");std::unique_ptr<QCoreApplication> app(argc>1?new QGuiApplication(argc,argv):new QCoreApplication(argc,argv));
  try{
   QTemporaryDir t;const auto root=t.path()+"/local";
   {

@@ -663,7 +663,7 @@ async function duplicateStructure(folder,original=''){
  const inside=[];for(const d of docs)if(!isCoursePdf(d)&&!d.lockMasked&&!d.hiddenIn&&folderOf(d)===folder.id){const live=await library.get(d.id);if(live)inside.push(live);}inside.sort((a,b)=>b.createdAt-a.createdAt);
  const names=new Set(folderList().map(f=>f.name));let name=folder.name.slice(0,74)+' copy',n=2;while(names.has(name))name=folder.name.slice(0,72)+' copy '+n++;
  const template=original||templateOf(folder.id,await library.list({includeDeleted:true,includeTrashed:true})),made=await library.addPlan(({uuid,clock})=>planEvents(original?originalPlan(name,original):structurePlan(name,inside,template),{uuid,clock}),{binding:folder.binding}),target=await activeStorage().catch(()=>null);
- if(folder.binding&&target)for(const d of made.docs)await target.bind(d.id);
+ if(folder.binding&&target)for(const d of [...made.docs].reverse())await target.bind(d.id);
  openFolder=made.folders[0].id;await refreshLibrary();scheduleSync(true);const field=$('folderHead').querySelector('input');field?.focus();field?.select();
 }
 function renderFolders(){
@@ -1729,7 +1729,8 @@ async function holdsNotebooks({provider,accountId}){
 function adoptLocalWork(){return adopting||=(async()=>{
  if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
  const waiting=binding?await settleStarters({library,ink,bindingFor:id=>sync.bindingFor(id),holds:()=>holdsNotebooks(target),onRemove:async id=>{if(current?.id===id)await clearCourseView();}}):new Set();
- for(const doc of await library.list()){
+ // The oldest first: joining is a change to each, and the list stays in the order it had.
+ for(const doc of (await library.list()).reverse()){
   if(waiting.has(doc.id)||doc.course||isCoursePdf(doc)||doc.deleted||await sync.bindingFor(doc.id)||activeCapture()?.docId===doc.id||[...processingJournals.values()].some(j=>j.docId===doc.id))continue;
   await target.bind(doc.id);count++;const bound=await sync.bindingFor(doc.id);binding??={provider:bound.provider,accountId:bound.accountId};
   // Recorded audio is filed under its storage account, so it moves too.

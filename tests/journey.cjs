@@ -156,19 +156,22 @@ async function meeting(page,pick,{minutes=60,name='Harbor cafe meetings',notes:w
 /** After a restart the meeting and its notes are read back from storage, a moment after its notebook opens. */
 async function reopened(page){await open(page,'Harbor cafe meetings');await page.locator('.meeting-bar').first().waitFor();await page.waitForFunction(()=>/bank/i.test(document.body.textContent));log('PASS the meeting is still here');}
 /** Google Drive, through the button a person presses. The account is tests/drive-stand-in.cjs. */
-async function connectDrive(page,{agreed=false}={}){
+async function connectDrive(page,{agreed=false,empty=false}={}){
  await account(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  if(agreed){
   // The yes given on another device is in the person's Drive, so nobody is asked twice.
-  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);await noSecondSet(page);return;
+  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);await noSecondSet(page,{agreed});return;
  }
  // Two empty boxes at the first sign-in; ticking both goes on by itself.
  const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
- await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);await noSecondSet(page);
+ await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);await noSecondSet(page,{empty});
 }
-/** This Drive has notebooks already, so the starters nobody wrote in did not join it. */
-async function noSecondSet(page){
- const all=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});assert.ok(!all.includes('Getting started')&&!all.includes('Lecture notes'),all.join());log('PASS starter notebooks nobody touched stayed out of a Drive with notebooks:',all.join(', '));
+/** An empty Drive takes the starters in the order they had. One with notebooks never gets them, or a second set. */
+async function noSecondSet(page,{agreed=false,empty=false}={}){
+ const all=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),starters=['Getting started','Quick notes','Lecture notes','Assignments','Revision','Deadlines','Study plan'];
+ for(const t of starters)assert.ok(all.filter(x=>x===t).length<=1,'twice: '+t+' in '+all.join());
+ if(empty){assert.deepEqual(all.filter(t=>starters.includes(t)),starters);log('PASS the starters joined an empty Drive, in their order');}
+ else if(!agreed){assert.ok(!all.some(t=>starters.includes(t)),all.join());log('PASS starter notebooks nobody touched stayed out of a Drive with notebooks:',all.join(', '));}
 }
 /** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in
  * tests/fixtures/web-meetings.json and is transcribed here, without a button. */
