@@ -262,3 +262,20 @@ jobs:
           MSYS2_ARG_CONV_EXCL='*' "$cert" reset; MSYS2_ARG_CONV_EXCL='*' "$cert" test -appxpackagepath "$bundle" -reportoutputpath 'D:\shots\certification.xml' || true
           node -e "const t=require('fs').readFileSync('D:/shots/certification.xml','utf16le'),x=t.includes('<REPORT')?t:require('fs').readFileSync('D:/shots/certification.xml','utf8');console.log((/OVERALL_RESULT=\"[^\"]*\"/.exec(x)||[''])[0]);for(const m of x.matchAll(/<TEST [^>]*NAME=\"([^\"]*)\"[\s\S]*?<\/TEST>/g)){const r=(/<RESULT><!\[CDATA\[([A-Z_ ]+)/.exec(m[0])||[])[1];console.log(r,m[1]);if(r!=='PASS')for(const n of m[0].matchAll(/TEXT=\"([^\"]*)\"/g))console.log('   ',n[1].slice(0,400));}"
       - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-store-${{ matrix.arch }}-shots', path: 'D:\shots'}}
+  # What the Store shows, from the installed app.
+  pictures:
+    needs: [package, sound]
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: *where
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - *sound
+      - *install
+      - run: |
+          powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+          node tests/store-pictures.cjs
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: store-pictures, path: 'D:\shots'}}
