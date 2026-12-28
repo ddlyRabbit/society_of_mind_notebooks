@@ -306,6 +306,20 @@ export class Library {
    for(const row of media)await req(t.objectStore('bytes').put(row));await req(state.put(clock,'clock'));const doc=reduceEvents(all);await req(t.objectStore('docs').put(doc));return doc;
   });
  }
+ // Several notebooks and their folders at once, or nothing: a starter workspace, or a folder's structure again
+ // (starter-notebooks.js). They begin on this device and join the person's storage like any other new notebook.
+ // note, if given, is kept with them in the same step.
+ async addPlan(make,{binding=null,note=null,onlyIfEmpty=false}={}){
+  const scope='folder-events-v1:'+folderScope(binding);
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const events=t.objectStore('events'),docs=t.objectStore('docs'),state=t.objectStore('state'),rows=await req(state.get(scope))||[];
+   if(onlyIfEmpty&&(await req(docs.count())||rows.length))return null;
+   const clock=rows.reduce((n,e)=>Math.max(n,e.clock+1),Math.max(Date.now(),(await req(state.get('clock'))||0)+1)),plan=make({uuid,clock}),made=[];
+   for(const d of plan.docs){for(const e of d.events)await req(events.add(safeEvent(e)));const doc=reduceEvents(d.events);if(!doc||doc.id!==d.id)throw Error('Invalid notebook plan');await req(docs.add(doc));made.push(doc);}
+   const folders=plan.folders.map(cleanFolderEvent);if(folders.length)await req(state.put(mergeFolderEvents(rows,folders),scope));
+   await req(state.put(plan.clock,'clock'));if(note)await req(state.put(note.value(made,folders),note.key));return {docs:made,folders:folders.map(e=>({id:e.folderId,name:e.name}))};
+  });
+ }
  // Atomic, account/lock-scoped metadata edits. Compare ordinary operation
  // revisions inside IndexedDB rather than trusting a stale editor projection.
  async _sectionMutation(id,authority,make){

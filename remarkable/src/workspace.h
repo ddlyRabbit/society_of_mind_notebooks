@@ -53,6 +53,15 @@ public:
  Q_INVOKABLE void importPdf(const QUrl &path);
  Q_INVOKABLE QImage pdfImage(const QString &page,int width,int height);
  Q_INVOKABLE void exportPdf(const QUrl &destination);
+ // The first start: is there anyone here yet, what can they choose, and the notebooks they get.
+ Q_INVOKABLE bool isNew()const;
+ Q_INVOKABLE bool isEmpty()const;
+ Q_INVOKABLE QVariantList workspaces()const;
+ Q_INVOKABLE QVariantList welcomeArt()const;
+ Q_INVOKABLE bool startWith(const QString &persona);
+ /** The template a folder came from, empty for a folder of one's own. */
+ Q_INVOKABLE QString folderTemplate(const QString &folder)const;
+ Q_INVOKABLE bool duplicateStructure(const QString &folder,bool original=false);
  Q_INVOKABLE void insertImage(const QString &page,const QUrl &source);
   QString rootPath()const{return root_.absolutePath();}
   void switchRoot(const QString &path);
@@ -77,6 +86,8 @@ private:
  QString inkKey(const QString &page)const; QString inkAuthority()const; QString originalPath(const QJsonObject &doc)const; QJsonObject reduce(const QJsonArray &);
  bool readable(const QJsonObject &)const; bool folderReadable(const QString &)const;
  bool folderEvent(const QString &kind,const QString &id,const QString &name);
+ bool make(const QJsonObject &plan,bool starters);
+ void finishStarters();
  bool write(const QString &path,const QByteArray &bytes);
  bool event(const QString &doc,const QString &kind,const QJsonObject &payload);
  bool commitInk(const QString &page,const QJsonArray &ops); QJsonArray pageOps(const QString &page);

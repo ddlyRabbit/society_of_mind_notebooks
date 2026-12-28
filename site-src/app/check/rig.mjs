@@ -15,6 +15,8 @@ const GSI=`window.google={accounts:{oauth2:{initTokenClient(c){return{requestAcc
 const seen=(p,q)=>p.locator(q).isVisible();
 export const drawer=async p=>{if(!await seen(p,'#library'))await p.locator('#libraryToggle').click();if(await seen(p,'#accountClose'))await p.locator('#accountClose').click();if(await seen(p,'#library.in-accounts #accountsMenu'))await p.locator('#accountsMenu').click();await p.waitForTimeout(350);};
 export const account=async p=>{if(await seen(p,'#accountView'))return;if(!await seen(p,'#library'))await p.locator('#libraryToggle').click();if(await seen(p,'#library.in-accounts'))return;await p.locator(await seen(p,'#accountsMenu')?'#accountsMenu':'#accountButton').click();await p.waitForTimeout(100);};
+// A browser whose pages skip the welcome for new people; welcome.mjs looks at that.
+export const quiet=b=>({newContext:async(...o)=>{const c=await b.newContext(...o);await c.addInitScript(()=>{globalThis.notebooksQuiet=true;});return c;}});
 // On a phone or tablet the link field is behind Import, and Trash behind a notebook's own menu.
 export const linkField=async p=>{await drawer(p);if(!await seen(p,'#linkAddress'))await p.locator('#noteImport').click();return p.locator('#linkAddress');};
 export const trashFirst=async p=>{const x=p.locator('#library').getByRole('button',{name:/Trash|Delete/}).filter({hasText:'×'}).first();if(await x.isVisible())return x.click();await p.locator('#documents').getByRole('button',{name:/^Options for/}).first().click();await p.locator('dialog[open]').getByText('Move to Trash',{exact:true}).click();};

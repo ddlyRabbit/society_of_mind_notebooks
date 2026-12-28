@@ -1,9 +1,9 @@
 // What the button in the corner says while someone writes, leaves the window and comes back.
 //   node status.mjs <engine> [only look]   "look" writes down what it says and judges nothing.
-import {chromium,firefox,webkit} from 'playwright';import fs from 'node:fs';import {start,G,account} from './rig.mjs';
+import {chromium,firefox,webkit} from 'playwright';import fs from 'node:fs';import {start,G,account,quiet} from './rig.mjs';
 const OUT=process.env.OUT,E=process.argv[2],LOOK=process.argv[3]==='look';fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/status-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t&&!LOOK)bad++;log((LOOK?'saw  ':t?'pass ':'FAIL ')+m);};
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await {chromium,firefox,webkit}[E].launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false}}:{});
-const c=await b.newContext({viewport:{width:1280,height:860},ignoreHTTPSErrors:true}),p=await c.newPage(),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
+const c=await quiet(b).newContext({viewport:{width:1280,height:860},ignoreHTTPSErrors:true}),p=await c.newPage(),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
 try{
  // The page's own clock runs as usual, and can jump: a computer that slept, or a tab left for an hour.
  await p.clock.install();
@@ -31,7 +31,7 @@ try{
  await stroke(480);await wait(3000);ok(await label()==='Sign in to sync','writing does not hide it: '+await label());
  if(!LOOK){await account(p);await p.locator('#networkState').click();await settled();await wait(6000);ok(await label()==='Synced'&&!await p.locator('.again').isVisible(),'one press signs in and syncs: '+await label());}
  // Everything written is in Drive: a second browser gets it.
- if(!LOOK){const q=await (await b.newContext({viewport:{width:1280,height:860},ignoreHTTPSErrors:true})).newPage();await q.goto('https://notebooks.societyofmind.co/app/');await q.waitForFunction(()=>!document.querySelector('#doorGo').disabled);await q.locator('#doorGo').click();await q.locator('#door').waitFor({state:'detached'});if(!await q.locator('#library').isVisible())await q.locator('#libraryToggle').click();await q.locator('#documents .document',{hasText:'Star party'}).click();await q.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');await q.waitForTimeout(2500);
+ if(!LOOK){const q=await (await quiet(b).newContext({viewport:{width:1280,height:860},ignoreHTTPSErrors:true})).newPage();await q.goto('https://notebooks.societyofmind.co/app/');await q.waitForFunction(()=>!document.querySelector('#doorGo').disabled);await q.locator('#doorGo').click();await q.locator('#door').waitFor({state:'detached'});if(!await q.locator('#library').isVisible())await q.locator('#libraryToggle').click();await q.locator('#documents .document',{hasText:'Star party'}).click();await q.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');await q.waitForTimeout(2500);
   const ink=x=>x.evaluate(()=>{let n=0;for(const k of [document.querySelector('#inkCanvas'),document.querySelector('#baseInkCanvas')])if(k?.width){const d=k.getContext('2d').getImageData(0,0,k.width,k.height).data;for(let i=3;i<d.length;i+=4)if(d[i])n++;}return n;}),[x,y]=[await ink(p),await ink(q)];ok(x>200&&Math.abs(x-y)<x*.05,'a second browser has every stroke: '+x+' and '+y+' dots');}
 }catch(e){ok(false,'stopped: '+e.message.slice(0,400));if(LOOK)log('stopped');await p.screenshot({path:`${OUT}/status-${E}-stopped.png`}).catch(()=>{});}
 for(const x of new Set(errs))ok(false,'error '+x);await b.close();stop();log(bad+' failures');process.exit(bad?1:0);

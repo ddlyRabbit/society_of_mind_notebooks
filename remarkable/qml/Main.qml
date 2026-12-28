@@ -49,6 +49,24 @@ Window {
             showFolders = false;
         }
     }
+    function renameFolder(id, name) {
+        folderDialog.folderTarget = id;
+        folderName.text = name;
+        folderDialog.open();
+    }
+    function showFolderOptions(id, name) {
+        folderOptions.folderTarget = id;
+        folderOptions.folderText = name;
+        folderOptions.template = workspace.folderTemplate(id);
+        folderOptions.open();
+    }
+    function duplicateFolder(id, original) {
+        if (!workspace.duplicateStructure(id, original))
+            return;
+        showFolders = false;
+        updateNotice = "Created “" + folderNameText + "”.";
+        drive.sync();
+    }
     function openDocument(doc) {
         if (!selecting) {
             workspace.open(doc.id);
@@ -353,6 +371,26 @@ Window {
     Component.onCompleted: {
         penInput.attachWindow(win);
         refreshPages();
+        if (workspace.isNew())
+            welcome.visible = true;
+    }
+    // Signing in from the welcome: someone with notebooks finds them, an empty account goes on to the choice.
+    Connections {
+        target: drive
+        function onChanged() {
+            if (!welcome.visible || !welcome.asking)
+                return;
+            if (drive.connected) {
+                welcome.asking = false;
+                if (workspace.isEmpty())
+                    welcome.screen = 2;
+                else
+                    welcome.visible = false;
+            } else if (!drive.busy) {
+                welcome.asking = false;
+                welcome.message = drive.status;
+            }
+        }
     }
     FileDialog {
         id: pdfImport
@@ -457,6 +495,52 @@ Window {
                 workspace.createFolder(folderName.text);
             else
                 workspace.renameFolder(folderTarget, folderName.text);
+        }
+    }
+    Sheet {
+        id: folderOptions
+        objectName: "folderOptions"
+        property string folderTarget: ""
+        property string folderText: ""
+        property string template: ""
+        title: folderText
+        standardButtons: Dialog.Cancel
+        contentItem: ColumnLayout {
+            spacing: 10 * win.u
+            Copy {
+                text: "Duplicate structure"
+                color: win.muted
+            }
+            Repeater {
+                model: [
+                    { key: "Original", name: "Copy original template", line: "The folder as it first came", original: true },
+                    { key: "Current", name: "Copy current template", line: "Its notebooks and headings as they are now, without your notes", original: false }
+                ].filter(m => !m.original || folderOptions.template !== "")
+                delegate: ColumnLayout {
+                    id: way
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 2 * win.u
+                    TouchButton {
+                        Layout.fillWidth: true
+                        objectName: "copy" + way.modelData.key
+                        text: way.modelData.name
+                        symbol: "pages"
+                        onClicked: {
+                            folderOptions.close();
+                            win.duplicateFolder(folderOptions.folderTarget, way.modelData.original);
+                        }
+                    }
+                    Copy {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: way.modelData.line
+                        color: win.muted
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Math.round(15 * win.u)
+                    }
+                }
+            }
         }
     }
     Sheet {
@@ -773,7 +857,13 @@ Window {
                             leftAligned: true
                             selected: !win.searching && workspace.selectedFolder === modelData.id
                             enabled: !drive.busy && !win.selecting
+                            objectName: "folder_" + modelData.name
                             onClicked: win.chooseFolder(modelData)
+                            onPressAndHold: {
+                                if (modelData.id === "" || modelData.locked)
+                                    return;
+                                win.showFolderOptions(modelData.id, modelData.name);
+                            }
                         }
                     }
                     TouchButton {
@@ -782,11 +872,15 @@ Window {
                         text: "Rename folder"
                         symbol: "pen"
                         quiet: true
-                        onClicked: {
-                            folderDialog.folderTarget = workspace.selectedFolder;
-                            folderName.text = win.folderNameText;
-                            folderDialog.open();
-                        }
+                        onClicked: win.renameFolder(workspace.selectedFolder, win.folderNameText)
+                    }
+                    TouchButton {
+                        visible: workspace.selectedFolder !== "" && !win.searching
+                        enabled: !drive.busy && !win.selecting
+                        text: "Duplicate structure"
+                        symbol: "pages"
+                        quiet: true
+                        onClicked: win.showFolderOptions(workspace.selectedFolder, win.folderNameText)
                     }
                 }
                 Rectangle {
@@ -1567,6 +1661,44 @@ Window {
             border.color: win.rule
         }
         onClicked: win.focusMode = false
+    }
+    Welcome {
+        id: welcome
+        objectName: "welcome"
+        anchors.fill: parent
+        z: 90
+        visible: false
+        unit: win.u
+        kinds: visible ? workspace.workspaces() : []
+        art: visible ? workspace.welcomeArt() : []
+        canSignIn: drive.configured
+        verificationUrl: drive.verificationUrl
+        userCode: drive.code
+        onSignIn: {
+            message = "";
+            asking = true;
+            drive.connectDrive();
+        }
+        onStopSignIn: {
+            asking = false;
+            drive.cancelSync();
+        }
+        onChosen: persona => {
+            if (asking) {
+                asking = false;
+                drive.cancelSync();
+            }
+            working = true;
+            if (workspace.startWith(persona)) {
+                visible = false;
+                win.updateNotice = "Your notebooks are ready.";
+                drive.sync();
+            } else {
+                message = workspace.error;
+                workspace.clearError();
+            }
+            working = false;
+        }
     }
     Rectangle {
         anchors.fill: parent

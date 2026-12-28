@@ -1,12 +1,12 @@
 // The account button in the web app: the photo, the view that opens in place of the notebooks, closing it,
 // trouble with syncing, no photo, signing out, a small window, the width handle, light and dark.
-import * as pw from 'playwright';import fs from 'node:fs';import {start,G,drawer,account} from './rig.mjs';
+import * as pw from 'playwright';import fs from 'node:fs';import {start,G,drawer,account,quiet} from './rig.mjs';
 const OUT=process.env.OUT,E=process.argv[2],U='https://notebooks.societyofmind.co/app/',KEY='som-account-photo';fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/account-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t)bad++;log((t?'pass ':'FAIL ')+m);};
 G.photo=fs.readFileSync(new URL('./asha.png',import.meta.url));Object.assign(G.people.A,{displayName:'Asha Rao',photoLink:'https://lh3.googleusercontent.com/a/ACg8ocInvented_person=s64'});
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await pw[E].launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false}}:E==='chromium'?{args:['--ignore-certificate-errors']}:{});log('info '+E+' '+b.version());
 const errs=[],until=async(f,ms=20000)=>{for(const end=Date.now()+ms;Date.now()<end;await new Promise(r=>setTimeout(r,100)))if(await f().catch(()=>false))return true;return false;};
 async function device(size,scheme='light'){
- const c=await b.newContext({viewport:size,colorScheme:scheme,ignoreHTTPSErrors:true}),p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(/content security policy/i.test(m.text()))errs.push(m.text().slice(0,300));});
+ const c=await quiet(b).newContext({viewport:size,colorScheme:scheme,ignoreHTTPSErrors:true}),p=await c.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(/content security policy/i.test(m.text()))errs.push(m.text().slice(0,300));});
  const d={c,p,ask:()=>p.waitForFunction(()=>document.querySelector('#door.ask')&&!document.querySelector('#doorGo').disabled),
   async enter(){await p.locator('#doorGo').click();const t=p.locator('#doorTerms label:not([hidden]) input');await Promise.race([t.first().waitFor().catch(()=>{}),p.locator('#door').waitFor({state:'detached'})]);if(await p.locator('#door').count()){const n=await t.count();for(let i=0;i<n;i++)await t.nth(i).check();}await p.locator('#door').waitFor({state:'detached'});},
   synced:()=>until(async()=>/^Synced/.test(await p.locator('#networkState').textContent()),30000),shot:n=>p.screenshot({path:`${OUT}/${E}-${n}.png`}),sees:q=>p.locator(q).isVisible(),face:()=>p.locator('#accountButton img').count(),says:()=>p.locator('#accountButton').getAttribute('aria-label'),focus:()=>p.evaluate(()=>document.activeElement?.id),

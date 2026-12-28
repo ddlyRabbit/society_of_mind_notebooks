@@ -13,8 +13,10 @@ async function shot(page,name){
   fs.writeFileSync(path.join(process.env.SHOTS,name+'-system.png'),png);
  }
  if(process.env.SHOTS)await page.screenshot({path:path.join(process.env.SHOTS,name+'.png')}).catch(e=>log('no picture',name,String(e).slice(0,80)));}
-async function firstStart(page){
- await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
+async function firstStart(page,persona='student'){
+ // Two screens and the library: a page that writes itself, one choice, and notebooks to work in.
+ const hello=page.locator('dialog.hello');await hello.waitFor({timeout:60000});await shot(page,'welcome');await hello.getByRole('button',{name:'Get started'}).click();await shot(page,'welcome-choice');await hello.locator('[data-persona='+persona+']').click();await hello.waitFor({state:'detached',timeout:60000});
+ const made=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});assert.equal(made[0],'Getting started');assert.ok(made.length>=6&&made.length<=9,made.join());assert.equal(await page.locator('.tour').count(),0);await shot(page,'welcome-library');log('PASS first start:',made.join(', '));
 }
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
@@ -158,11 +160,15 @@ async function connectDrive(page,{agreed=false}={}){
  await account(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  if(agreed){
   // The yes given on another device is in the person's Drive, so nobody is asked twice.
-  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);return;
+  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);await noSecondSet(page);return;
  }
  // Two empty boxes at the first sign-in; ticking both goes on by itself.
  const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
- await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);
+ await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});log('PASS connected:',(await page.locator('#storagePanel').textContent()).slice(0,120));await synced(page);await noSecondSet(page);
+}
+/** This Drive has notebooks already, so the starters nobody wrote in did not join it. */
+async function noSecondSet(page){
+ const all=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});assert.ok(!all.includes('Getting started')&&!all.includes('Lecture notes'),all.join());log('PASS starter notebooks nobody touched stayed out of a Drive with notebooks:',all.join(', '));
 }
 /** Meetings recorded in the web app, in Chrome and in Firefox. Their sound comes from Drive in
  * tests/fixtures/web-meetings.json and is transcribed here, without a button. */

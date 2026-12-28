@@ -5,6 +5,21 @@ export { reduceFolders, mergeFolderEvents, cleanFolderName, cleanFolderEvent, fo
 export { matchesStudy, sortStudy } from '../../web/src/study.js';
 export { cleanSectionOperation } from '../../web/src/section-model.js';
 
+// The first start and a folder's structure again: the same notebooks as in the other apps.
+import { PERSONAS, starterPlan, structurePlan, originalPlan, templateOf, planEvents } from '../../web/src/starter-notebooks.js';
+import { WELCOME_ART, DRAWN } from '../../web/src/welcome-art.js';
+import { parseLine, parseInline, numberLines, listMark } from '../../web/src/text-blocks.js';
+export const workspaces = () => PERSONAS.map(p => ({ id: p.id, name: p.name, line: p.line, art: DRAWN[p.id][0], shelf: [
+    ...p.loose.map(b => ({ symbol: 'notebook', name: b.title })), ...p.folders.map(([name]) => ({ symbol: 'folder', name }))] }));
+export const welcomeArt = () => WELCOME_ART.map(([color, width, points]) => ({ color, width: width / 1e5, points: points.map(v => v / 1e4) }));
+export const folderTemplate = ({ id, docs }) => ({ template: templateOf(id, docs) });
+/** { persona } for a new person, { copy, original } for a folder as it first came, { copy, docs, template } as it is now. */
+export const newNotebooks = ({ persona = null, copy = null, original = '', docs = [], template = '', clock }) =>
+    planEvents(copy === null ? starterPlan(persona, { device: 'remarkable' }) : original ? originalPlan(copy, original) : structurePlan(copy, docs, template), { uuid: () => __somPlatform.uuid(), clock });
+/** Typed text as lines to paint: headings, lists, to-dos, bold and underlined words. */
+export const textLines = ({ text }) => numberLines(text.split('\n').map(parseLine)).map(l => ({
+    level: l.level, list: l.list || '', depth: l.depth || 0, done: !!l.done, mark: l.list === 'number' ? listMark(l.n, l.depth) : '', runs: parseInline(l.text) }));
+
 // Resolve names at read time, so editing the roster updates old paragraphs
 // without rewriting the original meeting text or the manually entered header.
 import { labelledText, suggestedFields } from '../../web/src/meeting-details.js';

@@ -16,8 +16,7 @@ const edit=(f,pairs)=>{let s=read(f);for(const [a,b] of pairs){if(a instanceof R
 const EDITS={
  'src/app.js':[
   ["async function autoCleanup(){\n","async function autoCleanup(){\n if(currentPage())toast(globalThis.somWeb.noInkText);return;\n"],
-  // No first-run questions or tour. The language only matters to the app that writes transcripts.
-  ["if(!hasPrimaryLanguage())languageDialog();",""],
+  // The welcome is the same as in the apps; the tour does not start by itself.
   ["if(!embedded&&!tour.open&&!tour.seen()&&current","if(false&&current"],
   ["'Your PDF is ready. Choose Save to download it, or Share to choose an installed email, messaging or files app.'","'Ready.'"],
   ["else await deliver('save');\n }catch(e){if(signal.aborted)toast('Export cancelled. Original unchanged.')","else await deliver('save');\n }catch(e){if(signal.aborted)toast('Export cancelled.')"],

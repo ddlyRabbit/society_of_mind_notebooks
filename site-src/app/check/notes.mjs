@@ -1,10 +1,10 @@
 // Everyday writing, and every fault people have reported, tried again in each engine and two sizes.
-import {chromium,firefox,webkit} from 'playwright';import fs from 'node:fs';import {start,G,drawer as openDrawer,account} from './rig.mjs';
+import {chromium,firefox,webkit} from 'playwright';import fs from 'node:fs';import {start,G,drawer as openDrawer,account,quiet} from './rig.mjs';
 const {PDFDocument}=await import(new URL('../../../site/app/vendor/pdf-lib.mjs',import.meta.url));
 const OUT=process.env.OUT,E=process.argv[2];fs.mkdirSync(OUT,{recursive:true});let bad=0;const lines=[],log=m=>{lines.push(m);console.log(m);fs.writeFileSync(OUT+'/notes-'+E+'.txt',lines.join('\n')+'\n');},ok=(t,m)=>{if(!t)bad++;log((t?'pass ':'FAIL ')+m);};
 const stop=await start({cert:process.env.CERT,key:process.env.KEY}),b=await {chromium,firefox,webkit}[E].launch(E==='firefox'?{firefoxUserPrefs:{'dom.disable_open_during_load':false}}:{});
 for(const [tag,viewport] of [['desktop',{width:1280,height:860}],['phone',{width:390,height:844}]]){G.files.clear();G.person='A';
- const c=await b.newContext({viewport,ignoreHTTPSErrors:true,acceptDownloads:true}),p=await c.newPage(),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
+ const c=await quiet(b).newContext({viewport,ignoreHTTPSErrors:true,acceptDownloads:true}),p=await c.newPage(),errs=[];p.setDefaultTimeout(20000);p.on('pageerror',e=>errs.push(e.message));
  // This computer has no microphone. WebKit on Linux has no recorder either, which real Safari does, so it gets a stand-in.
  await p.addInitScript(()=>{globalThis.MediaRecorder??=class{static isTypeSupported(){return true;}};Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:()=>Promise.reject(new DOMException('Requested device not found','NotFoundError')),enumerateDevices:async()=>[],addEventListener(){},removeEventListener(){}},configurable:true});});
  const shot=n=>p.screenshot({path:`${OUT}/notes-${E}-${tag}-${n}.png`}),wait=ms=>p.waitForTimeout(ms);
@@ -50,7 +50,7 @@ for(const [tag,viewport] of [['desktop',{width:1280,height:860}],['phone',{width
   const root=[...G.files.values()].find(f=>f.app?.soMWorkspacePrivateV1)?.id,id=inDrive().find(x=>x.startsWith('n/')&&!x.startsWith('n/folders')).split('/')[1],older=Buffer.from(JSON.stringify({id:'older-app',docId:id,kind:'patch',clock:Date.now()+1e6,payload:{title:'Named by an older app'}})),{createHash}=await import('node:crypto');
   G.files.set('older-file',{id:'older-file',owner:'1001',parent:root,mimeType:'application/octet-stream',name:'wk1-'+Buffer.from('m/'+id+'/older-app.json').toString('base64url')+'-'+createHash('sha256').update(older).digest('hex'),body:older});
   await account(p);await p.locator('#networkState').click();await drawer();await p.waitForTimeout(2500);await synced(p);await p.locator('#documents .document',{hasText:'Named by an older app'}).waitFor();ok(oneEach()&&G.files.get('older-file').trashed===true,tag+' an older app’s small file is taken in and goes to Trash');
-  const c2=await b.newContext({viewport,ignoreHTTPSErrors:true}),q=await c2.newPage();await q.goto('https://notebooks.societyofmind.co/app/');await q.waitForFunction(()=>!document.querySelector('#doorGo').disabled);await q.locator('#doorGo').click();await q.locator('#door').waitFor({state:'detached'});await synced(q);if(!await q.locator('#library').isVisible())await q.locator('#libraryToggle').click();
+  const c2=await quiet(b).newContext({viewport,ignoreHTTPSErrors:true}),q=await c2.newPage();await q.goto('https://notebooks.societyofmind.co/app/');await q.waitForFunction(()=>!document.querySelector('#doorGo').disabled);await q.locator('#doorGo').click();await q.locator('#door').waitFor({state:'detached'});await synced(q);if(!await q.locator('#library').isVisible())await q.locator('#libraryToggle').click();
   const names=async x=>(await x.locator('#documents .document').allInnerTexts()).map(y=>y.trim()).sort().join(' / ');ok(await names(q)===await names(p),tag+' a fresh device has the same notebooks: '+await names(q));await c2.close();
  }catch(e){ok(false,tag+' stopped: '+e.message.slice(0,400));await shot('stopped').catch(()=>{});}
  for(const x of new Set(errs))ok(false,tag+' error '+x);await c.close();}

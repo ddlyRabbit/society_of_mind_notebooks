@@ -1,4 +1,4 @@
-"""Five-step first-run tour in actual Notebooks app, not a mock UI."""
+"""The first start and the tour in the actual Notebooks app, not a mock UI."""
 import functools,http.server,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -13,15 +13,17 @@ with sync_playwright() as p:
  for width,height,dark,android in [(393,852,True,True),(834,1112,False,True),(1280,900,False,False),(390,844,True,False),(320,568,False,False),(568,320,True,False)]:
   page=browser.new_page(**({'user_agent':'Mozilla/5.0 (Linux; Android 16) Mobile','is_mobile':True} if android else {}),viewport={'width':width,'height':height},color_scheme='dark' if dark else 'light',has_touch=width<800)
   errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  # First start: one question, the language of transcripts. Then an empty library.
-  page.set_default_timeout(6500);page.goto(base);page.get_by_role('heading',name='Your language').wait_for()
+  # First start: a page that writes itself, one choice, and that is all. Here nothing is chosen.
+  page.set_default_timeout(6500);page.goto(base);hello=page.locator('dialog.hello');hello.wait_for()
   card=page.locator('.tour');assert card.count()==0
-  page.locator('#dialogBody').get_by_role('button',name='English',exact=True).click();page.get_by_role('heading',name='Your language').wait_for(state='hidden')
-  assert page.locator('#languageOpen').inner_text()=='English' and page.evaluate(count)==0
-  # The tour points at a real notebook, so it waits for the first one.
-  page.wait_for_timeout(400);assert card.count()==0
-  new_notebook(page);card.wait_for();assert card.get_attribute('role')=='dialog'
-  total=5 if android else 7
+  fits=lambda:page.evaluate("()=>{const d=document.querySelector('dialog.hello');return d.scrollWidth<=d.clientWidth+1}")
+  assert fits();hello.get_by_role('button',name='Get started').click();assert hello.locator('.hello-card').count()==6 and fits()
+  page.keyboard.press('Escape');hello.get_by_role('button',name='Get started').click();hello.get_by_role('button',name='Skip').click();hello.wait_for(state='detached')
+  assert page.locator('#languageOpen').inner_text()=='English' and page.evaluate(count)==1
+  # Getting started stands in for the tour, which is still there for anyone who asks.
+  page_ready(page);page.wait_for_timeout(1300);assert card.count()==0
+  open_account(page);page.locator('#tourOpen').click();card.wait_for();assert card.get_attribute('role')=='dialog'
+  total=6 if android else 8
   for i in range(1,total+1):
    card.get_by_text(f'{i} of {total}',exact=True).wait_for();page.wait_for_timeout(330)
    b=card.bounding_box();assert b and b['x']>=0 and b['y']>=0 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(i,b,width,height)

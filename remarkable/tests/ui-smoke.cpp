@@ -18,9 +18,13 @@
 #include <QMouseEvent>
 #include <QtTest/qtesttouch.h>
 #include <functional>
+#include <QFileInfo>
+#include <QFontDatabase>
+#include <QThread>
 int main(int argc,char **argv){
  QGuiApplication app(argc,argv);
  if(argc<3)return 2;
+ const QDir fonts(QFileInfo(QString::fromLocal8Bit(argv[1])).absolutePath()+"/../../web/fonts");for(const auto &name:fonts.entryList({"*.ttf"},QDir::Files))QFontDatabase::addApplicationFont(fonts.filePath(name));
  QTemporaryDir tmp;
  // Show the account controls without making a network request.
  QFile config(tmp.filePath("device-oauth.json"));
@@ -95,7 +99,37 @@ int main(int argc,char **argv){
     }
     return true;
    };
+ auto wait=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+ const auto pictures=QFileInfo(QString::fromLocal8Bit(argv[2])).absolutePath();
+ auto picture=[&](const QString &name){settle();win->grabWindow().save(pictures+"/"+name+".png");};
  QTimer::singleShot(700,&app,[&]{
+  // A new tablet: the page that is being written, one choice, and the library.
+  auto welcome=item("welcome");
+  if(!welcome||!welcome->isVisible()||!item("helloSignIn")||!item("helloSignIn")->isVisible()){app.exit(40);return;}
+  win->resize(1404,1872);wait(5600);picture("welcome-1");
+  if(item("helloDrawing")->property("done").toInt()!=14){qWarning()<<"The first page was not finished"<<item("helloDrawing")->property("done");app.exit(41);return;}
+  if(!tap("helloStart")){app.exit(42);return;}picture("welcome-2");
+  for(const auto &size:{QSize(954,1696),QSize(1872,1404),QSize(420,740),QSize(1404,1872)}){
+   win->resize(size);settle();
+   for(const auto &name:{"persona_student","persona_researcher","persona_professional","persona_founder","persona_creative","persona_personal","helloSkip"}){
+    auto card=item(name);const auto box=card?card->mapRectToScene(card->boundingRect()):QRectF();
+    if(!card||!card->isVisible()||box.left()<0||box.top()<0||box.right()>size.width()+1||box.bottom()>size.height()+1){qWarning()<<name<<"does not fit"<<size<<box;app.exit(43);return;}
+   }
+   if(size.width()==954||size.width()==1872)picture("welcome-2-"+QString::number(size.width()));
+  }
+  if(!tap("helloBack")){app.exit(44);return;}settle();if(!tap("helloStart")){app.exit(44);return;}settle();
+  if(!tap("persona_student")){app.exit(45);return;}settle();
+  if(welcome->isVisible()||w.documents().size()!=2||w.folders().size()!=2||!w.active().isEmpty()){qWarning()<<"No library after the choice"<<w.documents().size()<<w.folders().size()<<w.error();app.exit(46);return;}
+  picture("welcome-3");
+  for(const auto &d:w.documents())if(d.toMap()["title"]=="Getting started")w.open(d.toMap()["id"].toString());
+  if(w.pages().size()!=6){app.exit(47);return;}picture("welcome-4");w.open("");settle();
+  // Hold a folder, then Duplicate structure.
+  auto folder=item("folder_My first course");if(!folder){app.exit(48);return;}
+  {const auto pos=folder->mapToScene(folder->boundingRect().center()),global=QPointF(win->mapToGlobal(pos.toPoint()));QMouseEvent press(QEvent::MouseButtonPress,pos,pos,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&press);wait(1100);QMouseEvent release(QEvent::MouseButtonRelease,pos,pos,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&release);}
+  picture("folder-options");if(!item("copyOriginal")||!tap("copyCurrent")){qWarning()<<"Holding a folder did not open its options";app.exit(49);return;}settle();
+  if(w.folders().size()!=3||w.documents().size()!=3||win->property("folderNameText").toString()!="My first course copy"){qWarning()<<"Structure"<<w.folders().size()<<w.documents().size()<<win->property("folderNameText");app.exit(50);return;}
+  w.selectFolder("");win->resize(768,1024);settle();
+  qInfo()<<"Welcome, six workspaces, first library and Duplicate structure passed.";
   auto signIn=item("driveSignIn");
   auto accounts=win->findChild<QObject*>("accounts");
   for(const auto size:{QSize(420,740),QSize(1024,768),QSize(768,1024)}){

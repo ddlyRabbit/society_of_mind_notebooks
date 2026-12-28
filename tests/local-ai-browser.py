@@ -52,11 +52,10 @@ with sync_playwright() as p:
     def phone(ram='12',net='wifi',step='25',size=(390,844)):
         page=browser.new_context(viewport={'width':size[0],'height':size[1]},has_touch=True).new_page();page.set_default_timeout(10000);page.errors=[];page.on('pageerror',lambda e:page.errors.append(str(e)))
         page.add_init_script(f"for(const [k,v] of Object.entries({{ram:'{ram}',net:'{net}',step:'{step}'}}))if(localStorage.getItem('phone.'+k)===null)localStorage.setItem('phone.'+k,v);"+PHONE)
-        page.goto(base);page.get_by_role('heading',name='Your language').wait_for()
-        if ram!='4':page.locator('#dialogBody',has_text='575 MB, downloads once by itself').wait_for()
-        else:page.wait_for_timeout(600);assert '575' not in page.locator('#dialogBody').inner_text()
-        shot(page,'first-start-'+ram+net)
-        page.locator('#dialogBody').get_by_role('button',name='English',exact=True).click();page.get_by_role('heading',name='Your language').wait_for(state='hidden');return page
+        page.goto(base);hello=page.locator('dialog.hello');hello.wait_for();shot(page,'first-start-'+ram+net)
+        hello.get_by_role('button',name='Get started').click();hello.get_by_role('button',name='Skip').click();hello.wait_for(state='detached')
+        # What is about to be downloaded is said once, on the meeting page of Getting started.
+        told=page.evaluate("async()=>{const {Library}=await import('./src/library.js');return JSON.stringify((await (await new Library().open()).list())[0].objects)}");assert ('575 MB' in told)==(ram!='4'),told[:300];return page
     def open_accounts(page):
         open_library(page)
         page.locator('#accountsMenu').click()
@@ -138,7 +137,7 @@ with sync_playwright() as p:
         box.click();says(page,'Off. Meetings still record');assert disk(page)==['speech'];assert '3.7 GB freed' in page.locator('#toast').inner_text();shot(page,'off')
         before=len(calls(page));page.reload();says(page,'Off. Meetings still record');says(page,'Transcription is ready');page.wait_for_timeout(500);assert 'gemma download' not in calls(page)[before:]
         # 3. With it off a meeting still records, and handwriting says where else to go.
-        new_notebook(page);skip=page.locator('.tour').get_by_role('button',name='Skip');skip.wait_for();skip.click();skip.wait_for(state='detached')
+        new_notebook(page);
         tab=page.locator('.bar-tabs [data-show=insert]')
         if tab.is_visible():tab.click()
         page.locator('#addMeeting').click();bar=page.locator('.meeting-bar').first;bar.wait_for();help=page.locator('.meeting-help').first;help.wait_for();assert 'Local AI is off' in help.inner_text() and 'ChatGPT or Claude' in help.inner_text();shot(page,'meeting-off')
@@ -171,7 +170,7 @@ with sync_playwright() as p:
         page=phone(ram='4');says(page,'cannot transcribe');page.wait_for_timeout(500);assert calls(page)==[];page.context.close()
     if PART=='slow':
         # 12. Right after an update the model is tried once, for a minute on a slow device. A meeting opens at once and follows.
-        page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('phone.check','7000');localStorage.setItem('calls','[]')}");page.reload();new_notebook(page);skip=page.locator('.tour').get_by_role('button',name='Skip');skip.wait_for();skip.click();tab=page.locator('.bar-tabs [data-show=insert]')
+        page=phone();says(page,'Transcription is ready');page.evaluate("()=>{localStorage.setItem('phone.check','7000');localStorage.setItem('calls','[]')}");page.reload();new_notebook(page);tab=page.locator('.bar-tabs [data-show=insert]')
         if tab.is_visible():tab.click()
         page.locator('#addMeeting').click();page.locator('.meeting-bar').first.wait_for(timeout=3500);page.locator('.meeting-help',has_text='Checking').first.wait_for(timeout=1500)
         page.locator('.meeting-bar').first.get_by_role('button',name='Import audio').wait_for(timeout=15000);assert 'speech download' not in calls(page);assert not page.errors,page.errors

@@ -9,6 +9,7 @@ class ReducerPlatform : public QObject {
 public:
  using QObject::QObject;
  Q_INVOKABLE QVariantMap parseUrl(const QString &text) const;
+ Q_INVOKABLE QString uuid() const;
 };
 class Reducer {
 public:
@@ -19,9 +20,15 @@ public:
  QJsonObject folderEvent(const QJsonObject &event);
  QByteArray folderBytes(const QJsonObject &event);
  bool matches(const QJsonObject &doc,const QString &query)const;
+ // The first start, and a folder's structure again (web/src/starter-notebooks.js).
+ QJsonArray workspaces()const;
+ QJsonArray welcomeArt()const;
+ QJsonObject newNotebooks(const QJsonObject &request)const;
+ QString folderTemplate(const QString &folder,const QJsonArray &docs)const;
+ QJsonArray textLines(const QString &text)const;
 private:
  ReducerPlatform platform_;
  QJSEngine engine_;
- QJSValue doc_,folders_,folderEvent_,matches_,meeting_;
+ QJSValue doc_,folders_,folderEvent_,matches_,meeting_,workspaces_,art_,notebooks_,lines_,template_;
  static QJsonValue call(const QJSValue &function,const QJsonValue &arg);
 };

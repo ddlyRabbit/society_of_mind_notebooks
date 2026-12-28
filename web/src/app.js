@@ -30,6 +30,9 @@ import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
 import {openFontMenu} from './font-menu.js';
 import {createTour,TOUR} from './tour.js';
+import {openWelcome} from './welcome-ui.js';
+import {isNew,welcomed,makeStarters,settleStarters,joiningFolders} from './starter-workspace.js';
+import {structurePlan,originalPlan,templateOf,planEvents,quietContents} from './starter-notebooks.js';
 import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
@@ -440,7 +443,7 @@ function updateContents(){
   const order=new Map(current.pages.map((p,i)=>[p.id,i])).set('@end',Infinity),meetings=sectionsFor(current).filter(s=>s.type==='meeting'&&s.pageIds.length).map(s=>{const spot=blockSpot(current,s);return {level:1,text:meetingInfo(s.records).title||'Untitled meeting',when:s.title,pageId:spot.pageId,y:spot.y||-1,x:0,block:s.id};});
   list=[...headingsOf(current),...meetings].sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
  }
- const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length||android&&list.length===1&&list[0].block&&list[0].pageId===current.pages[0].id&&list[0].y===-1)return;
+ const signature=JSON.stringify([current.id,list]);if(signature===contentsSignature)return;contentsSignature=signature;titleBlock.querySelector('nav')?.remove();if(!list.length||quietContents(current,list)||android&&list.length===1&&list[0].block&&list[0].pageId===current.pages[0].id&&list[0].y===-1)return;
  const nav=el('nav',undefined,{class:'contents','aria-label':'Contents'}),numbers=outlineNumbers(list.map(h=>h.level));nav.append(el('h2','Contents'));
  for(const [i,h] of list.entries()){const b=el('button',undefined,{type:'button',class:'level-'+numbers[i].split('.').length}),text=el('span',h.text);if(h.when)text.append(el('small',h.when,{class:'contents-when'}));b.append(el('span',numbers[i],{class:'contents-number'}),text);b.onclick=()=>goToHeading(h);nav.append(b);}
  titleBlock.append(nav);
@@ -628,9 +631,30 @@ function androidLibrary(){
  library.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open){switchView(false);setup.focus();}});
 }
 if(android)androidLibrary();
+// Hold a folder, or right-click it: the same structure again for another course, project or client.
+function holdFolder(row,id){
+ let timer=0,x=0,y=0;const stop=()=>{clearTimeout(timer);timer=0;},ask=()=>{stop();if(row.dataset.held)return;row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);folderMenu(id);};
+ row.addEventListener('contextmenu',e=>{e.preventDefault();ask();});
+ row.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(ask,550);});
+ row.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});for(const name of ['pointerup','pointercancel','pointerleave'])row.addEventListener(name,stop);
+}
+/** Hold or right-click a folder: the same folder again, as it first came or as it is now, without what is written in it. */
+async function folderMenu(id){
+ const folder=folderList().find(f=>f.id===id);if(!folder||folderLocks.locked(id)||!canDelete()||embedded)return;
+ const template=templateOf(id,await library.list({includeDeleted:true,includeTrashed:true})),choice=(name,line,from)=>{const b=button('',async()=>{close();await duplicateStructure(folder,from);},'folder-choice');b.append(el('strong',name),el('span',line));return b;};
+ modal(folder.name,el('p','Duplicate structure',{class:'muted'}),...(template?[choice('Copy original template','The folder as it first came',template)]:[]),choice('Copy current template','Its notebooks and headings as they are now, without your notes',''),actions(button('Cancel',close)));
+}
+async function duplicateStructure(folder,original=''){
+ if(!await checkNewWorkspace())return;await objectEditor.commitText();await folderUI.materialize(folder);
+ const inside=[];for(const d of docs)if(!isCoursePdf(d)&&!d.lockMasked&&!d.hiddenIn&&folderOf(d)===folder.id){const live=await library.get(d.id);if(live)inside.push(live);}inside.sort((a,b)=>b.createdAt-a.createdAt);
+ const names=new Set(folderList().map(f=>f.name));let name=folder.name.slice(0,74)+' copy',n=2;while(names.has(name))name=folder.name.slice(0,72)+' copy '+n++;
+ const template=original||templateOf(folder.id,await library.list({includeDeleted:true,includeTrashed:true})),made=await library.addPlan(({uuid,clock})=>planEvents(original?originalPlan(name,original):structurePlan(name,inside,template),{uuid,clock}),{binding:folder.binding}),target=await activeStorage().catch(()=>null);
+ if(folder.binding&&target)for(const d of made.docs)await target.bind(d.id);
+ openFolder=made.folders[0].id;await refreshLibrary();scheduleSync(true);const field=$('folderHead').querySelector('input');field?.focus();field?.select();
+}
 function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
- const row=(id,name,count)=>{const b=button('',()=>{openFolder=id;renderLibrary();},'folder-row');b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
+ const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdFolder(b,id);b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
  const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn');column.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));if(canDelete())column.append(button('+ New folder',createFolder,'folder-new'));
  if(android)$('folderPicker').querySelector('span').textContent=column.querySelector('[aria-selected=true] span').textContent;
  const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
@@ -639,7 +663,7 @@ function renderFolders(){
  const name=input(folder.name);name.maxLength=80;name.setAttribute('aria-label','Folder name');name.onkeydown=e=>{if(e.key==='Enter')name.blur();};name.onchange=safe(async()=>{if(!name.value.trim()){name.value=folder.name;return;}await folderUI.materialize(folder);await library.changeFolder(folder.binding,'rename',{id:folder.id,name:name.value.trim()});await refreshLibrary();scheduleSync();});
  const remove=button('×',async()=>{await folderUI.materialize(folder);await library.changeFolder(folder.binding,'delete',{id:folder.id});openFolder='';await refreshLibrary();scheduleSync();toast('Folder removed. Its notebooks are in All notes.');},'icon');remove.title='Remove folder, keep its notebooks';remove.setAttribute('aria-label',remove.title);
  const tool=(glyph,title,fn)=>{const b=button('',fn,'icon');b.append(icon(glyph));b.title=title;b.setAttribute('aria-label',title);return b;};
- head.append(name,...(folder.lock?[tool('lock','Lock this folder now',async()=>{folderLocks.close(folder.id);await refreshLibrary();}),tool('unlock','Remove the password',()=>showFolderDoor(folder,'remove'))]:[tool('lock','Protect this folder with a password',()=>showFolderDoor(folder,'set'))]),remove);
+ head.append(name,...(folder.lock?[tool('lock','Lock this folder now',async()=>{folderLocks.close(folder.id);await refreshLibrary();}),tool('unlock','Remove the password',()=>showFolderDoor(folder,'remove'))]:[tool('lock','Protect this folder with a password',()=>showFolderDoor(folder,'set'))]),...(canDelete()&&!embedded?[tool('duplicate','Duplicate structure: the same folder again, without what is written in it',()=>folderMenu(folder.id))]:[]),remove);
 }
 // The password form sits where the folder's notebooks would be.
 function showFolderDoor(folder,mode=null){
@@ -1687,16 +1711,21 @@ async function syncDriveRecordings(){
  }
  if(failure)throw failure;
 }
+/** Whether this account's own storage already has notebooks or PDFs in it. */
+async function holdsNotebooks({provider,accountId}){
+ for(const prefix of ['n/','m/','p/'])if((await cloud.listPrivate(provider,prefix,{accountId})).some(f=>typeof f?.path==='string'&&!f.path.startsWith('n/folders/')))return true;return false;
+}
 function adoptLocalWork(){return adopting||=(async()=>{
  if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
+ const waiting=binding?await settleStarters({library,ink,bindingFor:id=>sync.bindingFor(id),holds:()=>holdsNotebooks(target),onRemove:async id=>{if(current?.id===id)await clearCourseView();}}):new Set();
  for(const doc of await library.list()){
-  if(doc.course||isCoursePdf(doc)||doc.deleted||await sync.bindingFor(doc.id)||activeCapture()?.docId===doc.id||[...processingJournals.values()].some(j=>j.docId===doc.id))continue;
+  if(waiting.has(doc.id)||doc.course||isCoursePdf(doc)||doc.deleted||await sync.bindingFor(doc.id)||activeCapture()?.docId===doc.id||[...processingJournals.values()].some(j=>j.docId===doc.id))continue;
   await target.bind(doc.id);count++;const bound=await sync.bindingFor(doc.id);binding??={provider:bound.provider,accountId:bound.accountId};
   // Recorded audio is filed under its storage account, so it moves too.
   for(const s of sectionsFor(doc))for(const id of Object.keys(s.records?.meetingSessions||{})){const scope=b=>meetingScopeHash({docId:doc.id,sectionId:s.id,binding:b});await audioStore.move(await scope(null),await scope(binding),id);}
   if(current?.id===doc.id){current=await library.get(doc.id);stopSectionPanel();void safe(ensureSectionPanel)();}
  }
- if(binding){const events=await library.folderEvents(null);if(events.length)await library.mergeFolderEvents(binding,events);}
+ if(binding){const events=await joiningFolders(library,waiting.size>0);if(events.length)await library.mergeFolderEvents(binding,events);}
  return count;
 })().finally(()=>{adopting=null;});}
 async function afterConnect(){const n=await adoptLocalWork();await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
@@ -1715,6 +1744,10 @@ function showPerson(active){
  if(!accountView)return;const google=active?.provider==='google',photo=accountPhoto.of(google?active.accountId:null),name=google&&active.person!=='Google Drive'?active.person:'';
  accountView.person({name,photo});if(google)void accountPhoto.look();
 }
+async function signInChoices(){
+ const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
+ return {google:desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone)&&(phone!=='ios'||(await native?.googleReady?.().catch(()=>null))?.ready===true):Boolean(webDrive?.available),microsoft:!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available))};
+}
 let storageRender=0;
 async function renderStorage(){
  const host=$('storagePanel'),mine=++storageRender;if(embedded){host.hidden=true;return;}
@@ -1732,8 +1765,7 @@ async function renderStorage(){
  }
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
- const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
- const google=desktop?globalThis.somDesktop.cloudConfigured===true:phone?cloudConfig.googlePhones.includes(phone)&&(phone!=='ios'||(await native?.googleReady?.().catch(()=>null))?.ready===true):Boolean(webDrive?.available),microsoft=!desktop&&(phone?Boolean(cloudConfig.microsoftClientId):Boolean(webOneDrive?.available));if(mine!==storageRender)return;
+ const {google,microsoft}=await signInChoices();if(mine!==storageRender)return;
  host.append(el('p',google||microsoft?'Sync your notebooks and meeting recordings':'Saved on this device'));
  if(google){if(webDrive?.available)void webDrive.prepare().catch(()=>{});add('Google Drive',()=>connectStorage('google'));}
  if(microsoft){if(webOneDrive?.available)void webOneDrive.prepare().catch(()=>{});add('OneDrive',()=>connectStorage('microsoft'));}
@@ -1758,11 +1790,47 @@ function showLanguage(){$('languageOpen').textContent=languageName(primaryLangua
 $('languageOpen').onclick=languageDialog;showLanguage();
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
+// ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
+// never had. With an account connected that is known only after the first sync, so it waits for one that worked.
+let hello=null,unsure=false,sawFirstSync=[];
+const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='ios'?'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
+/** What transcription is about to download by itself. Not waited for long: the notebooks matter more. */
+const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
+async function firstStart(){
+ if(globalThis.notebooksQuiet)return;// set by checks of other things
+ // A first start used to begin with the language, so having one means this is not the first.
+ const begun=hasPrimaryLanguage()&&!globalThis.somWeb,target=await activeStorage().catch(()=>null);
+ if(begun||updateRequired()||!await isNew(library)){if(!hasPrimaryLanguage()&&!globalThis.somWeb)languageDialog();return;}
+ if(target)unsure=true;else await showWelcome();
+}
+/** After every sync that worked. The first one says whether this account is new. */
+async function afterFirstSync(){
+ for(const tell of sawFirstSync.splice(0))tell();if(!unsure)return;unsure=false;const target=await activeStorage();
+ if(!hello?.open&&!current&&!busy&&!updateRequired()&&await isNew(library,target&&target.provider!=='native'?target:null))await showWelcome();
+}
+async function showWelcome(){
+ if(hello?.open)return;const connected=Boolean(await activeStorage().catch(()=>null)),choices=connected?{}:await signInChoices().catch(()=>({}));
+ const settle=async persona=>{if(!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}tour.finish();await welcomed(library,persona);};
+ hello=openWelcome({report,
+  choose:async persona=>{
+   const target=await activeStorage().catch(()=>null),made=await makeStarters(library,persona,{...starterDevice(),download:await speechDownload()},{settled:Boolean(target)});await settle(persona);
+   if(target)await adoptLocalWork().catch(()=>{});await refreshLibrary();const first=made?.docs[0]||docs[0];if(first&&!current)await openDoc(first.id);
+   drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();if(made?.folders.length&&android&&!$('library').classList.contains('folders-open'))$('folderPicker').click();scheduleSync(true);if(made)toast('Your notebooks are ready.');
+  },
+  signIn:choices.google||choices.microsoft?async say=>{
+   const synced=new Promise(ok=>sawFirstSync.push(()=>ok(true)));await connectStorage(choices.google?'google':'microsoft');
+   const target=await activeStorage();if(!target)return 'stayed';say('Looking for your notebooks…');
+   if(!await Promise.race([synced,new Promise(r=>setTimeout(()=>r(false),45000))]))throw Error('Signed in. Your notebooks are still on their way.');
+   if(await isNew(library,target))return 'empty';await settle(null);await refreshLibrary();const first=docs.find(d=>!d.lockMasked);if(first&&!current)await openDoc(first.id,{initial:true});
+   drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();return 'found';
+  }:null});
+}
 const mobileTour=()=>[
  {title:'Your notebook',text:'Tap the title to rename it. Scroll with one finger to move through the pages.',targets:['#titleBlock']},
  {title:'Write and format',text:'Tap to type. Hold an item to move it, or hold blank paper to insert. Tap Aa to format.'+(drawAvailable?' Write with your pen.':''),tab:'insert',targets:['[data-show=insert]']},
  {title:'Add a meeting',text:'Choose Meeting from Insert, then Record. You can edit the transcript and summary right on the page.',targets:['#phoneAdd','#addMeeting','[data-show=insert]']},
  {title:'Your library',text:'Choose a folder from All notes in portrait. Import brings in PDFs, scans and links.',drawer:true,targets:['.columns']},
+ {title:'Use a folder again',text:'Hold a folder and duplicate its structure: the original template, or the notebooks and headings as they are now. Your notes stay out of the copy.',drawer:true,targets:['#folderColumn','#folderPicker','.columns']},
  {title:'Keep it safe',text:'Open Accounts to connect Drive, manage local AI or export your notebooks.',drawer:true,targets:['#accountsMenu']}
 ];
 const tour=createTour({steps:android?mobileTour:TOUR,
@@ -1843,6 +1911,7 @@ async function syncAllStorage(){
   if(!access||error||folders.changed||results.some(r=>r.result?.downloaded||r.result?.uploaded||r.result?.courseCatalogChanged||r.result?.coursePdfIssues))await refreshLibrary();
   const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(error||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
  });
+ if(!error&&results.length)await afterFirstSync().catch(report);
  if(!error&&results.length)try{await syncDriveRecordings();}catch(error){return {error};}
  if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
  return {error};
@@ -1899,7 +1968,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!hasPrimaryLanguage())languageDialog();void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

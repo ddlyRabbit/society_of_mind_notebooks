@@ -26,6 +26,8 @@ Rows rows(const QDir &dir,const QString &notebook);
 QByteArray read(const QDir &dir,const QString &notebook,const Row &row);
 /** Adds records that are not there yet and waits until they are safely stored. */
 QList<Row> append(const QDir &dir,const QString &notebook,const QList<Record> &records);
+/** Takes back a notebook that was only just made and could not be finished. */
+void discard(const QDir &dir,const QString &notebook);
 /** Moves the small files of an older version in. Returns the notebooks with a file that failed its check; those files stay. */
 QSet<QString> convert(const QDir &dir);
 /** The single file a notebook is in Drive, as in web/src/notebook-files.js. */

@@ -69,6 +69,12 @@ jobs:
       - name: Run offscreen native UI smoke
         if: matrix.model == 'rm2'
         run: bash remarkable/tools/test-host-ui.sh "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/host-tests"
+      - name: Keep the screenshots
+        if: matrix.model == 'rm2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tablet-screens
+          path: ${{ runner.temp }}/host-tests/*.png
       - name: Package unsigned experimental candidate
         run: python3 remarkable/tools/package-candidate.py "${{ matrix.model }}" "$RUNNER_TEMP/build/som-notebooks" "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@v4

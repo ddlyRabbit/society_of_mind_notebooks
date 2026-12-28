@@ -59,7 +59,7 @@ timeout 120s adb pull "$actual_path" "$RUNNER_TEMP/notebooks-installed.apk"
 cmp "$APK" "$RUNNER_TEMP/notebooks-installed.apk"
 verify_signer "$RUNNER_TEMP/notebooks-installed.apk"
 # Ensure the actual foreground WebView presents the app's own controls, not just a successful
-# Activity launch or splash; no enabling release debugging. A first start asks for the language.
+# Activity launch or splash; no enabling release debugging. A first start welcomes, then makes the notebooks someone chooses.
 ui="$RUNNER_TEMP/notebooks-signed-ui.xml"
 look() {
   timeout 20s adb shell uiautomator dump /sdcard/notebooks-signed-ui.xml >/dev/null || true
@@ -67,12 +67,14 @@ look() {
 }
 shows() { for _ in $(seq 1 24); do look; if grep -Eq "$1" "$ui"; then return 0; fi; sleep 3; done
   echo "Not on the screen: $1. It shows:"; grep -oE '(text|content-desc|package)="[^"]+"' "$ui" | sort | uniq -c | head -40; return 1; }
-shows '"(Your language|New notebook)"'
-if grep -q '"Your language"' "$ui"; then
-  spot="$(grep -oE '<node [^>]*text="English"[^>]*>' "$ui" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | tail -1)"
+press() {
+  spot="$(grep -oE "<node [^>]*text=\"$1[^>]*>" "$ui" | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p' | tail -1)"
   read -r left top right bottom <<< "$spot"
   timeout 10s adb shell input tap $(((left+right)/2)) $(((top+bottom)/2))
-fi
+}
+shows '"(Your language|Get started|New notebook)"'
+if grep -q '"Get started"' "$ui"; then press 'Get started'; shows 'text="Student'; press 'Student'; shows '"Getting started"'
+elif grep -q '"Your language"' "$ui"; then press 'English'; fi
 shows '"New notebook"'
 timeout 10s adb exec-out screencap -p > "$RUNNER_TEMP/notebooks-signed-ui.png"
 echo 'PASS installed exact signed APK, version/package/signature and actual Android 36 UI'

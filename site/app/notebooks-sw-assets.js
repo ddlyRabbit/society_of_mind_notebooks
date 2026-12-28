@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="22c087a284637dfd2d55";
+const SHELL_VERSION="ea8c7f4dbe491693a908";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -129,6 +129,8 @@ const SHELL_FILES=[
  "src/section-templates.js",
  "src/share-output.js",
  "src/speed-log.js",
+ "src/starter-notebooks.js",
+ "src/starter-workspace.js",
  "src/stay-awake.js",
  "src/storage-action-ui.js",
  "src/stored-zip.js",
@@ -152,6 +154,8 @@ const SHELL_FILES=[
  "src/web-google-drive.js",
  "src/web-microsoft-drive.js",
  "src/web-record.js",
+ "src/welcome-art.js",
+ "src/welcome-ui.js",
  "style.css",
  "vendor/google-signin-dark.png",
  "vendor/google-signin.png",

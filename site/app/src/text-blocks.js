@@ -5,6 +5,7 @@
 // separated by tabs; a line break inside a cell is U+2028.
 // Inside a line, **words** are bold and <u>words</u> underlined, as in Markdown
 // notes. A mark typed as ordinary text is stored with a backslash before it.
+// The patterns stay with what the reMarkable app's JavaScript knows: no look-behind, no "s" flag.
 const INLINE=/\\(\*\*|<\/?u>)|\*\*|<u>|<\/u>/g;
 export const hasInline=t=>t.includes('**')||/<\/?u>/.test(t);
 /** One line of stored text → [{text,bold,underline}]. */
@@ -14,8 +15,8 @@ export function parseInline(line){
  for(const m of line.matchAll(INLINE)){
   push(line.slice(at,m.index));at=m.index+m[0].length;const rest=line.slice(at);
   if(m[1])push(m[1]);
-  else if(m[0]==='**'){if(bold)bold=false;else if(/(?<!\\)\*\*/.test(rest))bold=true;else push('**');}
-  else if(m[0]==='<u>'){if(!underline&&/(?<!\\)<\/u>/.test(rest))underline=true;else push('<u>');}
+  else if(m[0]==='**'){if(bold)bold=false;else if(/(^|[^\\])\*\*/.test(rest))bold=true;else push('**');}
+  else if(m[0]==='<u>'){if(!underline&&/(^|[^\\])<\/u>/.test(rest))underline=true;else push('<u>');}
   else if(underline)underline=false;else push('</u>');
  }
  push(line.slice(at));return runs.length?runs:[{text:'',bold:false,underline:false}];
@@ -28,8 +29,8 @@ export const stripInline=text=>hasInline(text)?text.split('\n').map(l=>parseInli
 export const MAX_COLUMNS=12,LIST_INDENT=1.55,MAX_DEPTH=3;
 const BREAK='\u2028';
 export function parseLine(line){
- const h=/^(#{1,3}) (.*)$/s.exec(line);if(h)return {level:h[1].length,text:h[2]};
- const m=/^((?: {2}){0,3})(?:-(?: \[([ xX])\])?|(\d{1,4})\.) (.*)$/s.exec(line);if(!m)return {level:0,text:line};
+ const h=/^(#{1,3}) ([^]*)$/.exec(line);if(h)return {level:h[1].length,text:h[2]};
+ const m=/^((?: {2}){0,3})(?:-(?: \[([ xX])\])?|(\d{1,4})\.) ([^]*)$/.exec(line);if(!m)return {level:0,text:line};
  const base={level:0,text:m[4],depth:m[1].length/2};
  return m[3]!==undefined?{...base,list:'number',n:Number(m[3])}:m[2]!==undefined?{...base,list:'todo',done:m[2]!==' '}:{...base,list:'bullet'};
 }

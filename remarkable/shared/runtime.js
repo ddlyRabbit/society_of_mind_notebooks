@@ -9,6 +9,38 @@ if (!Array.prototype.findLast) Object.defineProperty(Array.prototype, "findLast"
     for (let i = this.length - 1; i >= 0; --i)
         if (test.call(receiver, this[i], i, this)) return this[i];
 }});
+// The shared code counts on equal items keeping their order, as browsers promise. Where the engine here does not,
+// pages made together would change places.
+if (![5, 12, 40, 300].every(function(n) {
+    const list = []; for (let i = 0; i < n; i++) list.push({key: i % 3, at: i});
+    return list.sort((a, b) => a.key - b.key).every((x, i, all) => !i || all[i - 1].key < x.key || all[i - 1].at < x.at);
+})) Object.defineProperty(Array.prototype, "sort", {configurable: true, writable: true, value: function(compare) {
+    const order = compare || ((a, b) => { const x = String(a), y = String(b); return x < y ? -1 : x > y ? 1 : 0; });
+    const known = []; let missing = 0;
+    for (let i = 0; i < this.length; i++) if (this[i] === undefined) missing++; else known.push(this[i]);
+    let from = known, to = new Array(known.length);
+    for (let width = 1; width < known.length; width *= 2) {
+        for (let start = 0; start < known.length; start += 2 * width) {
+            const middle = Math.min(start + width, known.length), end = Math.min(start + 2 * width, known.length);
+            for (let i = start, j = middle, k = start; k < end; k++) to[k] = i < middle && (j >= end || order(from[i], from[j]) <= 0) ? from[i++] : from[j++];
+        }
+        const swap = from; from = to; to = swap;
+    }
+    for (let i = 0; i < from.length; i++) this[i] = from[i];
+    for (let i = from.length; i < from.length + missing; i++) this[i] = undefined;
+    return this;
+}});
+if (!Array.prototype.findLastIndex) Object.defineProperty(Array.prototype, "findLastIndex", {value: function(test, receiver) {
+    for (let i = this.length - 1; i >= 0; --i)
+        if (test.call(receiver, this[i], i, this)) return i;
+    return -1;
+}});
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, "at", {value: function(n) { return this[n < 0 ? this.length + n : n]; }});
+if (!String.prototype.matchAll) Object.defineProperty(String.prototype, "matchAll", {value: function(expression) {
+    const find = new RegExp(expression.source, expression.flags), out = [];
+    for (let m; (m = find.exec(this)) !== null;) { out.push(m); if (!m[0]) find.lastIndex++; }
+    return out;
+}});
 if (typeof TextEncoder === "undefined") {
     // Matches the browser encoder's substitution of isolated surrogates.
     var TextEncoder = function(){};
