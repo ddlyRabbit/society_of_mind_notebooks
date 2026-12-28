@@ -1,4 +1,5 @@
 #include "pdf.h"
+#include "graphite.h"
 #include <fpdf_edit.h>
 #include <fpdf_save.h>
 #include <QCryptographicHash>
@@ -70,15 +71,21 @@ void PdfDocument::exportAnnotatedStreaming(const QString &dest,const std::functi
   auto map=[&](QPointF v){
    double x,y;require(FPDF_DeviceToPage(p.page,0,0,w,h,0,int(std::round(v.x()*100)),int(std::round(v.y()*100)),&x,&y),"Page coordinate conversion failed");return QPointF(x,y);};
   auto coord=[&](QJsonObject point){return QPointF(point["x"].toDouble()*sz.width(),point["y"].toDouble()*sz.height());};
-  if(!overlay.isNull()){
-   auto image=overlay.convertToFormat(QImage::Format_ARGB32);Bitmap bitmap{FPDFBitmap_CreateEx(image.width(),image.height(),FPDFBitmap_BGRA,image.bits(),image.bytesPerLine())};require(bitmap.bitmap,"Cannot create PDF image layer");Path obj;obj.object=FPDFPageObj_NewImageObj(doc_);require(obj.object,"Cannot allocate PDF overlay");
+  auto place=[&](const QImage &picture,QRectF at){
+   auto image=picture.convertToFormat(QImage::Format_ARGB32);Bitmap bitmap{FPDFBitmap_CreateEx(image.width(),image.height(),FPDFBitmap_BGRA,image.bits(),image.bytesPerLine())};require(bitmap.bitmap,"Cannot create PDF image layer");Path obj;obj.object=FPDFPageObj_NewImageObj(doc_);require(obj.object,"Cannot allocate PDF overlay");
    FPDF_PAGE list[]={p.page};require(FPDFImageObj_SetBitmap(list,1,obj.object,bitmap.bitmap),"Cannot embed PDF overlay");
-   auto bl=map(QPointF(0,sz.height())),br=map(QPointF(sz.width(),sz.height())),tl=map(QPointF(0,0));require(FPDFImageObj_SetMatrix(obj.object,br.x()-bl.x(),br.y()-bl.y(),tl.x()-bl.x(),tl.y()-bl.y(),bl.x(),bl.y()),"Cannot align PDF overlay");obj.insert(p.page);
-  }
+   auto bl=map(at.bottomLeft()),br=map(at.bottomRight()),tl=map(at.topLeft());require(FPDFImageObj_SetMatrix(obj.object,br.x()-bl.x(),br.y()-bl.y(),tl.x()-bl.x(),tl.y()-bl.y(),bl.x(),bl.y()),"Cannot align PDF overlay");obj.insert(p.page);
+  };
+  if(!overlay.isNull())place(overlay,QRectF(QPointF(0,0),sz));
   for(auto val:strokes){
    auto stroke=val.toObject();auto points=stroke["points"].toArray();if(points.isEmpty())continue;
    QColor c(stroke["color"].toString());require(c.isValid(),"Invalid annotation color");auto tool=stroke["tool"].toString();double width=stroke["width"].toDouble()*dim;
-   bool marker=tool=="marker"||tool=="highlighter";int alpha=tool=="highlighter"?77:tool=="marker"?173:tool=="pencil"?184:255;
+   bool marker=tool=="marker"||tool=="highlighter";int alpha=tool=="highlighter"?77:tool=="marker"?173:255;
+   if(tool=="pencil"){
+    Graphite::Line drawn(stroke["width"].toDouble(),Graphite::pdfPage(sz),c);drawn.add(points.toVariantList());
+    if(!drawn.box().isEmpty()){const auto page=drawn.page();const auto b=QRectF(drawn.box());place(drawn.image(),QRectF(b.x()*sz.width()/page.width(),b.y()*sz.height()/page.height(),b.width()*sz.width()/page.width(),b.height()*sz.height()/page.height()));}
+    continue;
+   }
    Path path;auto move=[&](QPointF raw){auto a=map(raw);if(!path.object)path.object=FPDFPageObj_CreateNewPath(a.x(),a.y());else require(FPDFPath_MoveTo(path.object,a.x(),a.y()),"PDF move failed");require(path.object,"PDF path allocation failed");};
    auto line=[&](QPointF raw){auto a=map(raw);require(FPDFPath_LineTo(path.object,a.x(),a.y()),"PDF line failed");};
    if(marker){
@@ -87,7 +94,7 @@ void PdfDocument::exportAnnotatedStreaming(const QString &dest,const std::functi
    }else{
     QPointF prev;double prevR=0;
     auto polygon=[&](const QVector<QPointF> &v){move(v[0]);for(int i=1;i<v.size();i++)line(v[i]);require(FPDFPath_Close(path.object),"PDF polygon close failed");};
-    for(int i=0;i<points.size();i++){auto raw=points[i].toObject();auto current=coord(raw);double pr=raw["pressure"].toDouble();double n=tool=="ballpoint"?.85+.3*pr:tool=="fountain"?.2+1.75*std::pow(pr,1.15):tool=="pencil"?.45+.8*pr:qMax(.2,1.5*pr);double radius=width*n/2;
+    for(int i=0;i<points.size();i++){auto raw=points[i].toObject();auto current=coord(raw);double pr=raw["pressure"].toDouble();double n=tool=="ballpoint"?.85+.3*pr:tool=="fountain"?.2+1.75*std::pow(pr,1.15):qMax(.2,1.5*pr);double radius=width*n/2;
      QVector<QPointF> circle;for(int j=0;j<12;j++){double a=j*2*pi/12;circle.append(current+QPointF(radius*std::cos(a),radius*std::sin(a)));}polygon(circle);
      if(i){auto d=current-prev;double len=std::hypot(d.x(),d.y());if(len>0){QPointF normal(d.y()/len,-d.x()/len);polygon({prev+normal*prevR,current+normal*radius,current-normal*radius,prev-normal*prevR});}}
      prev=current;prevR=radius;

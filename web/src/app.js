@@ -825,7 +825,7 @@ function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()
 if(d.tool==='lasso'){ctx.save();ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();d.points.forEach((p,i)=>i?ctx.lineTo(p.x*canvas.width,p.y*canvas.height):ctx.moveTo(p.x*canvas.width,p.y*canvas.height));ctx.stroke();ctx.restore();}
 else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.value)*canvas.width/fitSize.w;ctx.save();ctx.strokeStyle='#8b81bc';ctx.lineWidth=2;ctx.beginPath();ctx.arc(last.x*canvas.width,last.y*canvas.height,Math.max(4,r),0,Math.PI*2);ctx.stroke();ctx.restore();}
 else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
-else renderInk(ctx,[d],canvas.width,canvas.height);});}
+else renderInk(ctx,[d],canvas.width,canvas.height,{live:true});});}
 
 function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
@@ -898,7 +898,7 @@ function beginPointer(e){
  drawing={doc:inkDocumentId(current),page:currentPage().id,tool,points:[p],color:color.value,width:strokeWidth(tool,currentPage().id),erased:new Set()};
  if(tool==='eraser')eraseNear(p);else{if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}ctx.clearRect(0,0,canvas.width,canvas.height);preview(drawing);}
 }
-// A pencil is drawn in three layers, so samples that add nothing to see are left out.
+// A pencil reports its lean and pressure all the time; samples that add nothing to see are left out.
 const crowded=(a,b)=>Math.hypot((a.x-b.x)*fitSize.w,(a.y-b.y)*fitSize.h)<.4&&Math.abs(a.pressure-b.pressure)<.06&&Math.abs(a.tilt-b.tilt)<6;
 function movePointer(e){
  if(e.pointerType==='touch'&&touches.has(e.pointerId)){touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch){if(touches.size>=2){const [a,b]=touches.values();pinch.scale=Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance;}e.preventDefault();return;}}

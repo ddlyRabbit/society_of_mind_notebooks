@@ -1,4 +1,5 @@
 /* Page-scoped append-only vector ink. No original PDF bytes or cloud credentials. */
+import {isPencil,graphiteWidth,drawPencil} from './graphite.js';
 const DB='workspace-ink-v1', MAX_BYTES=64*1024*1024, MAX_OPS=100000, MAX_POINTS=250000;
 const utf8=new TextEncoder(), decodeUtf8=new TextDecoder('utf-8',{fatal:true});
 const uuid=()=>{if(typeof crypto.randomUUID==='function')return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`};
@@ -153,23 +154,7 @@ export async function decodeOps(data){
 }
 // Legacy 'pen' uses its original pressure response; newer pen styles share the same
 // normalized geometry and exact binary coordinate format.
-// Same three nested fills as PagePaint on reMarkable. Each layer is
-// composited once, independent of how densely the stylus sampled the line.
-export const graphiteOpacity=.32;
-export const isGraphite=s=>s.tool==='pencil'&&s.points[0]?.tilt!==undefined;
-function graphiteLean(p){
- const t=Math.max(0,Math.min(1,(p.tilt-30)/65));
- return t*t*(3-2*t);
-}
-export function graphiteFactor(p,layer){
- if(layer===0)return 1;
- const t=graphiteLean(p);
- return layer===1 ? .55+.4*p.pressure-.28*t : .12+.70*p.pressure-.10*t;
-}
-function graphiteWidth(p){
- return .45+.8*p.pressure+graphiteLean(p)*(2.8+2*p.pressure);
-}
-export const nibWidth=(s,p)=>s.width*(s.tool==='ballpoint'?.85+.3*p.pressure:s.tool==='fountain'?.2+1.75*Math.pow(p.pressure,1.15):s.tool==='pencil'?(p.tilt===undefined ? .45+.8*p.pressure : graphiteWidth(p)):s.tool==='marker'||s.tool==='highlighter'?1:Math.max(.2,p.pressure*1.5));
+export const nibWidth=(s,p)=>s.width*(s.tool==='ballpoint'?.85+.3*p.pressure:s.tool==='fountain'?.2+1.75*Math.pow(p.pressure,1.15):s.tool==='pencil'?graphiteWidth(p):s.tool==='marker'||s.tool==='highlighter'?1:Math.max(.2,p.pressure*1.5));
 // Learn's annotation pen: a round nib at every sample joined by tapered sides,
 // filled once so joins stay solid.
 function fillNib(ctx,pts,radius,width,height){
@@ -195,13 +180,9 @@ export function penLean(e){
 }
 /** One sample of the pencil. A finger or mouse draws an even, upright line. */
 export const pencilPoint=e=>e.pointerType==='pen'?{pressure:Math.max(0,Math.min(1,e.pressure||0)),tilt:penLean(e)}:{pressure:.5,tilt:0};
-export function renderInk(ctx,strokes,width,height){
- const dim=Math.min(width,height);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';for(const s of strokes){const pts=s.points;if(!pts.length)continue;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.globalAlpha=s.tool==='highlighter'?.30:s.tool==='marker'?.68:s.tool==='pencil'?.72:1;const penWidth=p=>Math.max(.5,nibWidth(s,p)*dim);
- if(isGraphite(s)){
-  ctx.globalAlpha=graphiteOpacity;
-  for(let layer=0;layer<3;layer++)fillNib(ctx,pts,p=>penWidth(p)*graphiteFactor(p,layer)/2,width,height);
-  continue;
- }
+// live: the last stroke is still being drawn, so a pencil keeps what it has.
+export function renderInk(ctx,strokes,width,height,{live=false}={}){
+ const dim=Math.min(width,height);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';for(const s of strokes){const pts=s.points;if(!pts.length)continue;if(isPencil(s)){drawPencil(ctx,s,width,height,{live});continue;}ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.globalAlpha=s.tool==='highlighter'?.30:s.tool==='marker'?.68:1;const penWidth=p=>Math.max(.5,nibWidth(s,p)*dim);
  // A continuous path avoids alpha accumulation at translucent marker/highlighter joints.
  if(s.tool==='highlighter'||s.tool==='marker'){ctx.lineWidth=Math.max(.5,s.width*dim);ctx.beginPath();ctx.moveTo(pts[0].x*width,pts[0].y*height);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*width,pts[i].y*height);if(pts.length===1)ctx.lineTo(pts[0].x*width+.001,pts[0].y*height);ctx.stroke();continue;}
  if(s.tool==='pen'&&s.nonHandwriting!==true){fillNib(ctx,pts,p=>penWidth(p)/2,width,height);continue;}

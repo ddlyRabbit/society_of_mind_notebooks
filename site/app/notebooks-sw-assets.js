@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="9ac9af2ef9f6a43bcc30";
+const SHELL_VERSION="8e84ecb26289de676023";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -61,6 +61,7 @@ const SHELL_FILES=[
  "src/font-menu.js",
  "src/fonts.js",
  "src/gemma-reader.js",
+ "src/graphite.js",
  "src/handwriting.js",
  "src/ink-pako-LICENSE.txt",
  "src/ink-pako.js",
