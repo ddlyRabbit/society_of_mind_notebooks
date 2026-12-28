@@ -933,7 +933,8 @@ async function finish(e,cancelled=false){
  }
  if(panStart&&activePointer===e.pointerId){
   const start=panStart;panStart=null;activePointer=null;
-  if(!start.tap&&!cancelled)letGo(start.speed,e.timeStamp);
+  // Nothing glides on: which page is in view is settled now that the finger is off it.
+  if(start.tap||cancelled||!letGo(start.speed,e.timeStamp))continuous.schedule();
   if(start.tap&&!start.caught&&!cancelled&&tool==='objects'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<8){
    const p=objectEditor.point(e),page=currentPage();if(objectEditor.editing)await objectEditor.commitText();
    if(page===currentPage())objectEditor.clickAt(p);
@@ -1060,11 +1061,14 @@ $('pan').onclick=()=>selectTool('pan');
 $('lasso').onclick=()=>selectTool('lasso');
 $('shapeKind').onchange=()=>{if($('shapeKind').value)selectTool($('shapeKind').value);else selectTool($('penKind').value);};
 const editOrder=new EditOrder({ink,history:objectEditor.history});
-async function takeBack(redo){
+// Presses in quick succession wait their turn, so that each of them counts and Redo finds what Undo took back.
+let lastStep=Promise.resolve();
+function takeBack(redo){const step=lastStep.then(()=>takeStep(redo));lastStep=step.catch(()=>{});return step;}
+async function takeStep(redo){
  if(!canEditWorkspace()||!currentPage())return;await objectEditor.commitText();selectedInk=[];const doc=current,pg=currentPage().id,inkId=inkDocumentId(doc),stroke=async(page=pg)=>{await ink[redo?'redo':'undo'](inkId,page);if(page===pg)await reloadInk();else{continuous.invalidate([page]);scheduleSync();}},
   typed=async page=>{if(page===pg)return objectEditor.changeHistory(redo);const updated=await objectEditor.history[redo?'redo':'undo'](doc.id,page);if(updated)await objectEditor.onChange(updated);};
  // Marks from an earlier session are not in the order list; ink still remembers its own.
- if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
+ if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.on?null:kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
 }
 $('undo').onclick=safe(()=>takeBack(false));$('redo').onclick=safe(()=>takeBack(true));
 document.addEventListener('keydown',e=>{if($('dialog').open||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.isContentEditable||!currentPage())return;if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$((e.shiftKey||e.key.toLowerCase()==='y')?'redo':'undo').click();}});
@@ -1409,22 +1413,25 @@ async function makeRoom({id,y},delta,row){
  // Nothing stands below anywhere: the room is a blank page after this one. Nobody is asked; one Undo takes it back.
  if(!plan.jobs.length){await editOrder.together(async()=>editOrder.note({addedPage:added},doc.id,id));return;}
  const name=n=>n==='new'?added:pages[n].id,over=plan.jobs.find(j=>j.from!==j.to);
- await moveThings(doc,pages[plan.at].id,plan.jobs.map(j=>[name(j.from),name(j.to),j.things,j.by]),{added});if(over&&current?.id===doc.id)growNotebook(name(over.to));
+ await moveThings(doc,pages[plan.at].id,plan.jobs.map(j=>[name(j.from),name(j.to),j.things,j.by]),{added,on:id});if(over&&current?.id===doc.id)growNotebook(name(over.to));
 }
 /** Empty space goes; what comes after it moves up, over the edge of a page too. A page left with nothing goes to Trash. */
 async function closeRoom({id,y},delta,row){
  const doc=current,pages=await pagesFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;
  const plan=closePlan(pages,y,delta,row,pages.at(-1).id===doc.pages.at(-1).id);unmovable(plan);
  await editOrder.together(async()=>{
+  if(!plan.jobs.length&&plan.remove!==null)editOrder.note({on:true},doc.id,id);
   if(plan.jobs.length)await moveThings(doc,id,plan.jobs.map(j=>[pages[j.from].id,pages[j.to].id,j.things,j.by]),{grouped:true});if(plan.remove===null||current?.id!==doc.id)return;
   const gone=pages[plan.remove].id,updated=await library.trashPage(doc.id,gone);editOrder.note({removedPage:gone},doc.id,id);if(current?.id!==doc.id)return;
   const open=currentPage()?.id;current=updated;pageIndex=Math.min(current.pages.length-1,Math.max(0,current.pages.findIndex(p=>p.id===open)));await showPage();await refreshLibrary();scheduleSync();
  });
 }
 /** jobs: [from page, to page, things, how far down]. Everything in them is one step for Undo, noted on the page called at. */
-async function moveThings(doc,at,jobs,{added=null,grouped=false}={}){
+async function moveThings(doc,at,jobs,{added=null,grouped=false,on=at}={}){
  const inkId=inkDocumentId(doc);selectedInk=[];const pages=[...new Set(jobs.flatMap(j=>[j[0],j[1]]))],together=grouped?run=>run():run=>editOrder.together(run);
  await together(async()=>{
+  // Undo belongs to the page the finger was on, also when only the page after it changed.
+  editOrder.note({on:true},doc.id,on);
   if(added)editOrder.note({addedPage:added},doc.id,at);
   const objects=jobs.flatMap(([from,to,list,by])=>list.filter(t=>t.object).map(t=>({item:t.object,pageId:to,from,y:Math.max(0,Math.min(1-t.object.h,t.object.y+by))})));
   if(objects.length){

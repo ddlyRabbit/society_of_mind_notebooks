@@ -181,10 +181,11 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   }
   if(g.drag){void editor.pointerUp(e).catch(report).finally(afterGesture);return;}
   if(g.scroll){
-   letGo(g.speed,e.timeStamp,g.owner);
+   if(!letGo(g.speed,e.timeStamp,g.owner))pages.schedule();
    afterGesture();return;
   }
   // A finger that only stopped the moving page types nothing.
+  if(g.caught)pages.schedule();
   if(!canEdit()||g.caught||Math.hypot(e.clientX-g.x,e.clientY-g.y)>=8)return;
   void (async()=>{
    if(!await activate(g.hit,g.owner))return;
