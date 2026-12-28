@@ -33,11 +33,26 @@ void observe(enum ggml_log_level,const char *text,void *raw){
  if(!text||!raw)return;auto *r=static_cast<Request*>(raw);
  // Native engine's own actual successful offload record, never a capability
  // probe or assumed all-operator acceleration.
- const std::string s(text);if((s.find("Metal")!=std::string::npos||s.find("Vulkan")!=std::string::npos) && (s.find("backend")!=std::string::npos||s.find("device")!=std::string::npos))r->metal=true;
+ const std::string s(text);if((s.find("Metal")!=std::string::npos||s.find("Vulkan")!=std::string::npos||s.find("OpenCL")!=std::string::npos) && (s.find("backend")!=std::string::npos||s.find("device")!=std::string::npos))r->metal=true;
  const auto p=s.find("offloaded ");if(p!=std::string::npos){char *end=nullptr;const long n=std::strtol(s.c_str()+p+10,&end,10);if(end && *end=='/' && n>0 && n<1000)r->offloaded=static_cast<int>(n);}
 }
 void discard(enum ggml_log_level,const char *,void *){}
 #ifndef __APPLE__
+int wantedCard=-1;
+// The chip that was asked for, and how much of the model it has room for: everything (-1), or some
+// layers, of which Gemma has 42 and its largest part, the word tables, stays in ordinary memory.
+// 1.4 GB is kept for the question, the picture part and the work itself.
+ggml_backend_dev_t askedCard(const char *model,int &layers){
+ std::ifstream file(model,std::ios::binary|std::ios::ate);const long long size=file?(long long)file.tellg():-1;if(size<=0)return nullptr;
+ int here=0;
+ for(size_t i=0;i<ggml_backend_dev_count();i++){
+  ggml_backend_dev_t d=ggml_backend_dev_get(i);const auto type=ggml_backend_dev_type(d);if(type!=GGML_BACKEND_DEVICE_TYPE_GPU&&type!=GGML_BACKEND_DEVICE_TYPE_IGPU)continue;if(here++!=wantedCard)continue;
+  size_t unused=0,total=0;ggml_backend_dev_memory(d,&unused,&total);const size_t needs=size_t(size)/4*3,rest=size_t(1400)<<20;
+  if(unused>=needs+(size_t(600)<<20)){layers=-1;return d;}
+  if(unused<rest)return nullptr;layers=int((unused-rest)/(needs/42));return layers>=8?d:nullptr;
+ }
+ return nullptr;
+}
 // A separate graphics card with room for the model, or nothing. Gemma keeps a
 // third of its file (word tables) in ordinary memory: 4.6 GB needs 3.4 GB here. Shared
 // (integrated) graphics are no faster than the processor for this.
@@ -97,7 +112,7 @@ int32_t load(const char *model,bool metal,Request &r){
 #endif
 #else
    ggml_backend_dev_t chosen[2]={nullptr,nullptr};
-   if(metal){chosen[0]=graphicsCard(model);if(!chosen[0]){release();return -12;}mp.devices=chosen;mp.split_mode=LLAMA_SPLIT_MODE_NONE;r.metal=true;}cachedDevice=chosen[0];
+   if(metal){int layers=-1;chosen[0]=wantedCard<0?graphicsCard(model):askedCard(model,layers);mp.n_gpu_layers=layers;if(!chosen[0]){release();return -12;}mp.devices=chosen;mp.split_mode=LLAMA_SPLIT_MODE_NONE;r.metal=true;}cachedDevice=chosen[0];
 #endif
    cached=llama_model_load_from_file(model,mp);if(!cached||cancelled(&r)){release();return -3;}
    cachedPath=model;cachedMetal=metal;observedMetal=r.metal;cachedLayers=r.offloaded;
@@ -157,6 +172,7 @@ extern "C" SOM_QWEN_API int32_t som_qwen_select(const char *model,const char *pr
 }
 
 #ifndef __APPLE__
+extern "C" SOM_QWEN_API void som_qwen_use_card(int32_t index){std::lock_guard<std::mutex> lock(engine);wantedCard=index;}
 extern "C" SOM_QWEN_API uint64_t som_qwen_card(char *name,size_t capacity){
  std::lock_guard<std::mutex> lock(engine);uint64_t most=0;if(name&&capacity)name[0]='\0';
  try{llama_log_set(discard,nullptr);

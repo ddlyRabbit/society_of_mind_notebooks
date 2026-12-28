@@ -1,0 +1,42 @@
+name: Windows app
+# Builds the engines and one installer for every PC with Windows 10 or 11, installs it as a person
+# would and runs a day in it with the real models. GitHub's Windows computers have no graphics chip
+# and no NPU, so a chip made of software stands in: it shows that an engine works and gives the same
+# words. Only a real PC shows how fast it is.
+on:
+  push:
+    branches: [claude/windows-app]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  engines:
+    strategy: {fail-fast: false, matrix: {arch: [x64, arm64], engine: [speech, text]}}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/cache@v4
+        id: native
+        with:
+          path: desktop/native-win
+          key: windows-native-${{ matrix.arch }}-${{ matrix.engine }}-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+      - name: What the graphics engines are built with
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          if [ ${{ matrix.arch }} = x64 ]; then
+            /c/msys64/usr/bin/bash.exe -lc 'pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-shaderc'
+            echo 'GLSLC=C:\msys64\ucrt64\bin\glslc.exe' >> "$GITHUB_ENV"
+            vcpkg install vulkan-headers:x64-windows vulkan-loader:x64-windows spirv-headers:x64-windows
+          else vcpkg install opencl:arm64-windows-static; fi
+      - name: Build the engine
+        if: steps.native.outputs.cache-hit != 'true'
+        run: python desktop/scripts/build-native.py --private-tester --jobs 4 --arch ${{ matrix.arch }} --only ${{ matrix.engine }}
+      - run: ls -l desktop/native-win/${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'engines-${{ matrix.arch }}-${{ matrix.engine }}', path: desktop/native-win, if-no-files-found: error}
