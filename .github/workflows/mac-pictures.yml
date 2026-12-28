@@ -6,8 +6,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: echo "id=$(cat run-id)" >> "$GITHUB_ENV"
+      - run: echo "id=$(cut -d" " -f1 run-id)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with: {run-id: '${{ env.id }}', pattern: 'mac-[jwg]*', path: a, github-token: '${{ github.token }}'}
       - run: |
-          cd a; for f in $(find . -name '*.png' | sort); do convert "$f" -resize '1280x1280>' -quality 72 /tmp/o.jpg; echo "PIC $f $(base64 -w0 /tmp/o.jpg)"; done
+          which ffmpeg >/dev/null || (sudo apt-get update; sudo apt-get install -y ffmpeg) >/dev/null 2>&1
+          cd a; for f in $(find . -name '*.png' | sort); do ffmpeg -v error -y -i "$f" -vf "scale=min(1280\,iw):-2" -q:v 5 /tmp/o.jpg < /dev/null; echo "PIC $f $(base64 -w0 /tmp/o.jpg)"; done
