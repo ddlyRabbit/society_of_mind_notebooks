@@ -32,7 +32,8 @@ const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/l
   await press('⇧⌘F','f','command+shift',()=>page.evaluate(()=>document.activeElement?.id==='search'));const typed=()=>page.locator('#search').inputValue();
   await page.locator('#search').fill('harbor');key('a');await wait(300);key('c');await wait(300);await press('⌘A and ⌘X','x','command',async()=>await typed()==='');await press('⌘V','v','command',async()=>await typed()==='harbor');await press('⌘C and ⌘V','v','command',async()=>await typed()==='harborharbor');await press('⌘Z','z','command',async()=>await typed()!=='harborharbor');await page.locator('#search').fill('');
   if(await press('⌃⌘F, full screen','f','control+command',()=>win(app,'full'))){await wait(1500);await press('⌃⌘F, a window','f','control+command',async()=>!await win(app,'full'));await wait(1500);}
-  await press('⌘F','f','command',()=>page.locator('dialog[open]').count());await page.keyboard.press('Escape');await until('⌘F closed',async()=>!await page.locator('dialog[open]').count());
+  // Find is a bar above the page, not a dialog.
+  await press('⌘F, the find bar','f','command',()=>page.locator('#findBar:not([hidden]) input').count());key('f');await wait(700);assert.equal(await page.locator('#findBar:not([hidden])').count(),1,'⌘F again keeps it open');await page.keyboard.press('Escape');await until('no find bar',async()=>!await page.locator('#findBar:not([hidden])').count());
   await press('⌘M, into the Dock','m','command',()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isMinimized()));await app.evaluate(({app})=>{app.emit('activate');});await until('out of the Dock',()=>win(app));await wait(1200);
   await press('⌘W puts the window away','w','command',async()=>!await win(app));await app.evaluate(({app})=>{app.emit('activate');});await until('the window again',()=>win(app));await wait(800);
   await press('⌘2 after the window came back','2','command',on('#pencil'));

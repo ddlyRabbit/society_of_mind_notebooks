@@ -56,7 +56,7 @@
       "mac": true
     },
     "importsSync": true,
-    "macCopies": false,
+    "macCopies": true,
     "androidRecordGB": 6,
     "web": "open",
     "terms": true,

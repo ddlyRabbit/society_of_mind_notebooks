@@ -142,7 +142,11 @@ jobs:
           PROFILE=/home/runner/notebooks-account xvfb-run -a -s '-screen 0 1360x900x24' node tests/account.cjs
       - name: Copy PDF, and paste it in Google Chrome
         if: ${{ !cancelled() }}
-        run: cd desktop && PROFILE=/home/runner/notebooks-copy xvfb-run -a -s '-screen 0 1360x900x24' node tests/copy.cjs
+        run: |
+          # A desktop session with its portal, as every Ubuntu desktop has one: Electron and Chrome hand files over through it.
+          sudo apt-get install -yq xdg-desktop-portal xdg-desktop-portal-gtk >/dev/null; sudo loginctl enable-linger "$USER"; sleep 2
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus XDG_CURRENT_DESKTOP=ubuntu:GNOME
+          cd desktop && PROFILE=/home/runner/notebooks-copy xvfb-run -a -s '-screen 0 1360x900x24' sh -c 'dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP; systemctl --user restart xdg-desktop-portal xdg-document-portal; exec node tests/copy.cjs'
       - name: A damaged folder list, a page that no longer answers, and a start that fails
         if: ${{ !cancelled() }}
         run: cd desktop && PROFILE=/home/runner/notebooks-startup xvfb-run -a -s '-screen 0 1360x900x24' sh -c 'openbox & sleep 1; exec node tests/startup.cjs'
