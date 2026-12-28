@@ -68,9 +68,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json}
       - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js && npm test
+      # Only tests changed: the package of the last run is this one.
+      - uses: actions/cache@v4
+        id: made
+        if: ${{ !inputs.store }}
+        with:
+          path: desktop/dist/Notebooks-*
+          key: windows-package-${{ hashFiles('desktop/src/**', 'desktop/package*.json', 'desktop/windows.config.cjs', 'desktop/resources/**', 'desktop/notices/**', 'desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*', 'android/app/src/main/speechNotices/**', 'web/**') }}
       - uses: actions/download-artifact@v4
+        if: steps.made.outputs.cache-hit != 'true'
         with: {pattern: 'engines-*', merge-multiple: true, path: desktop/native-win}
-      - run: ls -l native-win/x64 native-win/arm64 native-win/x64/neural
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: ls -l native-win/x64 native-win/arm64 native-win/x64/neural
       # Google's sign-in file for installed apps. It is kept out of the public code.
       - name: Add Google Drive sign-in
         if: inputs.store && github.ref == 'refs/heads/main'
@@ -79,8 +88,10 @@ jobs:
           [ -n "$CLIENT" ] || { echo '::error::GOOGLE_DESKTOP_CLIENT_JSON is not set'; exit 1; }
           printf '%s' "$CLIENT" > google-client.json; node -e "const {cleanClient}=require('./src/google-drive.cjs');cleanClient(require('fs').readFileSync('google-client.json','utf8'))"
       - name: One installer for every PC
+        if: steps.made.outputs.cache-hit != 'true'
         run: npm run pack:win
       - name: A package for each processor for the Microsoft Store
+        if: steps.made.outputs.cache-hit != 'true'
         # In one file, which is what Partner Center gets.
         run: |
           set -euo pipefail; npm run pack:store; version="$(node -p "require('./package.json').version")"; mkdir -p dist/both; for a in x64 arm64; do cp "dist/Notebooks-$version-store-$a.appx" "dist/both/Notebooks-$a.msix"; done
@@ -122,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail; mkdir -p "$SHOTS"; exe="$(ls ../new/*.exe)"; "$exe" //S
           app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; for i in $(seq 60); do [ -f "$app" ] && break; sleep 2; done; sleep 8; ls -l "$LOCALAPPDATA/Programs/som-notebooks" | head -40
-          powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | % { \$_.Caption, \$_.BuildNumber, [math]::Round(\$_.TotalVisibleMemorySize/1MB) }; Stop-Process -Name Notebooks -ErrorAction SilentlyContinue"
+          powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | % { \$_.Caption, \$_.BuildNumber, [math]::Round(\$_.TotalVisibleMemorySize/1MB) }; Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"
           "$LOCALAPPDATA/Programs/som-notebooks/resources/native-bin/som-cpu-probe.exe"
           echo "SOM_DESKTOP_EXECUTABLE=$app" >> "$GITHUB_ENV"; npm ci --no-audit --no-fund --ignore-scripts
       - name: Its folder, one window, and three bad days
@@ -152,7 +163,7 @@ jobs:
         timeout-minutes: 6
         run: |
           set -euo pipefail; notes="$USERPROFILE/.societyofmind/notebooks"; models="$LOCALAPPDATA/Society of Mind/Notebooks/meeting-models-v1"; mkdir -p "$models"; echo big > "$models/model"; [ -d "$notes" ]
-          "$(ls ../new/*.exe)" //S; sleep 10; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue"; [ -f "$models/model" ]; node tests/windows.cjs again
+          "$(ls ../new/*.exe)" //S; sleep 10; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"; [ -f "$models/model" ]; node tests/windows.cjs again
           "$LOCALAPPDATA/Programs/som-notebooks/Uninstall Notebooks.exe" //S; for i in $(seq 60); do [ -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ] || break; sleep 1; done; sleep 3
           [ ! -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ]; [ ! -e "$models" ]; [ -d "$notes/IndexedDB" ]; echo 'PASS an update keeps everything; removing the app takes the models and leaves the notes'
       - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-window-${{ matrix.os }}', path: 'D:\shots'}}
@@ -247,7 +258,7 @@ jobs:
       - {uses: actions/download-artifact@v4, with: {name: windows-store, path: store}}
       - name: The copy from the website first, with notes in it
         run: |
-          set -euo pipefail; mkdir -p "$SHOTS"; "$(ls ../new/*.exe)" //S; app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; for i in $(seq 60); do [ -f "$app" ] && break; sleep 2; done; sleep 8; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue"
+          set -euo pipefail; mkdir -p "$SHOTS"; "$(ls ../new/*.exe)" //S; app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; for i in $(seq 60); do [ -f "$app" ] && break; sleep 2; done; sleep 8; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"
           npm ci --no-audit --no-fund --ignore-scripts; SOM_DESKTOP_EXECUTABLE="$app" node tests/windows.cjs place
       - name: The Store's copy finds the same notes
         run: |

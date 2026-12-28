@@ -53,4 +53,6 @@ const cases={
   fs.rmSync(path.join(dir,'transfers'));const {app}=await open(profile);await quit(app);J.log('PASS a start that fails says so, and ends');
  }
 };
-(async()=>{fs.mkdirSync(shots,{recursive:true});const failed=[];for(const c of process.argv.length>2?process.argv.slice(2):Object.keys(cases))try{await cases[c]();}catch(e){screen('windows-stopped-at-'+c);console.error('FAIL',c,e);failed.push(c);}if(failed.length)throw Error('These failed: '+failed.join(', '));})().then(()=>process.exit(0),e=>{console.error(e.message);process.exit(1);});
+// After another version was installed over it.
+const again=async()=>{const {app,page}=await open();try{await listed(page,'Kept on this computer');}finally{await quit(app);}J.log('PASS the notes are there after an update');};
+(async()=>{fs.mkdirSync(shots,{recursive:true});const failed=[];for(const c of process.argv.length>2?process.argv.slice(2):Object.keys(cases))try{await (c==='again'?again():cases[c]());}catch(e){screen('windows-stopped-at-'+c);console.error('FAIL',c,e);failed.push(c);}if(failed.length)throw Error('These failed: '+failed.join(', '));})().then(()=>process.exit(0),e=>{console.error(e.message);process.exit(1);});
