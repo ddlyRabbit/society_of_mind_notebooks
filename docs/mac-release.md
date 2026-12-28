@@ -34,9 +34,23 @@ Speech and Gemma run on the graphics chip (Metal). After its download the speech
 on the processor and on the graphics chip in two ways, and the fastest one that heard the same
 words is kept. Work left to the processor uses the fast cores only.
 
+From macOS 14 the Neural Engine is a third way to transcribe. It does the largest part, the
+encoder, and the graphics chip the rest. Its model is not downloaded or published: the app holds
+the program without its weights (`desktop/native/neural`) and copies the weights out of the
+speech model that the Mac already has. That takes 1.3 GB on the disk. The trial starts when the
+Mac has had nothing to do for a minute, and macOS needs minutes the first time. It is kept only
+when it heard the same words in at least a tenth less time; else its files are deleted. After an
+update of macOS it is tried again. Account, How fast it runs here, shows all three times.
+
+Gemma runs on Macs from 8 GB. A Mac's graphics chip works in the ordinary memory, and the parts
+of Gemma that are only looked up stay in its file. With less than 12 GB only one engine is open
+at a time, it closes 15 seconds after its work, and Gemma stops with a short message when macOS
+says for about ten seconds that memory is critical. There it never falls back to the processor.
+
 ## What only a signed app on a real Mac can show
 - That another Mac opens it without a warning.
 - The system's own questions for the microphone and camera.
-- Gemma on the graphics chip, for notes and handwriting. The test Macs have 7 GB of memory, and Gemma needs 12 GB.
+- Gemma on the graphics chip, for notes and handwriting. The test Macs have 7 GB of memory and a graphics chip that can't do it.
+- The Neural Engine: test Macs have none, so only its words are compared there.
 - Real speed: test Macs are virtual, with a slowed graphics chip.
 - Google sign-in in the real browser, and the key kept in the Keychain.

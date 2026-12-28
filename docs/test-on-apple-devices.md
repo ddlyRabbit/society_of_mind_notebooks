@@ -69,7 +69,7 @@ file you made for Ubuntu in `~/Library/Application Support/som-notebooks/` under
 `google-client.json`, and open Notebooks again.
 
 **Built on your Mac.** It can be built and opened on your own Mac without any Apple account. It needs Apple
-silicon, and 12 GB of memory for Gemma. With the Google desktop client file that you made
+silicon, and 8 GB of memory for Gemma. With the Google desktop client file that you made
 for Ubuntu, Google Drive works too:
 
 ```
