@@ -6,8 +6,12 @@ class Windows{
   Object.assign(this,{electron,binDir});const {app}=electron;
   // One name for the window, its button on the taskbar and the shortcut in the Start menu. A copy from the Store has one of its own.
   if(!process.windowsStore)app.setAppUserModelId('co.societyofmind.notebooks');
-  // Models are gigabytes. The usual folder is copied between the computers of a company or a school; this one stays here.
-  if(!test&&process.env.LOCALAPPDATA)app.setPath('userData',path.join(process.env.LOCALAPPDATA,'Society of Mind','Notebooks'));
+  // Notes are in the person's own folder, where the copy from the website and the one from the Store find the
+  // same ones, and only one of the two is open at a time. Windows gives a Store copy a private AppData that no
+  // other app sees, and deletes it with the app.
+  if(!test)app.setPath('userData',path.join(app.getPath('home'),'.societyofmind','notebooks'));
+  // That is right for the models, which are gigabytes: they go with the app, see resources/installer.nsh.
+  this.models=test||!process.env.LOCALAPPDATA?null:path.join(process.env.LOCALAPPDATA,'Society of Mind','Notebooks','meeting-models-v1');
  }
  /** Windows has one switch for the microphone of all desktop apps, and one for the camera. With it off nothing would be heard. */
  async media(kind){

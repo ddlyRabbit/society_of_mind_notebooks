@@ -5,8 +5,8 @@ const assert=require('node:assert/strict'),path=require('node:path'),os=require(
 const {LocalModels,PACK}=require('../src/model-runtime.cjs');
 (async()=>{
  const dir=process.env.MODELS||fs.mkdtempSync(path.join(os.tmpdir(),'som-graphics-')),id=()=>crypto.randomUUID();
- const m=new LocalModels({dir,binDir:path.resolve(__dirname,'../native-bin'),fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission:true});
- assert.ok(await m.capability());assert.ok(m.speechGPU,'the graphics engine is in the package');
+ const m=new LocalModels({dir,binDir:path.resolve(__dirname,process.platform==='win32'?'../native-win/'+process.arch:'../native-bin'),fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission:true});
+ assert.ok(await m.capability());assert.ok(m.speechGPU,'the graphics engine is in the package');console.log('graphics chips here',m.cards);
  console.log(await m.installModel({pack:PACK,consent:true,requestId:id()}));console.log('the check found',m.speechChip);
  assert.equal(m.speechChip.same,true,'the graphics device heard other words in the check');
  const raw=execFileSync('ffmpeg',['-v','error','-i',process.argv[2],'-t','12','-ac','1','-ar','16000','-f','f32le','-'],{maxBuffer:1<<26}),pcm=raw.subarray(0,Math.min(raw.length,480000*4)-(raw.length%4)).toString('base64');
