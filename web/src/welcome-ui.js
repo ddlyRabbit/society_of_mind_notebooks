@@ -76,7 +76,10 @@ export function openWelcome({choose,signIn=null,report=console.error}){
  }
  dialog.setAttribute('aria-labelledby','helloTitle');
  // Back and Escape go back one screen; they never leave someone in an empty app by accident.
- dialog.addEventListener('cancel',e=>{e.preventDefault();if(!busy&&screen===2)first();});
+ const back=()=>{if(!busy&&screen===2)first();};
+ dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();back();}});dialog.addEventListener('cancel',e=>{e.preventDefault();back();});
+ // A browser may close a dialog all the same, for example on a phone's Back before anything was touched.
+ dialog.addEventListener('close',()=>{if(!done){dialog.showModal();back();}});
  dialog.addEventListener('pointerdown',e=>{if(screen===1&&!e.target.closest('button'))art?.finish();});
  document.body.append(dialog);dialog.showModal();first();return {close,get open(){return !done;}};
 }
