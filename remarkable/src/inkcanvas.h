@@ -23,6 +23,7 @@ public:
  QVariantList strokes()const{return strokes_;} void setStrokes(const QVariantList &s);
  QVariantList objects()const{return objects_;} void setObjects(const QVariantList &s);
  QImage backgroundImage()const{return background_;} void setBackgroundImage(const QImage &s);
+ Q_INVOKABLE void appendStroke(const QVariantMap &stroke);
  Q_INVOKABLE void beginStylus(QPointF point,qreal pressure);
  Q_INVOKABLE void moveStylus(QPointF point,qreal pressure);
  Q_INVOKABLE void endStylus();

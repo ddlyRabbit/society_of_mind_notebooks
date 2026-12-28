@@ -18,7 +18,22 @@ QVariantMap stroke(QString id, double x, double y){
 bool almostDark(QRgb px){return qRed(px)<70&&qGreen(px)<70&&qBlue(px)<70;}
 }
 int main(int argc,char **argv){
- QGuiApplication app(argc,argv);InkCanvas canvas;canvas.setWidth(1404);canvas.setHeight(1872);
+ QGuiApplication app(argc,argv);
+ // Web paper fits whole rows on each sheet. The last of the 10 rows for
+ // this fixture is centred at y=95 rather than y=99.75.
+ {
+  QImage img(200,100,QImage::Format_RGB32);QPainter painter(&img);
+  PagePaint::paper(painter,img.size(),"ruled",{{"width",200},{"spacing",10.5},{"color","#ffffff"}});
+  if(qRed(img.pixel(20,95))==255||qRed(img.pixel(20,99))!=255)return 8;
+  painter.fillRect(img.rect(),Qt::white);
+  QVariantMap table{{"kind","text"},{"text","A\tB"},{"fontSize",.12},{"color","#000000"},
+    {"x",.1},{"y",.1},{"w",.8},{"h",.4},{"caption","Caption"},
+    {"table",QVariantMap{{"widths",QVariantList{.25,.75}}}}};
+  PagePaint::objects(painter,img.size(),{table});painter.end();
+  bool caption=false;for(int y=50;y<100;y++)for(int x=0;x<200;x++)caption|=qRed(img.pixel(x,y))<255;
+  if(!caption||qRed(img.pixel(60,15))==255)return 9;
+ }
+ InkCanvas canvas;canvas.setWidth(1404);canvas.setHeight(1872);
  QVariantList original;for(int i=0;i<300;i++)original.append(stroke(QString::number(i),.08+(i%12)*.07,.42+(i/12)*.02));
  canvas.setStrokes(original);const auto initial=render(canvas);QVariantMap completed;QObject::connect(&canvas,&InkCanvas::strokeFinished,&canvas,[&](QVariantMap s){completed=s;auto list=canvas.strokes();s["id"]="new-stroke";list.append(s);canvas.setStrokes(list);});
  // 1,200 pressure samples and 300 paint frames. Full page paints on purpose:

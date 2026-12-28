@@ -17,6 +17,13 @@ void InkCanvas::setStrokes(const QVariantList &s){
  strokes_=s;emit strokesChanged();
  if(append&&active_==false&&!previewDamage().isEmpty()&&!cacheDirty_)update(previewDamage());else update();
 }
+void InkCanvas::appendStroke(const QVariantMap &stroke){
+ strokes_.append(stroke);
+ emit strokesChanged();
+ const auto damage=previewDamage();
+ if(!active_&&!damage.isEmpty()&&!cacheDirty_)update(damage);
+ else update();
+}
 void InkCanvas::setObjects(const QVariantList &s){if(objects_==s)return;objects_=s;cacheDirty_=true;emit objectsChanged();update();}
 void InkCanvas::setBackgroundImage(const QImage &s){if(background_.cacheKey()==s.cacheKey())return;background_=s;cacheDirty_=true;emit backgroundChanged();update();}
 void InkCanvas::beginStylus(QPointF p,qreal pressure){if(!active_)start(p,pressure,true);}

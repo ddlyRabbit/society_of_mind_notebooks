@@ -113,11 +113,23 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
  for(auto v:d["sections"].toArray()){
   auto s=v.toObject();if(s["type"]!="meeting")continue;auto pg=s["pageIds"].toArray();if(pg.isEmpty())continue;
   auto records=s["records"].toObject();auto position=records["blockLayout"].toObject()["position"].toObject();QString anchor=position["pageId"].toString();if(anchor=="@end")anchor=d["pages"].toArray().last().toObject()["id"].toString();if(anchor.isEmpty()||indexOf(d["pages"].toArray(),anchor)<0)anchor=pg.first().toString();if(anchor!=page)continue;
-  auto info=records["meetingInfo"].toObject()["header"].toObject();auto title=info["title"].toString(info["read"].toObject()["title"].toString(s["title"].toString()));
-  auto participants=info["participants"].toString(info["read"].toObject()["participants"].toString());
+  QJsonObject display;
+  try{
+   QJsonObject input;
+   for(auto k:{"meetingInfo","meetingSummary","meetingSpeakers","meetingTranscript","meetingText"})
+    if(records.contains(k))input[k]=records.value(k);
+   display=reducer_.meetingDisplay(input);
+  }catch(const std::exception &){
+   // Keep the original text readable if an old client saved an invalid suggestion.
+   display=records["meetingInfo"].toObject()["header"].toObject();
+   QJsonArray lines;for(auto row:records["meetingText"].toObject())lines.append(row);
+   display["lines"]=lines;
+  }
+  auto title=display["title"].toString();if(title.isEmpty())title=s["title"].toString();
+  auto participants=display["participants"].toString();
   auto sessions=records["meetingSessions"].toObject();QList<QPair<QString,QJsonObject>> finished;for(auto it=sessions.begin();it!=sessions.end();++it){auto r=it.value().toObject();if(!QStringList{"starting","recording","paused"}.contains(r["state"].toString()))finished.append({it.key(),r});}
   std::sort(finished.begin(),finished.end(),[](auto a,auto b){auto x=a.second["startedAt"].toDouble(),y=b.second["startedAt"].toDouble();return x==y?a.first<b.first:x<y;});
-  QJsonObject latest;QStringList transcript; qint64 elapsed=0;auto summaries=records["meetingSummary"].toObject(),blocks=records["meetingText"].toObject();
+  QJsonObject latest;QStringList transcript; qint64 elapsed=0;auto summaries=records["meetingSummary"].toObject();auto blocks=display["lines"].toArray();
   for(auto session:finished){
    auto summary=summaries[session.first].toObject();if(summary["schema"].toInt()>=2&&(latest.isEmpty()||summary["generatedAt"].toDouble()>latest["generatedAt"].toDouble()))latest=summary;
    QList<QJsonObject> lines;for(auto b:blocks){auto row=b.toObject();if(row["recordingId"].toString()==session.first)lines.append(row);}
@@ -138,7 +150,7 @@ void Workspace::addMeeting(const QString &page){
 }
 void Workspace::addTyped(const QString &page,const QString &text){
  if(!editable()||text.trimmed().isEmpty()||indexOf(docs_.value(active_)["pages"].toArray(),page)<0)return;
- double y=.09;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page)y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
+ double y=.09;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page&&!o["paperBackground"].toBool())y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
  if(y+.25>.98){fail("This page has no room for another text box. Continue on a new page.");return;}
  event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","text"},{"x",.09},{"y",y},{"w",.82},{"h",.25},{"text",text.left(16000)},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}}}});
 }
@@ -250,7 +262,7 @@ void Workspace::insertImage(const QString &page,const QUrl &source){
  auto b=f.readAll();QBuffer buf(&b);buf.open(QIODevice::ReadOnly);QImageReader r(&buf);r.setDecideFormatFromContent(true);auto format=r.format();auto sz=r.size();
  if((format!="png"&&format!="jpeg")||!sz.isValid()||qint64(sz.width())*sz.height()>24000000)throw std::runtime_error("Image must be a valid PNG or JPEG");
  auto digest=Wire::hash(b);if(!write("a/"+active_+"/"+digest,b))return;
- double w=.7,h=qMin(.7,w*sz.height()/sz.width()),y=.1;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page)y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
+ double w=.7,h=qMin(.7,w*sz.height()/sz.width()),y=.1;for(auto v:docs_.value(active_)["objects"].toArray()){auto o=v.toObject();if(o["pageId"]==page&&!o["paperBackground"].toBool())y=qMax(y,o["y"].toDouble()+o["h"].toDouble()+.02);}
  if(y+h>.98){fail("This page has no room for another image. Continue on a new page.");return;}
  event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","image"},{"x",.1},{"y",y},{"w",w},{"h",h},{"assetHash",digest},{"mime",format=="png"?"image/png":"image/jpeg"},{"assetSize",double(b.size())},{"pixelWidth",sz.width()},{"pixelHeight",sz.height()},{"name",QFileInfo(source.toLocalFile()).fileName().left(180)}}}});
  }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));}
@@ -261,29 +273,88 @@ void Workspace::grow(const QString &lastId){
  auto old=p.last().toObject();QJsonObject pg{{"id",Wire::uuid()},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return;pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
  event(active_,"page-add",{{"page",pg},{"afterId",lastId}});
 }
-void Workspace::changePaper(const QString &page,const QString &paper){auto d=docs_.value(active_);if(editable()&&!isPdf()&&indexOf(d["pages"].toArray(),page)>=0)event(active_,"page-template",{{"id",page},{"template",paperStyle(paper)}});}
+void Workspace::changePaper(const QString &page,const QString &style){
+ const auto pages=docs_.value(active_)["pages"].toArray();
+ const int index=indexOf(pages,page);
+ if(!editable()||isPdf()||index<0||paperStyle(style)!=style)return;
+ // Match the companion template picker. Keep size, spacing, margins and
+ // tint, but detach the old background image when a pattern is selected.
+ auto meta=pages[index].toObject()["paper"].toObject();
+ meta.remove("backgroundId");
+ QJsonObject rule{{"template",style},{"paper",meta.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(meta)}};
+ event(active_,"patch",{{"notebookPaper",rule}});
+}
 QString Workspace::inkKey(const QString &page)const{return active_+"/"+page;}
 QString Workspace::inkAuthority()const{return isPdf()?active_+":"+docs_.value(active_)["contentHash"].toString():active_;}
-void Workspace::cacheInk(const QString &key,const QJsonArray &ops){
- ink_[key]=ops;inkLru_.removeAll(key);inkLru_.append(key);
- while(inkLru_.size()>3){auto old=inkLru_.takeFirst();ink_.remove(old);}
+void Workspace::InkPage::include(const QJsonObject &op){
+ const auto id=op["id"].toString();
+ used.insert(id);
+ for(auto target:op["targets"].toArray())used.insert(target.toString());
+ if(op["kind"]=="add"){
+  const double time=op["time"].toDouble();
+  if(time>lastTime||(time==lastTime&&id>lastId)){lastTime=time;lastId=id;}
+  points+=op["stroke"].toObject()["points"].toArray().size();
+ }
+ ops.append(op);
 }
-QJsonArray Workspace::pageOps(const QString &page){
- auto key=inkKey(page);if(ink_.contains(key)){auto ops=ink_.value(key);cacheInk(key,ops);return ops;}
- QJsonArray ops;auto prefix="i/"+active_+"/"+page+"/";qint64 decodedPoints=0;
+QJsonArray Workspace::pageOps(const QString &page){return loadInk(page).ops;}
+Workspace::InkPage &Workspace::loadInk(const QString &page){
+ const auto key=inkKey(page);
+ inkLru_.removeAll(key);inkLru_.append(key);
+ while(inkLru_.size()>3)ink_.remove(inkLru_.takeFirst());
+ auto cached=ink_.find(key);
+ if(cached!=ink_.end())return cached.value();
+ InkPage loaded;
+ const auto prefix="i/"+active_+"/"+page+"/";
  if(!inkRows_.contains(active_)){inkRows_.clear();QList<NoteStore::Row> found;for(const auto &row:NoteStore::rows(root_,active_).list)if(row.path.startsWith("i/"))found.append(row);inkRows_[active_]=found;}
  for(const auto &row:inkRows_.value(active_)){
   if(!row.path.startsWith(prefix))continue;
   auto bytes=NoteStore::read(root_,active_,row);if(row.path!=prefix+row.digest.left(32)+".bin")throw std::runtime_error("Ink hash mismatch");auto batch=Wire::decode(bytes);
-  for(auto v:batch){auto o=v.toObject();if(o["doc"].toString()!=inkAuthority()||o["page"].toString()!=page)throw std::runtime_error("Ink belongs to another page or original");decodedPoints+=o["stroke"].toObject()["points"].toArray().size();if(decodedPoints>300000||ops.size()>=100000)throw std::runtime_error("Page ink exceeds tablet memory budget");ops.append(v);}
+  for(auto v:batch){
+   const auto op=v.toObject();
+   if(op["doc"].toString()!=inkAuthority()||op["page"].toString()!=page)
+    throw std::runtime_error("Ink belongs to another page or original");
+   loaded.include(op);
+   if(loaded.points>300000||loaded.ops.size()>100000)
+    throw std::runtime_error("Page ink exceeds tablet memory budget");
+  }
  }
- cacheInk(key,ops);return ops;
+ // Verify duplicate IDs across all remote batches once, before caching.
+ Wire::materialize(loaded.ops);
+ return ink_.insert(key,std::move(loaded)).value();
 }
 
 QVariantList Workspace::strokes(const QString &page){try{auto d=docs_.value(active_);if(!readable(d)||indexOf(d["pages"].toArray(),page)<0)return {};return Wire::materialize(pageOps(page)).toVariantList();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return {};}}
 bool Workspace::commitInk(const QString &page,const QJsonArray &ops){
- auto d=docs_.value(active_);if(!editable()||indexOf(d["pages"].toArray(),page)<0)return false;
- try{auto before=pageOps(page);for(auto v:ops)before.append(v);Wire::materialize(before);auto b=Wire::encode(ops);auto hash=Wire::hash(b);auto path="i/"+active_+"/"+page+"/"+hash.left(32)+".bin";if(!write(path,b))return false;auto key=inkKey(page);cacheInk(key,before);emit inkChanged(page);return true;}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+ auto d=docs_.value(active_);if(ops.isEmpty()||!editable()||indexOf(d["pages"].toArray(),page)<0)return false;
+ try{
+  auto &state=loadInk(page);
+  const auto bytes=Wire::encode(ops); // validates every new operation
+  QSet<QString> incoming;
+  qint64 points=state.points;
+  for(auto v:ops){
+   const auto op=v.toObject();
+   const auto id=op["id"].toString();
+   if(op["doc"]!=inkAuthority()||op["page"]!=page||state.used.contains(id)||incoming.contains(id))
+    throw std::runtime_error("Conflicting local ink identity");
+   incoming.insert(id);
+   points+=op["stroke"].toObject()["points"].toArray().size();
+  }
+  if(points>300000||state.ops.size()+ops.size()>100000)
+   throw std::runtime_error("Page ink exceeds tablet memory budget");
+  const auto path="i/"+active_+"/"+page+"/"+Wire::hash(bytes).left(32)+".bin";
+  if(!write(path,bytes))return false;
+  // Preserve the same time/ID ordering as materialize, including clock skew.
+  // Only a durable, single, in-order addition can extend the live canvas.
+  const auto op=ops.first().toObject();
+  const double time=op["time"].toDouble();
+  const bool append=ops.size()==1&&op["kind"]=="add"&&
+   (time>state.lastTime||(time==state.lastTime&&op["id"].toString()>state.lastId));
+  for(auto v:ops)state.include(v.toObject());
+  if(append)emit strokeAppended(page,op["stroke"].toObject().toVariantMap());
+  else emit inkChanged(page);
+  return true;
+ }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
 }
 bool Workspace::addStroke(const QString &page,const QVariantMap &stroke){
  auto s=QJsonObject::fromVariantMap(stroke);auto id=Wire::uuid();s["id"]=id;

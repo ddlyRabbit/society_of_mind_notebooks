@@ -1468,6 +1468,10 @@ Window {
                             }
                             Connections {
                                 target: workspace
+                                function onStrokeAppended(page, stroke) {
+                                    if (page === pageItem.pageId)
+                                        canvas.appendStroke(stroke);
+                                }
                                 function onInkChanged(page) {
                                     if (page === pageItem.pageId)
                                         canvas.strokes = workspace.strokes(page);

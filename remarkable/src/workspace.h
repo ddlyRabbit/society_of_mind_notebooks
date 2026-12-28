@@ -57,19 +57,29 @@ public:
   QString rootPath()const{return root_.absolutePath();}
   void switchRoot(const QString &path);
   void reload();
-signals: void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
+signals:
+ void strokeAppended(const QString &page,const QVariantMap &stroke);
+ void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
 private:
  QDir root_; QString active_,error_,selectedFolder_,search_; qint64 clock_=0;
  Reducer reducer_; std::unique_ptr<PdfDocument> pdf_; QJsonArray folderEvents_; QMap<QString,QJsonObject> folderMap_; QMap<QString,QString> unlocked_; bool folderCatalogOk_=true;
  QSet<QString> broken_;
  QMap<QString,QJsonArray> events_; QMap<QString,QJsonObject> docs_;
- QMap<QString,QJsonArray> ink_; QMap<QString,QList<NoteStore::Row>> inkRows_; QStringList inkLru_; QMap<QString,QList<QJsonArray>> history_;
+ struct InkPage {
+  QJsonArray ops;
+  QSet<QString> used;
+  qint64 points=0;
+  double lastTime=-1;
+  QString lastId;
+  void include(const QJsonObject &op);
+ };
+ QMap<QString,InkPage> ink_; QMap<QString,QList<NoteStore::Row>> inkRows_; QStringList inkLru_; QMap<QString,QList<QJsonArray>> history_;
  QString inkKey(const QString &page)const; QString inkAuthority()const; QString originalPath(const QJsonObject &doc)const; QJsonObject reduce(const QJsonArray &);
  bool readable(const QJsonObject &)const; bool folderReadable(const QString &)const;
  bool folderEvent(const QString &kind,const QString &id,const QString &name);
  bool write(const QString &path,const QByteArray &bytes);
  bool event(const QString &doc,const QString &kind,const QJsonObject &payload);
  bool commitInk(const QString &page,const QJsonArray &ops); QJsonArray pageOps(const QString &page);
- void cacheInk(const QString &key,const QJsonArray &ops);
+ InkPage &loadInk(const QString &page);
  void fail(const QString &message);
 };

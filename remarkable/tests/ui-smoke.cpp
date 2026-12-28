@@ -158,7 +158,26 @@ int main(int argc,char **argv){
    qInfo()<<"Horizontal touch paging, short swipe rejection, last sheet and continuous vertical scroll passed.";
    auto canvas=findCanvas(win->contentItem());if(!canvas){win->grabWindow().save(QString::fromLocal8Bit(argv[2]));qWarning()<<"Canvas not found in visible visual tree";app.exit(7);return;}
    canvas->beginStylus(QPointF(100,100),.5);canvas->moveStylus(QPointF(220,220),.8);canvas->endStylus();auto page=w.pages()[0].toMap()["id"].toString();
-   if(w.strokes(page).size()!=1){app.exit(8);return;}
+   if(w.strokes(page).size()!=1||canvas->strokes()!=w.strokes(page)){app.exit(8);return;}
+   // Time the part a preview benchmark misses: pen-up through fsync and
+   // delivery of the durable stroke to the visible QML canvas.
+   if(qEnvironmentVariableIsSet("SOM_MEASURE_TURNS")){
+    QVector<double> times;
+    for(int i=0;i<200;i++){
+     const double y=260+i*3;
+     canvas->beginStylus({80,y},.3);
+     for(int j=1;j<60;j++)canvas->moveStylus({80.+j*4,y+(j%3)},.3+j*.01);
+     QElapsedTimer t;t.start();canvas->endStylus();
+     times.append(t.nsecsElapsed()/1e6);
+     QThread::msleep(2);
+    }
+    if(canvas->strokes().size()!=201||canvas->strokes()!=w.strokes(page)){app.exit(35);return;}
+    std::sort(times.begin(),times.end());
+    qInfo()<<"200 pen lifts, 60 samples each, save + canvas delivery p50 ms"<<times[99]<<"p95 ms"<<times[189]<<"(host only)";
+   }
+   if(!w.undo(page)||canvas->strokes()!=w.strokes(page)){app.exit(36);return;}
+   canvas->beginStylus({100,100},.5);canvas->moveStylus({220,220},.8);canvas->endStylus();
+   if(canvas->strokes()!=w.strokes(page)){app.exit(37);return;}
    w.addTyped(page,"UI smoke test");w.addMeeting(page);
    auto notebookExport=tmp.filePath("notebook-export.pdf");w.exportPdf(QUrl::fromLocalFile(notebookExport));try{PdfDocument exported(notebookExport);if(exported.count()<2){app.exit(12);return;}}catch(...){qWarning()<<"Notebook export failed"<<w.error();app.exit(12);return;}
    QTimer::singleShot(650,&app,[&]{
