@@ -126,13 +126,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: mac-journey, path: /tmp/shots}
-  # Gemma itself, with the app told that there is more memory than there is. The processor
-  # does the work here.
+  # Gemma itself, as on a Mac with 8 GB. This one has 7, and a chip that can't do it, so the
+  # processor is allowed to do the work here.
   gemma:
     needs: build
     runs-on: macos-26
     timeout-minutes: 100
-    env: {PROFILE: /tmp/notebooks-gemma, SOM_TEST_MEMORY: '16000000000'}
+    env: {PROFILE: /tmp/notebooks-gemma, SOM_TEST_MEMORY: '8589934592', SOM_TEST_GEMMA_PROCESSOR: '1'}
     defaults: {run: {working-directory: desktop}}
     steps:
       - uses: actions/checkout@v4

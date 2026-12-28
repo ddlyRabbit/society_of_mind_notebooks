@@ -1,13 +1,13 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
-const {LocalModels,RETIRED,runsGemma,textInput,selectionInput}=require('../src/model-runtime.cjs');
+const {LocalModels,RETIRED,SHORT,runsGemma,textInput,selectionInput}=require('../src/model-runtime.cjs');
 const linux={skip:process.platform!=='linux'};
 const chat=(system,user)=>'<|im_start|>system\n'+system+'\n<|im_end|>\n<|im_start|>user\n'+user+'\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';
-test('Gemma 4 runs with 12 GB of memory, and a smaller computer gets no other model',async()=>{
- assert.equal(runsGemma(16e9),true);assert.equal(runsGemma(8e9),false);
+test('Gemma 4 runs with 12 GB of memory, or 8 on a Mac, and a smaller computer gets no other model',async()=>{
+ const mac=process.platform==='darwin',needs=mac?/8 GB/:/12 GB/;assert.equal(runsGemma(16e9),true);assert.equal(runsGemma(8*2**30),mac);assert.equal(runsGemma(7e9),false);
  const m=new LocalModels({dir:'/nowhere',binDir:'/nowhere',fixtures:'/nowhere',admission:true,gemma:false}),id='a'.repeat(20);m.capability=async()=>true;
  const c=await m.summaryCapability();assert.equal(c.available,false);assert.equal(c.reason,'memory');assert.equal((await m.summaryStatus()).installed,false);
- await assert.rejects(m.installSummary({consent:true,requestId:id}),/12 GB/);await assert.rejects(m.installHandwriting({consent:true,requestId:id}),/12 GB/);await assert.rejects(m.readPicture({requestId:id}),/not installed/);
+ await assert.rejects(m.installSummary({consent:true,requestId:id}),needs);await assert.rejects(m.installHandwriting({consent:true,requestId:id}),needs);await assert.rejects(m.readPicture({requestId:id}),/not installed/);
 });
 test('the models of earlier versions are deleted at start, and nothing else',linux,()=>withEngines(null,answer('x'),async m=>{
  const old=['Qwen_Qwen3.5-2B-Q4_K_M.gguf','qwen-verified-runtime-v1.json','.partial-57a1085840f497d7','trocr-encoder.onnx','trocr-decoder.onnx','trocr-tokenizer.json','handwriting-ort.wasm','handwriting-inference.onnx','graphics-card-v1.json'],kept=['gemma-4-E4B-it-Q4_0.gguf','gemma-verified-runtime-v1.json','thewhisper-turbo-q5_0.ggml','speech-chip-v1.json','my-notes.txt'];
@@ -99,4 +99,16 @@ test('an engine check that failed once is asked again, not remembered until the 
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-probe-'));try{const m=new LocalModels({dir,binDir:dir,fixtures:dir,gemma:true});assert.equal(await m.capability(),false);
   const put=(n,t)=>fs.writeFile(path.join(dir,n),'#!/usr/bin/env node\n'+t,{mode:0o755});await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');const v=process.platform==='darwin'?'metal':'avx2';await put('som-desktop-speech-'+v,'');await put('som-desktop-text-'+v,'');
   assert.equal(await m.capability(),os.totalmem()>=5e9);}finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test('a small Mac: the graphics chip or a short answer, never the processor; one engine at a time; memory goes back',linux,async()=>{
+ const calm=async()=>1;
+ await withEngines(answer('card'),answer('processor'),async(m,x)=>{
+  m.small=true;m.pressure=calm;assert.equal(await m.textRun(x,true),'card');m.executable=()=>m.gpuPath;m.speechChip=null;const text=m.workers.get('text');
+  await m.engine('speech');assert.ok(!m.workers.has('text'));assert.ok(m.workers.has('speech'));await text.gone;assert.equal(await m.textRun(x,true),'card');assert.ok(!m.workers.has('speech'));
+  m.pressure=async()=>4;await assert.rejects(m.textRun(x,true),e=>e.message===SHORT);m.pressure=async()=>2;assert.equal(await m.textRun(x,true),'card','swap is fine');
+ });
+ await withEngines('process.exit(7)',answer('processor'),async(m,x)=>{m.small=true;m.pressure=calm;await assert.rejects(m.textRun(x,true),e=>e.message===SHORT);m.processorToo=true;assert.equal(await m.textRun(x,true),'processor');});
+ // Memory that stays critical ends the work; a short peak does not.
+ await withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{let n=0;m.small=true;m.pressure=async()=>n++<1?1:4;const watch=m.watchMemory;m.watchMemory=w=>watch.call(m,w,20);await assert.rejects(m.textRun(x,true),e=>e.message===SHORT);assert.ok(n>=5);});
+ assert.match(SHORT,/^[A-Za-z0-9 .,():'-]{1,200}$/,'the page is told this in full');
 });

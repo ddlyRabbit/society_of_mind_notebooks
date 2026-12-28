@@ -69,6 +69,11 @@ int32_t load(const char *model,bool metal,Request &r){
    release();llama_backend_init();backendInitialized=true;
    auto mp=llama_model_default_params();mp.n_gpu_layers=metal?-1:0;mp.progress_callback=progress;mp.progress_callback_user_data=&r;mp.check_tensors=true;mp.load_mtp=false;
 #ifdef __APPLE__
+   // The app has compared the file's checksum. Reading it all again would push other apps out of a
+   // small Mac's memory, and Gemma's word tables, a third of the file, are only needed in part.
+   mp.check_tensors=false;
+#endif
+#ifdef __APPLE__
    if(metal&&borrowedChip()){release();return -12;}
 #else
    ggml_backend_dev_t chosen[2]={nullptr,nullptr};

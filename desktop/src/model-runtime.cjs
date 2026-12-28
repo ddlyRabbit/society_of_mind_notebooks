@@ -11,9 +11,16 @@ const PACK_BYTES=MODELS.speech.bytes+MODELS.vad.bytes,HOSTS=new Set(['huggingfac
 // Files of models that earlier versions used. They are deleted when the app starts.
 const RETIRED=/^(?:Qwen_Qwen3\.5-2B-Q4_K_M\.gguf|qwen-verified-runtime-v1\.json.*|\.partial-(?:57a1085840f497d7|f6a2c3ac23a426c8|49fc7f6f98851491|68bcb5468c854362|71aef04959c5c1b6)|trocr-(?:encoder|decoder)\.onnx|trocr-tokenizer\.json|handwriting-(?:ort\.wasm|inference\.onnx)|graphics-card-v1\.json)$/;
 // Gemma 4 writes meeting notes and reads handwriting, on a graphics card or without one.
-// It needs this much memory; a smaller computer records and transcribes. Requests arrive
+// It needs this much memory; a smaller computer records and transcribes. A Mac's graphics chip
+// works in the same memory as everything else, about 4 GB for Gemma, so there 8 GB will do. Requests arrive
 // as one chat text (chatPrompt in meeting-compose.js) and are put in Gemma's own form.
-const GEMMA_MEMORY=12e9,runsGemma=(memory=os.totalmem())=>memory>=GEMMA_MEMORY;
+const MAC=process.platform==='darwin',GEMMA_MEMORY=MAC?8e9:12e9,runsGemma=(memory=os.totalmem())=>memory>=GEMMA_MEMORY;
+const NEEDS='This needs '+(MAC?8:12)+' GB of memory';
+// With less than this, only one engine is open at a time, it closes soon after its work, and Gemma
+// runs on the graphics chip or not at all: on the processor it would need its memory twice.
+const ROOMY=12e9,CLOSE_AFTER=15000,SHORT='There is not enough free memory for Gemma right now. Close some apps and try again, or copy the transcript into ChatGPT or Claude.';
+/** macOS says how short memory is: 1 is fine, 2 is tight, 4 is critical. Tight is what swap is for. */
+const macPressure=async()=>MAC?exec('/usr/sbin/sysctl',['-n','kern.memorystatus_vm_pressure_level'],{timeout:5000}).then(r=>Number(r.stdout),()=>1):1;
 function gemmaChat(p){const m=/^<\|im_start\|>system\n([\s\S]*?)\n<\|im_end\|>\n<\|im_start\|>user\n([\s\S]*)\n<\|im_end\|>\n<\|im_start\|>assistant\n/.exec(p);if(!m)throw Error('Invalid local text request');return '<bos><|turn>system\n'+m[1]+'<turn|>\n<|turn>user\n'+m[2]+'<turn|>\n<|turn>model\n';}
 const GPU_RETRY=60000;
 const KEYS=['overview','decisions','actions','questions'];
@@ -66,7 +73,7 @@ function fixturePCM(b){const f=Buffer.alloc(b.length*2);for(let i=0;i<b.length;i
 const FIXTURES=[['thewhisper-selftest.pcm',60160,'9e3ba78f28ec20314c34147a7c44b42355e5d4062f6e1289961d7524edcffaa5'],['thewhisper-probe-selftest.pcm',256000,'6d5a840a89e77ee59a4a01e26e0808c8090e8db3d228d4e1bd297d5d5fe67dea']];
 const SPEECH_ARGS={pack:PACK,vadVersion:'6.2.0',vadModelSHA256:MODELS.vad.sha};
 class LocalModels {
- constructor({dir,binDir,fixtures,emit=()=>{},admission=false,gemma=runsGemma()}){this.gemma=gemma===true;this.gpuPath=null;this.gpuRest=0;this.speechGPU=null;this.speechRest=0;this.speechChip=null;this.dir=dir;this.binDir=binDir;this.fixtures=fixtures;this.emit=emit;this.admission=admission===true;this.jobs=new Map();this.fetches=new Map();this.testing=new Set();this.waiting=new Map();this.workers=new Map();this.variant=null;this.checkPromise=null;this.readyCache=new Map();}
+ constructor({dir,binDir,fixtures,emit=()=>{},admission=false,memory=os.totalmem(),gemma=runsGemma(memory),small=MAC&&memory<ROOMY,pressure=macPressure,processorToo=false}){this.gemma=gemma===true;this.small=small;this.pressure=pressure;this.processorToo=processorToo;this.gpuPath=null;this.gpuRest=0;this.speechGPU=null;this.speechRest=0;this.speechChip=null;this.dir=dir;this.binDir=binDir;this.fixtures=fixtures;this.emit=emit;this.admission=admission===true;this.jobs=new Map();this.fetches=new Map();this.testing=new Set();this.waiting=new Map();this.workers=new Map();this.variant=null;this.checkPromise=null;this.readyCache=new Map();}
  suffix(){return process.platform==='win32'?'.exe':'';}
  async capability(){if(!this.checkPromise)this.checkPromise=(async()=>{try{const exe=path.join(this.binDir,'som-cpu-probe'+this.suffix());const r=JSON.parse((await exec(exe,[],{timeout:20000,/* a system may first scan a new program */windowsHide:true,maxBuffer:1024})).stdout);
   // On a Mac one file does both: the processor by default, Metal when asked.
@@ -109,7 +116,7 @@ class LocalModels {
  async eyesHere(){return this.gemma&&await fs.lstat(path.join(this.dir,MODELS.eyes.name)).then(s=>s.isFile()&&s.size===MODELS.eyes.bytes,()=>false);}
  async handwritingStatus(){return {ready:await this.eyesHere(),bytes:MODELS.eyes.bytes};}
  /** The part of Gemma that sees pictures. */
- async installHandwriting(a){if(a.consent!==true)throw Error('Explicit local model download consent required');if(!this.gemma)throw Error('This needs 12 GB of memory');return this.fetch('handwriting',a.requestId,async signal=>{await download(this.dir,MODELS.eyes,signal,n=>this.emit({requestId:a.requestId,loaded:n,total:MODELS.eyes.bytes}));/* the next question opens the engine with it */this.release('text');return this.handwritingStatus();});}
+ async installHandwriting(a){if(a.consent!==true)throw Error('Explicit local model download consent required');if(!this.gemma)throw Error(NEEDS);return this.fetch('handwriting',a.requestId,async signal=>{await download(this.dir,MODELS.eyes,signal,n=>this.emit({requestId:a.requestId,loaded:n,total:MODELS.eyes.bytes}));/* the next question opens the engine with it */this.release('text');return this.handwritingStatus();});}
  /** Local AI was turned off on this computer: stop what is running and delete every model but speech. */
  async removeModels(){
   for(const [name,f] of this.fetches)if(name!=='speech')f.controller.abort();for(const c of [...this.jobs.values(),...this.waiting.values()])if(c.engine==='text')c.abort();
@@ -138,10 +145,13 @@ class LocalModels {
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||this.jobs.has(id)||this.waiting.has(id))throw Error('Local model operation busy or invalid');
   const c=new AbortController();c.engine=engine;
   if(!this.testing.has(id)){this.waiting.set(id,c);try{while(this.jobs.size||this.testing.size||this.waiting.keys().next().value!==id){if(c.signal.aborted)throw Error('Local inference cancelled');await new Promise(r=>setTimeout(r,40));}}finally{this.waiting.delete(id);}}
-  this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);}}
- async engine(name,signal){if(this.workers.has(name))return this.workers.get(name);
+  this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);if(this.small)this.closeSoon();}}
+ /** On a small Mac the memory goes back to the other apps when nothing has been asked for a moment. */
+ closeSoon(){clearTimeout(this.idle);this.idle=setTimeout(()=>{if(!this.jobs.size&&!this.waiting.size)for(const k of [...this.workers.keys()])this.closeEngine(k);},CLOSE_AFTER);this.idle.unref?.();}
+ async engine(name,signal){clearTimeout(this.idle);if(this.workers.has(name))return this.workers.get(name);
+  if(this.small){const other=name==='text'?'speech':'text';this.closeEngine(other);await Promise.race([this.leaving?.get(other),new Promise(r=>setTimeout(r,this.leaving?.has(other)?4000:0))]);}
   // The last engine first gives its memory back, or the card looks full.
-  await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(speechThreads())]:[path.join(this.dir,MODELS.gemma.name),...(name==='text'&&await this.eyesHere()?['eyes='+path.join(this.dir,MODELS.eyes.name)]:[])];const card=name==='text'?this.gpuPath:this.speechChip?.use===true?this.speechGPU:null,gpu=card&&Date.now()>=(name==='text'?this.gpuRest:this.speechRest);const w=new Worker(gpu?card:this.executable(name),gpu?[...args,name==='speech'&&this.speechChip?.fast===true?'gpu-fast':'gpu']:args);w.gpu=!!gpu;this.workers.set(name,w);return w;}
+  await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(speechThreads())]:[path.join(this.dir,MODELS.gemma.name),...(name==='text'&&await this.eyesHere()?['eyes='+path.join(this.dir,MODELS.eyes.name)]:[])];const card=name==='text'?this.gpuPath:this.speechChip?.use===true?this.speechGPU:null,gpu=card&&(name==='text'&&this.small&&!this.processorToo||Date.now()>=(name==='text'?this.gpuRest:this.speechRest));const w=new Worker(gpu?card:this.executable(name),gpu?[...args,name==='speech'&&this.speechChip?.fast===true?'gpu-fast':'gpu']:args);w.gpu=!!gpu;this.workers.set(name,w);return w;}
  closeEngine(name){const w=this.workers.get(name);if(w){this.workers.delete(name);(this.leaving??=new Map()).set(name,w.gone);w.gone.then(()=>{if(this.leaving.get(name)===w.gone)this.leaving.delete(name);});w.close();}}
  cancel(a){const f=[...this.fetches.values()].find(f=>f.id===a.requestId);f?.controller.abort();const next=this.waiting.get(a.requestId);next?.abort();const c=this.jobs.get(a.requestId);if(!c)return {ok:!!f||!!next};c.abort();this.closeEngine(c.engine||'speech');return {ok:true};}
  // The chip chosen at the check. If the graphics chip fails or hears nothing it can
@@ -156,10 +166,16 @@ class LocalModels {
  // fails, the same request is answered by the processor. Exit code 5 means the
  // model itself gave no usable answer, which another engine would not change.
  async textRun(x,raw=false,signal=null,ms=180000){
-  let w=await this.engine('text',signal);
+  if(this.small&&await this.pressure()>=4)throw Error(SHORT);
+  let w=await this.engine('text',signal);const watch=this.small?this.watchMemory(w):null;
   try{const r=await w.run(x.header,x.bytes,ms,raw);if(w.gpu)this.gpuUsed=true;this.textBackend=w.gpu?'native-gpu':BACKEND;return r;}
-  catch(e){this.closeEngine('text');if(!w.gpu||!('code'in e)||e.code===5)throw e;this.gpuRest=Date.now()+GPU_RETRY;}
+  catch(e){this.closeEngine('text');if(watch?.short)throw Error(SHORT);if(!w.gpu||!('code'in e)||e.code===5)throw e;if(this.small&&!this.processorToo)throw Error(SHORT);this.gpuRest=Date.now()+GPU_RETRY;}
+  finally{watch?.stop();}
   w=await this.engine('text',signal);const r=await w.run(x.header,x.bytes,ms,raw);this.textBackend=BACKEND;return r;
+ }
+ /** Stops Gemma when memory stays critical for about ten seconds, before the Mac stands still. */
+ watchMemory(w,every=3000){
+  let bad=0;const state={short:false,stop:()=>clearInterval(timer)},timer=setInterval(()=>{void this.pressure().then(p=>{bad=p>=4?bad+1:0;if(bad>=4&&!state.short){state.short=true;clearInterval(timer);w.close();}});},every);timer.unref?.();return state;
  }
  async select(raw,signal=null){const x=selectionInput(raw);return validateSelection(await this.textRun(x,false,signal),x.ids);}
  // The worker exits after a rejected or unfinished generation, so drop it and
@@ -168,7 +184,7 @@ class LocalModels {
  // A line takes about half a minute on a processor, and longer on a slow or busy one.
  async readPicture(a){if(!this.gemma||!await exact(path.join(this.dir,MODELS.eyes.name),MODELS.eyes))throw Error('Handwriting reader is not installed');return this.write(a,pictureInput(a),600000);}
  async write(a,x,ms){return this.job(a.requestId,async signal=>{if(!await this.ready('text')||signal.aborted)throw Error('Install the meeting notes model or retry a cancelled request');try{const text=await this.textRun(x,true,signal,ms);return {modelId:GEMMA,verified:true,backend:this.textBackend,text};}catch(e){this.closeEngine('text');throw e;}},'text');}
- async install(name,a){if(a.consent!==true)throw Error('Explicit local model download consent required');if(!await this.capability())throw Error('Local runtime unavailable');if(name!=='speech'&&!this.gemma)throw Error('This needs 12 GB of memory');return this.fetch(name,a.requestId,async stop=>{
+ async install(name,a){if(a.consent!==true)throw Error('Explicit local model download consent required');if(!await this.capability())throw Error('Local runtime unavailable');if(name!=='speech'&&!this.gemma)throw Error(NEEDS);return this.fetch(name,a.requestId,async stop=>{
   const keys=this.keys(name);const total=keys.reduce((n,k)=>n+MODELS[k].bytes,0);let base=0;for(const k of keys){await download(this.dir,MODELS[k],stop,n=>this.emit({requestId:a.requestId,loaded:base+n,total}));base+=MODELS[k].bytes;}
   // Its turn comes after the job at work, before those that wait.
   while(this.testing.size){if(stop.aborted)throw Error('Cancelled');await new Promise(r=>setTimeout(r,200));}
@@ -191,6 +207,6 @@ class LocalModels {
   * is using the engine. That work keeps it, and its own release comes when it is done. */
  release(engine){if(![...this.jobs.values()].some(c=>c.engine===engine))this.closeEngine(engine);return {ok:true};}
  releaseEngine(){return this.release('speech');}releaseSummary(){return this.release('text');}
- shutdown(){for(const f of this.fetches.values())f.controller.abort();for(const c of [...this.jobs.values(),...this.waiting.values()])c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
+ shutdown(){clearTimeout(this.idle);for(const f of this.fetches.values())f.controller.abort();for(const c of [...this.jobs.values(),...this.waiting.values()])c.abort();for(const k of this.workers.keys())this.closeEngine(k);}
 }
-module.exports={LocalModels,download,MODELS,GEMMA,GEMMA_MEMORY,RETIRED,runsGemma,PACK,safeURL,validateSelection,selectionInput,textInput,pictureInput,pcm,exact};
+module.exports={LocalModels,download,MODELS,GEMMA,GEMMA_MEMORY,SHORT,RETIRED,runsGemma,PACK,safeURL,validateSelection,selectionInput,textInput,pictureInput,pcm,exact};

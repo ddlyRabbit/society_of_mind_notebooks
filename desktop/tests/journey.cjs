@@ -2,8 +2,8 @@
 // node tests/journey.cjs seed|kept|handwriting|meeting|offline … on the installed app.
 // PROFILE keeps the notes between runs; AUDIO is the recording to import.
 const {_electron:electron}=require('playwright-core'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
-// A computer with less than 12 GB of memory records and transcribes, and says so.
-const notes=(Number(process.env.SOM_TEST_MEMORY)||require('node:os').totalmem())>=12e9;
+// A computer with less than 12 GB of memory, or a Mac with less than 8, records and transcribes, and says so.
+const notes=(Number(process.env.SOM_TEST_MEMORY)||require('node:os').totalmem())>=(process.platform==='darwin'?8e9:12e9);
 const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=process.argv.slice(2),memo=path.join(profile,'journey-seed.json');
 (async()=>{
  fs.mkdirSync(profile,{recursive:true});
