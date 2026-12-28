@@ -144,5 +144,4 @@
 .meeting-list.empty:not(:focus){list-style:none;padding-left:0}
 .meeting-list.empty:not(:focus)::before{content:attr(data-empty);color:var(--muted)}
 .meeting-list.empty:not(:focus)>li{height:0;overflow:hidden;margin:0}
-.meeting-live-hint{grid-column:1/-1!important;grid-row:auto!important;justify-self:start}
 .ask-dialog :is(select,input){width:100%;margin-bottom:10px}

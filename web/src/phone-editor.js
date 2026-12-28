@@ -156,7 +156,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
     const found=objectAt(editor.objects.filter(o=>!o.paperBackground&&!o.cleanup),hit.x,hit.y);
     if(!found){
      // Drag from here and everything below follows. Lift without moving for the list of things to insert.
-     g.insert=true;const space=await openSpace(hit,g.y);if(gesture!==g){space?.cancel();return;}g.space=space;space?.move(g.now);navigator.vibrate?.(12);return;
+     g.insert=true;const space=await openSpace(hit,g.y);if(gesture!==g){if(g.lift&&space){space.move(g.now);await space.commit();}else space?.cancel();afterGesture();return;}g.space=space;space?.move(g.now);navigator.vibrate?.(12);return;
     }
     g.drag=true;editor.beginTouchDrag(found,hit,g.id,area);navigator.vibrate?.(15);
    }catch(err){cancel();report(err);}
@@ -177,6 +177,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   clearTimeout(g.timer);gesture=null;
   if(g.insert){
    if(g.space?.rows)void g.space.commit().catch(report).finally(afterGesture);
+   else if(!g.space&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>=8){g.now=e.clientY;g.lift=true;}
    else{g.space?.cancel();if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)void choose(g.hit).catch(report);else afterGesture();}
    return;
   }

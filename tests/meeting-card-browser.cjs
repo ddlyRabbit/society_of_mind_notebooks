@@ -50,7 +50,7 @@ async function summary(browser,url,phone){
 }
 // A phone whose speech engine is at work on another meeting, is still to be downloaded, or cannot run at all.
 const phoneApp=mode=>{
- const id={pack:'native-thewhisper-turbo-q5_0',bytes:574925960,modelBytes:574040862,sha256:'fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3',vadBytes:885098,vadVersion:'6.2.0',vadModelSHA256:'2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987'},on={addListener:async()=>({remove:async()=>{}})};window.live={allowed:false,opened:0};
+ const id={pack:'native-thewhisper-turbo-q5_0',bytes:574925960,modelBytes:574040862,sha256:'fee6d43e3197c50f5561dd01fac580cf4636f22da77139cdfdc3abffa27d89d3',vadBytes:885098,vadVersion:'6.2.0',vadModelSHA256:'2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987'},on={addListener:async()=>({remove:async()=>{}})};window.live={allowed:mode==='ready',opened:0};
  const state=()=>{if(window.engine==='busy')throw Error('Native speech busy or closed');const ok=window.engine==='ready';return {...id,backend:'native-cpu',installed:ok,verified:ok,runtimeVerified:ok,vadVerified:ok};};window.engine=mode;
  window.Capacitor={getPlatform:()=>'android',isNativePlatform:()=>true,Plugins:{
   AndroidSpeechNative:{...on,probe:async()=>mode==='none'?{available:false}:{...id,available:true,runtimeCandidate:true,backend:'native-cpu',npu:false,gpuVerified:false,packs:[{id:id.pack,bytes:id.bytes,modelBytes:id.modelBytes,sha256:id.sha256}]},status:async()=>state(),install:async()=>new Promise(()=>{}),close:async()=>{},nnapiStatus:async()=>({})},
@@ -62,10 +62,10 @@ async function record(browser,url,mode){
  const {context,page,errors}=await open(browser,url,true,{summary:false,y:0},phoneApp,mode),bar=page.locator('.meeting-bar').first();
  const go=bar.getByRole('button',{name:'● Record',exact:true});await go.waitFor();assert.ok(await go.isEnabled(),mode);assert.ok(!/could not be verified|busy or closed|did not answer/.test(await bar.innerText()),await bar.innerText());await shot(page,'record-'+mode);
  await go.click();await bar.getByRole('button',{name:'Stop',exact:true}).waitFor();
- // Once: the phone's own setting for showing it at the top of the screen.
- const top=bar.getByRole('button',{name:'Show it at the top of the screen'});await top.waitFor();await shot(page,'recording-'+mode);await top.click();assert.equal(await page.evaluate(()=>window.live.opened),1);assert.equal(await top.count(),0);
+ // Asked once, while the recording already runs, and also when Android says it is allowed: a phone may have a switch of its own.
+ const ask=page.locator('.ask-dialog',{hasText:'Show recordings at the top of the screen?'});await ask.waitFor();assert.ok(await bar.locator('.meeting-live').isVisible());await shot(page,'recording-'+mode);const go2=mode!=='none';await ask.getByRole('button',{name:go2?'Open settings':'Not now',exact:true}).click();await ask.waitFor({state:'detached'});assert.equal(await page.evaluate(()=>window.live.opened),go2?1:0);
  let s=(await read(page)).sessions[0];if(mode==='none'||mode==='missing'){assert.equal(s.awaitsNotes,true,mode);assert.equal(s.processing,undefined);}
- await bar.getByRole('button',{name:'Stop',exact:true}).click();await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor();s=(await read(page)).sessions[0];assert.equal(s.state,'stopped');assert.deepEqual(errors,[],mode);await context.close();console.log('PASS record with the engine '+mode);
+ await bar.getByRole('button',{name:'Stop',exact:true}).click();await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor();await bar.getByRole('button',{name:'● Resume',exact:true}).click();await bar.getByRole('button',{name:'Stop',exact:true}).waitFor();await page.waitForTimeout(400);assert.equal(await ask.count(),0,'asked only once');await bar.getByRole('button',{name:'Stop',exact:true}).click();await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor();s=(await read(page)).sessions[0];assert.equal(s.state,'stopped');assert.deepEqual(errors,[],mode);await context.close();console.log('PASS record with the engine '+mode);
 }
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']}),only=process.env.PART;

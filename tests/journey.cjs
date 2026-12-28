@@ -133,7 +133,9 @@ async function recordWhileBusy(page,pick,{live=async()=>{},minutes=40}={}){
  const until=async(what,test,ms)=>{const from=Date.now();for(;;){const s=await meetingState(page,first);if(test(s))return s;if(Date.now()-from>ms)throw Error(what+' took too long: '+JSON.stringify(s?.sessions));await page.waitForTimeout(500);}};
  await until('Starting to transcribe',s=>s?.sessions.some(x=>x[1]==='running'),300000);
  await notebook(page,second);await tab(page,'insert');await page.locator('#addMeeting').click();bar=page.locator('.meeting-bar').first();const record=bar.getByRole('button',{name:'● Record',exact:true});await record.waitFor({timeout:8000});assert.ok(await record.isEnabled());assert.doesNotMatch(await bar.innerText(),/verified|busy|did not answer/);await shot(page,'record-while-transcribing');
- log('  the other meeting is',JSON.stringify((await meetingState(page,first)).sessions));await record.click();await bar.locator('.meeting-live').waitFor({timeout:60000});await page.waitForTimeout(3000);await live();
+ log('  the other meeting is',JSON.stringify((await meetingState(page,first)).sessions));await record.click();await bar.locator('.meeting-live').waitFor({timeout:60000});await page.waitForTimeout(3000);
+ // The app's own question comes with the first recording and does not hold it up.
+ const top=page.locator('.ask-dialog',{hasText:'Show recordings at the top of the screen?'});if(await top.isVisible()){await shot(page,'record-question');await top.getByRole('button',{name:'Not now'}).click();}await live();
  await bar.getByRole('button',{name:'Stop',exact:true}).click();await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor({timeout:30000});assert.equal((await meetingState(page,second)).sessions[0][0],'stopped');log('PASS a meeting was recorded while another was being transcribed');
  const s=await until('Finishing the first meeting',s=>s.sessions.every(x=>x[1]==='complete')&&s.transcript,minutes*60000);for(const w of HEARD)assert.ok(plain(s.transcript).includes(w),'Not heard: '+w);log('PASS the first one was finished afterwards');
 }

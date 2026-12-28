@@ -7,7 +7,7 @@ import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock} from './meeting-compose.js';
 import {MEETING_INFO,HEADER,meetingInfo,mountMeetingHeader} from './meeting-header.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
-import {liveUpdatesOff,openLiveUpdates,activeCapture,beginCapture,captureCapability,installMeetingLifecycle,nativeCommand,readNativeStatus,recoverNativeChunks,purgeNative,stopActive,trackCaptureJournalWrite,captureJournalBusy} from './meeting-capture.js';
+import {askAboutLiveUpdates,activeCapture,beginCapture,captureCapability,installMeetingLifecycle,nativeCommand,readNativeStatus,recoverNativeChunks,purgeNative,stopActive,trackCaptureJournalWrite,captureJournalBusy} from './meeting-capture.js';
 import {decodeMeetingImport,storeMeetingImport,nativeMeetingImportCapability,selectNativeMeetingImport} from './meeting-audio-import.js';
 import {nativeMeetingImportCapability as androidMeetingImportCapability,chooseNativeMeetingImport,stopNativeMeetingImport} from './meeting-native-audio-import.js';
 import {onlineCaptureCapability,selectOnlineRecording} from './meeting-online-capture.js';
@@ -77,8 +77,6 @@ export async function mount(root,ctx){
  const appleAudioImport=captureAllowed&&await nativeMeetingImportCapability();
  const nativeImport=captureAllowed?await androidMeetingImportCapability():{available:false};
  const online=captureAllowed?await onlineCaptureCapability():{supported:false};
- // Android 16 shows a running recording at the top of the screen once the person allows it.
- let liveHint=false;const askLive=()=>void liveUpdatesOff().then(off=>{if(off!==liveHint&&!disposed){liveHint=off;render();}}).catch(()=>{});if(baseCapture.native)askLive();
  function updateSourceLevels(){}
  async function onImportedChunk(rec){const key=chunkId(rec.recordingId,rec.index);if(!get(CHUNKS,key))await save(CHUNKS,key,rec);seenChunks.add(key);}
  async function onChunk(rec){const id=chunkId(rec.recordingId,rec.index);if(get(CHUNKS,id)||seenChunks.has(id))return;seenChunks.add(id);try{await save(CHUNKS,id,rec);}catch(error){seenChunks.delete(id);if(!disposed){try{await refreshRecovery();if(get(CHUNKS,id)?.sha256===rec.sha256){seenChunks.add(id);return;}}catch{}report(error);}}}
@@ -133,6 +131,8 @@ export async function mount(root,ctx){
    const sources=mode==='online'?(preparedOnline?.native&&preparedOnline.microphoneEnabled===false?['remote']:['microphone','remote']):['microphone'];
    meta={recordingId:id,deviceKey:installation,state:'starting',startedAt:Date.now(),elapsedMs:0,syncAudio:!!syncRequested&&!!recordingAudio.binding,engine:capture.native?'native-aac':'browser-mediarecorder',bitrate:48000,consent:true,mode,sources,...(recordingAudio.workspaceId?{audioWorkspaceId:recordingAudio.workspaceId}:{}),...(notes?{processing:{state:'queued',pack:auto.pack,language:'auto',includeNotes:true,origin:installation}}:{awaitsNotes:true})};
    await save(RECORDINGS,id,meta);captureJournal=await ctx.createCaptureJournal?.(id);const callbacks=attachCaptureCallbacks(null,id,captureJournal);await beginCapture({scope:recordingAudio.scope,id,docId:ctx.doc.id,sectionId:ctx.section.id,journal:captureJournal,consent:true,mode,preparedOnline,authorize:captureJournal?captureJournal.authorize:()=>audioContext(id,true),store:storage,...callbacks});
+   // The recording is already running; the question does not hold it up.
+   if(capture.native)void askAboutLiveUpdates(()=>askPerson('Show recordings at the top of the screen?',[el('p','See the time and tap back to your meeting from any app.')],[['Not now',()=>false],['Open settings',()=>true,true]],signal)).catch(()=>{});
   }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{if(Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===id))await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});else{const now=get(RECORDINGS,id);await ctx.deleteRecord(RECORDINGS,id,now);delete records[RECORDINGS][id];selected=sessionList()[0]?.id||null;}}catch{/* an empty one is not shown either way */}throw Error(plainMic(e));}
  }
  // An imported recording is copied to the person's own Drive like a new one. An old
@@ -284,7 +284,6 @@ export async function mount(root,ctx){
    if(!mine)bar.append(el('span','on another device','muted'));
    else if(active.engine==='native-file-import')bar.append(button('Cancel',()=>act(async()=>{await stopNativeMeetingImport(scope,active.id);}),{disabled:busy}));
    else bar.append(active.state==='paused'?button('Resume',()=>act(()=>control('resume')),{disabled:busy||!editable}):button('Pause',()=>act(()=>control('pause')),{disabled:busy||!editable}),button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));
-   if(mine&&capture.native&&liveHint&&active.engine!=='native-file-import'){const b=button('Show it at the top of the screen',()=>{liveHint=false;void openLiveUpdates().catch(report);render();});b.className='meeting-live-hint';bar.append(b);}
   }else if(captureAllowed&&editable){
    {
     const sync=['google','microsoft','native'].includes(authority.binding?.provider);

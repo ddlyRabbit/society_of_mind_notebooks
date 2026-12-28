@@ -37,6 +37,8 @@ with sync_playwright() as p:
    assert page.locator('#dialog a').all_text_contents()==['Learn, our free courses','Privacy','Support'],page.locator('#dialog').inner_text()
    assert not page.get_by_role('button',name='Sign in').count() and not page.get_by_role('button',name='Account',exact=True).count()
    page.close();continue
+  # The Android app keeps it under Accounts.
+  if platform=='android':page.wait_for_function("!!document.querySelector('#newNotebook')?.onclick");page.locator('#accountsMenu').click()
   page.get_by_role('button',name='Account',exact=True).click()
   # Google is the only sign-in, on every platform.
   page.get_by_role('button',name='Sign in with Google').wait_for()
