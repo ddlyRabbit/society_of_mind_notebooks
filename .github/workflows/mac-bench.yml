@@ -15,7 +15,7 @@ jobs:
            const p=w.webContents.executeJavaScript(`(async()=>{const s=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,sampleRate:{ideal:16000}}});const type=['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x));const r=new MediaRecorder(s,{mimeType:type}),b=[];r.ondataavailable=e=>b.push(e.data);r.start(1000);await new Promise(f=>setTimeout(f,11000));const end=new Promise(f=>r.onstop=f);r.stop();await end;const a=await new AudioContext().decodeAudioData(await new Blob(b).arrayBuffer()),d=a.getChannelData(0),o=[];for(let i=0;i<d.length;i+=a.sampleRate){let m=0;for(let k=i;k<Math.min(d.length,i+a.sampleRate);k++)m=Math.max(m,Math.abs(d[k]));o.push(+m.toFixed(2));}return {type,seconds:+a.duration.toFixed(1),label:s.getAudioTracks()[0].label,loudest:o}})()`,true);
            if(hide==='hide')setTimeout(()=>w.hide(),1500);console.log('RESULT',hide,sound,JSON.stringify(await p.catch(e=>String(e))));app.quit();});
           P
-          for h in show hide; do for f in none AudioServiceSandbox; do perl -e 'alarm 60; exec @ARGV' npx electron --use-fake-device-for-media-stream "--use-file-for-fake-audio-capture=$PWD/a.wav%noloop" --disable-features=$f . $h $f 2>&1 | grep -E "RESULT|rror" | head -5; done; done
+          for h in show hide; do for f in none AudioServiceSandbox; do perl -e 'alarm 60; exec @ARGV' npx electron --use-fake-device-for-media-stream "--use-file-for-fake-audio-capture=$PWD/a.wav%noloop" --disable-features=$f main.js $h $f 2>&1 | grep -E "RESULT|rror" | head -5; done; done
   gemma-memory:
     runs-on: macos-26
     timeout-minutes: 40
