@@ -42,6 +42,18 @@ void PagePaint::paper(QPainter &p,QSizeF size,const QString &style,const QVarian
   p.restore();
  }
 }
+// Mirror the shared ink renderer. Keep the upright tip fine. Beyond
+// normal writing angles the side of the lead creates a broad, soft band.
+// Pressure expands the darker inner layers. Fill each layer only once
+// so slow, densely sampled strokes do not turn into a series of dark dots.
+double PagePaint::graphiteRadius(double width,const QVariantMap &point,int layer){
+ const double p=point.value("pressure").toDouble();
+ double t=qBound(0.,(point.value("tilt").toDouble()-30.)/65.,1.);
+ t=t*t*(3.-2.*t);
+ const double outer=qMax(.5,width*(.45+.8*p+t*(2.8+2.*p)));
+ const double factor=layer==0?1.:layer==1?.55+.4*p-.28*t:.12+.70*p-.10*t;
+ return outer*factor/2.;
+}
 void PagePaint::stroke(QPainter &painter,QSizeF size,const QVariantMap &s){
  QPainter *p=&painter;auto width=[&]{return size.width();};auto height=[&]{return size.height();};
  auto pts=s.value("points").toList();if(pts.isEmpty())return;
@@ -53,10 +65,27 @@ void PagePaint::stroke(QPainter &painter,QSizeF size,const QVariantMap &s){
   QPainterPath path(pos(pts.first()));for(int i=1;i<pts.size();i++)path.lineTo(pos(pts[i]));if(pts.size()==1)path.lineTo(pos(pts.first())+QPointF(.01,0));
   p->setPen(QPen(color,qMax(.5,w),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p->drawPath(path);
  }else{
-  QPainterPath path;path.setFillRule(Qt::WindingFill);QPointF prior;double oldR=0;
-  for(int i=0;i<pts.size();i++){auto a=pos(pts[i]);double v=pressure(pts[i]);double n=tool=="ballpoint"?.85+.3*v:tool=="fountain"?.2+1.75*qPow(v,1.15):tool=="pencil"?.45+.8*v:qMax(.2,1.5*v);double r=qMax(.5,w*n)/2;path.addEllipse(a,r,r);
-   if(i){auto delta=a-prior;double len=std::hypot(delta.x(),delta.y());if(len>0){QPointF normal(delta.y()/len,-delta.x()/len);QPolygonF poly{prior+normal*oldR,a+normal*r,a-normal*r,prior-normal*oldR};path.addPolygon(poly);path.closeSubpath();}}prior=a;oldR=r;}
-  p->fillPath(path,color);
+  const bool graphite=tool=="pencil"&&pts.first().toMap().contains("tilt");
+  if(graphite)p->setOpacity(graphiteOpacity);
+  for(int layer=0;layer<(graphite?3:1);++layer){
+   QPainterPath path;path.setFillRule(Qt::WindingFill);
+   QPointF prior;double oldR=0;
+   for(int i=0;i<pts.size();++i){
+    const auto a=pos(pts[i]);
+    const auto v=pressure(pts[i]);
+    const double n=tool=="ballpoint"?.85+.3*v:tool=="fountain"?.2+1.75*qPow(v,1.15):tool=="pencil"?.45+.8*v:qMax(.2,1.5*v);
+    const double r=graphite?graphiteRadius(w,pts[i].toMap(),layer):qMax(.5,w*n)/2.;
+    path.addEllipse(a,r,r);
+    const auto delta=a-prior;const double len=std::hypot(delta.x(),delta.y());
+    if(i&&len>0){
+     const QPointF normal(delta.y()/len,-delta.x()/len);
+     path.addPolygon(QPolygonF{prior+normal*oldR,a+normal*r,a-normal*r,prior-normal*oldR});
+     path.closeSubpath();
+    }
+    prior=a;oldR=r;
+   }
+   p->fillPath(path,color);
+  }
  }
  p->restore();
 }

@@ -22,5 +22,19 @@ int main(){
  auto a=c.map({.4,.2});if(std::abs(a.x()-.2)>.001||std::abs(a.y()-.6)>.001)return 9;
  PenCalibration persisted;if(!persisted.load(c.values())||std::abs(persisted.map({.4,.2}).y()-.6)>.001)return 10;
  raw[3]={.5,.5};if(c.fit(raw,screen)||c.valid())return 11;
- std::cout<<"Synthetic evdev frame, pressure, eraser, lost-frame recovery and four-point rotated calibration passed.\n";return 0;
+ // Signed X, offset Y, and lean changing without movement.
+ model.reset();
+ model.setTiltAxis(ABS_TILT_X,-80,80);
+ model.setTiltAxis(ABS_TILT_Y,0,120,60);
+ model.handle(event(EV_ABS,ABS_X,510));model.handle(event(EV_ABS,ABS_Y,1020));
+ model.handle(event(EV_KEY,BTN_TOUCH,1));if(syn().tilt!=0)return 14;
+ model.handle(event(EV_ABS,ABS_TILT_X,-24));model.handle(event(EV_ABS,ABS_TILT_Y,84));
+ auto lean=syn();if(lean.phase!=PenFrame::Move||std::abs(lean.tilt-.5)>1e-6)return 15;
+ model.handle(event(EV_ABS,ABS_TILT_Y,500));
+ model.handle(event(EV_ABS,ABS_PRESSURE,5100));auto full=syn();
+ if(full.tilt!=1||full.pressure!=1)return 16;
+ model.handle(event(EV_KEY,BTN_TOOL_RUBBER,1));if(syn().tilt!=0)return 17;
+ model.reset();model.handle(event(EV_ABS,ABS_X,510));model.handle(event(EV_ABS,ABS_Y,1020));
+ if(syn().tilt!=0)return 18;
+ std::cout<<"Synthetic evdev frame, pressure, tilt, eraser, lost-frame recovery and four-point rotated calibration passed.\n";return 0;
 }

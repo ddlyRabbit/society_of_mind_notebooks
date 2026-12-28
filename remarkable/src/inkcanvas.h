@@ -24,8 +24,8 @@ public:
  QVariantList objects()const{return objects_;} void setObjects(const QVariantList &s);
  QImage backgroundImage()const{return background_;} void setBackgroundImage(const QImage &s);
  Q_INVOKABLE void appendStroke(const QVariantMap &stroke);
- Q_INVOKABLE void beginStylus(QPointF point,qreal pressure);
- Q_INVOKABLE void moveStylus(QPointF point,qreal pressure);
+ Q_INVOKABLE void beginStylus(QPointF point,qreal pressure,qreal tilt=0);
+ Q_INVOKABLE void moveStylus(QPointF point,qreal pressure,qreal tilt=0);
  Q_INVOKABLE void endStylus();
  Q_INVOKABLE void cancelStylus();
  void paint(QPainter *)override;
@@ -36,11 +36,11 @@ protected:
  bool event(QEvent *)override;
  void mousePressEvent(QMouseEvent *)override;void mouseMoveEvent(QMouseEvent *)override;void mouseReleaseEvent(QMouseEvent *)override;
 private:
- QVariantList strokes_,pending_,objects_; QImage background_,settled_,preview_; QRect previewBounds_; QSize previewPixels_; int cachedStrokeCount_=0; QVariantMap paperMeta_; bool cacheDirty_=true,previewFallback_=false;QString tool_="pen",paper_="ruled";QColor color_="#000000";
+ QVariantList strokes_,pending_,objects_; QImage background_,settled_,preview_[3]; QRect previewBounds_; QSize previewPixels_; int cachedStrokeCount_=0; QVariantMap paperMeta_; bool cacheDirty_=true,previewFallback_=false;QString tool_="pen",paper_="ruled";QColor color_="#000000";
  QString activeTool_; QColor activeColor_; double activeWidth_=0;
  bool mouseDrawing_=false,rawInput_=false,editable_=true,active_=false,tablet_=false;double paperWidth_=595.28,paperHeight_=841.89;
  QStringList erased_;
- void start(QPointF,double,bool);void sample(QPointF,double,bool);void finish();
+ void start(QPointF,double,bool,double tilt=0);void sample(QPointF,double,bool,double tilt=0);void finish();
  QSize rasterSize() const;
  QRect stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &size);
  QRect previewDamage()const;

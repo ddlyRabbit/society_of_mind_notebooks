@@ -36,3 +36,40 @@ test('old WebView gzip decoder rejects damaged integrity trailer',async()=>{
  const a=add('gz');a.stroke.points=Array.from({length:300},()=>point);const compressed=await encodeOps([a]);const previous=globalThis.DecompressionStream;
  try{globalThis.DecompressionStream=undefined;await assert.rejects(()=>decodeOps(compressed.slice(0,-1)));const bad=compressed.slice();bad[bad.length-5]^=1;await assert.rejects(()=>decodeOps(bad));}finally{globalThis.DecompressionStream=previous;}
 });
+
+test('tilted Pencil survives sync and partial erasure, with immutable angles',async()=>{
+ const {erasePath}=await import('../web/src/ink-tools.js');
+ const {nibWidth,renderInk}=await import('../web/src/ink.js');
+ const op=add('shade'),s=op.stroke;
+ s.tool='pencil';
+ s.points=[{x:.1,y:.3,pressure:.5,tilt:0},{x:.9,y:.3,pressure:.5,tilt:100}];
+ assert.deepEqual(await decodeOps(await encodeOps([op])),[op]);
+ assert.ok(nibWidth(s,s.points[1])>4*nibWidth(s,s.points[0]));
+ assert.ok(nibWidth(s,{...s.points[1],pressure:.1})<nibWidth(s,s.points[1]));
+ const other=structuredClone(op);other.stroke.points[0].tilt=20;
+ assert.throws(()=>materialize([op,other]),/Conflicting/);
+ other.stroke.points[0].tilt=101;
+ await assert.rejects(encodeOps([other]),/tilt/);
+ delete other.stroke.points[0].tilt;
+ await assert.rejects(encodeOps([other]),/tilt/);
+ const [cut]=erasePath([s],[{x:.5,y:.3}],10,{width:1000,height:1000});
+ assert.equal(cut.fragments.length,2);
+ const left=cut.fragments[0].points.at(-1),right=cut.fragments[1].points[0];
+ assert.ok(left.tilt>0&&left.tilt<50&&right.tilt>50&&right.tilt<100);
+ let fills=[];
+ const ctx={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){fills.push(this.globalAlpha);}};
+ renderInk(ctx,[s],1000,1000);
+ assert.deepEqual(fills,[.32,.32,.32]);
+});
+
+test('shaded Pencil exports both as editable ink and a flattened PDF',async()=>{
+ const {createPdfExport}=await import('../web/src/pdf-export-core.js');
+ const {PDFDocument}=await import('../web/vendor/pdf-lib.mjs');
+ const s={...add('lead').stroke,tool:'pencil',points:[{x:.1,y:.3,pressure:.1,tilt:0},{x:.9,y:.3,pressure:1,tilt:95}]};
+ for(const mode of ['flattened','editable']){
+  const pdf=await createPdfExport({type:'notebook',pageSpecs:[{width:600,height:800}],mode});
+  await pdf.addPage({index:0,strokes:[s]});
+  const out=await PDFDocument.load(await pdf.finish());
+  assert.equal(out.getPage(0).node.Annots()?.size()??0,mode==='editable'?1:0);
+ }
+});

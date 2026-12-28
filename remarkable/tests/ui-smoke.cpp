@@ -76,7 +76,13 @@ int main(int argc,char **argv){
          <<"p95 ms"<<times[37]<<"(host only)";
   return true;
  };
-   auto item=[&](const char *name){return win->findChild<QQuickItem*>(name);};
+   // Repeater delegates can have a visual parent outside the QObject tree.
+   std::function<QQuickItem*(QQuickItem*,const QString&)> visual=[&](QQuickItem *root,const QString &name)->QQuickItem*{
+    if(root->objectName()==name)return root;
+    for(auto *child:root->childItems())if(auto *hit=visual(child,name))return hit;
+    return nullptr;
+   };
+   auto item=[&](const char *name){auto *found=win->findChild<QQuickItem*>(name);return found?found:visual(win->contentItem(),name);};
    auto tap=[&](const char *name){
     auto key=item(name);
     if(!key||!key->isVisible()||!key->isEnabled())return false;
@@ -115,6 +121,11 @@ int main(int argc,char **argv){
     if(!view||view->width()!=win->width()||view->height()<win->height()*.94){
      qWarning()<<"Toolbar crowded out content"<<size<<view<<win->size();app.exit(14);return;
     }
+    if(!tap("palette")){app.exit(33);return;}settle();
+    if(!tap("choose_pencil")||win->property("tool").toString()!="pencil"){app.exit(34);return;}settle();
+    if(view->height()<win->height()*.94||!tap("erase")||!tap("pen")||
+       win->property("tool").toString()!="pencil"||!tap("pen")){app.exit(35);return;}settle();
+    if(!tap("choose_pen")||win->property("tool").toString()!="pen"){app.exit(36);return;}settle();
     penInput.penPressed({.5,.02},.5,false);
     penInput.penReleased();
     if(win->property("penDown").toBool()||!tap("tabInsert")||win->property("tab").toString()!="Insert"){
@@ -157,6 +168,17 @@ int main(int argc,char **argv){
    w.open("");w.create("Ink smoke","ruled");settle();
    qInfo()<<"Horizontal touch paging, short swipe rejection, last sheet and continuous vertical scroll passed.";
    auto canvas=findCanvas(win->contentItem());if(!canvas){win->grabWindow().save(QString::fromLocal8Bit(argv[2]));qWarning()<<"Canvas not found in visible visual tree";app.exit(7);return;}
+   win->setProperty("tool","pencil");settle();
+   penInput.penPressed({.48,.46},.17,false,.12);
+   penInput.penMoved({.55,.48},.96,.88);penInput.penReleased();
+   const auto sheet=w.pages()[0].toMap()["id"].toString();
+   auto lead=w.strokes(sheet).value(0).toMap();
+   auto samples=lead["points"].toList();
+   if(lead["tool"]!="pencil"||samples.size()!=2||samples.first().toMap()["tilt"].toInt()!=12||
+      samples.last().toMap()["tilt"].toInt()!=88||qAbs(samples.last().toMap()["pressure"].toDouble()-.96)>.5/1024||
+      !w.undo(sheet)||!w.strokes(sheet).isEmpty()){qWarning()<<"Raw pencil mismatch"<<lead;app.exit(37);return;}
+   win->setProperty("tool","pen");settle();
+   qInfo()<<"Pencil palette, evdev signal delivery, saved tilt/pressure and single-step undo passed.";
    canvas->beginStylus(QPointF(100,100),.5);canvas->moveStylus(QPointF(220,220),.8);canvas->endStylus();auto page=w.pages()[0].toMap()["id"].toString();
    if(w.strokes(page).size()!=1||canvas->strokes()!=w.strokes(page)){app.exit(8);return;}
    // Time the part a preview benchmark misses: pen-up through fsync and
