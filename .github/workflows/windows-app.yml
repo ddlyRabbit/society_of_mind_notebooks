@@ -14,9 +14,6 @@ on:
         default: false
 permissions:
   contents: read
-concurrency:
-  group: windows-app-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   engines:
     strategy: {fail-fast: false, matrix: {arch: [x64, arm64], engine: [speech, text]}}
