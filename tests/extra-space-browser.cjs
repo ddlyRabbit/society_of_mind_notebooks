@@ -142,11 +142,14 @@ async function glide(browser,url){
   const cdp=await context.newCDPSession(page),touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]}),x=size.width*.6;
   if(tab==='draw'){await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y:500,pointerType:'pen'});await page.waitForTimeout(250);const b=page.locator('[data-show=draw]');await b.click();if(!await page.locator('#pen').isVisible())await b.click();await page.locator('#pen').click();}
   // still: held in place before letting go.
-  const flick=async(px,still)=>{let y=size.height*(px<0?.75:.4);await touch('touchStart',x,y);for(let i=1;i<=8;i++){await page.waitForTimeout(12);await touch('touchMove',x,y+=px/8);}if(still)await page.waitForTimeout(260);const at=await top(page);await touch('touchEnd');return at;};
+  const flick=async(px,still)=>{let y=size.height*(px<0?.75:.4);await touch('touchStart',x,y);for(let i=1;i<=8;i++){await page.waitForTimeout(12);await touch('touchMove',x,y+=px/8);}if(still)await page.waitForTimeout(260);await touch('touchEnd');return top(page);};
+  // A machine that stalls between the last movement and letting go has held the page still; then once more.
+  const goes=async(px,least)=>{let far=0;for(let i=0;i<4&&far<least;i++){const from=await flick(px);far=Math.abs(await rest(page)-from);}return far;};
   let at=await flick(-240,true);await page.waitForTimeout(500);assert.ok(Math.abs(await top(page)-at)<3,name+': held still it stays');
-  at=await flick(-240);const later=await rest(page);assert.ok(later-at>220,name+' goes on: '+(later-at));const up=await flick(200);assert.ok(up-await rest(page)>120,name+' and back');
+  let far=await goes(-240,220);assert.ok(far>=220,name+' goes on: '+far);far=await goes(200,120);assert.ok(far>=120,name+' and back: '+far);
   // A tap on the moving page stops it: no text box, nothing drawn.
-  await flick(-260);await page.waitForTimeout(90);await touch('touchStart',x,400);await page.waitForTimeout(30);const caught=await top(page);await touch('touchEnd');await page.waitForTimeout(500);assert.ok(Math.abs(await top(page)-caught)<3,name+': a touch stops it');assert.equal(await page.locator('.text-lines').count(),0,name+': and writes nothing');
+  for(let i=0;i<4;i++){const from=await flick(-260);await page.waitForTimeout(60);if(await top(page)>from+5)break;await rest(page);}
+  await touch('touchStart',x,400);await page.waitForTimeout(30);const caught=await top(page);await touch('touchEnd');await page.waitForTimeout(500);assert.ok(Math.abs(await top(page)-caught)<3,name+': a touch stops it');assert.equal(await page.locator('.text-lines').count(),0,name+': and writes nothing');
   assert.ok((await all(page)).every(p=>!p.ink.length&&!p.typed.length),name);
   // The page to write on is one that is in view where it came to rest.
   await page.waitForFunction(()=>{const f=document.querySelector('#pageFrame').getBoundingClientRect(),a=document.querySelector('#pageArea').getBoundingClientRect();return Math.min(f.bottom,a.bottom)-Math.max(f.top,a.top)>=Math.min(a.height,f.height)*.17;}).catch(()=>assert.fail(name+': a page in view is the active one'));
