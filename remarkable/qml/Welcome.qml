@@ -230,6 +230,7 @@ Rectangle {
             }
             Item { implicitWidth: 90 * hello.unit; implicitHeight: 1 }
         }
+        Item { Layout.fillHeight: true; Layout.preferredHeight: 0 }
         GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -245,7 +246,8 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.preferredWidth: 1
-                    Layout.maximumHeight: 340 * hello.unit
+                    Layout.preferredHeight: 215 * hello.unit
+                    Layout.maximumHeight: 236 * hello.unit
                     padding: 16 * hello.unit
                     enabled: !hello.working
                     Accessible.name: modelData.name + ". " + modelData.line
@@ -318,6 +320,7 @@ Rectangle {
                 }
             }
         }
+        Item { Layout.fillHeight: true; Layout.preferredHeight: 0 }
         Words {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter

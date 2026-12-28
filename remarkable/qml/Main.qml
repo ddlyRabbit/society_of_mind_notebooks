@@ -68,6 +68,16 @@ Window {
         updateNotice = "Created “" + folderNameText + "”.";
         drive.sync();
     }
+    // The row that was pressed is gone after the first line, so these belong to the window.
+    function trashNotebook(id) {
+        workspace.trashDocument(id);
+        updateNotice = "Moved to Trash.";
+        drive.sync();
+    }
+    function restoreNotebook(id) {
+        workspace.restoreDocument(id);
+        drive.sync();
+    }
     function openDocument(doc) {
         if (!selecting) {
             workspace.open(doc.id);
@@ -502,9 +512,12 @@ Window {
         id: deleteDialog
         property int count: visible ? workspace.folderSize(folderMenu.folderTarget) : 0
         title: "Delete “" + folderMenu.folderText + "”?"
-        contentItem: Copy {
-            text: deleteDialog.count ? "Its " + (deleteDialog.count === 1 ? "1 notebook" : deleteDialog.count + " notebooks") + " will move to Trash." : "There are no notebooks in it."
-            wrapMode: Text.Wrap
+        contentItem: ColumnLayout {
+            Copy {
+                Layout.fillWidth: true
+                text: deleteDialog.count ? "Its " + (deleteDialog.count === 1 ? "1 notebook" : deleteDialog.count + " notebooks") + " will move to Trash." : "There are no notebooks in it."
+                wrapMode: Text.Wrap
+            }
         }
         footer: RowLayout {
             Item { Layout.fillWidth: true }
@@ -552,10 +565,7 @@ Window {
                     objectName: "restore_" + gone.modelData.title
                     text: "Restore"
                     quiet: true
-                    onClicked: {
-                        workspace.restoreDocument(gone.modelData.id);
-                        drive.sync();
-                    }
+                    onClicked: win.restoreNotebook(gone.modelData.id)
                 }
             }
         }
@@ -971,7 +981,7 @@ Window {
                     TouchButton {
                         visible: workspace.selectedFolder !== "" && !win.searching
                         enabled: !drive.busy && !win.selecting
-                        text: "Duplicate or delete"
+                        text: "Copy or delete"
                         symbol: "more"
                         quiet: true
                         onClicked: win.showFolderMenu(workspace.selectedFolder, win.folderNameText, mapToItem(win.contentItem, pressX, pressY))
@@ -1121,11 +1131,7 @@ Window {
                                         symbol: "close"
                                         iconOnly: true
                                         quiet: true
-                                        onClicked: {
-                                            workspace.trashDocument(doc.modelData.id);
-                                            win.updateNotice = "Moved to Trash.";
-                                            drive.sync();
-                                        }
+                                        onClicked: win.trashNotebook(doc.modelData.id)
                                     }
                                 }
                             }

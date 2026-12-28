@@ -32,8 +32,8 @@ int main(int argc,char **argv){
  config.write(R"({"client_id":"test.apps.googleusercontent.com","client_secret":"fixture"})");
  config.close();
  Workspace w(tmp.filePath("local"));Drive drive(&w,tmp.path());LinuxPen penInput(tmp.path());qmlRegisterType<InkCanvas>("SoM.Ink",1,0,"InkCanvas");
- QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&penInput);
- QObject::connect(&engine,&QQmlApplicationEngine::warnings,&app,[&](const QList<QQmlError> &warnings){for(const auto &e:warnings)qWarning()<<e.toString();});
+ bool broken=false;QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&penInput);
+ QObject::connect(&engine,&QQmlApplicationEngine::warnings,&app,[&](const QList<QQmlError> &warnings){for(const auto &e:warnings){qWarning()<<e.toString();if(e.toString().contains("Error")||e.toString().contains("Binding loop"))broken=true;}});
  engine.load(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));if(engine.rootObjects().isEmpty())return 3;
  auto *win=qobject_cast<QQuickWindow*>(engine.rootObjects().first());if(!win)return 4;win->resize(768,1024);win->show();
  std::function<InkCanvas*(QQuickItem*)> findCanvas=[&](QQuickItem *item)->InkCanvas*{if(auto c=qobject_cast<InkCanvas*>(item))return c;for(auto *child:item->childItems())if(auto result=findCanvas(child))return result;return nullptr;};
@@ -134,7 +134,7 @@ int main(int argc,char **argv){
   settle();if(!tap("deleteFolder")){app.exit(53);return;}picture("folder-delete");if(w.folders().size()!=3||!tap("deleteFolderYes")){qWarning()<<"Deleted without asking";app.exit(54);return;}settle();
   if(w.folders().size()!=2||w.documents().size()!=2||w.trash().size()!=3){qWarning()<<"Delete"<<w.folders().size()<<w.documents().size()<<w.trash().size();app.exit(55);return;}
   // One press on a notebook's cross, and back from Trash.
-  if(!tap("trash_Quick notes")||w.documents().size()!=1||w.trash().size()!=4||!w.active().isEmpty()){app.exit(56);return;}settle();
+  if(!tap("trash_Quick notes")||win->property("updateNotice").toString()!="Moved to Trash."||w.documents().size()!=1||w.trash().size()!=4||!w.active().isEmpty()){app.exit(56);return;}settle();
   if(!tap("openTrash")){app.exit(57);return;}picture("trash");if(!tap("restore_Quick notes")||w.documents().size()!=2||w.trash().size()!=3){app.exit(58);return;}settle();if(!tap("closeTrash")){app.exit(59);return;}settle();
   w.selectFolder("");win->resize(768,1024);settle();
   qInfo()<<"Welcome, six workspaces, first library and Duplicate structure passed.";
@@ -263,5 +263,6 @@ int main(int argc,char **argv){
    });
   });
  });
- return app.exec();
+ // Whatever a script or a layout complained about on the way counts too.
+ const int code=app.exec();if(!code&&broken)qWarning()<<"The app's own screens reported an error, see above";return code?code:broken?60:0;
 }
