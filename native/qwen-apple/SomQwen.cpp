@@ -13,6 +13,9 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 
 namespace {
 std::mutex engine;llama_model *cached=nullptr;std::string cachedPath;bool cachedMetal=false,backendInitialized=false,observedMetal=false;int cachedLayers=0;ggml_backend_dev_t cachedDevice=nullptr;
@@ -56,6 +59,20 @@ bool borrowedChip(){
  for(size_t i=0;i<ggml_backend_dev_count();i++){ggml_backend_dev_t d=ggml_backend_dev_get(i);const char *name=ggml_backend_dev_description(d);if(ggml_backend_dev_type(d)!=GGML_BACKEND_DEVICE_TYPE_CPU&&name&&std::strstr(name,"Paravirtual"))return true;}
  return false;
 }
+#if TARGET_OS_OSX
+// The graphics chip is given one stretch of the model's file, from its first weight there to its last,
+// and all of it stays in memory. Three small weights stand before Gemma's largest word table, which only
+// the processor reads: 1.5 GB held for nothing. On the chip but in a place of their own, they leave the
+// table in the file, where macOS keeps just the parts that are used. A Mac with 8 GB needs that.
+const llama_model_tensor_buft_override *smallOnesApart(){
+ static llama_model_tensor_buft_override list[2]={{nullptr,nullptr},{nullptr,nullptr}};if(list[0].pattern)return list;
+ ggml_backend_dev_t chip=ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);if(!chip)chip=ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU);if(!chip)return nullptr;
+ // ggml names this kind of place only through a buffer of it.
+ const size_t page=16384;void *spot=std::aligned_alloc(page,page);if(!spot)return nullptr;
+ ggml_backend_buffer_t b=ggml_backend_dev_buffer_from_host_ptr(chip,spot,page,page);if(b){list[0]={"^(per_layer_model_proj|per_layer_proj_norm|output_norm)\\.",ggml_backend_buffer_get_type(b)};ggml_backend_buffer_free(b);}
+ std::free(spot);return b?list:nullptr;
+}
+#endif
 #endif
 struct LogReset{~LogReset(){llama_log_set(discard,nullptr);}};
 void release(){
@@ -75,6 +92,9 @@ int32_t load(const char *model,bool metal,Request &r){
 #endif
 #ifdef __APPLE__
    if(metal&&borrowedChip()){release();return -12;}
+#if TARGET_OS_OSX
+   if(metal)mp.tensor_buft_overrides=smallOnesApart();
+#endif
 #else
    ggml_backend_dev_t chosen[2]={nullptr,nullptr};
    if(metal){chosen[0]=graphicsCard(model);if(!chosen[0]){release();return -12;}mp.devices=chosen;mp.split_mode=LLAMA_SPLIT_MODE_NONE;r.metal=true;}cachedDevice=chosen[0];

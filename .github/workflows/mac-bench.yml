@@ -2,22 +2,25 @@ name: Mac engines, measured
 on: {push: {branches: ['claude/mac-app-1.0.6'], paths: ['.github/workflows/mac-bench.yml']}}
 permissions: {contents: read}
 jobs:
-  neural-engine:
+  gemma-memory:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - run: |
-          x=/Applications/Xcode_26.3.app; [ ! -d $x ] || sudo xcode-select -s $x/Contents/Developer; cd desktop
-          python3 scripts/build-native.py --private-tester --jobs 3 --only speech-metal > b.log 2>&1 || { grep -E "error|Error" -A6 b.log | head -80; tail -20 b.log; exit 1; }; grep -iE "warning.*neural|neural.*warning" b.log | head; ls -lR native-bin
-      - run: |
-          cd desktop; mkdir m; curl -sSfL -o m/w.ggml https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml; curl -sSfL -o m/v.bin https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin
-          E=native-bin/som-desktop-speech-metal; mkdir n; set +e; $E prepare m/w.ggml native-bin/neural n; echo "without a Neural Engine: $?"
-          export SOM_TEST_NEURAL=1; /usr/bin/time -l $E prepare m/w.ggml native-bin/neural n; echo "prepared: $?"; du -sh n/*; ls -lR n | head -30
-          cat > ask.cjs <<'P'
-          const {spawn}=require('child_process'),fs=require('fs'),F='../android/app/src/main/speechNotices/',pcm=f=>{const b=fs.readFileSync(F+f),o=Buffer.alloc(b.length*2);for(let i=0;i<b.length;i+=2)o.writeFloatLE(b.readInt16LE(i)/32768,i*2);return o;};
-          const ask=(name,args)=>new Promise(done=>{const p=spawn('native-bin/som-desktop-speech-metal',['m/w.ggml','m/v.bin','3',...args],{stdio:['pipe','pipe','inherit']});let b=Buffer.alloc(0),k=0,at=performance.now();const q=[[0,pcm('thewhisper-selftest.pcm')],[1,pcm('thewhisper-probe-selftest.pcm')],[0,pcm('thewhisper-probe-selftest.pcm')]];const next=()=>{if(k===q.length){p.kill();return done();}const h=Buffer.alloc(8);h.writeUInt32LE(q[k][0]);h.writeUInt32LE(q[k][1].length,4);at=performance.now();p.stdin.write(Buffer.concat([h,q[k][1]]));};p.stdout.on('data',x=>{b=Buffer.concat([b,x]);if(b.length>4&&b.length>=4+b.readUInt32LE()){const r=JSON.parse(b.subarray(4));b=Buffer.alloc(0);console.log(name,Math.round(performance.now()-at)+' ms',JSON.stringify(r.segments?{t:r.segments.map(s=>s.text).join('|'),p:r.meanTokenPosterior,b:r.backend}:r));k++;next();}});p.on('exit',c=>{if(k<q.length){console.log(name,'EXIT',c);done();}});p.stdin.on('error',()=>{});next();});
-          (async()=>{await ask('processor',[]);await ask('metal',['gpu-fast']);await ask('neural',['gpu-fast','n/encoder.mlmodelc']);await ask('neural again',['gpu-fast','n/encoder.mlmodelc']);await ask('missing',['gpu-fast','n/none.mlmodelc']);})();
+          mkdir l m; curl -sSfL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/7fe450e19305b828c199d602c23a8337aaa1f03b | tar xz --strip-components 1 -C l
+          curl -sSfL -o m/g.gguf https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf & 
+          (cmake -S l -B lb -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_COMMON=OFF && cmake --build lb -j3 --target llama) > l.log 2>&1 || tail -30 l.log
+          sed -e 's/if(metal&&borrowedChip())/if(false)/' -e 's/if(metal)mp.tensor/if(metal\&\&!getenv("PLAIN"))mp.tensor/' -e 's/ if(!text||!raw)return;auto/ if(text)fputs(text,stderr);if(!text||!raw)return;auto/' native/qwen-apple/SomQwen.cpp > q.cpp
+          cat > t.cpp <<'P'
+          #include "q.cpp"
+          int main(int c,char**v){Request r{};llama_log_set(observe,&r);const bool metal=v[2][0]=='g';const int bad=load(v[1],metal,r);printf("load %d\n",bad);if(bad)return 1;
+           auto cp=llama_context_default_params();cp.n_ctx=512;cp.n_batch=64;cp.n_ubatch=64;cp.n_threads=3;cp.n_threads_batch=3;auto*x=llama_init_from_model(cached,cp);
+           llama_token t[5]={2,818,5279,529,7001};printf("decode %d\n",llama_decode(x,llama_batch_get_one(t,5)));const float*l=llama_get_logits_ith(x,-1);const int n=llama_vocab_n_tokens(llama_model_get_vocab(cached));std::vector<int>o(n);for(int i=0;i<n;i++)o[i]=i;std::partial_sort(o.begin(),o.begin()+6,o.end(),[&](int a,int b){return l[a]>l[b];});printf("%s:",v[2]);for(int i=0;i<6;i++)printf(" %d=%.3f",o[i],l[o[i]]);puts("");}
           P
-          node ask.cjs
+          clang++ -std=c++17 -O2 -mmacosx-version-min=13.3 -Il/include -Il/ggml/include -Inative/qwen-apple t.cpp $(find lb -name '*.a') $(find lb -name '*.a') -framework Foundation -framework Metal -framework MetalKit -framework Accelerate -o t; wait; ls -l m t
+      - run: |
+          set +e; ./t m/g.gguf cpu 2>/dev/null
+          (sleep 20; footprint $(pgrep -x t) | grep -E "Footprint|phys" ; memory_pressure | tail -1) & perl -e 'alarm 1200; exec @ARGV' /usr/bin/time -l ./t m/g.gguf gpu 2> g.txt; grep -E "buffer size|maximum resident|peak memory|real" g.txt; wait
+          PLAIN=1 perl -e 'alarm 900; exec @ARGV' /usr/bin/time -l ./t m/g.gguf gpu 2> p.txt; grep -E "buffer size|maximum resident|peak memory|real" p.txt
