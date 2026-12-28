@@ -1527,7 +1527,7 @@ async function authorizePdfExport(id,binding){
  if(isCoursePdf(doc)||doc.course||embedded){if(isCoursePdf(doc))await privatePdfs.assertAccess(doc,null,currentPrivatePdf);else if(doc.course)await courses.assertAccess(doc);else await courses.assertDriveNotebook(doc);}
  await reliability.authority(doc);const latest=await sync.bindingFor(id);if(JSON.stringify(latest)!==JSON.stringify(binding))throw Error('Storage account changed. Export again.');
 }
-async function preparePdfExport(doc,{selection,mode}){
+async function preparePdfExport(doc,{selection,mode,share=false}){
  if(busy||current?.id!==doc.id)return;busy=true;$('exportPDF').disabled=true;
  const controller=new AbortController(),signal=controller.signal,progress=pdfProgressDialog('Preparing PDF',controller,'Checking private document…');
  try{
@@ -1536,26 +1536,34 @@ async function preparePdfExport(doc,{selection,mode}){
   abortIfNeeded(signal);await authorize();
   const output=await exportAnnotated(snapshot,bytes,ink,(i,n,info)=>{progress(info?.phase==='saving'?'Finalizing PDF…':'Preparing page '+i+' of '+n,i,n);},(d,o)=>sync.ensureAsset(d.id,o),{selection,mode,signal,authorize});
   bytes=null;abortIfNeeded(signal);await authorize();
-  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
+  const name=(currentPrivatePdf?.title||snapshot.title).replace(/[\\/:*?"<>|]/g,'_')+(share?'':selection&&selection.length<doc.pages.length&&JSON.stringify(selection)!==JSON.stringify(await usedPages(doc))?'-selected':'-annotated')+'.pdf';
   // Final explicit click supplies Web Share's transient activation even for
   // a long export. No external service or recipient is contacted automatically.
   pdfDialogOperation=null;preparedPdfExport={output,name,authorize,id:doc.id};
   const deliver=async mode=>{
    const saved=preparedPdfExport;if(!saved)return;const sendController=new AbortController();pdfDialogOperation=sendController;
-   const status=pdfProgressDialog('Export PDF',sendController,mode==='share'?'Preparing share options…':'Saving PDF…');
+   const status=pdfProgressDialog(share?'Share':'Export PDF',sendController,mode==='share'?'Preparing share options…':'Saving PDF…');
    try{const result=await shareOutput(saved.output,{name:saved.name,mime:'application/pdf',mode,signal:sendController.signal,authorize:saved.authorize,progress:(i,n)=>status('Preparing file…',i,n)});
     if(result?.unavailable){pdfDialogOperation=null;preparedPdfExport=saved;showPreparedPdf('Sharing is unavailable on this device. Choose Save PDF.');return;}
-    pdfDialogOperation=null;preparedPdfExport=null;close();toast(exportResultMessage(result));
+    pdfDialogOperation=null;preparedPdfExport=null;close();if(!share)toast(exportResultMessage(result));
    }catch(e){if(sendController.signal.aborted)toast('Export cancelled. Original unchanged.');else throw e;}
    finally{closePdfProgress(sendController);}
   };
   const showPreparedPdf=message=>modal('PDF ready',el('p',message||'Ready.'),el('p',Math.max(.01,output.length/1048576).toFixed(2)+' MiB · original unchanged',{class:'muted small'}),actions(button('Cancel',close),button('Save PDF',()=>deliver('save'),'primary'),button('Share PDF',()=>deliver('share'))));
   // A phone offers saving and sharing; elsewhere the file is simply saved.
-  if(onPhone())showPreparedPdf();else await deliver('save');
+  if(share)await deliver('share');else if(onPhone())showPreparedPdf();else await deliver('save');
  }catch(e){if(signal.aborted)toast('Export cancelled.');else throw e;}
  finally{busy=false;$('exportPDF').disabled=false;closePdfProgress(controller);}
 }
-$('exportPDF').onclick=exportPdfMenu;
+// In the Android app this is Share: one press, the whole notebook as a PDF that looks like the page, and Android's own
+// menu with every app that takes one.
+const sharesPdf=Boolean(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.presentTransferExport);
+async function sharePdf(){
+ if(!current||busy||pendingOpen)return;const doc=current;await objectEditor.commitText();if(current?.id!==doc.id)return;
+ await preparePdfExport(current,{selection:await usedPages(current),mode:'flattened',share:true});
+}
+if(sharesPdf){$('exportPDF').textContent='Share';$('exportPDF').title='Share as PDF';}
+$('exportPDF').onclick=sharesPdf?safe(sharePdf):exportPdfMenu;
 // Everything in the library as one zip of PDFs, in the library's own folders.
 let exportJob=null;
 const exportStatus=text=>{const p=$('exportStatus');p.hidden=!text;p.textContent=text||'';showExportSize();};

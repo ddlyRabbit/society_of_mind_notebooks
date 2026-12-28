@@ -53,6 +53,9 @@ jobs:
       - name: The tablet pencil, pressure and tilt
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/pencil-browser.cjs
+      - name: Share in the Android app, Export everywhere else
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/share-android-browser.cjs
       - name: The first start, the six workspaces, and a folder's structure again
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/welcome-browser.cjs
@@ -185,7 +188,7 @@ jobs:
         timeout-minutes: 15
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
-          adb install -r journey/new.apk && node tests/android-journey.cjs first kept
+          adb install -r journey/new.apk && node tests/android-journey.cjs first share kept
       - name: Handwriting to text with Gemma 4
         if: matrix.part == 'notes'
         timeout-minutes: 40
