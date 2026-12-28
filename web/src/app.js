@@ -17,7 +17,7 @@ import {logWork,lastTextBackend} from './speed-log.js';
 import {createMembershipClient,membershipPanel} from './membership-client.js';
 import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
-import {InkStore,renderInk,penStroke,MARKER_POINTS} from './ink.js';
+import {InkStore,renderInk,penStroke,pencilPoint,MARKER_POINTS} from './ink.js';
 import {LANGUAGES,hasPrimaryLanguage,primaryLanguage,suggestedLanguage,setPrimaryLanguage,languageName} from './primary-language.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingInfo} from './meeting-header.js';
@@ -138,7 +138,7 @@ function openMembership(){
 function updateReadOnly(){
  const allowed=canEditWorkspace();
  if(!current)return;
- const editing=['pen','highlighter','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','insertCamera','insertTable','bulletList','numberList','todoList','lineSpacing','paperStyle','cleanInk','recordAudio','capturePdf','addPage','addMeeting','heading1','heading2','heading3'];
+ const editing=['pen','pencil','highlighter','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','insertCamera','insertTable','bulletList','numberList','todoList','lineSpacing','paperStyle','cleanInk','recordAudio','capturePdf','addPage','addMeeting','heading1','heading2','heading3'];
  for(const id of editing){const b=$(id);if(b)b.disabled=!allowed||(id==="rename"&&Boolean(currentPrivatePdf));}
  if(!allowed&&!['pan','objects'].includes(tool))selectTool('pan');
 }
@@ -792,7 +792,7 @@ else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.val
 else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
 else renderInk(ctx,[d],canvas.width,canvas.height);});}
 
-function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
+function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
 const strokeWidth=(kind,id)=>kind==='highlighter'?MARKER_POINTS/pagePoints(id):penStroke({},pagePoints(id)).width;
 function eraseNear(p){const threshold=Math.max(10,Number(width.value)*2)/Math.min(fitSize.w,fitSize.h);const sx=fitSize.w/Math.min(fitSize.w,fitSize.h),sy=fitSize.h/Math.min(fitSize.w,fitSize.h);for(const s of strokes){if(drawing.erased.has(s.id))continue;let hit=false;for(let i=0;i<s.points.length;i++){const a=s.points[i],b=s.points[i+1]||a,dx=(b.x-a.x)*sx,dy=(b.y-a.y)*sy,px=(p.x-a.x)*sx,py=(p.y-a.y)*sy,t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(px-t*dx,py-t*dy)<threshold+s.width/2){hit=true;break;}}if(hit)drawing.erased.add(s.id);}if(drawing.erased.size!==drawing.lastErased){drawing.lastErased=drawing.erased.size;baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,strokes.filter(s=>!drawing.erased.has(s.id)),base.width,base.height);}}
@@ -811,14 +811,14 @@ function selectionDialog(){
 // each page it touches, so writing ignores page joins.
 let stray=null;
 function strayPoint(s,e){
- const hit=continuous.locate(e.clientX,e.clientY);if(!hit)return;const pressure=s.tool==='pen'?penStroke(e,1).pressure:.5;let run=s.runs.at(-1);
+ const hit=continuous.locate(e.clientX,e.clientY);if(!hit)return;const nib=s.tool==='pencil'?pencilPoint(e):{pressure:s.tool==='pen'?penStroke(e,1).pressure:.5};let run=s.runs.at(-1);
  if(run?.key!==hit.key){
   const rows=continuous.rows,at=key=>rows.findIndex(r=>r.key===key),to=at(hit.key),from=at(run?.key||s.from),next={page:hit.id,key:hit.key,points:[],width:strokeWidth(s.tool,hit.id)};
   // Meet at the join, so the line has no gap between two pages or slices.
-  const last=run?.points.at(-1)||s.last;if(from>=0&&last&&to>=0&&Math.abs(from-to)===1){const down=to>from,A=rows[from],Z=rows[to],leave=down?A.end:A.start,enter=down?Z.start:Z.end,a=Math.abs(leave-last.y)*A.fullH,z=Math.abs(hit.y-enter)*Z.fullH,x=last.x+(hit.x-last.x)*(a/((a+z)||1));(run?.points||s.points).push({x,y:leave,pressure});next.points.push({x,y:enter,pressure});}
+  const last=run?.points.at(-1)||s.last;if(from>=0&&last&&to>=0&&Math.abs(from-to)===1){const down=to>from,A=rows[from],Z=rows[to],leave=down?A.end:A.start,enter=down?Z.start:Z.end,a=Math.abs(leave-last.y)*A.fullH,z=Math.abs(hit.y-enter)*Z.fullH,x=last.x+(hit.x-last.x)*(a/((a+z)||1));(run?.points||s.points).push({x,y:leave,...nib});next.points.push({x,y:enter,...nib});}
   s.runs.push(run=next);
  }
- run.points.push({x:hit.x,y:hit.y,pressure});
+ run.points.push({x:hit.x,y:hit.y,...nib});
  const target=continuous.views.get(hit.key)?.canvas||(hit.key===continuous.activeKey?canvas:null);if(target)renderInk(target.getContext('2d'),[{...run,tool:s.tool,color:s.color,points:run.points.slice(-2)}],target.width,target.height);
 }
 async function commitStray(s){
@@ -827,7 +827,7 @@ async function commitStray(s){
 }
 function previewPointer(id,e,key=null){
  if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'||(android||e.pointerType==='tap')&&e.pointerType!=='pen'&&tool!=='objects')return false;
- if(!['pen','highlighter'].includes(tool)){
+ if(!['pen','pencil','highlighter'].includes(tool)){
   const {clientX,clientY}=e;void (async()=>{await objectEditor.commitText();await continuous.request(id,true,key);if(tool==='objects'&&currentPage()?.id===id){const hit=continuous.locate(clientX,clientY);if(hit?.id===id)objectEditor.clickAt(hit);}})().catch(report);return true;
  }
  const s=stray={tool,color:color.value,runs:[]};strayPoint(s,e);
@@ -855,7 +855,7 @@ function beginPointer(e){
  }
  if(tool==='objects'){objectEditor.pointerDown(e);return;}
  // A to-do box can be ticked with the pen in hand.
- if(['pen','highlighter'].includes(tool)&&objectEditor.toggleTodoAt(objectEditor.point(e))){e.preventDefault();return;}
+ if(['pen','pencil','highlighter'].includes(tool)&&objectEditor.toggleTodoAt(objectEditor.point(e))){e.preventDefault();return;}
  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);
  if(tool==='pan'){panStart={x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;}
  const p=point(e);
@@ -863,6 +863,8 @@ function beginPointer(e){
  drawing={doc:inkDocumentId(current),page:currentPage().id,tool,points:[p],color:color.value,width:strokeWidth(tool,currentPage().id),erased:new Set()};
  if(tool==='eraser')eraseNear(p);else{if(previewFrame){cancelAnimationFrame(previewFrame);previewFrame=0;}ctx.clearRect(0,0,canvas.width,canvas.height);preview(drawing);}
 }
+// A pencil is drawn in three layers, so samples that add nothing to see are left out.
+const crowded=(a,b)=>Math.hypot((a.x-b.x)*fitSize.w,(a.y-b.y)*fitSize.h)<.4&&Math.abs(a.pressure-b.pressure)<.06&&Math.abs(a.tilt-b.tilt)<6;
 function movePointer(e){
  if(e.pointerType==='touch'&&touches.has(e.pointerId)){touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch){if(touches.size>=2){const [a,b]=touches.values();pinch.scale=Math.hypot(a.x-b.x,a.y-b.y)/pinch.distance;}e.preventDefault();return;}}
  if(tool==='objects'&&!panStart){objectEditor.pointerMove(e);return;}if(activePointer!==e.pointerId)return;
@@ -870,7 +872,7 @@ function movePointer(e){
   if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
   panStart.tap=false;$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
- if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000)drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
+ if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
 }
 async function finish(e,cancelled=false){
  if(e.pointerType==='touch'){
@@ -889,7 +891,7 @@ async function finish(e,cancelled=false){
  if(activePointer!==e.pointerId)return;activePointer=null;
 
  if(inkMove){const move=inkMove;inkMove=null;if(!cancelled){const dx=move.point.x-move.start.x,dy=move.point.y-move.start.y;if(Math.hypot(dx,dy)<.006){selectionDialog();paint();return;}const result=await ink.replaceStrokes(inkDocumentId(current),currentPage().id,transformSelection(strokes,selectedInk,{dx,dy}));selectedInk=result.map(s=>s.id);}await reloadInk();return;}
- if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&!d.stray&&e.type==='pointerup'&&d.points.length<250000)d.points.push(point(e));
+ if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&!d.stray&&e.type==='pointerup'&&d.points.length<250000){const end=point(e),last=d.points.at(-1);/* A lifted pencil presses and leans no more; its last mark stays as it was. */d.points.push(d.tool==='pencil'?{...end,pressure:last.pressure,tilt:last.tilt}:end);}
  if(cancelled&&d.points.length<=1&&!d.erased.size){paint();return;}
  let committed=null;try{
  if(d.tool==='lasso'){selectedInk=selectLasso(strokes,d.points);paint();if(selectedInk.length)toast('Drag selection to move it; tap inside to resize or delete.');else toast('No ink selected.');return;}
@@ -926,10 +928,10 @@ function selectTool(id){
  if(id!=='lasso')selectedInk=[];
  if(id!=='objects')objectEditor.clearSelection();
  if(id!=='objects')void objectEditor.commitText();
- if(toolColors[id])color.value=toolColors[id];
+ if(toolColors[id==='pencil'?'pen':id])color.value=toolColors[id==='pencil'?'pen':id];
  if(id!=='objects'&&!temporaryEraser&&canEditWorkspace())drawTool=id;
  if(id!==tool)priorTool=tool;tool=id;canvas.style.cursor=id==='pan'?'grab':id==='objects'?'move':'crosshair';
- for(const v of ['pen','highlighter','eraser','pan','lasso'])$(v).setAttribute('aria-pressed',String(v===id));$('insertText').setAttribute('aria-pressed',String(id==='objects'));showColor(id==='objects'?objectEditor.textColor||'#000000':color.value);
+ for(const v of ['pen','pencil','highlighter','eraser','pan','lasso'])$(v).setAttribute('aria-pressed',String(v===id));$('insertText').setAttribute('aria-pressed',String(id==='objects'));showColor(id==='objects'?objectEditor.textColor||'#000000':color.value);
  if(!['line','rectangle','ellipse','arrow'].includes(id))$('shapeKind').value='';
  paint();pencilAdapter?.refresh();
 }
@@ -937,7 +939,7 @@ function showColor(value){let known=false;for(const b of document.querySelectorA
 // One colour for pen and text. The marker keeps its own.
 function setColor(value){
  if(tool==='highlighter'){toolColors.highlighter=value;selectTool('highlighter');return;}
- toolColors.pen=value;if(tool==='objects'||objectEditor.editing){objectEditor.setTextColor(value);showColor(value);return;}objectEditor.textColor=value;selectTool('pen');
+ toolColors.pen=value;if(tool==='objects'||objectEditor.editing){objectEditor.setTextColor(value);showColor(value);return;}objectEditor.textColor=value;selectTool(tool==='pencil'||drawTool==='pencil'?'pencil':'pen');
 }
 for(const b of document.querySelectorAll('.swatch')){b.addEventListener('pointerdown',e=>e.preventDefault());if(b.dataset.color)b.onclick=()=>setColor(b.dataset.color);}
 $('customColor').onclick=()=>{const c=$('customColor').style.getPropertyValue('--swatch').trim();setColor(c);openColorPicker($('customColor'),c,setColor);};
@@ -991,6 +993,7 @@ if(android){
 }
 new ResizeObserver(fitBar).observe(bar);void document.fonts?.ready.then(fitBar);new MutationObserver(fitBar).observe(bar,{subtree:true,attributes:true,attributeFilter:['hidden']});
 $('pen').onclick=()=>selectTool('pen');
+$('pencil').onclick=()=>selectTool('pencil');
 $('penKind').onchange=()=>selectTool($('penKind').value);
 $('highlighter').onclick=()=>selectTool('highlighter');
 

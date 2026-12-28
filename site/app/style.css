@@ -430,7 +430,7 @@ dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-heigh
  .android-notes #library .search input::placeholder{color:var(--muted);opacity:1}
 }
 #paperWarmth,#extraSpace{padding-inline:8px}
-.android-notes #extraSpace,body:not(.android-notes) #recordAudio{display:none!important}
+.android-notes #extraSpace,body:not(.android-notes) :is(#recordAudio,#pencil){display:none!important}
 #pageArea.typing-room{padding-bottom:60vh}
 .open-space{position:absolute;z-index:3;pointer-events:none;background:var(--note-paper,#fffdf8);box-shadow:inset 0 2px #6554ab,inset 0 -2px #6554ab;min-height:2px}
 #pageArea.placing-space :is(#pageFrame,.continuous-pages,.continuous-preview),#pageArea.placing-space :is(#pageFrame,.continuous-preview) *{cursor:row-resize!important;touch-action:none!important}

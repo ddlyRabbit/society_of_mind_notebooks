@@ -98,8 +98,8 @@ x, y and pressure samples plus an optional `pencilTilt` metadata array.
 Each entry is an integer percentage of lean from 0 to 100, independent of
 screen rotation. Updated companion apps can display, erase and export it.
 Older readers see a regular pressure-sensitive pencil and may lose the
-shading if they rewrite the stroke. This change captures tilt on reMarkable.
-The Android capture path still supplies pressure only.
+shading if they rewrite the stroke. Tilt is captured on reMarkable and in the
+phone and tablet layout of the other apps (`penLean` in `web/src/ink.js`).
 
 Picking a pattern changes the whole notebook, including pages added later.
 It preserves the selected page’s dimensions, spacing, margins and tint. Like

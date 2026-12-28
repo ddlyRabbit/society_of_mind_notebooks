@@ -185,6 +185,16 @@ function fillNib(ctx,pts,radius,width,height){
 // produce that same width on every device.
 export const PEN_POINTS=1.8,MARKER_POINTS=14;
 export const penStroke=(e,pageSize)=>({width:PEN_POINTS*1.6/1.5/pageSize,pressure:e.pointerType==='pen'?(.4+1.2*Math.max(0,Math.min(1,e.pressure||0)))/1.6:1/1.6});
+// How far a pencil leans, 0 to 100, on the scale of reMarkable's Marker: up to 30 is a writing hand, near 100 the side
+// of the lead. A pen on glass is held further over than a pencil and reports little past 60 degrees, so its angles are
+// spread over the same range. A pen that reports no angle stays upright and still answers to pressure.
+export function penLean(e){
+ const rad=Math.PI/180,tan=v=>Math.tan(Math.max(-89,Math.min(89,v||0))*rad);
+ const lean=Number.isFinite(e.altitudeAngle)&&(e.altitudeAngle<Math.PI/2||!e.tiltX&&!e.tiltY)?90-e.altitudeAngle/rad:Math.atan(Math.hypot(tan(e.tiltX),tan(e.tiltY)))/rad;
+ return Math.round(Math.max(0,Math.min(100,lean<=35?lean/35*30:30+(lean-35)/27*65)));
+}
+/** One sample of the pencil. A finger or mouse draws an even, upright line. */
+export const pencilPoint=e=>e.pointerType==='pen'?{pressure:Math.max(0,Math.min(1,e.pressure||0)),tilt:penLean(e)}:{pressure:.5,tilt:0};
 export function renderInk(ctx,strokes,width,height){
  const dim=Math.min(width,height);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';for(const s of strokes){const pts=s.points;if(!pts.length)continue;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.globalAlpha=s.tool==='highlighter'?.30:s.tool==='marker'?.68:s.tool==='pencil'?.72:1;const penWidth=p=>Math.max(.5,nibWidth(s,p)*dim);
  if(isGraphite(s)){

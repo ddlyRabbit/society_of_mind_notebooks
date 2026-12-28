@@ -81,3 +81,9 @@ test('a copy without tilt from an earlier version is the same stroke, and the sh
  const other=structuredClone(flat);other.stroke.points[0].x=.2;assert.throws(()=>materialize([op,other]),/Conflicting/);
  await import('fake-indexeddb/auto');const {InkStore}=await import('../web/src/ink.js'),store=await InkStore.open();await store.mergeRemote(op.doc,op.page,[flat]);await store.mergeRemote(op.doc,op.page,[op]);await store.mergeRemote(op.doc,op.page,[flat]);assert.deepEqual((await store.getPage(op.doc,op.page))[0].points.map(p=>p.tilt),[10,90]);store.close();
 });
+
+test('a pen leaning either way gives the same tilt, a writing hand stays upright, and no angle means upright',async()=>{
+ const {penLean,pencilPoint}=await import('../web/src/ink.js'),d=Math.PI/180;
+ assert.equal(penLean({}),0);assert.equal(penLean({tiltX:0,tiltY:0,altitudeAngle:Math.PI/2}),0);assert.equal(penLean({tiltX:35}),30);assert.equal(penLean({tiltX:62}),95);assert.equal(penLean({tiltY:-62}),95);assert.equal(penLean({altitudeAngle:28*d}),95);assert.equal(penLean({tiltX:90,tiltY:90}),100);
+ assert.deepEqual(pencilPoint({pointerType:'touch',pressure:1,tiltX:60}),{pressure:.5,tilt:0});assert.deepEqual(pencilPoint({pointerType:'pen',pressure:.4,tiltX:35}),{pressure:.4,tilt:30});
+});
