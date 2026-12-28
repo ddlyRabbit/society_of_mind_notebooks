@@ -12,6 +12,7 @@ const menu=(app,...names)=>app.evaluate(({Menu},names)=>{let items=Menu.getAppli
 const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});
 (async()=>{
  fs.mkdirSync(shots,{recursive:true});fs.mkdirSync(profile,{recursive:true});let {app,page}=await open();
+ J.log('  notes are kept in',await app.evaluate(({app})=>app.getPath('appData')+'/'+app.getName()),'version',await app.evaluate(({app})=>app.getVersion()));
  await J.firstStart(page);await wait(1200);screen('mac-library');
  const look=await page.evaluate(()=>({mac:document.documentElement.classList.contains('mac'),bold:document.querySelector('#textBold').title,room:getComputedStyle(document.querySelector('#library')).paddingTop}));assert.deepEqual(look,{mac:true,bold:'Bold (⌘B)',room:'42px'});J.log('PASS one surface with the window’s buttons in it');
  const before=(await titles(page)).length;assert.equal(await menu(app,'File','New Notebook'),'on');await until('a new notebook',async()=>(await titles(page)).length===before+1);await J.ready(page);
