@@ -1,21 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {DriveNews,OFTEN,APART,ANYWAY} from '../web/src/drive-news.js';
-function rig(){let t=1e6,at=1,calls=[],broken=false;const news=new DriveNews({now:()=>t,ask:async(mark,account)=>{calls.push([mark,account]);if(broken)throw Error('offline');return mark?{news:at>Number(mark),mark:String(at)}:{news:true,mark:String(at)};}});
- return {news,calls,wait:ms=>{t+=ms;},change:()=>{at++;},fail:v=>{broken=v;},look:async(account='a',good=true)=>{const done=await news.before(account);done(good);}};}
-test('nothing new: one small question, no whole look, until half an hour is over',async()=>{
- const r=rig();assert.equal(await r.news.due('a',{ticking:true}),true,'nothing known yet');await r.look();let looks=0;
- for(let ms=OFTEN;ms<ANYWAY;ms+=OFTEN){r.wait(OFTEN);if(await r.news.due('a',{ticking:true}))looks++;}assert.equal(looks,0);assert.equal(r.calls.length,1+ANYWAY/OFTEN-1);
- r.wait(OFTEN);const n=r.calls.length;assert.equal(await r.news.due('a',{ticking:true}),true,'a whole look all the same, now and then');assert.equal(r.calls.length,n);
+import {DriveNews,OFTEN,APART,AWAY,SELDOM} from '../web/src/drive-news.js';
+function rig(){let t=1e6,answer=false,asked=0;const news=new DriveNews({now:()=>t,ask:async()=>{asked++;if(answer==='broken')throw Error('offline');return answer;}});
+ const tick=(account='a')=>{t+=OFTEN;return news.due(account,{ticking:true});};return {news,tick,wait:ms=>{t+=ms;},say:v=>{answer=v;},asked:()=>{const n=asked;asked=0;return n;}};}
+test('nothing new: one small question every half minute and no look',async()=>{const r=rig();r.news.look();for(let i=0;i<5;i++)assert.equal(await r.tick(),false);assert.equal(r.asked(),5);});
+test('news is looked at, by the clock never more often than once a minute, and at once for someone who comes back',async()=>{
+ const r=rig();r.news.look();r.say(true);assert.equal(await r.tick(),false,'just looked');assert.equal(await r.news.due('a'),true);assert.equal(await r.tick(),true);r.news.look();r.wait(APART);assert.equal(await r.news.due('a',{ticking:true}),true);
+ r.say('broken');assert.equal(await r.news.due('a',{ticking:true}),true,'the whole look says what is wrong');r.asked();assert.equal(await r.news.due(null,{ticking:true}),true);assert.equal(r.asked(),0,'nobody to ask');
 });
-test('something new is looked at, and never more often than once a minute by the clock',async()=>{
- const r=rig();await r.look();r.wait(OFTEN);r.change();assert.equal(await r.news.due('a',{ticking:true}),false,'just looked');assert.equal(await r.news.due('a'),true,'but at once for someone who comes back');
- r.wait(OFTEN);assert.equal(await r.news.due('a',{ticking:true}),true,'the news is not forgotten');await r.look();r.wait(APART);assert.equal(await r.news.due('a',{ticking:true}),false);
-});
-test('what arrives during a look counts as new afterwards',async()=>{const r=rig();const done=await r.news.before('a');r.change();done(true);r.wait(APART);assert.equal(await r.news.due('a',{ticking:true}),true);});
-test('a failed look, another account, a folder beside Drive and no connection fall back to whole looks',async()=>{
- const r=rig();await r.look('a',false);r.wait(APART);assert.equal(await r.news.due('a',{ticking:true}),true);
- await r.look('a');r.wait(APART);assert.equal(await r.news.due('b',{ticking:true}),true);assert.equal(await r.news.due(null,{ticking:true}),true);
- r.fail(true);assert.equal(await r.news.due('a',{ticking:true}),true,'the whole look says what is wrong');const n=r.calls.length;await r.look(null);assert.equal(r.calls.length,n,'nobody to ask');
- // Only the newest look counts.
- r.fail(false);const old=await r.news.before('a');r.wait(5);const fresh=await r.news.before('a');fresh(true);old(false);r.wait(OFTEN);assert.equal(await r.news.due('a',{ticking:true}),false);
+test('nobody there: every five minutes, until someone touches the window or something arrives',async()=>{
+ const r=rig();r.news.look();while(!r.news.away)await r.tick();r.asked();for(let i=0;i<20;i++)await r.tick();assert.equal(r.asked(),2,'ten minutes');assert.equal(r.news.touch(),true,'back');assert.equal(r.news.touch(),false);await r.tick();assert.equal(r.asked(),1);
+ r.wait(AWAY);assert.equal(r.news.away,true);r.news.came();assert.equal(r.news.away,false,'whoever watches it arrive wants the next bit too');assert.ok(SELDOM>AWAY);
 });
