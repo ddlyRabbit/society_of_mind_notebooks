@@ -26,6 +26,12 @@
     "url": "https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/Notebooks-mac-apple-silicon.dmg",
     "signed": false
   },
+  "windows": {
+    "_": "From the Microsoft Store: file is Microsoft's own small installer for our app there, and store is its page. state: out once Microsoft has approved the app and both addresses give it. docs/windows-release.md has the steps.",
+    "state": "testing",
+    "file": "https://get.microsoft.com/installer/download/9MX6KWND8Z6D",
+    "store": "https://apps.microsoft.com/detail/9MX6KWND8Z6D"
+  },
   "remarkable": {
     "_": "The four USB installers, at addresses that always give the newest release.",
     "state": "out",
