@@ -31,6 +31,11 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{notes});
    // The microphone hears the sound file, once from its start.
+   // On a Mac the window can be put away while the recording goes on.
+   else if(step==='record-hidden')await J.meeting(page,async page=>{
+     const bar=page.locator('.meeting-bar').first(),shown=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible());await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await page.waitForTimeout(1000*Number(process.env.SECONDS||48));assert.equal(await shown(),false);
+     await app.evaluate(({app})=>{app.emit('activate');});await page.waitForTimeout(800);assert.equal(await shown(),true);await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();J.log('PASS recorded with the window put away');
+    },{name:'Harbor cafe, window away',notes});
    else if(step==='record'||step==='record-again')await J.meeting(page,async page=>{
      const bar=page.locator('.meeting-bar').first();await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();J.log('  recording');await page.waitForTimeout(1000*Number(process.env.SECONDS||48));await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();
     },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet',notes});

@@ -49,6 +49,14 @@ ggml_backend_dev_t graphicsCard(const char *model){
  return best;
 }
 #endif
+#ifdef __APPLE__
+// A Mac inside another computer has a graphics chip without the arithmetic these models need.
+// It would take minutes for a word, so the processor answers there.
+bool borrowedChip(){
+ for(size_t i=0;i<ggml_backend_dev_count();i++){ggml_backend_dev_t d=ggml_backend_dev_get(i);const char *name=ggml_backend_dev_description(d);if(ggml_backend_dev_type(d)!=GGML_BACKEND_DEVICE_TYPE_CPU&&name&&std::strstr(name,"Paravirtual"))return true;}
+ return false;
+}
+#endif
 struct LogReset{~LogReset(){llama_log_set(discard,nullptr);}};
 void release(){
 #ifdef SOM_QWEN_PICTURES
@@ -60,7 +68,9 @@ int32_t load(const char *model,bool metal,Request &r){
   if(!cached||cachedPath!=model||cachedMetal!=metal){
    release();llama_backend_init();backendInitialized=true;
    auto mp=llama_model_default_params();mp.n_gpu_layers=metal?-1:0;mp.progress_callback=progress;mp.progress_callback_user_data=&r;mp.check_tensors=true;mp.load_mtp=false;
-#ifndef __APPLE__
+#ifdef __APPLE__
+   if(metal&&borrowedChip()){release();return -12;}
+#else
    ggml_backend_dev_t chosen[2]={nullptr,nullptr};
    if(metal){chosen[0]=graphicsCard(model);if(!chosen[0]){release();return -12;}mp.devices=chosen;mp.split_mode=LLAMA_SPLIT_MODE_NONE;r.metal=true;}cachedDevice=chosen[0];
 #endif
