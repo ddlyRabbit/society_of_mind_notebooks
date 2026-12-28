@@ -24,15 +24,20 @@ const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/l
  const shown=sh('/usr/bin/osascript','-e','tell application "System Events" to tell (first process whose frontmost is true) to get name of every menu bar item of menu bar 1');J.log('  in the menu bar:',shown);if(shown!==null)assert.equal(shown,'Apple, Notebooks');
  const pressed=key('n');assert.ok(pressed!==null||!process.env.CI,'this Mac does not let the test press keys');
  if(pressed!==null){
-  await until('⌘N',async()=>(await titles(page)).length===before+2);await J.ready(page);
-  key('3');await until('⌘3, the marker',()=>page.locator('#highlighter[aria-pressed=true]').count());key('1');await until('⌘1, the pen',()=>page.locator('#pen[aria-pressed=true]').count());
-  key('s','control+command');await until('⌃⌘S, no library',async()=>!await page.locator('#library.open').count());key('s','control+command');await until('⌃⌘S, the library',()=>page.locator('#library.open').count());
-  key('f','command+shift');await until('⇧⌘F',()=>page.evaluate(()=>document.activeElement?.id==='search'));const typed=()=>page.locator('#search').inputValue();
-  await page.locator('#search').fill('harbor');key('a');await wait(300);key('c');await wait(300);key('x');await until('⌘X',async()=>await typed()==='');key('v');await until('⌘V',async()=>await typed()==='harbor');key('v');await until('⌘C and ⌘V',async()=>await typed()==='harborharbor');key('z');await until('⌘Z',async()=>await typed()!=='harborharbor');await page.locator('#search').fill('');
-  key('w');await until('⌘W puts the window away',async()=>!await win(app));await app.evaluate(({app})=>{app.emit('activate');});await until('the window again',()=>win(app));await wait(800);
-  key('f','control+command');await until('⌃⌘F, full screen',()=>win(app,'full'));await wait(1500);key('f','control+command');await until('⌃⌘F, a window',async()=>!await win(app,'full'));await wait(1500);
-  key('f');await until('⌘F',()=>page.locator('dialog[open]').count());await page.keyboard.press('Escape');await until('⌘F closed',async()=>!await page.locator('dialog[open]').count());
-  J.log('PASS one menu, and ⌘N ⌘1 ⌘3 ⌃⌘S ⇧⌘F ⌘A ⌘C ⌘X ⌘V ⌘Z ⌘W ⌃⌘F ⌘F from the keyboard');
+  // Each key is tried, so that one run tells about all of them.
+  const silent=[],press=async(what,k,mods,seen)=>{key(k,mods);try{await until(what,seen,8000);J.log('  '+what);return true;}catch{silent.push(what);J.log('  NOT '+what,await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];return JSON.stringify({focused:w.isFocused(),visible:w.isVisible(),full:w.isFullScreen()});}));return false;}};
+  await until('⌘N',async()=>(await titles(page)).length===before+2);await J.ready(page);const on=id=>()=>page.locator(id+'[aria-pressed=true]').count();
+  await press('⌘3, the marker','3','command',on('#highlighter'));await press('⌘1, the pen','1','command',on('#pen'));
+  await press('⌃⌘S, no library','s','control+command',async()=>!await page.locator('#library.open').count());await press('⌃⌘S, the library','s','control+command',()=>page.locator('#library.open').count());
+  await press('⇧⌘F','f','command+shift',()=>page.evaluate(()=>document.activeElement?.id==='search'));const typed=()=>page.locator('#search').inputValue();
+  await page.locator('#search').fill('harbor');key('a');await wait(300);key('c');await wait(300);await press('⌘A and ⌘X','x','command',async()=>await typed()==='');await press('⌘V','v','command',async()=>await typed()==='harbor');await press('⌘C and ⌘V','v','command',async()=>await typed()==='harborharbor');await press('⌘Z','z','command',async()=>await typed()!=='harborharbor');await page.locator('#search').fill('');
+  if(await press('⌃⌘F, full screen','f','control+command',()=>win(app,'full'))){await wait(1500);await press('⌃⌘F, a window','f','control+command',async()=>!await win(app,'full'));await wait(1500);}
+  await press('⌘F','f','command',()=>page.locator('dialog[open]').count());await page.keyboard.press('Escape');await until('⌘F closed',async()=>!await page.locator('dialog[open]').count());
+  await press('⌘M, into the Dock','m','command',()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isMinimized()));await app.evaluate(({app})=>{app.emit('activate');});await until('out of the Dock',()=>win(app));await wait(1200);
+  await press('⌘W puts the window away','w','command',async()=>!await win(app));await app.evaluate(({app})=>{app.emit('activate');});await until('the window again',()=>win(app));await wait(800);
+  await press('⌘2 after the window came back','2','command',on('#pencil'));
+  assert.deepEqual(silent,[],'these keys do nothing');
+  J.log('PASS one menu, and ⌘N ⌘1 ⌘3 ⌃⌘S ⇧⌘F ⌘A ⌘C ⌘X ⌘V ⌘Z ⌘M ⌘W ⌃⌘F ⌘F from the keyboard');
  }
  // The red button puts the window away; the app, and what it does, goes on.
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await until('no window',async()=>!await win(app));await wait(1500);assert.equal(await page.evaluate(()=>1+1),2);assert.equal(await page.evaluate(()=>document.visibilityState),'visible');
