@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="ea8c7f4dbe491693a908";
+const SHELL_VERSION="c7002f44d07ed97384aa";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -46,6 +46,7 @@ const SHELL_FILES=[
  "src/cloud.js",
  "src/color-picker.js",
  "src/config.js",
+ "src/context-menu.js",
  "src/continuous-pages.js",
  "src/course-notebooks.js",
  "src/course-pdfs.js",

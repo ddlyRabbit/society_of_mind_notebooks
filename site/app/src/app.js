@@ -29,6 +29,7 @@ import {outlineNumbers} from './text-blocks.js';
 import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
 import {openFontMenu} from './font-menu.js';
+import {openContextMenu} from './context-menu.js';
 import {createTour,TOUR} from './tour.js';
 import {openWelcome} from './welcome-ui.js';
 import {isNew,welcomed,makeStarters,settleStarters,joiningFolders} from './starter-workspace.js';
@@ -620,7 +621,7 @@ function androidLibrary(){
  function sortMenu(on){if(on)expand(false);library.classList.toggle('sort-open',on);sort.setAttribute('aria-expanded',String(on));}
  $('librarySort').addEventListener('click',()=>sortMenu(false));strip.append(picker,sort);$('folderColumn').before(strip);
  function expand(open){if(open)sortMenu(false);library.classList.toggle('folders-open',open);picker.setAttribute('aria-expanded',String(open));}
- $('folderColumn').addEventListener('click',e=>{if(e.target.closest('button'))expand(false);});
+ $('folderColumn').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.dataset.held)expand(false);});
  function switchView(on){
   toggle(true);expand(false);library.classList.toggle('in-accounts',on);
   title.textContent=on?'Accounts':'Notebooks';setup.replaceChildren(icon(on?'back':'person'),on?'Notes':'Accounts');
@@ -631,18 +632,31 @@ function androidLibrary(){
  library.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open){switchView(false);setup.focus();}});
 }
 if(android)androidLibrary();
-// Hold a folder, or right-click it: the same structure again for another course, project or client.
+// Hold a folder, or right-click it, for a small menu there.
 function holdFolder(row,id){
- let timer=0,x=0,y=0;const stop=()=>{clearTimeout(timer);timer=0;},ask=()=>{stop();if(row.dataset.held)return;row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);folderMenu(id);};
- row.addEventListener('contextmenu',e=>{e.preventDefault();ask();});
- row.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(ask,550);});
+ let timer=0,x=0,y=0,touch=false;const stop=()=>{clearTimeout(timer);timer=0;},ask=at=>{stop();if(row.dataset.held)return;
+  // Letting go of a held folder must not open it as well.
+  if(touch){row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);}void safe(folderMenu)(id,at);};
+ row.addEventListener('contextmenu',e=>{e.preventDefault();const r=row.getBoundingClientRect();ask(e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:{x:r.left+20,y:r.bottom});});
+ row.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';if(!touch)return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(()=>ask({x,y}),550);});
  row.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});for(const name of ['pointerup','pointercancel','pointerleave'])row.addEventListener(name,stop);
 }
-/** Hold or right-click a folder: the same folder again, as it first came or as it is now, without what is written in it. */
-async function folderMenu(id){
+/** The same folder again, as it first came or as it is now, without what is written in it. */
+async function folderMenu(id,at){
  const folder=folderList().find(f=>f.id===id);if(!folder||folderLocks.locked(id)||!canDelete()||embedded)return;
- const template=templateOf(id,await library.list({includeDeleted:true,includeTrashed:true})),choice=(name,line,from)=>{const b=button('',async()=>{close();await duplicateStructure(folder,from);},'folder-choice');b.append(el('strong',name),el('span',line));return b;};
- modal(folder.name,el('p','Duplicate structure',{class:'muted'}),...(template?[choice('Copy original template','The folder as it first came',template)]:[]),choice('Copy current template','Its notebooks and headings as they are now, without your notes',''),actions(button('Cancel',close)));
+ const template=templateOf(id,await library.list({includeDeleted:true,includeTrashed:true})),copy=from=>safe(()=>duplicateStructure(folder,from))();
+ openContextMenu(at,'Duplicate structure',[...(template?[['Copy original template',()=>copy(template)]]:[]),['Copy current template',()=>copy('')],['Delete folder',()=>safe(removeFolder)(folder),'danger']]);
+}
+/** A folder is only deleted after a question, and what is in it goes to Trash with it. */
+function removeFolder(folder){
+ const count=folderNotes(folder).length,some=count===1?'1 notebook':count+' notebooks',yes=button('Delete',async()=>{close();await deleteFolder(folder);},'danger');
+ modal('Delete “'+folder.name+'”?',el('p',count?'Its '+some+' will move to Trash.':'There are no notebooks in it.'),actions(button('Cancel',close),yes));
+}
+const folderNotes=folder=>docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&folderOf(d)===folder.id);
+async function deleteFolder(folder){
+ await objectEditor.commitText();const inside=folderNotes(folder);if(inside.some(d=>d.id===activeCapture()?.docId))throw Error('A meeting is being recorded in this folder. Stop it first.');
+ for(const d of inside)await library.trashDocument(d.id);await folderUI.materialize(folder);await library.changeFolder(folder.binding,'delete',{id:folder.id});if(openFolder===folder.id)openFolder='';
+ if(inside.some(d=>d.id===current?.id)){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast(inside.length?'Folder deleted. Its notebooks are in Trash.':'Folder deleted.');
 }
 async function duplicateStructure(folder,original=''){
  if(!await checkNewWorkspace())return;await objectEditor.commitText();await folderUI.materialize(folder);
@@ -661,9 +675,8 @@ function renderFolders(){
  // A name or password being typed survives a sync; a button just pressed does not keep the old row.
  if(head.dataset.id===openFolder&&folder&&!folderLocks.locked(folder.id)&&(typing===head.querySelector('input')||!$('folderDoor').hidden&&$('folderDoor').contains(typing)))return;head.hidden=!folder||folderLocks.locked(folder.id);head.dataset.id=openFolder;head.replaceChildren();showFolderDoor(folder);if(head.hidden)return;
  const name=input(folder.name);name.maxLength=80;name.setAttribute('aria-label','Folder name');name.onkeydown=e=>{if(e.key==='Enter')name.blur();};name.onchange=safe(async()=>{if(!name.value.trim()){name.value=folder.name;return;}await folderUI.materialize(folder);await library.changeFolder(folder.binding,'rename',{id:folder.id,name:name.value.trim()});await refreshLibrary();scheduleSync();});
- const remove=button('×',async()=>{await folderUI.materialize(folder);await library.changeFolder(folder.binding,'delete',{id:folder.id});openFolder='';await refreshLibrary();scheduleSync();toast('Folder removed. Its notebooks are in All notes.');},'icon');remove.title='Remove folder, keep its notebooks';remove.setAttribute('aria-label',remove.title);
  const tool=(glyph,title,fn)=>{const b=button('',fn,'icon');b.append(icon(glyph));b.title=title;b.setAttribute('aria-label',title);return b;};
- head.append(name,...(folder.lock?[tool('lock','Lock this folder now',async()=>{folderLocks.close(folder.id);await refreshLibrary();}),tool('unlock','Remove the password',()=>showFolderDoor(folder,'remove'))]:[tool('lock','Protect this folder with a password',()=>showFolderDoor(folder,'set'))]),...(canDelete()&&!embedded?[tool('duplicate','Duplicate structure: the same folder again, without what is written in it',()=>folderMenu(folder.id))]:[]),remove);
+ head.append(name,...(folder.lock?[tool('lock','Lock this folder now',async()=>{folderLocks.close(folder.id);await refreshLibrary();}),tool('unlock','Remove the password',()=>showFolderDoor(folder,'remove'))]:[tool('lock','Protect this folder with a password',()=>showFolderDoor(folder,'set'))]),...(canDelete()&&!embedded?[tool('more','Duplicate or delete this folder',()=>{const r=head.lastElementChild.getBoundingClientRect();return folderMenu(folder.id,{x:r.left,y:r.bottom});})]:[]));
 }
 // The password form sits where the folder's notebooks would be.
 function showFolderDoor(folder,mode=null){
@@ -707,18 +720,16 @@ function renderLibrary(){
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
  const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
- if(android){
+ // On a phone or tablet a notebook is filed from its options; on a computer it is dragged.
+ if(android&&!doc.course){
   const more=button('',()=>{
-   const choices=el('div',undefined,{class:'note-actions'});
-   if(!doc.course){
-    const folders=folderList().filter(f=>!folderLocks.locked(f.id));
-    const target=select([['','No folder'],...folders.map(f=>[f.id,f.name])]);target.value=folderOf(doc)||'';
-    choices.append(field('Folder',target),button('Move',async()=>{await moveToFolder(doc.id,target.value);close();}));
-   }
-   x.className='';x.textContent='Move to Trash';x.addEventListener('click',close);
-   modal(title,choices,actions(x,button('Done',close,'primary')));
+   const choices=el('div',undefined,{class:'note-actions'}),folders=folderList().filter(f=>!folderLocks.locked(f.id));
+   const target=select([['','No folder'],...folders.map(f=>[f.id,f.name])]);target.value=folderOf(doc)||'';
+   choices.append(field('Folder',target),button('Move',async()=>{await moveToFolder(doc.id,target.value);close();}));
+   modal(title,choices,actions(button('Done',close,'primary')));
   },'icon');more.append(icon('more'));more.setAttribute('aria-label','Options for '+title);row.append(more);
- }else row.append(x);}list.append(row);};
+ }
+ row.append(x);}list.append(row);};
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
   card(doc,doc.title,()=>openDoc(doc.id));
  }

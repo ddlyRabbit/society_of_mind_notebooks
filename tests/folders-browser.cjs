@@ -1,5 +1,5 @@
 // Folders as people use them, in the real app on a computer and on a phone: make one, name it,
-// write in it, find it, lock it, keep it through a restart, export it, and delete it.
+// write in it, find it, lock it, keep it through a restart, export it, delete it, and get its notebook back from Trash.
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'../web'),TYPES={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.webmanifest':'application/json','.svg':'image/svg+xml'};
 const server=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/\/$/,'/index.html'));if(!f.startsWith(root)||!fs.existsSync(f)){r.writeHead(404).end();return;}r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream'}).end(fs.readFileSync(f));});
@@ -27,8 +27,9 @@ const server=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent
   await door.locator('input').first().fill('wrong');await door.locator('button').first().click();await page.getByText('That password is not right.').waitFor();await door.locator('input').first().fill('tide and moon');await door.locator('button').first().click();await page.locator('#documents .document',{hasText:'Robotics checklist'}).waitFor();
   // Export keeps the folder.
   await page.waitForTimeout(400);await page.locator('#accountButton').click();assert.match(await page.locator('#exportAll').innerText(),/^Export all · (under 1|about \d+) MB$/);const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('#exportAll').click()]);const names=fs.readFileSync(await zip.path()).toString('latin1');assert(names.includes('Research/Robotics checklist')&&names.includes('Shopping'),'the zip keeps the folders');
-  // Deleting a folder keeps its notebooks.
-  await page.locator('#folderHead button').last().click();await page.waitForTimeout(700);assert.equal(await folder('Research').count(),0,'the folder is gone');await folder('All notes').click();assert.deepEqual((await docs()).map(t=>t.trim()).sort(),['Robotics checklist','Shopping'],'its notebooks are kept');
+  // Deleting a folder asks, and its notebooks go to Trash, from where they come back.
+  await page.locator('#accountClose').click();await page.locator('#folderHead button').last().click();await page.getByRole('menuitem',{name:'Delete folder'}).click();const ask=page.locator('#dialog[open]');await ask.getByText('Its 1 notebook will move to Trash.').waitFor();assert.equal(await folder('Research').count(),1,'not without a yes');await ask.getByRole('button',{name:'Delete',exact:true}).click();await page.waitForTimeout(700);assert.equal(await folder('Research').count(),0,'the folder is gone');assert.deepEqual((await docs()).map(t=>t.trim()),['Shopping'],'and its notebook with it');
+  await page.locator('#accountButton').click();await page.locator('#trashOpen').click();await page.locator('#dialog[open]').getByRole('button',{name:'Restore',exact:true}).click();await page.waitForTimeout(500);await page.locator('#dialogClose').click();await page.locator('#accountClose').click();assert.deepEqual((await docs()).map(t=>t.trim()).sort(),['Robotics checklist','Shopping'],'back from Trash');
   assert.deepEqual(errors,[]);console.log('PASS folders on a '+name+(asked.length?', asked: '+asked.join(' | '):''));await context.close();
  }));await browser.close();server.close();
 })().catch(e=>{console.error(e);process.exit(1);});

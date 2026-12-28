@@ -54,11 +54,12 @@ Window {
         folderName.text = name;
         folderDialog.open();
     }
-    function showFolderOptions(id, name) {
-        folderOptions.folderTarget = id;
-        folderOptions.folderText = name;
-        folderOptions.template = workspace.folderTemplate(id);
-        folderOptions.open();
+    function showFolderMenu(id, name, at) {
+        folderMenu.folderTarget = id;
+        folderMenu.folderText = name;
+        folderMenu.template = workspace.folderTemplate(id);
+        folderMenu.at = at;
+        folderMenu.open();
     }
     function duplicateFolder(id, original) {
         if (!workspace.duplicateStructure(id, original))
@@ -498,47 +499,140 @@ Window {
         }
     }
     Sheet {
-        id: folderOptions
-        objectName: "folderOptions"
+        id: deleteDialog
+        property int count: visible ? workspace.folderSize(folderMenu.folderTarget) : 0
+        title: "Delete “" + folderMenu.folderText + "”?"
+        contentItem: Copy {
+            text: deleteDialog.count ? "Its " + (deleteDialog.count === 1 ? "1 notebook" : deleteDialog.count + " notebooks") + " will move to Trash." : "There are no notebooks in it."
+            wrapMode: Text.Wrap
+        }
+        footer: RowLayout {
+            Item { Layout.fillWidth: true }
+            TouchButton {
+                text: "Cancel"
+                quiet: true
+                Layout.topMargin: 12 * win.u
+                Layout.bottomMargin: 16 * win.u
+                onClicked: deleteDialog.close()
+            }
+            TouchButton {
+                objectName: "deleteFolderYes"
+                text: "Delete"
+                primary: true
+                Layout.topMargin: 12 * win.u
+                Layout.bottomMargin: 16 * win.u
+                Layout.rightMargin: 16 * win.u
+                onClicked: {
+                    const some = deleteDialog.count > 0;
+                    deleteDialog.close();
+                    if (workspace.removeFolder(folderMenu.folderTarget))
+                        win.updateNotice = some ? "Folder deleted. Its notebooks are in Trash." : "Folder deleted.";
+                    drive.sync();
+                }
+            }
+        }
+    }
+    Sheet {
+        id: trashDialog
+        title: "Trash"
+        contentItem: ListView {
+            id: trashList
+            implicitHeight: Math.min(contentHeight, win.height * .55)
+            clip: true
+            model: trashDialog.visible ? workspace.trash : []
+            delegate: RowLayout {
+                id: gone
+                required property var modelData
+                width: trashList.width
+                Copy {
+                    Layout.fillWidth: true
+                    text: gone.modelData.title
+                }
+                TouchButton {
+                    objectName: "restore_" + gone.modelData.title
+                    text: "Restore"
+                    quiet: true
+                    onClicked: {
+                        workspace.restoreDocument(gone.modelData.id);
+                        drive.sync();
+                    }
+                }
+            }
+        }
+        footer: RowLayout {
+            Item { Layout.fillWidth: true }
+            TouchButton {
+                objectName: "closeTrash"
+                text: "Done"
+                quiet: true
+                Layout.margins: 12 * win.u
+                onClicked: trashDialog.close()
+            }
+        }
+    }
+    // Hold a folder: a small menu right there.
+    Popup {
+        id: folderMenu
+        objectName: "folderMenu"
         property string folderTarget: ""
         property string folderText: ""
         property string template: ""
-        title: folderText
-        standardButtons: Dialog.Cancel
+        property point at: Qt.point(0, 0)
+        x: Math.max(6 * win.u, Math.min(at.x, win.width - width - 6 * win.u))
+        y: at.y + height + 10 * win.u > win.height ? Math.max(6 * win.u, at.y - height) : at.y + 4 * win.u
+        padding: 6 * win.u
+        closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
+        background: Rectangle {
+            radius: 12 * win.u
+            color: win.panel
+            border.color: win.ink
+            border.width: Math.max(1, Math.round(win.u))
+        }
         contentItem: ColumnLayout {
-            spacing: 10 * win.u
+            spacing: 0
             Copy {
+                Layout.margins: 8 * win.u
+                Layout.bottomMargin: 2 * win.u
                 text: "Duplicate structure"
                 color: win.muted
+                font.pixelSize: Math.round(15 * win.u)
             }
-            Repeater {
-                model: [
-                    { key: "Original", name: "Copy original template", line: "The folder as it first came", original: true },
-                    { key: "Current", name: "Copy current template", line: "Its notebooks and headings as they are now, without your notes", original: false }
-                ].filter(m => !m.original || folderOptions.template !== "")
-                delegate: ColumnLayout {
-                    id: way
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 2 * win.u
-                    TouchButton {
-                        Layout.fillWidth: true
-                        objectName: "copy" + way.modelData.key
-                        text: way.modelData.name
-                        symbol: "pages"
-                        onClicked: {
-                            folderOptions.close();
-                            win.duplicateFolder(folderOptions.folderTarget, way.modelData.original);
-                        }
-                    }
-                    Copy {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: way.modelData.line
-                        color: win.muted
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Math.round(15 * win.u)
-                    }
+            TouchButton {
+                Layout.fillWidth: true
+                objectName: "copyOriginal"
+                visible: folderMenu.template !== ""
+                text: "Copy original template"
+                symbol: "pages"
+                quiet: true
+                leftAligned: true
+                onClicked: {
+                    folderMenu.close();
+                    win.duplicateFolder(folderMenu.folderTarget, true);
+                }
+            }
+            TouchButton {
+                Layout.fillWidth: true
+                objectName: "copyCurrent"
+                text: "Copy current template"
+                symbol: "pages"
+                quiet: true
+                leftAligned: true
+                onClicked: {
+                    folderMenu.close();
+                    win.duplicateFolder(folderMenu.folderTarget, false);
+                }
+            }
+            Line {}
+            TouchButton {
+                Layout.fillWidth: true
+                objectName: "deleteFolder"
+                text: "Delete folder"
+                symbol: "close"
+                quiet: true
+                leftAligned: true
+                onClicked: {
+                    folderMenu.close();
+                    deleteDialog.open();
                 }
             }
         }
@@ -862,7 +956,7 @@ Window {
                             onPressAndHold: {
                                 if (modelData.id === "" || modelData.locked)
                                     return;
-                                win.showFolderOptions(modelData.id, modelData.name);
+                                win.showFolderMenu(modelData.id, modelData.name, mapToItem(win.contentItem, pressX, pressY));
                             }
                         }
                     }
@@ -877,10 +971,19 @@ Window {
                     TouchButton {
                         visible: workspace.selectedFolder !== "" && !win.searching
                         enabled: !drive.busy && !win.selecting
-                        text: "Duplicate structure"
-                        symbol: "pages"
+                        text: "Duplicate or delete"
+                        symbol: "more"
                         quiet: true
-                        onClicked: win.showFolderOptions(workspace.selectedFolder, win.folderNameText)
+                        onClicked: win.showFolderMenu(workspace.selectedFolder, win.folderNameText, mapToItem(win.contentItem, pressX, pressY))
+                    }
+                    TouchButton {
+                        objectName: "openTrash"
+                        visible: workspace.trash.length > 0
+                        enabled: !drive.busy && !win.selecting
+                        text: "Trash"
+                        symbol: "trash"
+                        quiet: true
+                        onClicked: trashDialog.open()
                     }
                 }
                 Rectangle {
@@ -1011,13 +1114,18 @@ Window {
                                             ink: "white"
                                         }
                                     }
-                                    Glyph {
-                                        visible: !win.selecting
-                                        Layout.rightMargin: 6 * win.u
-                                        symbol: "next"
-                                        ink: win.muted
-                                        implicitWidth: 19 * win.u
-                                        implicitHeight: implicitWidth
+                                    TouchButton {
+                                        visible: !win.selecting && !doc.modelData.course
+                                        objectName: "trash_" + doc.modelData.title
+                                        text: "Move " + doc.modelData.title + " to Trash"
+                                        symbol: "close"
+                                        iconOnly: true
+                                        quiet: true
+                                        onClicked: {
+                                            workspace.trashDocument(doc.modelData.id);
+                                            win.updateNotice = "Moved to Trash.";
+                                            drive.sync();
+                                        }
                                     }
                                 }
                             }

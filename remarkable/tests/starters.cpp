@@ -44,7 +44,10 @@ int main(int argc,char **argv){
    w.selectFolder(work);w.trashDocument(doc(w,"Study plan"));w.renameFolder(work,"Autumn");need(w.duplicateStructure(work,true)&&titles(w)==QStringList({"Deadlines","Study plan"})&&!folder(w,"Autumn copy").isEmpty(),"original");
    w.createFolder("Own");need(w.folderTemplate(w.selectedFolder()).isEmpty()&&!w.duplicateStructure(w.selectedFolder(),true),"no original");
   }
-  {Workspace w(root);need(w.folders().size()==6,"copies are kept");w.selectFolder(folder(w,"Semester copy"));need(titles(w)==QStringList({"Deadlines","Study plan"}),"with their notebooks");}
+  {Workspace w(root);const auto gone=folder(w,"Autumn copy");w.selectFolder(gone);const auto own=titles(w);const int before=w.trash().size();need(own.size()==2&&w.folderSize(gone)==2&&w.removeFolder(gone)&&w.selectedFolder().isEmpty()&&!w.removeFolder(gone)&&folder(w,"Autumn copy").isEmpty()&&!titles(w).contains(own[0])&&w.trash().size()==before+2,"a deleted folder takes its notebooks to Trash");
+   // From Trash they come back, without the folder that is gone.
+   const auto back=w.trash().first().toMap();w.restoreDocument(back["id"].toString());need(w.trash().size()==before+1&&titles(w).contains(back["title"].toString()),"restored");w.trashDocument(back["id"].toString());need(w.trash().size()==before+2,"and thrown away again");}
+  {Workspace w(root);need(w.folders().size()==5,"copies are kept");w.selectFolder(folder(w,"Semester copy"));need(titles(w)==QStringList({"Deadlines","Study plan"}),"with their notebooks");}
   {
    // Whoever used the tablet before is never taken for new, whatever they deleted.
    QTemporaryDir a;{Workspace w(a.path()+"/local");w.create("Mine","ruled");w.trashDocument(w.active());need(w.documents().isEmpty()&&!w.isNew()&&!w.startWith("student"),"trashed");}{Workspace w(a.path()+"/local");need(!w.isNew(),"trashed, later");}

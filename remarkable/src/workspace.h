@@ -15,6 +15,7 @@ class Workspace : public QObject {
  Q_PROPERTY(QVariantList documents READ documents NOTIFY changed)
  Q_PROPERTY(QVariantList pages READ pages NOTIFY changed)
  Q_PROPERTY(QVariantList folders READ folders NOTIFY changed)
+ Q_PROPERTY(QVariantList trash READ trash NOTIFY changed)
  Q_PROPERTY(QString selectedFolder READ selectedFolder NOTIFY changed)
  Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY changed)
  Q_PROPERTY(bool editable READ editable NOTIFY changed)
@@ -25,7 +26,7 @@ class Workspace : public QObject {
  Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 public:
  explicit Workspace(const QString &root,QObject *parent=nullptr);
- QVariantList documents() const; QVariantList pages() const; QVariantList folders() const;
+ QVariantList documents() const; QVariantList pages() const; QVariantList folders() const; QVariantList trash() const;
  QString selectedFolder()const{return selectedFolder_;} QString searchQuery()const{return search_;} bool editable()const; bool isPdf()const; bool isCourse()const;
  QString active()const{return active_;} QString title()const; QString error()const{return error_;}
  Q_INVOKABLE void create(const QString &title,const QString &paper);
@@ -42,6 +43,9 @@ public:
  Q_INVOKABLE void setSearch(const QString &query);
  Q_INVOKABLE void createFolder(const QString &name);
  Q_INVOKABLE void renameFolder(const QString &id,const QString &name);
+ /** How many notebooks a folder has, and what deleting it does: they go to Trash, then the folder goes. */
+ Q_INVOKABLE int folderSize(const QString &id)const;
+ Q_INVOKABLE bool removeFolder(const QString &id);
  Q_INVOKABLE bool unlockFolder(const QString &id,const QString &password);
  Q_INVOKABLE void moveDocuments(const QStringList &docs,const QString &folder);
  Q_INVOKABLE QVariantList pageObjects(const QString &page)const;
@@ -50,6 +54,7 @@ public:
  Q_INVOKABLE void addTyped(const QString &page,const QString &text);
  Q_INVOKABLE void editTyped(const QString &id,const QString &text);
  Q_INVOKABLE void trashDocument(const QString &id);
+ Q_INVOKABLE void restoreDocument(const QString &id);
  Q_INVOKABLE void importPdf(const QUrl &path);
  Q_INVOKABLE QImage pdfImage(const QString &page,int width,int height);
  Q_INVOKABLE void exportPdf(const QUrl &destination);

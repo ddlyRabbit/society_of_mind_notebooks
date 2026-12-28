@@ -494,6 +494,10 @@ dialog.hello::backdrop{background:var(--bg)}
 @media(max-width:600px){.hello-second{align-content:start;gap:14px;padding:22px 14px 18px}.hello-grid{gap:10px}.hello-card{grid-template-columns:minmax(0,1fr);gap:8px;padding:13px;border-radius:15px}.hello-drawn{width:46px;height:46px}.hello-name strong{font-size:16.5px}.hello-name span{font-size:13px}.hello-shelf{margin-top:2px;padding-top:9px;font-size:12.5px;gap:4px}.hello-glyph{width:14px;height:14px}}
 @media(max-height:560px) and (min-aspect-ratio:1/1){.hello-first{padding:16px 26px;gap:30px}.hello-page{width:min(100%,82dvh);max-height:82dvh}}
 @media(prefers-reduced-motion:reduce){.hello-card,.hello-pen{transition:none}}
-.folder-choice{display:grid;gap:3px;width:100%;margin:0 0 10px;padding:14px 16px;text-align:left;white-space:normal;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--ink)}
-.folder-choice span{font-weight:400;color:var(--muted)}
-.folder-choice:hover,.folder-choice:focus-visible{border-color:var(--accent)}
+.context-menu{position:fixed;z-index:80;display:grid;min-width:210px;max-width:calc(100vw - 12px);padding:5px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 40px #0003;user-select:none;-webkit-user-select:none}
+.context-menu p{margin:0;padding:6px 11px 4px;color:var(--muted);font-size:13px}
+.context-menu button{min-height:38px;padding:5px 11px;border:0;border-radius:7px;background:none;color:inherit;text-align:left;font-size:15px;font-weight:500;white-space:nowrap}
+.context-menu button:focus-visible{background:var(--soft);outline:0}@media(hover:hover){.context-menu button:hover{background:var(--soft)}}
+.context-menu .danger{position:relative;margin-top:9px}.context-menu .danger:before{content:'';position:absolute;left:0;right:0;top:-5px;height:1px;background:var(--border)}
+@media(pointer:coarse){.context-menu button{min-height:46px;font-size:16px}}
+.folder-row{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}

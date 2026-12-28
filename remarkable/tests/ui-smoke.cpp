@@ -126,8 +126,16 @@ int main(int argc,char **argv){
   // Hold a folder, then Duplicate structure.
   auto folder=item("folder_My first course");if(!folder){app.exit(48);return;}
   {const auto pos=folder->mapToScene(folder->boundingRect().center()),global=QPointF(win->mapToGlobal(pos.toPoint()));QMouseEvent press(QEvent::MouseButtonPress,pos,pos,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&press);wait(1100);QMouseEvent release(QEvent::MouseButtonRelease,pos,pos,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&release);}
-  picture("folder-options");if(!item("copyOriginal")||!tap("copyCurrent")){qWarning()<<"Holding a folder did not open its options";app.exit(49);return;}settle();
+  picture("folder-menu");{const auto box=item("copyCurrent")->mapRectToScene(item("copyCurrent")->boundingRect());const auto held=folder->mapRectToScene(folder->boundingRect());if(box.width()>win->width()*.45||box.top()<held.top()||box.top()>held.bottom()+300||!item("deleteFolder")->isVisible()){qWarning()<<"The menu is not where the folder was held"<<box<<held;app.exit(51);return;}}if(!item("copyOriginal")||!tap("copyCurrent")){qWarning()<<"Holding a folder did not open its options";app.exit(49);return;}settle();
   if(w.folders().size()!=3||w.documents().size()!=3||win->property("folderNameText").toString()!="My first course copy"){qWarning()<<"Structure"<<w.folders().size()<<w.documents().size()<<win->property("folderNameText");app.exit(50);return;}
+  // Delete asks, then takes the notebooks to Trash with the folder.
+  folder=item("folder_My first course copy");if(!folder){app.exit(52);return;}
+  {const auto pos=folder->mapToScene(folder->boundingRect().center()),global=QPointF(win->mapToGlobal(pos.toPoint()));QMouseEvent press(QEvent::MouseButtonPress,pos,pos,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&press);wait(1100);QMouseEvent release(QEvent::MouseButtonRelease,pos,pos,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&release);}
+  settle();if(!tap("deleteFolder")){app.exit(53);return;}picture("folder-delete");if(w.folders().size()!=3||!tap("deleteFolderYes")){qWarning()<<"Deleted without asking";app.exit(54);return;}settle();
+  if(w.folders().size()!=2||w.documents().size()!=2||w.trash().size()!=3){qWarning()<<"Delete"<<w.folders().size()<<w.documents().size()<<w.trash().size();app.exit(55);return;}
+  // One press on a notebook's cross, and back from Trash.
+  if(!tap("trash_Quick notes")||w.documents().size()!=1||w.trash().size()!=4||!w.active().isEmpty()){app.exit(56);return;}settle();
+  if(!tap("openTrash")){app.exit(57);return;}picture("trash");if(!tap("restore_Quick notes")||w.documents().size()!=2||w.trash().size()!=3){app.exit(58);return;}settle();if(!tap("closeTrash")){app.exit(59);return;}settle();
   w.selectFolder("");win->resize(768,1024);settle();
   qInfo()<<"Welcome, six workspaces, first library and Duplicate structure passed.";
   auto signIn=item("driveSignIn");

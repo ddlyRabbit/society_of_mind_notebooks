@@ -163,6 +163,21 @@ bool Workspace::folderEvent(const QString &kind,const QString &id,const QString 
 }
 void Workspace::createFolder(const QString &name){auto id=Wire::uuid();if(folderEvent("create",id,name))selectFolder(id);}
 void Workspace::renameFolder(const QString &id,const QString &name){if(folderReadable(id)&&folderMap_.contains(id)&&!folderMap_[id]["deleted"].toBool())folderEvent("rename",id,name);}
+int Workspace::folderSize(const QString &id)const{int n=0;for(const auto &d:docs_)if(d["folderId"].toString()==id&&!d["deleted"].toBool()&&!d["trashed"].toBool()&&!d.contains("course")&&!d["id"].toString().startsWith("pdf-"))n++;return n;}
+bool Workspace::removeFolder(const QString &id){
+ if(id.isEmpty()||!folderReadable(id)||!folderMap_.contains(id)||folderMap_[id]["deleted"].toBool())return false;
+ QStringList inside;for(const auto &d:docs_)if(d["folderId"].toString()==id&&!d["deleted"].toBool()&&!d["trashed"].toBool()&&!d.contains("course")&&!d["id"].toString().startsWith("pdf-"))inside.append(d["id"].toString());
+ for(const auto &doc:inside)if(broken_.contains(doc)||!event(doc,"patch",{{"trash",QJsonObject{{"action","trash"},{"scope","document"}}}}))return false;
+ if(!folderEvent("delete",id,{}))return false;if(inside.contains(active_)){active_.clear();pdf_.reset();}if(selectedFolder_==id)selectedFolder_.clear();emit changed();return true;
+}
+QVariantList Workspace::trash()const{
+ QList<QJsonObject> found;for(const auto &d:docs_)if(d["trashed"].toBool()&&!d["deleted"].toBool()&&!d["locked"].toBool()&&!broken_.contains(d["id"].toString())&&folderReadable(d["folderId"].toString()))found.append(d);
+ std::sort(found.begin(),found.end(),[](const auto &a,const auto &b){return a["updatedAt"].toDouble()>b["updatedAt"].toDouble();});QVariantList out;for(const auto &d:found)out.append(QVariantMap{{"id",d["id"].toString()},{"title",d["title"].toString()}});return out;
+}
+void Workspace::restoreDocument(const QString &id){
+ const auto d=docs_.value(id);if(!d["trashed"].toBool()||d["deleted"].toBool()||!folderReadable(d["folderId"].toString()))return;
+ const auto tokens=d["trashTokens"].toObject()["document"].toArray();if(!tokens.isEmpty())event(id,"patch",{{"trash",QJsonObject{{"action","restore"},{"scope","document"},{"tokens",tokens}}}});
+}
 bool Workspace::unlockFolder(const QString &id,const QString &password){
  auto lock=folderMap_.value(id)["lock"].toObject();if(lock.isEmpty()||!folderCatalogOk_)return false;
  auto hash=QPasswordDigestor::deriveKeyPbkdf2(QCryptographicHash::Sha256,password.normalized(QString::NormalizationForm_KC).toUtf8(),QByteArray::fromHex(lock["salt"].toString().toLatin1()),lock["rounds"].toInt(),32).toHex();
