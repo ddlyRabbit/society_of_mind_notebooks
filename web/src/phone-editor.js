@@ -201,5 +201,5 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  for(const name of ['pointercancel','lostpointercapture'])area.addEventListener(name,e=>{if(gesture?.id===e.pointerId)cancel();},true);
  window.addEventListener('blur',cancel);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();view.close();sheet.close();}});
- return {layout,blocking:()=>!!gesture?.scroll||sheet.open||view.open,close:()=>{cancel();sheet.close();view.close();}};
+ return {layout,blocking:()=>!!gesture?.scroll||sheet.open||view.open,cancel,close:()=>{cancel();sheet.close();view.close();}};
 }

@@ -16,7 +16,7 @@
   const send=(method,args={})=>{
     if(ios?.postMessage)return ios.postMessage({method,session,...args});
     return new Promise((resolve,reject)=>{
-      const id=crypto.randomUUID(),timer=setTimeout(()=>{pending.delete(id);reject(Error("Device action expired"));},method==="takeQuickNote"?30000:300000);
+      const id=crypto.randomUUID(),timer=setTimeout(()=>{pending.delete(id);reject(Error("Device action expired"));},method==="takeQuickNote"?30000:method==="scanDocument"?3600000:300000);
       pending.set(id,{resolve,reject,timer});android.postMessage(JSON.stringify({id,method,session,...args}));
     });
   };

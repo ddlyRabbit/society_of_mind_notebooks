@@ -184,7 +184,7 @@ async function connectDrive(page,{agreed=false,empty=false}={}){
 }
 /** An empty Drive takes the starters in the order they had. One with notebooks never gets them, or a second set. */
 async function noSecondSet(page,{agreed=false,empty=false}={}){
- const all=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),starters=['Getting started','Quick notes','Lecture notes','Assignments','Revision','Deadlines','Study plan'];
+ const all=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),starters=['Getting started','This week','Week plan','Quick notes','Lecture notes','Homework','Revision','Dates and deadlines','Practice'];
  for(const t of starters)assert.ok(all.filter(x=>x===t).length<=1,'twice: '+t+' in '+all.join());
  if(empty){assert.deepEqual(all.filter(t=>starters.includes(t)),starters);log('PASS the starters joined an empty Drive, in their order');}
  else if(!agreed){assert.ok(!all.some(t=>starters.includes(t)),all.join());log('PASS starter notebooks nobody touched stayed out of a Drive with notebooks:',all.join(', '));}

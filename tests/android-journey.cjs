@@ -63,6 +63,17 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     const [file]=exports().filter(x=>!before.includes(x));assert.ok(file?.endsWith('/'+title.replace(/[\\/:*?"<>|]/g,'_')+'.pdf'),file);assert.equal(adb('shell','run-as',APP,'head','-c','5',"'"+file+"'"),'%PDF-');
     adb('shell','input','keyevent','KEYCODE_BACK');await sleep(2000);assert.equal(await page.locator('dialog[open]').count(),0);await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');J.log('PASS Share opens the menu of the phone with',file.split('/').at(-1));
    }
+   // Camera opens the camera of the phone, not its gallery, and a photo taken there is on the page.
+   else if(step==='camera'){
+    const top=()=>(adb('shell','dumpsys','activity','activities').match(/(?:topResumedActivity|mResumedActivity)[^\n]*/)||[''])[0],pictures=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).flatMap(d=>(d.objects||[]).filter(o=>o.kind==='image'&&!o.paperBackground)).length;}finally{l.db.close();}});
+    for(const p of ['CAMERA','ACCESS_FINE_LOCATION'])for(const a of ['com.android.camera2','com.google.android.GoogleCamera'])try{adb('shell','pm','grant',a,'android.permission.'+p);}catch{}
+    const before=await pictures();await page.locator('#phoneAdd').click();await page.locator('.phone-insert[open]').getByRole('button',{name:'Camera',exact:true}).click();
+    let now='';for(let i=0;i<20&&(!now||now.includes(APP));i++){await sleep(1000);now=top();}await sleep(2500);await device.screenshot({path:'/tmp/shots/camera.png'});assert.match(now,/camera/i,'not the camera: '+now);J.log('PASS Camera opens',/ u\d+ (\S+)/.exec(now)?.[1]);
+    // The emulator's camera shows a made-up room. Its buttons have names for people who cannot see them.
+    const press=async(words,tries)=>{for(let i=0;i<tries;i++){try{adb('shell','uiautomator','dump','/sdcard/window.xml');const m=[...adb('shell','cat','/sdcard/window.xml').matchAll(/<node [^>]*>/g)].map(x=>x[0]).find(n=>words.test((/content-desc="([^"]*)"/.exec(n)||[])[1]||'')||words.test((/ text="([^"]*)"/.exec(n)||[])[1]||'')),b=m&&/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m);if(b){adb('shell','input','tap',String((+b[1]+ +b[3])>>1),String((+b[2]+ +b[4])>>1));return true;}}catch{}await sleep(1200);}return false;};
+    await press(/^(next|got it|ok|no thanks|not now)$/i,2);if(!await press(/^(shutter|take photo)/i,6))adb('shell','input','keyevent','KEYCODE_CAMERA');await sleep(3000);await press(/^(done|ok|use photo)$/i,8);await sleep(4000);if(!top().includes(APP)){await device.screenshot({path:'/tmp/shots/camera-stuck.png'});adb('shell','input','keyevent','KEYCODE_BACK');throw Error('The photo was not handed back: '+top());}
+    for(let i=0;i<20&&await pictures()===before;i++)await sleep(1000);assert.equal(await pictures(),before+1,'the photo is on the page');await sleep(1000);await device.screenshot({path:'/tmp/shots/camera-photo.png'});J.log('PASS and the photo is on the page');await page.locator('.object-controls').getByRole('button',{name:'Delete'}).click();await sleep(1500);assert.equal(await pictures(),before);
+   }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
   }

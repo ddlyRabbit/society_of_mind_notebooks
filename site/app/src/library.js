@@ -537,19 +537,19 @@ export class Library {
  }
  async addObject(id,pageId,object,{bytes}={}){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed||!doc.pages.some(p=>p.id===pageId))throw Error('Page not found');const value=cleanObject({...object,id:uuid(),pageId});let asset;if(value.kind==='image'||value.kind==='audio'){if(!bytes)throw Error('Media bytes required');bytes=validateAsset(asBytes(bytes),value);if(await sha256(bytes)!==value.assetHash)throw Error('Media hash mismatch');asset={hash:value.assetHash,bytes};}return this._write('object-add',id,{object:value},null,asset);}
  // Move items down, or on to another page, with ordinary syncable events in one local transaction.
- // moves: [{item, y, pageId}]. An item that changes page gets a new ID, as after any other removal.
+ // moves: [{item, y, pageId}], with x, w and h where they change too. An item that changes page gets a new ID, as after any other removal.
  async movePageItems(id,moves,lockTokens){
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
-   if(!doc||doc.deleted||doc.trashed||doc.type!=='notebook'||moves.some(m=>!doc.pages.some(p=>p.id===m.pageId)))throw Error('Page unavailable');
+   if(!doc||doc.deleted||doc.trashed||!['notebook','pdf'].includes(doc.type)||moves.some(m=>!doc.pages.some(p=>p.id===m.pageId)))throw Error('Page unavailable');
    if(JSON.stringify(doc.lockTokens||[])!==JSON.stringify(lockTokens))throw Error('Notebook lock changed. Unlock and reopen.');
    const prior=await req(events.index('doc').getAll(id));let clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
    const moved=[],event=(kind,payload)=>({id:uuid(),docId:id,kind,payload,clock:clock++});
-   const changes=moves.flatMap(({item,y,pageId})=>{
-    const o=doc.objects.find(v=>v.id===item.id);
+   const changes=moves.flatMap(({item,pageId,...to})=>{
+    const o=doc.objects.find(v=>v.id===item.id),put=Object.fromEntries(['x','y','w','h'].filter(k=>k in to).map(k=>[k,to[k]]));
     if(!o||o.paperBackground||o.cleanup||JSON.stringify(item)!==JSON.stringify(o))throw Error('This page changed. Try again.');
-    if(o.pageId!==pageId){const object=cleanObject({...o,id:uuid(),pageId,y});moved.push([o.id,object.id]);return [event('object-remove',{id:o.id}),event('object-add',{object})];}
-    const patch=cleanObjectPatch({x:o.x,y,w:o.w,h:o.h});cleanObject({...o,...patch});moved.push([o.id,o.id]);
+    if(o.pageId!==pageId){const object=cleanObject({...o,...put,id:uuid(),pageId});moved.push([o.id,object.id]);return [event('object-remove',{id:o.id}),event('object-add',{object})];}
+    const patch=cleanObjectPatch({x:o.x,w:o.w,h:o.h,...put});cleanObject({...o,...patch});moved.push([o.id,o.id]);
     return [event('object-patch',{id:o.id,patch})];
    });
    for(const event of changes){await req(events.add(event));prior.push(event);}

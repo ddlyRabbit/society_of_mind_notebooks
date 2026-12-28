@@ -34,10 +34,13 @@ export function applyPageMeta(page,meta,{notebook=true}={}){
 }
 // w and h are real screen dots. Straight lines fill whole dots, so they are crisp
 // at any size, and sit lightly over the paper colour.
+// Phones show the lines, squares and dots a quarter darker: there they are thin and seen in bright light.
+let depth=1;export const setPaperDepth=n=>{depth=n;};
+const deeper=hex=>depth===1?hex:'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*depth).toString(16).padStart(2,'0')).join('');
 export function drawPaper(ctx,w,h,template,paper=null){
   ctx.save();
   ctx.fillStyle=paper?.color||(template==='blackboard'?'#27322f':'#fffdf8');ctx.fillRect(0,0,w,h);
-  ctx.globalAlpha=.65;let colour='#e2edf6',thick=Math.max(1,Math.round(w/1600));const step=paper?w/paper.width*paper.spacing:w/24,margin=paper?w/paper.width*paper.margin:w/16,mark=paper?w/paper.width*Math.min(MAX_SPACING,paper.spacing):w/48;
+  ctx.globalAlpha=.65;let colour=deeper('#e2edf6'),thick=Math.max(1,Math.round(w/1600));const step=paper?w/paper.width*paper.spacing:w/24,margin=paper?w/paper.width*paper.margin:w/16,mark=paper?w/paper.width*Math.min(MAX_SPACING,paper.spacing):w/48;
   const line=(x,y,X,Y)=>{
     ctx.fillStyle=ctx.strokeStyle=colour;const near=Math.round(Math.min(x,X)),top=Math.round(Math.min(y,Y));
     if(y===Y)ctx.fillRect(near,Math.round(y-thick/2),Math.round(Math.max(x,X))-near,thick);
@@ -53,8 +56,8 @@ export function drawPaper(ctx,w,h,template,paper=null){
   if(['ruled','grid'].includes(template))thick*=1.25;
   if(['ruled','grid'].includes(template))for(let y=rowStep/2;y<h;y+=rowStep)line(0,y,w,y);
   if(template==='grid')for(let x=colStep/2;x<w;x+=colStep)line(x,0,x,h);
-  if(template==='dot'){ctx.fillStyle='#c6dbec';for(let y=rowStep/2;y<h;y+=rowStep)for(let x=colStep/2;x<w;x+=colStep){ctx.beginPath();ctx.arc(Math.round(x),Math.round(y),Math.max(.8,w/750),0,2*Math.PI);ctx.fill();}}
-  if(template==='cornell'){colour='#9fa8bf';thick=Math.max(1,Math.round(w/900));line(w*.29,margin,w*.29,h*.8);line(margin,h*.8,w-margin,h*.8);line(margin,margin*1.8,w-margin,margin*1.8);}
+  if(template==='dot'){ctx.fillStyle=deeper('#c6dbec');for(let y=rowStep/2;y<h;y+=rowStep)for(let x=colStep/2;x<w;x+=colStep){ctx.beginPath();ctx.arc(Math.round(x),Math.round(y),Math.max(.8,w/750),0,2*Math.PI);ctx.fill();}}
+  if(template==='cornell'){colour=deeper('#9fa8bf');thick=Math.max(1,Math.round(w/900));line(w*.29,margin,w*.29,h*.8);line(margin,h*.8,w-margin,h*.8);line(margin,margin*1.8,w-margin,margin*1.8);}
   if(template==='isometric'){
     ctx.beginPath();ctx.rect(margin,margin,w-2*margin,h-2*margin);ctx.clip();const rise=step*Math.sqrt(3)/2;
     for(let y=margin;y<h+margin;y+=rise)line(margin,y,w-margin,y);

@@ -14,7 +14,7 @@ set +o pipefail # yes stops with an error of its own when sdkmanager is done
 yes | sdkmanager --sdk_root="$ANDROID_HOME" platform-tools emulator "$image" | tail -3
 set -o pipefail; set -x; df -h / /mnt | cat; free -g
 echo no | avdmanager create avd -f -n phone -p "$ANDROID_AVD_HOME/phone.avd" -k "$image" > /dev/null
-printf 'disk.dataPartition.size=14G\nhw.ramSize=9216\nhw.keyboard=yes\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+printf 'disk.dataPartition.size=14G\nhw.ramSize=9216\nhw.keyboard=yes\nhw.camera.back=emulated\n' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
 echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 nohup emulator -avd phone -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -dns-server 8.8.8.8,1.1.1.1 -memory 9216 -cores 4 -skin 1080x2280 -qemu -cpu host > /tmp/emulator.log 2>&1 &
 { set +x; } 2>/dev/null

@@ -3,28 +3,29 @@ import {sha256} from './library.js';
 import {listMark,parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
 import {openCamera} from './camera.js';
 import {ObjectHistory} from './object-history.js';
-import {MAX_AUDIO_BYTES,MAX_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
+import {MAX_AUDIO_BYTES,SHORT_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
+import {stayAwake} from './stay-awake.js';
 import {FONTS,DEFAULT_FONT,ensureFonts} from './fonts.js';
-import {MAX_IMAGE_BYTES,MAX_IMAGE_INPUT_BYTES,MAX_CAPTION,imageInfo,validateAsset,objectGeometry} from './object-model.js';
+import {MAX_IMAGE_BYTES,MAX_IMAGE_INPUT_BYTES,MAX_IMAGE_PIXELS,MAX_PHOTO_PIXELS,MAX_CAPTION,imageInfo,validateAsset,objectGeometry} from './object-model.js';
 const familyCss=id=>(FONTS[id]||FONTS.sans).css;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const cleanName=s=>String(s||'Screenshot').trim().slice(0,180)||'Image';
 const html=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='class')node.className=v;else node.setAttribute(k,v);}if(text!==undefined)node.textContent=text;return node;};
 const readFile=async f=>new Uint8Array(await f.arrayBuffer());
 function blobFromCanvas(canvas,mime,quality){return new Promise((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('Could not prepare image')),mime,quality));}
-async function decodeImage(bytes,mime){
+async function decodeImage(bytes,mime,smaller=null){
  const blob=new Blob([bytes],{type:mime});
- if(typeof createImageBitmap==='function'){try{return await createImageBitmap(blob,{imageOrientation:'from-image'});}catch{}}
+ if(typeof createImageBitmap==='function'){try{return await createImageBitmap(blob,{imageOrientation:'from-image',...(smaller?{resizeWidth:smaller,resizeQuality:'high'}:{})});}catch{}}
  const url=URL.createObjectURL(blob);
  try{return await new Promise((ok,fail)=>{const image=new Image();image.onload=()=>ok(image);image.onerror=()=>fail(Error('Invalid image data'));image.src=url;});}finally{URL.revokeObjectURL(url);}
 }
 export async function prepareImage(file){
- if(!file||file.size>MAX_IMAGE_INPUT_BYTES)throw Error('Image exceeds the 32 MiB import limit');
- const input=await readFile(file),info=imageInfo(input);
- let img=await decodeImage(input,info.mime);
+ if(!file||file.size>MAX_IMAGE_INPUT_BYTES)throw Error('Image exceeds the 64 MB import limit');
+ const input=await readFile(file),info=imageInfo(input,MAX_PHOTO_PIXELS);
+ let img=await decodeImage(input,info.mime,info.width*info.height>MAX_IMAGE_PIXELS?2400:null);
  try{
   const originalW=img.width,originalH=img.height;
-  if(!originalW||!originalH||originalW*originalH>24_000_000)throw Error('Image dimensions exceed the safe limit');
+  if(!originalW||!originalH||originalW*originalH>MAX_PHOTO_PIXELS)throw Error('Image dimensions exceed the safe limit');
   // Decode then encode a bounded raster; strips EXIF (including location) and
   // prevents imported scripts, embedded HTML or network URLs.
   let scale=Math.min(1,2400/Math.max(originalW,originalH)),blob,canvas=document.createElement('canvas');
@@ -47,6 +48,25 @@ export function createImageObject(image,pageAspect=595.28/841.89,opts={}){
  let w=.75,h=w/aspect;if(h>.64){h=.64;w=h*aspect;}
  return {kind:'image',x:(1-w)/2,y:.1,w:Math.max(.01,w),h:Math.max(.01,h),assetHash:image.assetHash,assetSize:image.assetSize,mime:image.mime,pixelWidth:image.pixelWidth,pixelHeight:image.pixelHeight,name:image.name,...opts};
 }
+/** Larger or smaller around its own middle, never off the page. */
+export function scaleObject(o,by){
+ const s=clamp(by,Math.max(.06/o.w,.02/o.h),Math.min(1/o.w,1/o.h)),w=Math.min(1,o.w*s),h=Math.min(1,o.h*s);
+ return objectGeometry({x:clamp(o.x+(o.w-w)/2,0,1-w),y:clamp(o.y+(o.h-h)/2,0,1-h),w,h});
+}
+/** Where an item held at this box, in notebook pixels, lands: whole on one page, the one that takes it with the smallest step.
+ * rows are the pages as they are laid out, a page with a meeting in it being two of them. */
+export function landingSpot(rows,layoutWidth,{left,top,width,height:own,foot=0}){
+ if(!rows.length)return null;const height=own+foot,free=clamp(top,rows[0].top,Math.max(rows[0].top,rows.at(-1).top+rows.at(-1).h-height));let best=null;
+ for(const whole of [false,true]){
+  for(const row of rows){
+   // Where no stretch of page is tall enough for it, it may lie across a meeting; that then moves down.
+   const from=whole?row.top-row.start*row.fullH:row.top,room=whole?row.fullH:row.h;if(!whole&&room<height-.5)continue;
+   const at=clamp(free,from,Math.max(from,from+room-height)),off=Math.abs(at-free);if(!best||off<best.off)best={row,at,off};
+  }if(best)break;
+ }
+ const {row,at}=best,w=Math.min(1,width/row.w),h=Math.min(1,own/row.fullH),edge=(layoutWidth-row.w)/2,x=clamp((left-edge)/row.w,0,1-w),y=clamp(row.start+(at-row.top)/row.fullH,0,Math.max(0,1-h-foot/row.fullH));
+ return {pageId:row.id,x,y,w,h,left:edge+x*row.w,top:at,free};
+}
 export function updateObjectGeometry(object,dx,dy,mode='move'){
  if(mode==='resize'){let w=clamp(object.w+dx,.01,1-object.x),h=clamp(object.h+dy,.01,1-object.y);
   if(object.kind==='image'){const ratio=object.w/object.h;if(Math.abs(dx)>=Math.abs(dy*ratio))h=w/ratio;else w=h*ratio;const scale=Math.min(1,(1-object.x)/w,(1-object.y)/h);w*=scale;h*=scale;if(w<.01||h<.01)return objectGeometry(object);}
@@ -54,8 +74,8 @@ export function updateObjectGeometry(object,dx,dy,mode='move'){
  }
  return objectGeometry({x:clamp(object.x+dx,0,1-object.w),y:clamp(object.y+dy,0,1-object.h),w:object.w,h:object.h});
 }
-const durationText=ms=>{const seconds=Math.max(0,Math.floor(ms/1000));return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');};
-export function createAudioObject(audio){return {kind:'audio',x:.09,y:.82,w:.62,h:.09,name:'Voice note',assetHash:audio.assetHash,assetSize:audio.bytes.length,mime:audio.mime,durationMs:audio.durationMs};}
+export const durationText=ms=>{const seconds=Math.max(0,Math.floor(ms/1000)),hours=Math.floor(seconds/3600),two=n=>String(n).padStart(2,'0');return (hours?hours+':'+two(Math.floor(seconds/60)%60):Math.floor(seconds/60))+':'+two(seconds%60);};
+export function createAudioObject(audio){return {kind:'audio',x:.09,y:.82,w:.62,h:.09,name:'Voice note',assetHash:audio.assetHash,assetSize:audio.bytes.length,mime:audio.mime,durationMs:Math.min(SHORT_AUDIO_MS,audio.durationMs),...(audio.durationMs>SHORT_AUDIO_MS?{longMs:Math.round(audio.durationMs)}:{})};}
 /** First fit, top to bottom. Candidate rows are formed by existing object bottoms,
  * then horizontal intervals are swept in O(n²), with notebook margins and gap. */
 export function findPlacement(objects,w,h,{margin=.055,gap=.027,near=null}={}){
@@ -180,7 +200,7 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
  else if(o.kind==='image'){if(image)ctx.drawImage(image,x,y,bw,bh);else if(placeholder){ctx.fillStyle='#efedf4';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#555467';ctx.font=Math.max(10,w*.025)+'px system-ui';ctx.fillText('Image unavailable offline',x+6,y+20,bw-12);}}
  else if(o.kind==='audio'){
   ctx.fillStyle='#eeebf8';ctx.fillRect(x,y,bw,bh);ctx.fillStyle='#54478b';ctx.font='600 '+Math.max(9,Math.min(w*.026,bh*.32))+'px system-ui';ctx.textBaseline='middle';
-  ctx.fillText('▶ Voice note · '+durationText(o.durationMs),x+bw*.06,y+bh*.5,bw*.88);
+  ctx.fillText('▶ Voice note · '+durationText(o.longMs||o.durationMs),x+bw*.06,y+bh*.5,bw*.88);
  }
  else{
   const {pad,rows,grid}=phoneWidth?phoneTextLayout(ctx,o,w,h,phoneWidth):textLayout(ctx,o,w,h);ctx.fillStyle=o.color;ctx.textBaseline='top';
@@ -214,24 +234,29 @@ export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,pro
 function addLabel(parent,title,control){const label=html('label',{class:'field'});label.append(html('span',{},title),control);parent.append(label);return control;}
 function options(values,value){const select=html('select');for(const [v,label] of values){const option=html('option',{value:v},label);select.append(option);}select.value=String(value);return select;}
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
+const PICTURES='image/png,image/jpeg,.png,.jpg,.jpeg';
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,roomAt=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,roomAt,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
+  this.holdCorner(this.outline.firstChild);this.watchPinch();
   this.bar=html('div',{class:'object-controls',hidden:''});
   this.editButton=formButton('Edit',()=>this.editSelected().catch(report));this.playButton=formButton('Play',()=>this.playSelectedAudio().catch(report));this.deleteButton=formButton('Delete',()=>this.deleteSelected().catch(report),'danger');this.bar.append(this.editButton,this.playButton,this.deleteButton);this.frame.append(this.bar);
   this.captionField=html('input',{class:'caption-field',hidden:'',placeholder:'Add a caption','aria-label':'Caption',maxlength:String(MAX_CAPTION)});this.captionField.addEventListener('pointerdown',e=>e.stopPropagation());this.captionField.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();this.captionField.blur();}});this.captionField.addEventListener('blur',()=>void this.saveCaption().catch(report));this.frame.append(this.captionField);
-  this.file=html('input',{type:'file',accept:'image/png,image/jpeg,.png,.jpg,.jpeg',hidden:''});document.body.append(this.file);
+  this.file=html('input',{type:'file',accept:PICTURES,hidden:''});document.body.append(this.file);
   this.file.onchange=()=>{const f=this.file.files[0];this.file.value='';const dest=this.imageTarget;this.imageTarget=null;
    if(dest&&(dest.doc!==this.docId||dest.page!==this.pageId)){this.toast('Return to the original page to insert this image.');return;}
    if(f)this.insertImage(f,dest?.y).catch(report);};
   this.dialog=html('dialog',{class:'object-dialog'});document.body.append(this.dialog);
   this.recording=null;this.audioUrl=null;this.player=html('div',{class:'voice-player',hidden:''});this.audio=html('audio',{controls:'',preload:'metadata'});this.player.append(html('span',{},'Voice note'),this.audio,formButton('Close',()=>this.closePlayer()));(this.frame.closest('#editor')||document.body).append(this.player);
   this.dialog.addEventListener('close',()=>this.cancelRecording());
-  this.dialog.addEventListener('cancel',()=>this.cancelRecording());
+  // Only Cancel throws a voice note away. Back, Escape and the cross keep what was said.
+  this.dialog.addEventListener('cancel',e=>{if(this.finishRecording())e.preventDefault();else this.cancelRecording();});
   window.addEventListener('pagehide',()=>{this.cancelRecording();this.closePlayer();});
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){this.cancelRecording();void this.commitText();}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){
+   // A phone stops the microphone of an app that is put away. A computer goes on recording behind other windows.
+   if(document.body.classList.contains('android-notes')&&!this.finishRecording())this.cancelRecording();void this.commitText();}});
   document.addEventListener('paste',e=>{
    if(!this.canEdit()||!this.getDoc()||this.dialog.open||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
    const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg)$/.test(x.type));
@@ -242,7 +267,7 @@ export class ObjectEditor {
  async show(doc,page,rawStrokes=[]){
   if(this.editing&&(this.editing.doc!==doc.id||this.editing.page!==page.id))await this.commitText();
   this.rawInk=rawStrokes;const version=++this.version,changed=this.docId!==doc.id||this.pageId!==page.id;if(changed)this.clearSelection();if(this.docId!==doc.id)this.closePlayer();
-  this.docId=doc.id;this.pageId=page.id;this.objects=pageObjects(doc,page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.drag=null;if(!this.getSelection())this.clearSelection();
+  this.docId=doc.id;this.pageId=page.id;this.objects=pageObjects(doc,page.id);this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);this.setDown();this.drag=null;if(!this.getSelection())this.clearSelection();
   const wanted=new Set(this.objects.filter(o=>o.kind==='image').map(o=>o.assetHash));for(const [key,image] of this.images)if(changed||!wanted.has(key)){image.close?.();this.images.delete(key);}
   await ensureFonts([DEFAULT_FONT,...fontsOf(this.objects)]);if(version!==this.version)return;this.paint();
   await Promise.all(this.objects.filter(o=>o.kind==='image'&&!this.images.has(o.assetHash)).map(async o=>{
@@ -252,10 +277,11 @@ export class ObjectEditor {
  }
  paint(preview=null){
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
-  const phoneWidth=!this.rawInk?.length&&document.body.matches('.phone-paper.no-pen')?this.canvas.clientWidth:0;
-  for(const o of this.objects){if(o.id===this.editing?.object.id)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
+  const phoneWidth=this.phoneWidth();
+  for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
   this.positionSelection(preview||this.getSelection());
  }
+ phoneWidth(){return !this.rawInk?.length&&document.body.matches('.phone-paper.no-pen')?this.canvas.clientWidth:0;}
  refreshCleanup(rawStrokes){
   this.rawInk=rawStrokes;  this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);const selected=this.getSelection();if(selected?.cleanup&&!this.cleanupProjection.fallback.has(selected.id)&&!(this.cleanupProjection.lines.get(selected.id)||[]).length)this.clearSelection();this.paint();return this.cleanupProjection.visible;
  }
@@ -272,21 +298,111 @@ export class ObjectEditor {
   const result=await this.library.addCleanupObject(doc.id,page.id,object);if(result.created)this.history.record(doc.id,page.id,null,result.object);this.selected=result.object.id;await this.onChange(result.document);return result;
  }
  positionSelection(object){
-  if(!object||this.editing||object.kind==='text'&&!object.cleanup&&!this.drag){this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;return;}
+  if(!object||this.editing||object.id===this.lifted||object.kind==='text'&&!object.cleanup&&!this.drag){this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;return;}
   this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
   const field=this.captionField,captioned=object.kind==='image'&&!this.drag&&this.canEdit(),room=captioned?34/Math.max(1,this.frame.clientHeight)*100:0;field.hidden=!captioned;if(captioned){if(field.dataset.id!==object.id||document.activeElement!==field)field.value=object.caption||'';field.dataset.id=object.id;Object.assign(field.style,{left:object.x*100+'%',width:object.w*100+'%',top:'calc('+Math.min(96,(object.y+object.h)*100)+'% + 3px)'});}
   this.bar.hidden=!!this.drag||!this.canEdit()&&object.kind!=='audio';
   this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=clamp((object.y+object.h)*100+1+room,1,91)+'%';
   this.deleteButton.hidden=!this.canEdit();this.editButton.hidden=!this.canEdit()||object.kind!=='text'||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=!this.canEdit()||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
  }
- clearSelection(){if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;if(document.activeElement===this.captionField)this.captionField.blur();this.selected=null;this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;}
+ clearSelection(){this.setDown();if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;if(document.activeElement===this.captionField)this.captionField.blur();this.selected=null;this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;}
  point(e){const r=this.canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}
  beginTouchDrag(object,start,pointerId,target){
-  const r=this.canvas.getBoundingClientRect();
-  const resize=this.selected===object.id&&Math.abs(start.x-object.x-object.w)*r.width<23&&Math.abs(start.y-object.y-object.h)*r.height<23;
   this.selected=object.id;
-  this.drag={pointerId,target,object,start,mode:resize?'resize':'move',doc:this.docId,page:this.pageId,preview:object};
+  this.drag={pointerId,target,object,start,mode:'move',doc:this.docId,page:this.pageId,preview:object};
   this.positionSelection(object);
+ }
+ /** The corner of the selected item resizes it, for a finger as well as the mouse. */
+ holdCorner(corner){
+  corner.addEventListener('click',()=>{});
+  corner.addEventListener('pointerdown',e=>{
+   const o=this.getSelection();if(!o||this.drag||this.editing||e.button!==0||!this.canEdit()||o.cleanup&&!this.cleanupProjection?.fallback.has(o.id))return;e.preventDefault();e.stopPropagation();corner.setPointerCapture(e.pointerId);
+   this.drag={pointerId:e.pointerId,target:corner,object:o,start:this.point(e),mode:'resize',doc:this.docId,page:this.pageId,preview:o};this.positionSelection(o);
+  });
+  corner.addEventListener('pointermove',e=>this.pointerMove(e));
+  for(const [type,cancelled] of [['pointerup',false],['pointercancel',true],['lostpointercapture',true]])corner.addEventListener(type,e=>void this.pointerUp(e,cancelled).catch(this.report).finally(this.onRest));
+ }
+ /** Two fingers, wherever on the notebook they land, are for the selected picture when it lies under or between them. */
+ watchPinch(){
+  const fingers=new Map();let held=false;const own=e=>{e.preventDefault();e.stopPropagation();};
+  window.addEventListener('pointerdown',e=>{
+   if(e.pointerType!=='touch')return;const area=this.pages()?.area;if(e.isPrimary){fingers.clear();held=false;}if(!area?.contains(e.target))return;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(held){own(e);return;}if(fingers.size!==2||!this.pinchStart(...fingers.values()))return;own(e);held=true;const d=this.drag;this.drag=null;this.onPinch();this.drag=d;for(const id of fingers.keys())try{area.setPointerCapture(id);}catch{/* just lifted */}
+  },true);
+  window.addEventListener('pointermove',e=>{if(!fingers.has(e.pointerId))return;fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(held){own(e);if(fingers.size===2)this.pinchMove(...fingers.values());}},true);
+  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>{if(!fingers.delete(e.pointerId)||!held)return;own(e);if(!fingers.size)held=false;void this.pinchEnd(type==='pointercancel').catch(this.report).finally(this.onRest);},true);
+ }
+ /** Two fingers on or around the selected picture make it larger or smaller. a and b are screen points. */
+ pinchStart(a,b){
+  const o=this.getSelection();if(o?.kind!=='image'||this.drag||this.editing||!this.canEdit()||this.outline.hidden)return false;
+  const r=this.canvas.getBoundingClientRect(),near=36,on=p=>p.x>r.left+o.x*r.width-near&&p.x<r.left+(o.x+o.w)*r.width+near&&p.y>r.top+o.y*r.height-near&&p.y<r.top+(o.y+o.h)*r.height+near;
+  if(![a,b,{x:(a.x+b.x)/2,y:(a.y+b.y)/2}].some(on))return false;
+  this.drag={pointerId:null,object:o,mode:'pinch',apart:Math.max(10,Math.hypot(a.x-b.x,a.y-b.y)),doc:this.docId,page:this.pageId,preview:o};this.positionSelection(o);return true;
+ }
+ pinchMove(a,b){const d=this.drag;if(d?.mode!=='pinch')return;d.preview={...d.object,...scaleObject(d.object,Math.hypot(a.x-b.x,a.y-b.y)/d.apart)};this.paint(d.preview);}
+ async pinchEnd(cancelled=false){const d=this.drag;if(d?.mode!=='pinch')return;return this.pointerUp({pointerId:null},cancelled);}
+ /** Lift the item off its page: from here it follows the pointer over page edges, and the notebook scrolls with it.
+  * dx and dy say where on the item it is held, in screen pixels from its corner. */
+ lift(d,dx,dy,x,y){
+  const pages=this.pages();if(d.object.cleanup||!pages?.enabled)return false;const box=pages.boxOf(d.page,d.object);if(!box)return false;
+  const o=d.object,W=this.canvas.width,H=this.canvas.height,ghost=html('canvas',{class:'object-ghost','aria-hidden':'true'}),mark=html('div',{class:'object-landing',hidden:'','aria-hidden':'true'}),c=ghost.getContext('2d'),foot=o.caption?this.measure(m=>captionLayout(m,o,W,H).height):0;
+  ghost.width=Math.max(1,Math.round(o.w*W));ghost.height=Math.max(1,Math.round((o.h+foot)*H));c.translate(-o.x*W,-o.y*H);renderObject(c,o,W,H,this.images.get(o.assetHash),true,this.cleanupProjection,this.phoneWidth());
+  Object.assign(ghost.style,{width:box.width+'px',height:box.height*(o.h+foot)/o.h+'px'});pages.root.append(mark,ghost);
+  const carry=d.carry={ghost,mark,dx,dy,x,y,width:box.width,height:box.height,foot:box.height*foot/o.h,frame:0,spot:null},area=pages.area;this.lifted=o.id;this.paint();let last=performance.now();
+  const step=now=>{
+   const r=area.getBoundingClientRect(),edge=Math.min(70,r.height/5),dt=Math.min(32,now-last);last=now;const out=Math.min(0,carry.y-r.top-edge)+Math.max(0,carry.y-r.bottom+edge);
+   if(out)area.scrollTop+=Math.sign(out)*Math.min(1,Math.abs(out)/edge)*dt;this.carryTo(d);carry.frame=requestAnimationFrame(step);
+  };this.carryTo(d);carry.frame=requestAnimationFrame(step);return true;
+ }
+ carryTo(d){
+  const c=d.carry,pages=this.pages(),r=pages.root.getBoundingClientRect(),spot=c.spot=landingSpot(pages.rows,pages.layoutWidth,{left:c.x-r.left-c.dx,top:c.y-r.top-c.dy,width:c.width,height:c.height,foot:c.foot});if(!spot)return;
+  Object.assign(c.ghost.style,{left:spot.left+'px',top:spot.free+'px'});c.mark.hidden=Math.abs(spot.top-spot.free)<3;Object.assign(c.mark.style,{left:spot.left+'px',top:spot.top+'px',width:c.width+'px',height:c.height+'px'});
+ }
+ setDown(d=this.drag){if(!d?.carry)return;cancelAnimationFrame(d.carry.frame);d.carry.ghost.remove();d.carry.mark.remove();d.carry=null;this.lifted=null;}
+ /** Let go: it stays where it was put, on this page or another one. */
+ async land(d){
+  const {carry,object}=d,{spot}=carry,pages=this.pages();cancelAnimationFrame(carry.frame);carry.mark.remove();
+  const same=(a,b)=>Math.abs(a-b)<1e-6?b:a,geom=spot&&objectGeometry({x:Math.min(spot.x,1-same(spot.w,object.w)),y:Math.min(spot.y,1-same(spot.h,object.h)),w:same(spot.w,object.w),h:same(spot.h,object.h)});let fresh=object,to=d.page;
+  try{
+   if(!geom||spot.pageId===d.page&&['x','y'].every(k=>Math.abs(geom[k]-object[k])<1e-4))return;
+   Object.assign(carry.ghost.style,{left:spot.left+'px',top:spot.top+'px'});this.onGrow(spot.pageId,geom.y,geom.y+geom.h);let updated;
+   if(spot.pageId===d.page){updated=await this.library.updateObject(d.doc,object.id,geom);fresh=updated.objects.find(o=>o.id===object.id);this.history.record(d.doc,d.page,object,fresh);}
+   else{
+    const done=await this.library.movePageItems(d.doc,[{item:object,pageId:spot.pageId,...geom}],this.getDoc()?.lockTokens||[]);updated=done.doc;to=spot.pageId;fresh=updated.objects.find(o=>o.id===done.moved.get(object.id));
+    await this.together(async()=>{this.history.record(d.doc,d.page,object,null);this.history.record(d.doc,to,null,fresh);});
+   }
+   await this.onChange(updated);
+  }finally{
+   const put=()=>{carry.ghost.remove();if(this.lifted===object.id)this.lifted=null;if(this.docId===d.doc)this.paint();};
+   if(to===d.page){put();if(d.reopen&&this.docId===d.doc&&this.pageId===to&&fresh)this.openText(this.objects.find(o=>o.id===fresh.id)||fresh);}
+   else void this.follow(d,to,fresh,spot).catch(this.report).finally(put);
+  }
+ }
+ /** The page it went to becomes the one that is worked on, with the item still selected. */
+ async follow(d,to,fresh,spot){
+  const pages=this.pages();for(let i=0;i<40&&!pages.canSelect();i++)await new Promise(r=>setTimeout(r,30));
+  if(this.docId!==d.doc||this.drag||this.editing)return;await pages.request(to,true,pages.rowAt(to,spot.y)?.key);
+  if(this.docId!==d.doc||this.pageId!==to||this.drag||this.editing)return;const o=this.objects.find(v=>v.id===fresh.id);if(!o)return;
+  if(d.reopen)this.openText(o);else if(o.kind!=='text'){this.selected=o.id;this.positionSelection(o);}
+ }
+ /** The bar above an open text box or table carries the box, over the edge of a page too. */
+ dragText(e,edit){
+  const pages=this.pages();e.preventDefault();const area=pages?.area||this.frame,id=e.pointerId,box=edit.box.getBoundingClientRect(),from={...edit.object},r=this.frame.getBoundingClientRect(),stop=new AbortController(),options={signal:stop.signal,capture:true};
+  // Held by the scroll area: the text box itself goes away as soon as it is on the move.
+  let x=e.clientX,y=e.clientY,moving=null;const dx=x-box.left,dy=y-box.top,sx=x,sy=y,stay=!pages?.enabled||!edit.object.table&&!this.readText().trim();try{area.setPointerCapture(id);}catch{}
+  const start=async()=>{
+   await this.commitText();const object=this.objects.find(o=>o.id===edit.object.id);if(!object||this.docId!==edit.doc||this.pageId!==edit.page||this.editing||this.drag)return null;
+   const d=this.drag={pointerId:id,target:area,object,mode:'move',doc:edit.doc,page:edit.page,preview:object,reopen:true};if(!this.lift(d,dx,dy,x,y)){this.drag=null;return null;}return d;
+  };
+  window.addEventListener('pointermove',m=>{
+   if(m.pointerId!==id)return;x=m.clientX;y=m.clientY;if(!moving&&Math.hypot(x-sx,y-sy)<4)return;m.preventDefault();
+   if(stay){moving=true;edit.object.x=clamp(from.x+(x-sx)/r.width,0,1-from.w);edit.object.y=clamp(from.y+(y-sy)/r.height,0,.97);this.placeText();return;}
+   moving??=start().catch(error=>{this.report(error);return null;});const c=this.drag?.pointerId===id&&this.drag.carry;if(c){c.x=x;c.y=y;}
+  },options);
+  const end=m=>{
+   if(m.pointerId!==id)return;stop.abort();try{area.releasePointerCapture(id);}catch{}if(m.type==='pointerup'){x=m.clientX;y=m.clientY;}
+   if(stay){if(moving)this.saveSoon();}else void moving?.then(d=>d&&this.drag===d?this.pointerUp({pointerId:id,clientX:x,clientY:y},m.type!=='pointerup'):null).catch(this.report);
+  };window.addEventListener('pointerup',end,options);window.addEventListener('pointercancel',end,options);
  }
  pointerDown(e){
   if(this.drag||this.history.active||e.button!==0)return;e.preventDefault();
@@ -299,15 +415,23 @@ export class ObjectEditor {
   this.drag={pointerId:e.pointerId,target,object:found,start:p,mode:handle?'resize':'move',doc:this.docId,page:this.pageId,preview:found};this.positionSelection(found);
  }
  pointerMove(e){
-  if(this.drag?.pointerId!==e.pointerId)return;e.preventDefault();const p=this.point(e),d=this.drag;let proposed={...d.object,...updateObjectGeometry(d.object,p.x-d.start.x,p.y-d.start.y,d.mode)};
+  if(this.drag?.pointerId!==e.pointerId||this.drag.mode==='pinch')return;e.preventDefault();const p=this.point(e),d=this.drag;
+  if(d.carry){d.carry.x=e.clientX;d.carry.y=e.clientY;return;}
+  if(d.mode==='move'){
+   if(!d.object.cleanup&&this.pages()?.enabled){if(Math.hypot((p.x-d.start.x)*this.canvas.clientWidth,(p.y-d.start.y)*this.canvas.clientHeight)<4)return;
+   const box=this.pages().boxOf(d.page,d.object);if(box&&this.lift(d,(d.start.x-d.object.x)/d.object.w*box.width,(d.start.y-d.object.y)/d.object.h*box.height,e.clientX,e.clientY))return;}
+  }
+  let proposed={...d.object,...updateObjectGeometry(d.object,p.x-d.start.x,p.y-d.start.y,d.mode)};
   if(d.mode==='resize'&&proposed.kind==='text'){const c=this.canvas.getContext('2d');c.save();const required=textLayout(c,proposed,this.canvas.width,this.canvas.height).requiredHeight+.005;c.restore();if(required>1-proposed.y)proposed=d.object;else proposed.h=Math.max(proposed.h,required);}
   if(proposed.kind==='audio'&&d.mode==='resize'){proposed.w=Math.min(1-proposed.x,Math.max(.32,proposed.w));proposed.h=Math.min(1-proposed.y,Math.max(.065,proposed.h));}
   d.preview=proposed;this.paint(d.preview);
  }
  async pointerUp(e,cancelled=false){
-  if(this.drag?.pointerId!==e.pointerId)return;const d=this.drag;this.drag=null;this.paint();if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId)return;
-  const geom=objectGeometry(d.preview),previous=objectGeometry(d.object);if(JSON.stringify(geom)===JSON.stringify(previous)){if(d.object.kind==='text'&&!d.object.cleanup)this.openText(d.object,d.start);return;}
-  try{const updated=await this.library.updateObject(d.doc,d.object.id,geom);this.history.record(d.doc,d.page,d.object,updated.objects.find(o=>o.id===d.object.id));await this.onChange(updated);}catch(error){this.report(error);}
+  if(!this.drag||this.drag.pointerId!==e.pointerId)return;const d=this.drag;
+  if(d.carry){if(!cancelled){d.carry.x=e.clientX;d.carry.y=e.clientY;this.carryTo(d);}if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId){this.setDown(d);this.drag=null;this.paint();return;}this.drag=null;try{await this.land(d);}catch(error){this.report(error);}return;}
+  this.drag=null;this.paint();if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId)return;
+  const geom=objectGeometry(d.preview),previous=objectGeometry(d.object);if(JSON.stringify(geom)===JSON.stringify(previous)){if(d.object.kind==='text'&&!d.object.cleanup&&d.start)this.openText(d.object,d.start);return;}
+  try{this.onGrow(d.page,geom.y,geom.y+geom.h);const updated=await this.library.updateObject(d.doc,d.object.id,geom);this.history.record(d.doc,d.page,d.object,updated.objects.find(o=>o.id===d.object.id));await this.onChange(updated);}catch(error){this.report(error);}
  }
  /** Room for a caption: near the foot of a page the item moves up a little. */
  withCaption(o,caption){const text=caption.replace(/\s+/g,' ').trim().slice(0,MAX_CAPTION),need=text?this.measure(c=>captionLayout(c,{...o,caption:text},this.canvas.width,this.canvas.height).height):0;return {caption:text,...(o.y+o.h+need>1?{x:o.x,y:Math.max(0,1-o.h-need),w:o.w,h:o.h}:{})};}
@@ -315,11 +439,13 @@ export class ObjectEditor {
   const field=this.captionField,o=this.objects.find(x=>x.id===field.dataset.id),doc=this.getDoc();if(!o||!doc||!this.canEdit())return;const patch=this.withCaption(o,field.value);if(patch.caption===(o.caption||''))return;
   const page=o.pageId,updated=await this.library.updateObject(doc.id,o.id,patch);this.history.record(doc.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);
  }
- pickImage(y){this.imageTarget={doc:this.docId,page:this.pageId,y};if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.removeAttribute('capture');this.file.click();}
+ pickImage(y){this.imageTarget={doc:this.docId,page:this.pageId,y};if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.removeAttribute('capture');this.file.accept=PICTURES;this.file.click();}
  takePhoto(y){
   this.imageTarget={doc:this.docId,page:this.pageId,y};
   if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
-  if(globalThis.Capacitor?.isNativePlatform?.()&&['android','ios'].includes(globalThis.Capacitor.getPlatform?.())){this.file.setAttribute('capture','environment');this.file.click();return;}
+  if(globalThis.Capacitor?.isNativePlatform?.()&&['android','ios'].includes(globalThis.Capacitor.getPlatform?.())){
+   // Android opens the camera only when any kind of image is asked for, and the gallery otherwise.
+   this.file.accept='image/*';this.file.setAttribute('capture','environment');this.file.click();return;}
   openCamera({onPhoto:file=>this.insertImage(file,y),report:this.report});
  }
  /** Where to put something h tall so it lands in the middle of the screen. */
@@ -357,23 +483,28 @@ export class ObjectEditor {
  async redo(){return this.changeHistory(true);}
  async changeHistory(redo){if(!this.canEdit())return false;const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return false;const updated=await (redo?this.history.redo(doc.id,page.id):this.history.undo(doc.id,page.id));if(!updated){this.toast(redo?'No object edit to redo.':'No object edit to undo.');return false;}this.clearSelection();await this.onChange(updated);return true;}
  closePlayer(){this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.audioUrl)URL.revokeObjectURL(this.audioUrl);this.audioUrl=null;this.player.hidden=true;}
- async playSelectedAudio(){const object=this.getSelection(),doc=this.getDoc();if(object?.kind!=='audio'||!doc)return;this.closePlayer();const bytes=validateAsset(await this.readAsset(doc,object),object);if(await sha256(bytes)!==object.assetHash)throw Error('Voice recording hash mismatch');if(this.getDoc()?.id!==doc.id)return;this.audioUrl=URL.createObjectURL(new Blob([bytes],{type:object.mime}));this.audio.src=this.audioUrl;this.player.hidden=false;try{await this.audio.play();}catch{/* Native/browser audio controls remain visible for explicit playback. */}}
- cancelRecording(){const state=this.recording;if(!state)return;state.cancelled=true;this.recording=null;clearInterval(state.timer);try{if(state.recorder?.state!=='inactive')state.recorder?.stop();}catch{}state.stream?.getTracks().forEach(track=>track.stop());if(state.startButton)state.startButton.disabled=false;if(state.stopButton)state.stopButton.disabled=true;if(state.status)state.status.textContent='Recording cancelled. No audio was saved.';}
+ async playSelectedAudio(){const object=this.getSelection(),doc=this.getDoc();if(object?.kind!=='audio'||!doc)return;this.closePlayer();const bytes=validateAsset(await this.readAsset(doc,object),object);if(await sha256(bytes)!==object.assetHash)throw Error('Voice recording hash mismatch');if(this.getDoc()?.id!==doc.id)return;this.audioUrl=URL.createObjectURL(new Blob([bytes],{type:object.mime}));this.audio.src=this.audioUrl;this.player.hidden=false;
+  // Some browsers leave the length out of what they record. Going to the end once finds it.
+  this.audio.onloadedmetadata=()=>{this.audio.onloadedmetadata=null;if(this.audio.duration!==Infinity)return;this.audio.ontimeupdate=()=>{this.audio.ontimeupdate=null;this.audio.currentTime=0;};this.audio.currentTime=1e7;};
+  try{await this.audio.play();}catch{/* Native/browser audio controls remain visible for explicit playback. */}}
+ /** Stop and keep it. False when nothing is being recorded. */
+ finishRecording(){const state=this.recording;if(!state?.finish||state.recorder?.state!=='recording')return Boolean(state?.saving);state.finish();return true;}
+ cancelRecording(){const state=this.recording;if(!state)return;state.cancelled=true;state.asleep?.();this.recording=null;clearInterval(state.timer);try{if(state.recorder?.state!=='inactive')state.recorder?.stop();}catch{}state.stream?.getTracks().forEach(track=>track.stop());if(state.startButton)state.startButton.disabled=false;if(state.stopButton)state.stopButton.disabled=true;if(state.status)state.status.textContent='Recording cancelled. No audio was saved.';}
  recordAudio(near=null){
   if(!this.canEdit())return;
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
   if(!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){this.toast('Microphone recording is unavailable here.');return;}
-  this.cancelRecording();const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Voice note'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Up to 10 minutes.'));
+  this.cancelRecording();const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Voice note'),formButton('Close',()=>{if(!this.finishRecording())this.dialog.close();},'icon'));wrap.append(head);
   const status=html('p',{class:'voice-status','role':'status'},'Ready to record');wrap.append(status);
-  const controls=html('div',{class:'form-actions'}),start=formButton('Record',()=>begin(),'primary'),stop=formButton('Stop and save',()=>finish());stop.disabled=true;controls.append(formButton('Cancel',()=>this.dialog.close()),start,stop);wrap.append(controls);
-  const finish=()=>{const state=this.recording;if(!state||state.cancelled||state.recorder?.state!=='recording')return;clearInterval(state.timer);state.durationMs=Math.max(1,Math.min(MAX_AUDIO_MS,Math.round(performance.now()-state.started)));stop.disabled=true;status.textContent='Saving voice note…';try{state.recorder.stop();}catch(e){this.cancelRecording();this.report(e);}state.stream?.getTracks().forEach(track=>track.stop());};
+  const controls=html('div',{class:'form-actions'}),start=formButton('Record',()=>begin(),'primary'),stop=formButton('Stop and save',()=>finish());stop.disabled=true;controls.append(formButton('Cancel',()=>{this.cancelRecording();this.dialog.close();}),start,stop);wrap.append(controls);
+  const finish=()=>{const state=this.recording;if(!state||state.cancelled||state.recorder?.state!=='recording')return;clearInterval(state.timer);state.saving=true;state.asleep?.();state.durationMs=Math.max(1,Math.round(performance.now()-state.started));stop.disabled=true;status.textContent='Saving voice note…';try{state.recorder.stop();}catch(e){this.cancelRecording();this.report(e);}state.stream?.getTracks().forEach(track=>track.stop());};
   const begin=async()=>{
    if(this.recording)return;const state={cancelled:false,stream:null,recorder:null,chunks:[],size:0,startButton:start,stopButton:stop,status,started:0};this.recording=state;start.disabled=true;status.textContent='Requesting microphone access…';
    try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true},video:false});state.stream=stream;
     if(state.cancelled||this.recording!==state||!this.dialog.open||document.visibilityState==='hidden'){stream.getTracks().forEach(t=>t.stop());return;}
     const rec=new MediaRecorder(stream,recorderOptions());state.recorder=rec;
-    rec.addEventListener('dataavailable',e=>{if(state.cancelled||!e.data?.size)return;state.size+=e.data.size;if(state.size>MAX_AUDIO_BYTES){this.cancelRecording();status.textContent='Recording exceeded its size limit.';return;}state.chunks.push(e.data);});
+    rec.addEventListener('dataavailable',e=>{if(state.cancelled||!e.data?.size)return;state.size+=e.data.size;state.chunks.push(e.data);if(state.size>MAX_AUDIO_BYTES-1024*1024)finish();});
     rec.addEventListener('error',()=>{this.cancelRecording();status.textContent='Microphone recording failed.';});
     rec.addEventListener('stop',async()=>{
      stream.getTracks().forEach(t=>t.stop());if(state.cancelled||this.recording!==state)return;
@@ -387,8 +518,8 @@ export class ObjectEditor {
       const added=updated.objects.at(-1);this.history.record(doc.id,to,null,added);this.selected=added?.id;this.dialog.close();await this.onChange(updated);this.toast('Voice note saved.');
      }catch(e){this.cancelRecording();status.textContent='Could not save this voice note.';this.report(e);}
     });
-    state.started=performance.now();rec.start(500);stop.disabled=false;status.textContent='Recording · 0:00';
-    state.timer=setInterval(()=>{const elapsed=performance.now()-state.started;if(elapsed>=MAX_AUDIO_MS){finish();return;}status.textContent='Recording · '+durationText(elapsed);},250);
+    state.finish=finish;void stayAwake(()=>new Promise(done=>{state.asleep=done;}));state.started=performance.now();rec.start(1000);stop.disabled=false;status.textContent='Recording · 0:00';
+    state.timer=setInterval(()=>{status.textContent='Recording · '+durationText(performance.now()-state.started);},250);
    }catch(e){if(state.cancelled)return;this.cancelRecording();status.textContent=e?.name==='NotAllowedError'?'Microphone permission denied. You can allow access in device settings.':'Microphone unavailable. Please try again.';}
   };
   this.dialog.replaceChildren(wrap);this.dialog.showModal();
@@ -397,7 +528,7 @@ export class ObjectEditor {
  /** Click in text mode: edit the box under the pointer, or start a new one there. */
  clickAt(p){
   if(!this.canEdit())return;const found=objectAt(this.objects.filter(o=>o.kind==='text'&&!o.cleanup),p.x,p.y);if(found){if(!this.toggleTodoAt(p))this.openText(found,p);return;}
-  if(objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y))return;
+  const other=objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y);if(other){this.selected=other.id;this.positionSelection(other);return;}
   const x=clamp(p.x-.01,0,.9);this.openText({...createTextObject('',this.newStyle()),x,y:clamp(p.y-.012,.013,.96),w:Math.min(.55,1-x),h:.035});
  }
  async phoneText(p){
@@ -424,7 +555,8 @@ export class ObjectEditor {
   // A box that grows makes way for itself among the meetings below it.
   new ResizeObserver((_,ro)=>{if(this.editing!==edit)ro.disconnect();else this.onGrow(edit.page,edit.object.y,edit.object.y+box.offsetHeight/Math.max(1,this.frame.clientHeight));}).observe(box);
   const drag=(node,move)=>node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const r=this.frame.getBoundingClientRect(),from={...edit.object},sx=e.clientX,sy=e.clientY;node.setPointerCapture(e.pointerId);const on=m=>{move(edit.object,from,(m.clientX-sx)/r.width,(m.clientY-sy)/r.height);this.placeText();},off=()=>{node.removeEventListener('pointermove',on);node.removeEventListener('pointerup',off);node.removeEventListener('pointercancel',off);this.saveSoon();};node.addEventListener('pointermove',on);node.addEventListener('pointerup',off);node.addEventListener('pointercancel',off);});
-  drag(grip,(o,f,dx,dy)=>{o.x=clamp(f.x+dx,0,1-o.w);o.y=clamp(f.y+dy,0,.97);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
+  // Android gives a finger to the nearest thing that can be clicked, so the bar says that it can.
+  grip.addEventListener('click',()=>{});grip.addEventListener('pointerdown',e=>{if(e.button===0)this.dragText(e,edit);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
   if(!object.table)lines.addEventListener('input',e=>{for(const n of [...lines.childNodes])if(n.nodeName!=='DIV'){if(n.nodeType===3&&!n.data){n.remove();continue;}const d=html('div');n.replaceWith(d);d.append(n);this.caret(d);}if(!lines.firstChild)lines.append(this.lineNode(''));if(e.data===' ')this.autoList();this.renumber();this.saveSoon();});
   if(!object.table)lines.addEventListener('keydown',e=>{e.stopPropagation();if(this.markKey(e))return;if(e.key==='Escape'){e.preventDefault();void this.commitText();}else if(!e.isComposing)this.lineKey(e);});
   lines.addEventListener('pointerdown',e=>{const line=e.target.closest?.('[data-list=todo]');if(!line||e.clientX>line.getBoundingClientRect().left+parseFloat(getComputedStyle(line).paddingLeft)*.95)return;e.preventDefault();line.toggleAttribute('data-done');this.saveSoon();});

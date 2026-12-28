@@ -1,6 +1,6 @@
 import {cleanTable} from './text-blocks.js';
 import {isFont} from './fonts.js';
-import {AUDIO_TYPES,MAX_AUDIO_BYTES,MAX_AUDIO_MS,isAudioBytes} from './audio.js';
+import {AUDIO_TYPES,MAX_AUDIO_BYTES,MAX_AUDIO_MS,SHORT_AUDIO_MS,isAudioBytes} from './audio.js';
 // Page-scoped editable object manifests; image bytes are content-addressed separately.
 const ID=/^[-\w]{1,90}$/;
 const validId=v=>typeof v==='string'&&ID.test(v);
@@ -8,8 +8,10 @@ const HASH=/^[a-f0-9]{64}$/;
 const HEX=/^#[\da-fA-F]{6}$/;
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 export const MAX_IMAGE_BYTES=8*1024*1024;
-export const MAX_IMAGE_INPUT_BYTES=32*1024*1024;
+export const MAX_IMAGE_INPUT_BYTES=64*1024*1024;
 export const MAX_IMAGE_PIXELS=24_000_000;
+// Phone cameras take photos of up to 200 megapixels. They are made smaller before they are kept.
+export const MAX_PHOTO_PIXELS=210_000_000;
 export function objectGeometry(g){
  const {x,y,w,h}=g??{};
  if(![x,y,w,h].every(finite)||x<0||y<0||w<.01||h<.01||x+w>1.00000001||y+h>1.00000001)throw Error('Invalid object geometry');
@@ -29,8 +31,8 @@ export function cleanObject(o){
    return {...base,text,color,fontSize,fontFamily,bold,italic,align,...(o.cleanup?{cleanup:cleanCleanup(o.cleanup)}:{}),...(o.table?{table:cleanTable(o.table),...captionOf(o)}:{})};
  }
  if(o.kind==='audio'){
-   if(!HASH.test(o.assetHash)||!AUDIO_TYPES.includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_AUDIO_BYTES||!Number.isSafeInteger(o.durationMs)||o.durationMs<1||o.durationMs>MAX_AUDIO_MS+5000||typeof o.name!=='string'||o.name.length>180)throw Error('Invalid voice recording manifest');
-   return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,durationMs:o.durationMs,name:o.name};
+   if(!HASH.test(o.assetHash)||!AUDIO_TYPES.includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_AUDIO_BYTES||!Number.isSafeInteger(o.durationMs)||o.durationMs<1||o.durationMs>SHORT_AUDIO_MS+5000||o.longMs!==undefined&&(!Number.isSafeInteger(o.longMs)||o.longMs<=SHORT_AUDIO_MS||o.longMs>MAX_AUDIO_MS)||typeof o.name!=='string'||o.name.length>180)throw Error('Invalid voice recording manifest');
+   return {...base,assetHash:o.assetHash,mime:o.mime,assetSize:o.assetSize,durationMs:o.durationMs,...(o.longMs?{longMs:o.longMs}:{}),name:o.name};
  }
  if(!HASH.test(o.assetHash)||!['image/png','image/jpeg'].includes(o.mime)||!Number.isSafeInteger(o.assetSize)||o.assetSize<1||o.assetSize>MAX_IMAGE_BYTES||!Number.isSafeInteger(o.pixelWidth)||!Number.isSafeInteger(o.pixelHeight)||o.pixelWidth<1||o.pixelHeight<1||o.pixelWidth*o.pixelHeight>MAX_IMAGE_PIXELS)throw Error('Invalid image manifest');
  if(typeof o.name!=='string'||o.name.length>180)throw Error('Invalid image name');
@@ -84,7 +86,7 @@ export function reduceObjects(events,pages){
  return [...objects.values()].filter(o=>activePages.has(o.pageId));
 }
 /** Parse dimensions before invoking an image decoder; allow only raster PNG/JPEG. */
-export function imageInfo(input){
+export function imageInfo(input,pixels=MAX_IMAGE_PIXELS){
  const b=input instanceof Uint8Array?input:new Uint8Array(input);
  if(b.length<16||b.length>MAX_IMAGE_INPUT_BYTES)throw Error('Image is empty or too large');
  let width,height,mime;
@@ -97,7 +99,7 @@ export function imageInfo(input){
      if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)){if(n<8)break;height=d.getUint16(i+3);width=d.getUint16(i+5);mime='image/jpeg';break;}i+=n;
    }
  }else throw Error('Use a PNG or JPEG image');
- if(!width||!height||width*height>MAX_IMAGE_PIXELS)throw Error('Image dimensions exceed the safe limit');
+ if(!width||!height||width*height>pixels)throw Error('Image dimensions exceed the safe limit');
  return {width,height,mime};
 }
 export function validateAsset(bytes,object){

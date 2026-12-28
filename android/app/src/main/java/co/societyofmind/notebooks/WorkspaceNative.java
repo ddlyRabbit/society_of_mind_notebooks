@@ -136,9 +136,14 @@ public class WorkspaceNative extends Plugin {
         deviceTools=new WorkspaceDeviceTools(activity,(uri,pages,reply)->executor.execute(()->{
             String token=null;
             try{
-                if(!"content".equals(uri.getScheme()))throw new IOException();
+                // Google's scanner leaves the PDF as a plain file in this app's own storage, not as shared content.
+                File scanned=null;
+                if("file".equals(uri.getScheme())){
+                    scanned=WorkspaceDeviceTools.ownFile(uri.getPath(),getContext().getCacheDir(),getContext().getFilesDir(),getContext().getExternalCacheDir(),getContext().getExternalFilesDir(null));
+                    if(scanned==null)throw new IOException();
+                }else if(!"content".equals(uri.getScheme()))throw new IOException();
                 token=newTransfer();File file=transfer(token);long size;
-                try(InputStream in=getContext().getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(file)){size=copyBounded(in,out,MAX_TRANSFER);}
+                try(InputStream in=scanned==null?getContext().getContentResolver().openInputStream(uri):new FileInputStream(scanned);OutputStream out=new FileOutputStream(file)){size=copyBounded(in,out,MAX_TRANSFER);}
                 if(size<=0||!isPdf(file))throw new IOException();
                 expectedSizes.put(token,size);JSONObject response=new JSONObject().put("token",token).put("size",size).put("name","Scan.pdf").put("pageCount",pages).put("mimeType","application/pdf");reply.accept(response);
             }catch(Exception e){if(token!=null){expectedSizes.remove(token);try{transfer(token).delete();}catch(Exception ignored){}}reply.accept(WorkspaceDeviceTools.result("error","Could not read scanned PDF"));}
