@@ -26,8 +26,10 @@
 #include "whisper-encoder.h"
 namespace fs=std::filesystem;
 namespace {
-std::string chosen;bool loaded=false,failed=false;
-bool testing(){const char* t=std::getenv("SOM_TEST_NEURAL");return t&&!std::strcmp(t,"1");}
+std::string chosen;int threads=0;bool loaded=false,failed=false;
+/** npu: only the NPU. processor: where there is none, the same program on the processor, which is quicker there
+ * than whisper.cpp's own on many. The app says which; without a word both are tried. */
+bool may(const char* what){const char* t=std::getenv("SOM_NEURAL");return !t||std::strstr(t,what);}
 void need(bool ok,const char* what){if(!ok)throw std::runtime_error(what);}
 fs::path beside(){wchar_t name[32768];const DWORD n=GetModuleFileNameW(nullptr,name,32768);need(n>0&&n<32768,"No place");return fs::path(name).parent_path()/L"neural";}
 HMODULE library(const wchar_t* name){const HMODULE m=LoadLibraryExW((beside()/name).c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);need(m!=nullptr,"Windows ML is not in this app");return m;}
@@ -74,6 +76,8 @@ struct Encoder {
  Runtime runtime;Ort::Session session{nullptr};bool half=true;std::vector<ggml_fp16_t> in,out;
  explicit Encoder(const fs::path& folder){
   const std::string maker=line_of(folder/L"maker.txt");Ort::SessionOptions options;options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+  // As many threads as the rest of the engine has, and none that waits awake.
+  if(threads>0)options.SetIntraOpNumThreads(threads);options.AddConfigEntry("session.intra_op.allow_spinning","0");
   if(maker!="processor"){bool known=false;for(const auto& m:MAKERS)known=known||maker==m.name;need(known&&runtime.use(maker.c_str(),options),"The NPU is gone");}
   session=Ort::Session(runtime.env,(folder/L"encoder.onnx").c_str(),options);half=session.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetElementType()==ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
  }
@@ -95,25 +99,31 @@ void modest(){
 }
 void tell(const fs::path& p,const char* text){std::ofstream out(p,std::ios::trunc);out<<text<<"\n";out.close();need(bool(out),"The NPU's files could not be written");}
 }
-void neural_use(const char* model){chosen=model?model:"";loaded=failed=false;}
+void neural_use(const char* model,int n){chosen=model?model:"";threads=n;loaded=failed=false;}
 bool neural_loaded(){return loaded;}
 bool neural_failed(){return failed;}
 bool neural_prepare(const std::string& model,const std::string& parts,const std::string& folder){
- // Test computers have no NPU. The processor then runs the same program, and must hear the same words.
- const bool test=testing();if(!test&&!has_npu())return false;modest();
+ const bool npu=may("npu")&&has_npu(),processor=may("processor");if(!npu&&!processor)return false;modest();
  const fs::path from=fs::u8path(parts),to=fs::u8path(folder),work=to/L"work";fs::remove_all(work);fs::create_directories(work);
  const auto program=[&](int size){fs::copy_file(from/(size==4?L"encoder-32.onnx":L"encoder-16.onnx"),work/L"encoder.onnx",fs::copy_options::overwrite_existing);write_neural_weights(model,(from/L"encoder.map").u8string(),(work/L"encoder.bin").u8string(),size);};
- if(test){program(2);fs::rename(work/L"encoder.onnx",to/L"encoder.onnx");fs::rename(work/L"encoder.bin",to/L"encoder.bin");tell(to/L"maker.txt","processor");fs::remove_all(work);return true;}
  Runtime runtime;std::string why;
- for(const auto& m:MAKERS){
+ if(npu)for(const auto& m:MAKERS){
   Ort::SessionOptions options;try{if(!runtime.use(m.name,options))continue;}catch(const std::exception& e){why=e.what();continue;}
   // Once here, for minutes; the result is kept, and the engine opens it in seconds.
+  try{
   program(m.size);Ort::ModelCompilationOptions how(runtime.env,options);how.SetInputModelPath((work/L"encoder.onnx").c_str());how.SetOutputModelPath((to/L"encoder.onnx").c_str());how.SetEpContextEmbedMode(false);how.SetFlags(OrtCompileApiFlags_ERROR_IF_NO_NODES_COMPILED|OrtCompileApiFlags_ERROR_IF_OUTPUT_FILE_EXISTS);
   Ort::ThrowOnError(Ort::CompileModel(runtime.env,how));tell(to/L"maker.txt",m.name);
   // What the compiler left to ONNX Runtime may still read a weight from there.
   if(all_of(to/L"encoder.onnx").find("encoder.bin")!=std::string::npos)fs::rename(work/L"encoder.bin",to/L"encoder.bin");
   fs::remove_all(work);return true;
+  }catch(const std::exception& e){why=e.what();for(const auto& left:fs::directory_iterator(to))fs::remove_all(left.path());fs::create_directories(work);}
  }
+#if defined(__aarch64__)||defined(_M_ARM64)
+ const int size=2; // These processors count in half precision.
+#else
+ const int size=4;
+#endif
+ if(processor){program(size);fs::rename(work/L"encoder.onnx",to/L"encoder.onnx");fs::rename(work/L"encoder.bin",to/L"encoder.bin");tell(to/L"maker.txt","processor");fs::remove_all(work);return true;}
  fs::remove_all(work);if(!why.empty())throw std::runtime_error(why);return false;
 }
 extern "C" {

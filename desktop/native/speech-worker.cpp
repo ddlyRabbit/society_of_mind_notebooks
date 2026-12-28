@@ -19,7 +19,13 @@ int som_wanted_chip=-1; // Read by the engine on Windows, see CMakeLists.txt.
 int main(int argc,char**argv){
 #ifdef SOM_SPEECH_NEURAL
  if(argc==5&&std::strcmp(argv[1],"prepare")==0){try{return neural_prepare(argv[2],argv[3],argv[4])?0:8;}catch(const std::exception& e){std::fprintf(stderr,"%s\n",e.what());return 9;}}
- const bool neural=argc==6;if(neural){neural_use(argv[5]);argc=std::strcmp(argv[4],"cpu")==0?4:5;}
+ const bool neural=argc==6;if(neural){
+#ifdef _WIN32
+  neural_use(argv[5],std::atoi(argv[3]));
+#else
+  neural_use(argv[5]);
+#endif
+  argc=std::strcmp(argv[4],"cpu")==0?4:5;}
 #endif
  if(argc==2&&std::strcmp(argv[1],"--cards")==0)return print_cards();
  binary_stdio();if(argc!=4&&argc!=5)return 2;const int quick=argc==5?card_named(argv[4],"gpu-fast"):-2,plain=argc==5?card_named(argv[4],"gpu"):-2;const bool fast=quick>-2,gpu=fast||plain>-2;if(argc==5&&!gpu)return 2;

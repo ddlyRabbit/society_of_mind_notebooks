@@ -226,7 +226,7 @@ jobs:
       - {uses: actions/download-artifact@v4, with: {pattern: 'engines-x64-*', merge-multiple: true, path: desktop/native-win}}
       - name: The graphics engine
         timeout-minutes: 40
-        env: {GGML_VK_VISIBLE_DEVICES: '0', SOM_GPU_TEST_MS: '900000'}
+        env: {GGML_VK_VISIBLE_DEVICES: '0', GGML_VK_DISABLE_COOPMAT: '1', GGML_VK_DISABLE_COOPMAT2: '1', SOM_GPU_TEST_MS: '600000'}
         run: |
           /c/msys64/usr/bin/bash.exe -lc 'pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader mingw-w64-ucrt-x86_64-vulkan-swrast mingw-w64-ucrt-x86_64-ffmpeg || pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader mingw-w64-ucrt-x86_64-ffmpeg'
           ls /c/msys64/ucrt64/share/vulkan/icd.d; [ -f /c/Windows/System32/vulkan-1.dll ] || cp /c/msys64/ucrt64/bin/libvulkan-1.dll /c/Windows/System32/vulkan-1.dll

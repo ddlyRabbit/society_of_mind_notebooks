@@ -40,7 +40,7 @@ test('Gemma runs on a card that answers right, on a shared chip only where it is
  await choose({cpu:[1,60],'gpu:0':[1,300],'gpu:1':[0,10]},[false,undefined]);
  await choose({cpu:[1,60],'gpu:0':null,'gpu:1':null},[false,undefined]);
 });
-const trial=async m=>{m.neural=true;m.neuralAnyway=false;const free=os.freemem;os.freemem=()=>64e9;try{for(let i=0;i<400&&!m.speechChip.neural;i++){if(!m.trial)await m.tryNeural();await new Promise(r=>setTimeout(r,20));}}finally{os.freemem=free;}return m.speechChip.neural;};
+const trial=async m=>{m.neural=m.npu=true;m.neuralAnyway=false;const free=os.freemem;os.freemem=()=>64e9;try{for(let i=0;i<400&&!m.speechChip.neural;i++){if(!m.trial)await m.tryNeural();await new Promise(r=>setTimeout(r,20));}}finally{os.freemem=free;}return m.speechChip.neural;};
 test('the NPU is used where it is quicker, beside the graphics chip or the processor',linux,async()=>{
  await pc({ways:{cpu,'gpu:0':[WORDS,200],'gpu:1':null,npu:[WORDS,20]}},async(m,check,hear)=>{await check();const n=await trial(m);assert.equal(n.use,true);assert.equal((await hear()).backend,'native-gpu');assert.deepEqual(m.workers.get('speech').p.spawnargs.slice(4),['gpu:0',path.join(m.dir,'neural')]);assert.equal(m.speechOn().neural,'used');});
  await pc({cards:null,ways:{cpu,npu:[WORDS,20]}},async(m,check,hear,dir)=>{await check();const n=await trial(m);assert.equal(n.use,true);assert.equal((await hear()).backend,'native-cpu');assert.deepEqual(m.workers.get('speech').p.spawnargs.slice(4),['cpu',path.join(m.dir,'neural')]);assert.deepEqual([m.speechOn().chip,m.speechOn().neural],['cpu','used']);
@@ -49,4 +49,7 @@ test('the NPU is used where it is quicker, beside the graphics chip or the proce
  for(const npu of [[WORDS,600],['Something else.',10]])await pc({cards:null,ways:{cpu,npu}},async(m,check,hear)=>{await check();assert.equal((await trial(m)).use,false);await hear();assert.equal(m.workers.get('speech').neural,false);});
  await pc({cards:null,ways:{cpu}},async(m,check)=>{await check();assert.equal((await trial(m)).none,true);assert.equal(m.speechOn().neural,'none');});
 });
-test('without Windows ML in the package the NPU is left alone',linux,()=>pc({ways:{cpu}},async m=>{assert.equal(m.neural,false);},{neural:true}));
+test('without Windows ML in the package the NPU is left alone, and a PC with no graphics chip may use the program on its processor',linux,async()=>{
+ await pc({ways:{cpu,'gpu:0':[WORDS,20],'gpu:1':null}},async(m,check)=>{const c=await check();assert.equal(c.use,true);assert.equal(m.npu,false);assert.equal(m.neuralWays(),'');m.neuralSoon(1);assert.equal(m.neuralTimer,undefined);assert.equal(m.speechOn().neural,undefined);},{neural:true});
+ await pc({cards:null,ways:{cpu}},async(m,check)=>{await check();assert.equal(m.neuralWays(),os.totalmem()>=12e9?'processor':'');assert.equal(m.speechOn().neural,undefined);m.speechChip.neural={use:true,on:'processor',ms:100,otherMs:300,makeMs:1,firstMs:1};assert.equal(m.speechOn().neural,'quicker');},{neural:true});
+});
