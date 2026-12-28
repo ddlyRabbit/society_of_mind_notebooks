@@ -13,7 +13,7 @@ jobs:
           python3 scripts/build-native.py --private-tester --jobs 3 --only speech-metal > b.log 2>&1 || { grep -E "error|Error" -A6 b.log | head -80; tail -20 b.log; exit 1; }; grep -iE "warning.*neural|neural.*warning" b.log | head; ls -lR native-bin
       - run: |
           cd desktop; mkdir m; curl -sSfL -o m/w.ggml https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml; curl -sSfL -o m/v.bin https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin
-          E=native-bin/som-desktop-speech-metal; mkdir n; $E prepare m/w.ggml native-bin/neural n; echo "without a Neural Engine: $?"
+          E=native-bin/som-desktop-speech-metal; mkdir n; set +e; $E prepare m/w.ggml native-bin/neural n; echo "without a Neural Engine: $?"
           export SOM_TEST_NEURAL=1; /usr/bin/time -l $E prepare m/w.ggml native-bin/neural n; echo "prepared: $?"; du -sh n/*; ls -lR n | head -30
           cat > ask.cjs <<'P'
           const {spawn}=require('child_process'),fs=require('fs'),F='../android/app/src/main/speechNotices/',pcm=f=>{const b=fs.readFileSync(F+f),o=Buffer.alloc(b.length*2);for(let i=0;i<b.length;i+=2)o.writeFloatLE(b.readInt16LE(i)/32768,i*2);return o;};
@@ -21,40 +21,3 @@ jobs:
           (async()=>{await ask('processor',[]);await ask('metal',['gpu-fast']);await ask('neural',['gpu-fast','n/encoder.mlmodelc']);await ask('neural again',['gpu-fast','n/encoder.mlmodelc']);await ask('missing',['gpu-fast','n/none.mlmodelc']);})();
           P
           node ask.cjs
-  hidden-window:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - run: |
-          mkdir t; cd t; npm init -y >/dev/null; npm i --silent electron@45.8.2; say -o a.aiff "Hello, this is a test of the microphone. The oven is broken and the bank will call on Monday about the shop." ; afconvert -f WAVE -d LEI16@48000 -c 1 a.aiff a.wav; ls -l a.wav
-          cat > main.js <<'P'
-          const {app,BrowserWindow,session}=require('electron');const [hide,sound]=process.argv.slice(-2);
-          app.whenReady().then(async()=>{session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(true));
-           const w=new BrowserWindow({width:600,height:400,show:true,webPreferences:{backgroundThrottling:false}});await w.loadURL('https://example.com');
-           const p=w.webContents.executeJavaScript(`(async()=>{const s=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,sampleRate:{ideal:16000}}});const type=['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x));const r=new MediaRecorder(s,{mimeType:type}),b=[];r.ondataavailable=e=>b.push(e.data);r.start(1000);await new Promise(f=>setTimeout(f,11000));const end=new Promise(f=>r.onstop=f);r.stop();await end;const a=await new AudioContext().decodeAudioData(await new Blob(b).arrayBuffer()),d=a.getChannelData(0),o=[];for(let i=0;i<d.length;i+=a.sampleRate){let m=0;for(let k=i;k<Math.min(d.length,i+a.sampleRate);k++)m=Math.max(m,Math.abs(d[k]));o.push(+m.toFixed(2));}return {type,seconds:+a.duration.toFixed(1),label:s.getAudioTracks()[0].label,loudest:o}})()`,true);
-           if(hide==='hide')setTimeout(()=>w.hide(),1500);console.log('RESULT',hide,sound,JSON.stringify(await p.catch(e=>String(e))));app.quit();});
-          P
-          for h in show hide; do for f in none AudioServiceSandbox; do perl -e 'alarm 60; exec @ARGV' npx electron --use-fake-device-for-media-stream "--use-file-for-fake-audio-capture=$PWD/a.wav%noloop" --disable-features=$f main.js $h $f 2>&1 | grep -E "RESULT|rror" | head -5; done; done
-  gemma-memory:
-    runs-on: macos-26
-    timeout-minutes: 40
-    steps:
-      - run: |
-          mkdir l m; curl -sSfL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/7fe450e19305b828c199d602c23a8337aaa1f03b | tar xz --strip-components 1 -C l
-          (cmake -S l -B lb -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF && cmake --build lb -j3 --target llama-bench llama-mtmd-cli) > l.log 2>&1 || tail -30 l.log
-          H=https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve
-          curl -sSfL -o m/g.gguf $H/8903cb408c7df39cde2ed15fac397e6d7be92951/gemma-4-E4B-it-Q4_0.gguf & curl -sSfL -o m/e.gguf $H/27cd6836f8e2a6e5e6b57ea0e77fa72490706985/mmproj-gemma-4-E4B-it-Q8_0.gguf; wait; ls -l m
-      - name: What goes where
-        run: |
-          perl -e 'alarm 300; exec @ARGV' lb/bin/llama-bench -v -m m/g.gguf -r 1 -ngl 99 -t 2 -p 16 -n 0 -ub 256 -b 256 > v.txt 2>&1 || true
-          grep -iE "buffer size|offload|residency|recommended|n_ctx|working set|error" v.txt | sort | uniq -c | head -60
-          pip3 install --break-system-packages -q gguf numpy > /dev/null 2>&1; python3 - <<'P'
-          from gguf import GGUFReader
-          r=GGUFReader('m/g.gguf');t=r.tensors;print('tensors',len(t))
-          for x in sorted(t,key=lambda x:-x.n_bytes)[:6]:print(x.name,x.n_bytes,x.data_offset)
-          print('first',[(x.name,x.data_offset) for x in t[:4]]);print('sum without tables',sum(x.n_bytes for x in t if 'per_layer_token' not in x.name))
-          P
-      - name: While it works
-        if: always()
-        run: |
-          (perl -e 'alarm 200; exec @ARGV' lb/bin/llama-bench -m m/g.gguf -r 1 -ngl 0 -t 3 -p 2048 -n 32 -c 8192 2>/dev/null || perl -e 'alarm 200; exec @ARGV' lb/bin/llama-bench -m m/g.gguf -r 1 -ngl 0 -t 3 -p 2048 -n 32) & sleep 45; for i in 1 2 3; do sysctl kern.memorystatus_vm_pressure_level kern.memorystatus_level vm.swapusage; footprint $(pgrep -n llama-bench) 2>/dev/null | grep -iE "footprint|dirty|clean" | head -5; sleep 10; done; wait
