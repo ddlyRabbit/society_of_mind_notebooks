@@ -15,7 +15,7 @@ test('no shortcut is given twice, and items wait for a notebook or a closed dial
 test('one menu is shown; the shortcuts of all the others work without being seen',()=>{
  const t=menuTemplate({name:'Notebooks',run(){},edit(){},s:{notebook:true}});assert.equal(t.length,1);const seen=t[0].submenu.filter(i=>i.visible!==false),hidden=t[0].submenu.filter(i=>i.visible===false);
  assert.deepEqual(seen.map(i=>i.role||i.label).filter(Boolean),['about','Settings…','services','hide','hideOthers','unhide','quit']);
- for(const i of hidden){assert.equal(i.acceleratorWorksWhenHidden,true);assert.ok(i.role||i.accelerator,i.label);}for(const r of ['cut','copy','paste','selectAll','close','minimize','togglefullscreen'])assert.ok(hidden.some(i=>i.role===r),r);
+ for(const i of hidden){assert.equal(i.acceleratorWorksWhenHidden,true);assert.ok(i.role||i.accelerator,i.label);}for(const r of ['cut','copy','paste','selectAll','close','minimize'])assert.ok(hidden.some(i=>i.role===r),r);assert.ok(hidden.some(i=>i.accelerator==='Control+Command+F'&&i.click&&!i.role),'our own full screen item');
 });
 test('the window opens where it was, unless that screen is gone',()=>{
  const screens=[{x:0,y:25,width:1440,height:875}],was={x:100,y:60,width:1000,height:700};assert.deepEqual(placed({...was,full:true},screens),was);
