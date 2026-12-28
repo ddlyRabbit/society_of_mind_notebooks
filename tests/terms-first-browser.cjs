@@ -30,6 +30,12 @@ function pretend(){
    for(let i=0;i<2;i++)await t.boxes.nth(i).click();await t.page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached'});await t.page.waitForFunction(()=>/^Synced/.test(document.querySelector('#networkState').textContent),null,{timeout:20000});assert.ok((await t.read()).some(n=>/^Meeting from/.test(n)),'then the notebooks from Drive come');
    await t.page.reload();await t.page.waitForTimeout(1500);assert.equal(await t.boxes.count(),0,'and it is not asked again');await t.end();console.log('PASS nothing moves until the terms are answered, also after the app was closed');
   },
+  early:async()=>{
+   // Someone connects while the app is still opening the last notebook: one question, and yes stays yes.
+   const t=await open();let slow=true;await t.page.route(/\/fonts\//,async r=>{if(slow)await new Promise(ok=>setTimeout(ok,2500));await r.continue();});await t.page.reload();await t.page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await t.connect();await t.page.evaluate(()=>{globalThis.first=document.querySelector('.agreement');});
+   await t.page.waitForTimeout(3500);slow=false;assert.ok(await t.page.evaluate(()=>globalThis.first.isConnected),'the same question, not a second one');for(let i=0;i<2;i++)await t.boxes.nth(i).click();await t.page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached'});await t.page.waitForTimeout(1200);
+   assert.ok(await t.page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).count(),'still connected');await t.end();console.log('PASS connecting while the app is still starting asks once');
+  },
   no:async()=>{
    const t=await open(),was=await t.read();await t.connect();await t.nudge();await t.page.locator('#dialogClose').click();await t.page.locator('#toast.show',{hasText:'Not signed in.'}).waitFor();await t.nudge();assert.deepEqual(await t.read(),was,'every notebook is still here');assert.equal(t.sent(),0);assert.equal(await t.page.locator('dialog.hello').count(),0);
    await t.page.reload();await t.page.waitForTimeout(1500);assert.equal(await t.page.locator('dialog[open]').count(),0,'no question and no welcome the next time');assert.deepEqual(await t.read(),was);await t.end();console.log('PASS no means no, and the notebooks stay');

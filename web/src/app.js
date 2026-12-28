@@ -1854,6 +1854,8 @@ const agreement=createAgreement({cloud,ask:open=>askForAgreement({el,modal,close
 // From the moment an account is connected until its terms are answered nothing is fetched, sent or put in order: a sync
 // in between once cleared the page, closed the question with it, and that counted as a no.
 const ASKING='som-terms-open';
+// Read before anyone can press anything: what is written later belongs to the question that is open now.
+let leftOpen=false;try{leftOpen=Boolean(localStorage.getItem(ASKING));}catch{/* then nothing was left open */}
 const asking=on=>{agreeing=on;try{if(on)localStorage.setItem(ASKING,'1');else localStorage.removeItem(ASKING);}catch{/* only matters if the app is closed right now */}};
 async function agreed(provider){
  const mine=await activeStorage();if(provider!=='google'||!mine||await agreement.ensure(mine.accountId)){asking(false);return true;}
@@ -1861,8 +1863,7 @@ async function agreed(provider){
 }
 /** The app was closed while the terms were open: they come first the next time. */
 async function termsLeftOpen(){
- try{if(!localStorage.getItem(ASKING))return false;}catch{return false;}
- const mine=await activeStorage().catch(()=>null);if(mine?.provider!=='google'){asking(false);return false;}
+ if(agreeing)return true;if(!leftOpen)return false;leftOpen=false;const mine=await activeStorage().catch(()=>null);if(mine?.provider!=='google'){asking(false);return false;}
  agreeing=true;void safe(async()=>{if(await agreed('google'))await afterConnect();else{await refreshLibrary();await firstStart();}})().finally(renderStorage);return true;
 }
 async function connectStorage(provider){
