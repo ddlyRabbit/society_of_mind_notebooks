@@ -61,10 +61,12 @@ function placed(saved,areas){
 /** The menu bar holds the app's own menu and no other. macOS wants that one. Everything else is a button
  * in the page, and its shortcut works from an item that isn't shown: on a Mac also Copy and Paste need one.
  * run(name) presses the button of that name in the page; s is what the page last said. */
-function menuTemplate({name,run,edit,emoji=()=>{},s={}}){
+function menuTemplate({name,run,edit,emoji=()=>{},full=()=>{},s={}}){
  const open=s.notebook===true&&!s.dialog,free=!s.dialog,sep={type:'separator'},item=(label,what,accelerator,enabled=open)=>({label,enabled,...(accelerator?{accelerator}:{}),click:()=>run(what)});
  const keys=[
-  item('New Notebook','new','Command+N',free),item('Open PDF…','openPdf','Command+O',free),item('Export…','export','Command+E'),{role:'close'},{role:'minimize'},{role:'togglefullscreen'},
+  item('New Notebook','new','Command+N',free),item('Open PDF…','openPdf','Command+O',free),item('Export…','export','Command+E'),{role:'close'},{role:'minimize'},
+  // macOS looks after its own full screen item, and doesn't answer to its shortcut while the item is hidden.
+  {label:'Full Screen',accelerator:'Control+Command+F',click:full},
   {label:'Undo',accelerator:'Command+Z',click:()=>edit('undo')},{label:'Redo',accelerator:'Shift+Command+Z',click:()=>edit('redo')},{role:'cut'},{role:'copy'},{role:'paste'},{role:'pasteAndMatchStyle'},{role:'selectAll'},
   item('Find in Notebook…','find','Command+F'),item('Search All Notebooks','search','Shift+Command+F',free),{label:'Emoji & Symbols',accelerator:'Control+Command+Space',click:emoji},
   item('Text','text','Command+T'),item('Table','table','Alt+Command+T'),item('Meeting','meeting','Shift+Command+M'),
@@ -105,7 +107,7 @@ class Mac{
   app.dock?.setMenu(Menu.buildFromTemplate([{label:'New Notebook',click:()=>{this.show();void this.run('new');}}]));this.menu();
  }
  menu(){const s=this.said,key=[s.notebook,s.dialog].join();if(key===this.menuFor)return;this.menuFor=key;const {Menu,app}=this.electron;
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({name:'Notebooks',s,run:n=>{this.show();void this.run(n);},edit:n=>void this.edit(n),emoji:()=>app.showEmojiPanel()})));}
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({name:'Notebooks',s,run:n=>{this.show();void this.run(n);},edit:n=>void this.edit(n),emoji:()=>app.showEmojiPanel(),full:()=>{this.show();this.win.setFullScreen(!this.win.isFullScreen());}})));}
  run(name){return this.win.webContents.executeJavaScript('globalThis.notebooksMac?.run('+JSON.stringify(name)+')',true).catch(()=>null);}
  async edit(name){if(await this.run(name)==='text')this.win.webContents[name]();}
  show(){const w=this.win;if(!w||w.isDestroyed()||!this.ready)return;if(w.isMinimized())w.restore();w.show();w.focus();}
