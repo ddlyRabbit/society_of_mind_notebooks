@@ -148,5 +148,3 @@ export function planEvents(plan,{uuid,clock}){
  }
  return {folders,docs,clock:clock-1};
 }
-/** The list of headings above a notebook helps once there is more than what it came with. */
-export const quietContents=(doc,list)=>typeof doc?.source?.starter==='string'&&list.filter(h=>!h.block).length<=doc.source.headings&&list.filter(h=>h.block).length<=1;

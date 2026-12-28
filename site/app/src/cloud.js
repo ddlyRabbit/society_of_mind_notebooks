@@ -168,6 +168,14 @@ async function seenBefore(c,options){
 const driveMark=async c=>{const v=(await jsonApi(c,mkurl(`${GOOGLE}/changes/startPageToken`,{fields:'startPageToken'})))?.startPageToken;return typeof v==='string'&&v?v:null;};
 /** Did anyone else change something since this window last looked? One small question. True also when it can't tell. */
 export async function anyNews(provider,options={}){if(assertProvider(provider)!=='google')return true;const o={...options,recent:true,afresh:true};/* no answer: withConnection forgets the picture, so that the look which follows finds out */return withConnection(provider,async c=>!await seenBefore(c,o),o);}
+/** One look at the list of files: may this account hold a notebook or PDF outside its Trash? What is in the Trash waits in
+ * the folder Annotations; gone: what this device knows to be in the Trash, though Drive may not have moved it yet.
+ * True also when the list doesn't tell; then a whole sync has to. */
+export async function mayHoldNotebooks(provider,{gone=[],...options}={}){
+ if(assertProvider(provider)!=='google')return true;const o={...options,recent:true};return withConnection(provider,async c=>{
+  const files=(await privateEntries(c,'',o)).filter(e=>/^[nmp]\//.test(e.path)&&!e.path.startsWith('n/folders/')&&!gone.includes(e.path.split('/')[1]));if(!files.length)return false;
+  const trash=(await driveTree(c)).byKey.get(ANNOTATIONS)?.id;return !trash||files.some(e=>e.parent!==trash);},o);
+}
 /** The next look is a whole one, whatever was seen before. */
 export function lookAfresh(){mirrors.clear();awaited.clear();}
 async function msAuthorize(mode){const n=ensureBridge();if(!config.microsoftClientId||!config.microsoftRedirectUri)throw Error('Microsoft connection must be configured with a registered public mobile OAuth client before release.');if(typeof n.authorize!=='function')throw Error('Missing system-browser authorization bridge');const p=await makePkce();const url=mkurl(`${config.microsoftAuthority}/authorize`,{client_id:config.microsoftClientId,response_type:'code',redirect_uri:config.microsoftRedirectUri,scope:scopes.microsoft[mode].join(' '),state:p.state,code_challenge:p.challenge,code_challenge_method:'S256',prompt:'consent'});const result=await n.authorize({url,redirectUri:config.microsoftRedirectUri});const code=verifyCallback(result?.url,config.microsoftRedirectUri,p.state);const token=await tokenExchange({grant_type:'authorization_code',client_id:config.microsoftClientId,redirect_uri:config.microsoftRedirectUri,code,code_verifier:p.verifier,scope:scopes.microsoft[mode].join(' ')});if(!token.refresh_token)throw Error('OneDrive offline access not granted');return applyToken({provider:'microsoft',mode},token);}

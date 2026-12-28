@@ -36,7 +36,7 @@ import {openContextMenu} from './context-menu.js';
 import {createTour,TOUR} from './tour.js';
 import {openWelcome} from './welcome-ui.js';
 import {isNew,welcomed,makeStarters,settleStarters,joiningFolders,forgetWelcome} from './starter-workspace.js';
-import {structurePlan,originalPlan,templateOf,planEvents,quietContents} from './starter-notebooks.js';
+import {structurePlan,originalPlan,templateOf,planEvents} from './starter-notebooks.js';
 import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
@@ -446,7 +446,7 @@ function contentsOf(doc){
  if(doc.type!=='notebook')return [];const order=new Map(doc.pages.map((p,i)=>[p.id,i])).set('@end',Infinity),meetings=sectionsFor(doc).filter(s=>s.type==='meeting'&&s.pageIds.length).map(s=>{const spot=blockSpot(doc,s);return {level:1,text:meetingInfo(s.records).title||'Untitled meeting',when:s.title,pageId:spot.pageId,y:spot.y||-1,x:0,block:s.id};});
  return [...headingsOf(doc),...meetings].sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
 }
-const plainStart=(doc,list)=>!list.length||quietContents(doc,list)||android&&list.length===1&&list[0].block&&list[0].pageId===doc.pages[0].id&&list[0].y===-1;
+const plainStart=(doc,list)=>!list.length||android&&list.length===1&&list[0].block&&list[0].pageId===doc.pages[0].id&&list[0].y===-1;
 /** The same list for a PDF or a copy, with its numbers. */
 function printedContents(doc){const list=contentsOf(doc);if(plainStart(doc,list))return [];const numbers=outlineNumbers(list.map(h=>h.level));return list.map((h,i)=>({number:numbers[i],level:numbers[i].split('.').length,text:h.text,when:h.when||''}));}
 function updateContents(){
@@ -1897,33 +1897,46 @@ $('languageOpen').onclick=languageDialog;showLanguage();
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
 // ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
 // never had. With an account connected that is known only after the first sync, so it waits for one that worked.
-let hello=null,unsure=false,sawFirstSync=[];
+let hello=null,unsure=false,early=false,choosing=false,sawFirstSync=[];
 const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='ios'?'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
 /** What transcription is about to download by itself. Not waited for long: the notebooks matter more. */
 const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
 async function firstStart(){
  if(globalThis.notebooksQuiet)return;// set by checks of other things
  const target=await activeStorage().catch(()=>null);
+ // In the web app everyone who comes through its sign-in starts afresh, whatever was chosen before signing out.
+ if(globalThis.somWeb?.arrived)await forgetWelcome(library);
  if(updateRequired()||!await isNew(library)){if(!hasPrimaryLanguage()&&!globalThis.somWeb)languageDialog();return;}
- if(target)unsure=true;else await showWelcome();
+ if(target){unsure=true;void quickLook(target).catch(report);}else await showWelcome();
+}
+/** The first sync fetches and sends everything, also what is in the Trash. The list of files says much sooner that
+ * nothing else is there. */
+async function quickLook({provider,accountId}){
+ if(!accountId||typeof cloud.mayHoldNotebooks!=='function')return;const gone=(await library.list({includeDeleted:true,includeTrashed:true})).filter(d=>d.trashed||d.deleted).map(d=>d.id);
+ if(await cloud.mayHoldNotebooks(provider,{accountId,gone}).catch(()=>true))return;
+ if(unsure&&!hello?.open&&!current&&!busy&&!updateRequired()&&await isNew(library)){unsure=false;early=true;await showWelcome();}
 }
 /** After every sync that worked. The first one says whether this account is new. */
 async function afterFirstSync(){
- for(const tell of sawFirstSync.splice(0))tell();if(!unsure||globalThis.notebooksQuiet)return;unsure=false;
+ for(const tell of sawFirstSync.splice(0))tell();
+ // Welcomed by the list alone, and now a notebook arrived all the same: then this is no new start.
+ if(early){early=false;if(hello?.open&&!choosing&&(await library.list()).length){hello.close();const first=docs.find(d=>!d.lockMasked);if(first&&!current)await openDoc(first.id,{initial:true});}}
+ if(!unsure||globalThis.notebooksQuiet)return;if(busy){setTimeout(()=>void afterFirstSync().catch(report),400);return;}unsure=false;
  if(!hello?.open&&!current&&!busy&&!updateRequired()&&await isNew(library))await showWelcome();
 }
 async function showWelcome(){
  if(hello?.open)return;const connected=Boolean(await activeStorage().catch(()=>null)),choices=connected?{}:await signInChoices().catch(()=>({}));
  const settle=async persona=>{if(!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}tour.finish();await welcomed(library,persona);};
  hello=openWelcome({report,
-  choose:async persona=>{
+  choose:async persona=>{choosing=true;try{
    const target=await activeStorage().catch(()=>null),made=await makeStarters(library,persona,{...starterDevice(),download:await speechDownload()},{settled:Boolean(target)});await settle(persona);
    if(target)await adoptLocalWork().catch(()=>{});await refreshLibrary();const first=made?.docs[0]||docs[0];if(first&&!current)await openDoc(first.id);
    drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();if(made?.folders.length&&android&&!$('library').classList.contains('folders-open'))$('folderPicker').click();scheduleSync(true);if(made)toast('Your notebooks are ready.');
-  },
+  }finally{choosing=false;}},
   signIn:choices.google||choices.microsoft?async say=>{
    const synced=new Promise(ok=>sawFirstSync.push(()=>ok(true)));await connectStorage(choices.google?'google':'microsoft');
    const target=await activeStorage();if(!target)return 'stayed';say('Looking for your notebooks…');
+   if(target.accountId&&!await cloud.mayHoldNotebooks?.(target.provider,{accountId:target.accountId}).catch(()=>true)&&typeof cloud.mayHoldNotebooks==='function'&&await isNew(library))return 'empty';
    if(!await Promise.race([synced,new Promise(r=>setTimeout(()=>r(false),45000))]))throw Error('Signed in. Your notebooks are still on their way.');
    if(await isNew(library))return 'empty';await settle(null);await refreshLibrary();const first=docs.find(d=>!d.lockMasked);if(first&&!current)await openDoc(first.id,{initial:true});
    drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();return 'found';

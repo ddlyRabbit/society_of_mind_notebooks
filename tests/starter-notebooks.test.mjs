@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import 'fake-indexeddb/auto';
-import {PERSONAS,WELCOME,starterPlan,planEvents,structurePlan,originalPlan,templateOf,quietContents,welcomeBook} from '../web/src/starter-notebooks.js';
+import {PERSONAS,WELCOME,starterPlan,planEvents,structurePlan,originalPlan,templateOf,welcomeBook} from '../web/src/starter-notebooks.js';
 import {Library,reduceEvents} from '../web/src/library.js';import {isNew,welcomed,forgetWelcome,makeStarters,settleStarters,joiningFolders,STARTERS_KEY} from '../web/src/starter-workspace.js';
 import {reduceFolders} from '../web/src/folder-model.js';import {parseLine} from '../web/src/text-blocks.js';
 let n=0;const fresh=()=>new Library({name:'starter-'+(++n)}).open(),noInk={pageIds:async()=>[]},unbound=async()=>null,device={device:'computer'};
@@ -60,9 +60,6 @@ test('copy current template: every heading, close together, one empty meeting an
  const many=Array.from({length:23},(_,i)=>(i%3?'## ':'# ')+'Part '+i).join('\n'),long=reduceEvents(planEvents(structurePlan('Long',[{...lab,objects:[{...head,text:many,h:.9,y:.02}]}]),{uuid:()=>crypto.randomUUID(),clock:1}).docs[0].events);
  assert.deepEqual(long.pages.flatMap(p=>long.objects.filter(o=>o.pageId===p.id).sort((a,b)=>a.y-b.y).map(o=>o.text)).join('\n'),many);assert.ok(long.pages.length>=2&&long.pages.length<=4&&long.objects.every(o=>o.y+o.h<=.98));
  assert.equal((await l.list()).length,10);await assert.rejects(l.addPlan(()=>({folders:[],docs:[{id:'x',events:[]}],clock:1})));assert.equal((await l.list()).length,10,'all or nothing');l.db.close();
-});
-test('the contents list stays away until a notebook has more than it came with',()=>{
- const doc={source:{starter:'student',headings:3}},h={level:1},m={block:'b'};assert.equal(quietContents(doc,[h,h,h]),true);assert.equal(quietContents(doc,[h,h,h,h]),false);assert.equal(quietContents(doc,[h,m]),true);assert.equal(quietContents(doc,[m,m]),false);assert.equal(quietContents({source:{webUrl:'x'}},[h]),false);assert.equal(quietContents({},[h]),false);
 });
 // The structure as it was specified: folder, then notebook: headings, a kind of blank paper, a meeting or a picture.
 const SPEC={
