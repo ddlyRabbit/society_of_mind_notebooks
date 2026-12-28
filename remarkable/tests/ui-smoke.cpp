@@ -119,7 +119,7 @@ int main(int argc,char **argv){
   }
   if(!tap("helloBack")){app.exit(44);return;}settle();if(!tap("helloStart")){app.exit(44);return;}settle();
   if(!tap("persona_student")){app.exit(45);return;}settle();
-  if(welcome->isVisible()||w.documents().size()!=2||w.folders().size()!=2||!w.active().isEmpty()){qWarning()<<"No library after the choice"<<w.documents().size()<<w.folders().size()<<w.error();app.exit(46);return;}
+  if(welcome->isVisible()||w.documents().size()!=2||w.folders().size()!=3||!w.active().isEmpty()){qWarning()<<"No library after the choice"<<w.documents().size()<<w.folders().size()<<w.error();app.exit(46);return;}
   picture("welcome-3");
   for(const auto &d:w.documents())if(d.toMap()["title"]=="Getting started")w.open(d.toMap()["id"].toString());
   if(w.pages().size()!=6){app.exit(47);return;}picture("welcome-4");w.open("");settle();
@@ -127,12 +127,12 @@ int main(int argc,char **argv){
   auto folder=item("folder_My first course");if(!folder){app.exit(48);return;}
   {const auto pos=folder->mapToScene(folder->boundingRect().center()),global=QPointF(win->mapToGlobal(pos.toPoint()));QMouseEvent press(QEvent::MouseButtonPress,pos,pos,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&press);wait(1100);QMouseEvent release(QEvent::MouseButtonRelease,pos,pos,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&release);}
   picture("folder-menu");{const auto box=item("copyCurrent")->mapRectToScene(item("copyCurrent")->boundingRect());const auto held=folder->mapRectToScene(folder->boundingRect());if(box.width()>win->width()*.45||box.top()<held.top()||box.top()>held.bottom()+300||!item("deleteFolder")->isVisible()){qWarning()<<"The menu is not where the folder was held"<<box<<held;app.exit(51);return;}}if(!item("copyOriginal")||!tap("copyCurrent")){qWarning()<<"Holding a folder did not open its options";app.exit(49);return;}settle();
-  if(w.folders().size()!=3||w.documents().size()!=3||win->property("folderNameText").toString()!="My first course copy"){qWarning()<<"Structure"<<w.folders().size()<<w.documents().size()<<win->property("folderNameText");app.exit(50);return;}
+  if(w.folders().size()!=4||w.documents().size()!=3||win->property("folderNameText").toString()!="My first course copy"){qWarning()<<"Structure"<<w.folders().size()<<w.documents().size()<<win->property("folderNameText");app.exit(50);return;}
   // Delete asks, then takes the notebooks to Trash with the folder.
   folder=item("folder_My first course copy");if(!folder){app.exit(52);return;}
   {const auto pos=folder->mapToScene(folder->boundingRect().center()),global=QPointF(win->mapToGlobal(pos.toPoint()));QMouseEvent press(QEvent::MouseButtonPress,pos,pos,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&press);wait(1100);QMouseEvent release(QEvent::MouseButtonRelease,pos,pos,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&release);}
-  settle();if(!tap("deleteFolder")){app.exit(53);return;}picture("folder-delete");if(w.folders().size()!=3||!tap("deleteFolderYes")){qWarning()<<"Deleted without asking";app.exit(54);return;}settle();
-  if(w.folders().size()!=2||w.documents().size()!=2||w.trash().size()!=3){qWarning()<<"Delete"<<w.folders().size()<<w.documents().size()<<w.trash().size();app.exit(55);return;}
+  settle();if(!tap("deleteFolder")){app.exit(53);return;}picture("folder-delete");if(w.folders().size()!=4||!tap("deleteFolderYes")){qWarning()<<"Deleted without asking";app.exit(54);return;}settle();
+  if(w.folders().size()!=3||w.documents().size()!=2||w.trash().size()!=3){qWarning()<<"Delete"<<w.folders().size()<<w.documents().size()<<w.trash().size();app.exit(55);return;}
   // One press on a notebook's cross, and back from Trash.
   if(!tap("trash_Quick notes")||win->property("updateNotice").toString()!="Moved to Trash."||w.documents().size()!=1||w.trash().size()!=4||!w.active().isEmpty()){app.exit(56);return;}settle();
   if(!tap("openTrash")){app.exit(57);return;}picture("trash");if(!tap("restore_Quick notes")||w.documents().size()!=2||w.trash().size()!=3){app.exit(58);return;}settle();if(!tap("closeTrash")){app.exit(59);return;}settle();

@@ -302,7 +302,9 @@ export class ObjectEditor {
   this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
   const field=this.captionField,captioned=object.kind==='image'&&!this.drag&&this.canEdit(),room=captioned?34/Math.max(1,this.frame.clientHeight)*100:0;field.hidden=!captioned;if(captioned){if(field.dataset.id!==object.id||document.activeElement!==field)field.value=object.caption||'';field.dataset.id=object.id;Object.assign(field.style,{left:object.x*100+'%',width:object.w*100+'%',top:'calc('+Math.min(96,(object.y+object.h)*100)+'% + 3px)'});}
   this.bar.hidden=!!this.drag||!this.canEdit()&&object.kind!=='audio';
-  this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=clamp((object.y+object.h)*100+1+room,1,91)+'%';
+  const under=(object.y+object.h)*100+1+room,above=object.y*this.frame.clientHeight>54;
+  // At the foot of a page there is no room below the caption, so the buttons stand above the item.
+  this.bar.style.left=clamp(object.x*100,1,57)+'%';this.bar.style.top=under>91&&above?'calc('+object.y*100+'% - 50px)':clamp(under,1,91)+'%';
   this.deleteButton.hidden=!this.canEdit();this.editButton.hidden=!this.canEdit()||object.kind!=='text'||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));this.playButton.hidden=object.kind!=='audio';this.outline.querySelector('.object-handle').hidden=!this.canEdit()||Boolean(object.cleanup&&!this.cleanupProjection?.fallback.has(object.id));
  }
  clearSelection(){this.setDown();if(this.drag){try{this.drag.target.releasePointerCapture(this.drag.pointerId);}catch{}}this.drag=null;if(document.activeElement===this.captionField)this.captionField.blur();this.selected=null;this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;}

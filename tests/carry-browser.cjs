@@ -76,6 +76,11 @@ const seed=async({items,meetings})=>{
    const f=await field.boundingBox(),a=await t.page.locator('#pageArea').boundingBox();assert.ok(f.y>=a.y&&f.y+f.height<=a.y+a.height+1,name+': and can be seen above it '+JSON.stringify([f,a]));await t.shot('caption');await t.page.keyboard.press('Enter');if(t.finger)await t.page.setViewportSize({width,height});await t.wait(900);
    assert.equal((await t.read()).objects[0].caption,'Low tide at the pier',name);await t.end();console.log('PASS '+name+': a caption is typed and kept');
   },
+  async foot(name){
+   // Low on a page the caption and the buttons keep clear of each other, and both can be pressed.
+   const t=await open(name,{items:[['image',0,.72]]}),o=(await t.read()).objects[0],s=await t.reach(0,o,.6);await t.tap(s.x,s.y);const field=t.page.getByRole('textbox',{name:'Caption'}),press=t.page.locator('.object-controls').getByRole('button',{name:'Delete'});await field.waitFor();const [a,b]=[await field.boundingBox(),await press.boundingBox()];
+   assert.ok(b.y>=a.y+a.height||b.y+b.height<=a.y,name+': '+JSON.stringify([a,b]));await t.shot('foot');await t.tap(b.x+b.width/2,b.y+b.height/2);await t.wait(500);assert.equal((await t.read()).objects.length,0,name+': Delete');await t.end();console.log('PASS '+name+': caption and buttons keep clear of each other at the foot of a page');
+  },
   async meetings(name){
    const t=await open(name,{items:[['text',0,.05,'# One\nwords'],['text',0,.2,'# Two\nwords'],['text',1,.1,'# Three\nwords']],meetings:[['First meeting',0,.35],['Second meeting',0,.7]]});
    const cover=()=>t.page.evaluate(()=>{const c=document.querySelector('.page-inset.moving')?.getBoundingClientRect();if(!c)return null;return Math.max(...[...document.querySelectorAll('.page-inset:not(.moving)')].map(e=>e.getBoundingClientRect()).map(r=>Math.min(r.bottom,c.bottom)-Math.max(r.top,c.top)));});

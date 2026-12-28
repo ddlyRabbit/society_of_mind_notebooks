@@ -162,6 +162,8 @@ let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
 let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool=android?'objects':'pen',drawing=null,busy=false,zoom=1,toastTimeout,fitSize={w:0,h:0};
 const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['isometric','Isometric']];
 const color=$('color'),width=$('width'),paper=$('paperCanvas'),canvas=$('inkCanvas'),ctx=canvas.getContext('2d'),base=$('baseInkCanvas'),baseCtx=base.getContext('2d');
+// An account is connected and its terms are not answered yet; see connectStorage.
+let agreeing=false;
 // A dialog covers everything outside it, so while one is open the message is shown in it.
 // The dialog may be taken away with the message still in it, so the message is held on to here.
 const toastBox=$('toast');
@@ -1832,7 +1834,7 @@ async function holdsNotebooks({provider,accountId}){
  for(const prefix of ['n/','m/','p/'])if((await cloud.listPrivate(provider,prefix,{accountId})).some(f=>typeof f?.path==='string'&&!f.path.startsWith('n/folders/')))return true;return false;
 }
 function adoptLocalWork(){return adopting||=(async()=>{
- if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
+ if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target||agreeing)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
  const had=binding?(await library.list()).length:0,waiting=binding?await settleStarters({library,ink,bindingFor:id=>sync.bindingFor(id),holds:()=>holdsNotebooks(target),onRemove:async id=>{if(current?.id===id)await clearCourseView();}}):new Set();
  // They made way for notebooks in that account. Should those all be in its Trash, the first sync finds nothing: welcome again.
  if(had&&!hello?.open&&!(await library.list()).length){await forgetWelcome(library);unsure=true;}
@@ -1850,11 +1852,29 @@ function adoptLocalWork(){return adopting||=(async()=>{
 async function afterConnect(){const n=await adoptLocalWork();if(!(await library.list()).length)unsure=true;await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
 const openLink=url=>native?.openExternalLink?native.openExternalLink({url}).catch(report):window.open(url,'_blank','noopener');
 const agreement=createAgreement({cloud,ask:open=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open)});
+// From the moment an account is connected until its terms are answered nothing is fetched, sent or put in order: a sync
+// in between once cleared the page, closed the question with it, and that counted as a no.
+const ASKING='som-terms-open';
+// Read before anyone can press anything: what is written later belongs to the question that is open now.
+let leftOpen=false;try{leftOpen=Boolean(localStorage.getItem(ASKING));}catch{/* then nothing was left open */}
+const asking=on=>{agreeing=on;try{if(on)localStorage.setItem(ASKING,'1');else localStorage.removeItem(ASKING);}catch{/* only matters if the app is closed right now */}};
+async function agreed(provider){
+ const mine=await activeStorage();if(provider!=='google'||!mine||await agreement.ensure(mine.accountId)){asking(false);return true;}
+ await cloud.disconnect(provider);asking(false);toast('Not signed in.');return false;
+}
+/** The app was closed while the terms were open: they come first the next time. */
+async function termsLeftOpen(){
+ if(agreeing)return true;if(!leftOpen)return false;leftOpen=false;const mine=await activeStorage().catch(()=>null);if(mine?.provider!=='google'){asking(false);return false;}
+ agreeing=true;void safe(async()=>{if(await agreed('google'))await afterConnect();else{await refreshLibrary();await firstStart();}})().finally(renderStorage);return true;
+}
 async function connectStorage(provider){
- if(await activeStorage())return;
+ if(agreeing||await activeStorage())return;
  await storageActionUI.run('Connecting '+providerName(provider),async()=>{
-  try{await cloud.connect(provider,'selected',{});}catch(error){if(provider!=='google'||!String(error?.message).startsWith('No private workspace is visible.'))throw error;await cloud.connect('google','selected',{allowCreate:true});}
-  const mine=await activeStorage();if(provider==='google'&&mine&&!await agreement.ensure(mine.accountId)){await cloud.disconnect(provider);toast('Not signed in.');return;}
+  asking(true);
+  try{
+   try{await cloud.connect(provider,'selected',{});}catch(error){if(provider!=='google'||!String(error?.message).startsWith('No private workspace is visible.'))throw error;await cloud.connect('google','selected',{allowCreate:true});}
+   if(!await agreed(provider))return;
+  }catch(error){if(await activeStorage().catch(()=>null))await cloud.disconnect(provider).catch(()=>{});asking(false);throw error;}
   await afterConnect();
  }).finally(renderStorage);
 }
@@ -2022,7 +2042,7 @@ async function refreshCurrentFromSync({asset=false}={}){
   else{updateHead();void safe(ensureSectionPanel)();continuous.prepare(current,pageIndex,pdf,zoom);}
  }finally{syncViewRefreshing=false;if(syncViewPending&&!viewRefreshBlocked())queueMicrotask(replayDeferredView);}
 }
-const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused?'Sync paused':navigator.onLine?null:'Offline';
+const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused||agreeing?'Sync paused':navigator.onLine?null:'Offline';
 const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
 $('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}cloud.lookAfresh?.('google');syncSchedule.ask({now:true,asked:true});});
 async function signInToSync(){
@@ -2040,7 +2060,7 @@ const newsAccount=async()=>typeof cloud.anyNews==='function'&&!folderToWatch?(aw
 async function syncAllStorage(){
  // A sync someone else started may have read this device before the latest change.
  while(sync.running.size)await Promise.allSettled([...sync.running.values()]);
- driveNews.look();let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
+ driveNews.look();let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>{await adoptLocalWork();if(agreeing)return {results:[],folders:{}};return {results:await sync.syncAll(),folders:await folderUI.syncCatalog()};}));}catch(error){await afterSync(error);return {error};}
  const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
  // A folder on this device has nobody to ask, so with one of those a look stays a whole one.
  folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded))driveNews.came();
@@ -2075,7 +2095,7 @@ document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType===
 for(const name of ['pointerdown','pointermove','keydown','wheel'])window.addEventListener(name,()=>{if(driveNews.touch())void lookForChanges();},{capture:true,passive:true});
 setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)void lookForChanges(true);},OFTEN);
 async function clearCourseView(){stopPlacing();noteJumps.hide();phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
- $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
+ $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;if(!agreeing)close();}
 let routeGeneration=0,routeQueue=Promise.resolve();
 async function openCourseContext(context,readOnly=false){
  const generation=++routeGeneration;
@@ -2116,7 +2136,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}
