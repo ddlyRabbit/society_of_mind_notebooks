@@ -30,7 +30,7 @@ done
 for name in workspace reducer; do
   obj="$out/core/moc_$name.o";g++ "${flags[@]}" -c "$out/moc_$name.cpp" -o "$obj";core+=("$obj")
 done
-for test in wire reducers workspace notestore starters pencil-lines pdf-test pen-test; do
+for test in wire reducers workspace notestore starters space pencil-lines pdf-test pen-test; do
   binary="$test-test";[[ "$test" == "pdf-test" ]] && binary=pdf-test
   [[ "$test" == "pen-test" ]] && binary=pen-test
   [[ "$test" == "reducers" ]] && binary=reducer-test
