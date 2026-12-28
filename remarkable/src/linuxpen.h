@@ -26,8 +26,8 @@ public:
 signals:
  void changed();
  void proximityChanged();
- void penPressed(QPointF normalized,double pressure,bool eraser);
- void penMoved(QPointF normalized,double pressure);
+ void penPressed(QPointF normalized,double pressure,bool eraser,double tilt=0);
+ void penMoved(QPointF normalized,double pressure,double tilt=0);
  void penReleased();
  void penCancelled();
 protected:

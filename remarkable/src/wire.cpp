@@ -26,7 +26,10 @@ void validate(const QJsonObject &o){
     auto s=o["stroke"].toObject(); auto pts=s["points"].toArray();
     require(s["id"]==o["id"]&&QStringList{"pen","ballpoint","fountain","pencil","marker","highlighter"}.contains(s["tool"].toString())&&QRegularExpression("^#[0-9a-fA-F]{6}$").match(s["color"].toString()).hasMatch()&&number(s["width"],0,1)&&s["width"].toDouble()>0&&pts.size()>0&&pts.size()<=maxPoints,"Invalid stroke");
     require(!s.contains("nonHandwriting")||s["nonHandwriting"]==true,"Invalid stroke mode");
-    for(const auto &x:pts){auto p=x.toObject();require(number(p["x"],0,1)&&number(p["y"],0,1)&&number(p["pressure"],0,1),"Invalid point");}
+    const bool graphite=pts.first().toObject().contains("tilt");
+    for(const auto &x:pts){auto p=x.toObject();
+      require(p.contains("tilt")==graphite&&(!graphite||(s["tool"]=="pencil"&&number(p["tilt"],0,100)&&std::floor(p["tilt"].toDouble())==p["tilt"].toDouble())),"Invalid pencil tilt");
+      require(number(p["x"],0,1)&&number(p["y"],0,1)&&number(p["pressure"],0,1),"Invalid point");}
   }else if(kind=="erase"){
     auto a=o["targets"].toArray();require(!a.isEmpty()&&a.size()<=maxOps,"Invalid erase");
     for(const auto &v:a)require(v.isString()&&idOk(v.toString()),"Invalid erase target");
@@ -66,7 +69,14 @@ QStringList Wire::parsePhysical(const QString &name){
 QByteArray Wire::encode(const QJsonArray &ops){
   require(ops.size()<=maxOps,"Too many operations");QByteArray raw;put32(raw,ops.size());
   for(auto val:ops){auto o=val.toObject();validate(o);QJsonArray pts;
-    if(o["kind"]=="add"){const auto s=o["stroke"].toObject();pts=s["points"].toArray();QJsonObject meta{{"id",o["id"]},{"doc",o["doc"]},{"page",o["page"]},{"time",o["time"]},{"kind","add"},{"tool",s["tool"]},{"color",s["color"]},{"width",s["width"]}};if(s["nonHandwriting"]==true)meta["nonHandwriting"]=true;o=meta;}
+    if(o["kind"]=="add"){const auto s=o["stroke"].toObject();pts=s["points"].toArray();QJsonObject meta{{"id",o["id"]},{"doc",o["doc"]},{"page",o["page"]},{"time",o["time"]},{"kind","add"},{"tool",s["tool"]},{"color",s["color"]},{"width",s["width"]}};if(s["nonHandwriting"]==true)meta["nonHandwriting"]=true;
+      // Optional WINK v1 metadata keeps the existing XYZ (x, y, pressure)
+      // records readable by clients that predate tilt shading.
+      if(pts.first().toObject().contains("tilt")){
+        QJsonArray tilts;for(auto pt:pts)tilts.append(pt.toObject()["tilt"]);
+        meta["pencilTilt"]=tilts;
+      }
+      o=meta;}
     auto meta=QJsonDocument(o).toJson(QJsonDocument::Compact);require(raw.size()+8+meta.size()+24*pts.size()<=maxBytes,"Ink exceeds limit");put32(raw,meta.size());put32(raw,pts.size());raw+=meta;
     for(auto val:pts){auto p=val.toObject();for(auto k:{"x","y","pressure"})put64(raw,p[k].toDouble());}
   }
@@ -80,7 +90,17 @@ QJsonArray Wire::decode(const QByteArray &b){
   auto getDouble=[&](){need(8);auto x=qFromLittleEndian<quint64>(raw.constData()+off);off+=8;double v;std::memcpy(&v,&x,8);return v;};
   auto n=get32();require(n<=maxOps,"Too many operations");QJsonArray ops;quint64 totalPoints=0;
   for(quint32 i=0;i<n;i++){auto len=get32(),points=get32();totalPoints+=points;require(points<=maxPoints&&totalPoints<=300000,"Ink exceeds tablet chunk memory budget");need(qsizetype(len)+24*points);QJsonParseError err;auto json=QJsonDocument::fromJson(raw.mid(off,len),&err);off+=len;require(err.error==QJsonParseError::NoError&&json.isObject(),"Invalid ink metadata");auto o=json.object();
-    if(o["kind"]=="add"){QJsonObject s{{"id",o["id"]}};for(auto k:{"tool","color","width","nonHandwriting"})if(o.contains(k))s[k]=o.take(k);QJsonArray pts;for(quint32 j=0;j<points;j++){double x=getDouble(),y=getDouble(),p=getDouble();pts.append(QJsonObject{{"x",x},{"y",y},{"pressure",p}});}s["points"]=pts;o=QJsonObject{{"id",o["id"]},{"doc",o["doc"]},{"page",o["page"]},{"time",o["time"]},{"kind","add"},{"stroke",s}};}else require(points==0,"Erase has points");
+    if(o["kind"]=="add"){QJsonObject s{{"id",o["id"]}};for(auto k:{"tool","color","width","nonHandwriting"})if(o.contains(k))s[k]=o.take(k);QJsonArray pts;
+      const auto tilt=o.take("pencilTilt");
+      require(tilt.isUndefined()||(tilt.isArray()&&tilt.toArray().size()==points),"Invalid pencil tilt count");
+      const auto angles=tilt.toArray();
+      for(quint32 j=0;j<points;j++){
+        double x=getDouble(),y=getDouble(),p=getDouble();
+        QJsonObject pt{{"x",x},{"y",y},{"pressure",p}};
+        if(!angles.isEmpty())pt["tilt"]=angles.at(j);
+        pts.append(pt);
+      }
+      s["points"]=pts;o=QJsonObject{{"id",o["id"]},{"doc",o["doc"]},{"page",o["page"]},{"time",o["time"]},{"kind","add"},{"stroke",s}};}else require(points==0,"Erase has points");
     validate(o);ops.append(o);
   }
   require(off==raw.size(),"Trailing ink bytes");return ops;
@@ -88,7 +108,7 @@ QJsonArray Wire::decode(const QByteArray &b){
 bool Wire::sameOperation(const QJsonObject &a,const QJsonObject &b){
  auto canonical=[](const QJsonObject &o){
   QJsonArray v{o["id"],o["doc"],o["page"],o["time"],o["kind"]};
-  if(o["kind"]=="add"){const auto s=o["stroke"].toObject();QJsonArray points;for(auto p:s["points"].toArray()){auto q=p.toObject();points.append(QJsonArray{q["x"],q["y"],q["pressure"]});}
+  if(o["kind"]=="add"){const auto s=o["stroke"].toObject();QJsonArray points;for(auto p:s["points"].toArray()){auto q=p.toObject();QJsonArray sample{q["x"],q["y"],q["pressure"]};if(q.contains("tilt"))sample.append(q["tilt"]);points.append(sample);}
     v.append(s["tool"]);v.append(s["color"]);v.append(s["width"]);v.append(points);v.append(s["nonHandwriting"]==true);
   }else{QSet<QString> ids;for(auto p:o["targets"].toArray())ids.insert(p.toString());auto sorted=ids.values();std::sort(sorted.begin(),sorted.end());v.append(QJsonArray::fromStringList(sorted));}return v;
  };return canonical(a)==canonical(b);

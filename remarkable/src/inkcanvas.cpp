@@ -17,10 +17,17 @@ void InkCanvas::setStrokes(const QVariantList &s){
  strokes_=s;emit strokesChanged();
  if(append&&active_==false&&!previewDamage().isEmpty()&&!cacheDirty_)update(previewDamage());else update();
 }
+void InkCanvas::appendStroke(const QVariantMap &stroke){
+ strokes_.append(stroke);
+ emit strokesChanged();
+ const auto damage=previewDamage();
+ if(!active_&&!damage.isEmpty()&&!cacheDirty_)update(damage);
+ else update();
+}
 void InkCanvas::setObjects(const QVariantList &s){if(objects_==s)return;objects_=s;cacheDirty_=true;emit objectsChanged();update();}
 void InkCanvas::setBackgroundImage(const QImage &s){if(background_.cacheKey()==s.cacheKey())return;background_=s;cacheDirty_=true;emit backgroundChanged();update();}
-void InkCanvas::beginStylus(QPointF p,qreal pressure){if(!active_)start(p,pressure,true);}
-void InkCanvas::moveStylus(QPointF p,qreal pressure){if(active_&&tablet_)sample(p,pressure,true);}
+void InkCanvas::beginStylus(QPointF p,qreal pressure,qreal tilt){if(!active_)start(p,pressure,true,tilt);}
+void InkCanvas::moveStylus(QPointF p,qreal pressure,qreal tilt){if(active_&&tablet_)sample(p,pressure,true,tilt);}
 void InkCanvas::endStylus(){if(active_&&tablet_)finish();}
 void InkCanvas::cancelStylus(){auto dirty=previewDamage();bool erase=activeTool_=="erase",fallback=previewFallback_;active_=false;pending_.clear();erased_.clear();clearPreview();if(erase){cacheDirty_=true;update();}else if(fallback)update();else if(!dirty.isEmpty())update(dirty);}
 QSize InkCanvas::rasterSize()const{
@@ -33,14 +40,17 @@ QRect InkCanvas::previewDamage()const{
  qreal sx=width()/previewPixels_.width(),sy=height()/previewPixels_.height();
  return QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());
 }
-void InkCanvas::clearPreview(){preview_=QImage();previewBounds_=QRect();previewPixels_=QSize();previewFallback_=false;}
+void InkCanvas::clearPreview(){for(auto &layer:preview_)layer=QImage();previewBounds_=QRect();previewPixels_=QSize();previewFallback_=false;}
 QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &pixels){
  const auto pos=[&](const QVariantMap &m){return QPointF(m.value("x").toDouble()*pixels.width(),m.value("y").toDouble()*pixels.height());};
  const auto w=activeWidth_*qMin(pixels.width(),pixels.height());
- const auto radius=[&](const QVariantMap &m){return qMax(.5,w*qMax(.2,1.5*m.value("pressure").toDouble()))/2;};
+ const bool graphite=activeTool_=="pencil";
+ const int layers=graphite?3:1;
+ const auto radius=[&](const QVariantMap &m,int layer=0){
+  if(graphite)return PagePaint::graphiteRadius(w,m,layer);
+  return qMax(.5,w*qMax(.2,1.5*m.value("pressure").toDouble()))/2;};
  const bool marker=activeTool_=="highlighter";const QPointF b=pos(point),a=previous?pos(*previous):b;
- const double rb=marker?w/2:radius(point),ra=marker?w/2:previous?radius(*previous):rb;
- const double pad=qMax(ra,rb)+2;
+ const double pad=(marker?w/2:qMax(radius(point),previous?radius(*previous):0.))+2;
  const QRect dirty=QRectF(a,b).normalized().adjusted(-pad,-pad,pad,pad).toAlignedRect().intersected(QRect(QPoint(0,0),pixels));
  if(dirty.isEmpty())return {};
  // Grow the transparent preview in 128px tiles only around the active stroke.
@@ -50,20 +60,29 @@ QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previo
  if(previewPixels_!=pixels){clearPreview();previewPixels_=pixels;}
  if(!previewBounds_.contains(dirty)){
   const QRect bounds=previewBounds_.united(tiles);
-  QImage next(bounds.size(),QImage::Format_ARGB32_Premultiplied);
-  if(next.isNull()){previewFallback_=true;return {};}
-  next.fill(Qt::transparent);
-  if(!preview_.isNull()){QPainter copy(&next);copy.drawImage(previewBounds_.topLeft()-bounds.topLeft(),preview_);}
-  preview_=std::move(next);previewBounds_=bounds;
+  for(int layer=0;layer<layers;layer++){
+   QImage next(bounds.size(),QImage::Format_ARGB32_Premultiplied);
+   if(next.isNull()){clearPreview();previewFallback_=true;return {};}
+   next.fill(Qt::transparent);
+   auto &image=preview_[layer];
+   if(!image.isNull()){QPainter copy(&next);copy.drawImage(previewBounds_.topLeft()-bounds.topLeft(),image);}
+   image=std::move(next);
+  }
+  previewBounds_=bounds;
  }
- QPainter p(&preview_);p.translate(-previewBounds_.topLeft());p.setRenderHint(QPainter::Antialiasing);
- if(marker){ // Apply alpha once at composition, not once per overlap.
-  p.setPen(QPen(activeColor_,qMax(.5,w),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-  p.drawLine(a,b==a?b+QPointF(.01,0):b);
- }else{
-  QPainterPath path;path.setFillRule(Qt::WindingFill);path.addEllipse(b,rb,rb);
-  if(previous){path.addEllipse(a,ra,ra);const auto delta=b-a;const auto len=std::hypot(delta.x(),delta.y());if(len>0){QPointF n(delta.y()/len,-delta.x()/len);path.addPolygon(QPolygonF{a+n*ra,b+n*rb,b-n*rb,a-n*ra});path.closeSubpath();}}
-  p.fillPath(path,activeColor_);
+ // Each pressure band is opaque on its own tile. Apply opacity only
+ // when compositing, so overlapping samples cannot darken a single pass.
+ for(int layer=0;layer<layers;layer++){
+  QPainter p(&preview_[layer]);p.translate(-previewBounds_.topLeft());p.setRenderHint(QPainter::Antialiasing);
+  if(marker){ // Apply alpha once at composition, not once per overlap.
+   p.setPen(QPen(activeColor_,qMax(.5,w),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+   p.drawLine(a,b==a?b+QPointF(.01,0):b);
+  }else{
+   const double rb=radius(point,layer),ra=previous?radius(*previous,layer):rb;
+   QPainterPath path;path.setFillRule(Qt::WindingFill);path.addEllipse(b,rb,rb);
+   if(previous){path.addEllipse(a,ra,ra);const auto delta=b-a;const auto len=std::hypot(delta.x(),delta.y());if(len>0){QPointF n(delta.y()/len,-delta.x()/len);path.addPolygon(QPolygonF{a+n*ra,b+n*rb,b-n*rb,a-n*ra});path.closeSubpath();}}
+   p.fillPath(path,activeColor_);
+  }
  }
  const double sx=width()/pixels.width(),sy=height()/pixels.height();
  return QRectF(dirty.x()*sx,dirty.y()*sy,dirty.width()*sx,dirty.height()*sy).toAlignedRect().intersected(boundingRect().toAlignedRect());
@@ -86,22 +105,26 @@ void InkCanvas::paint(QPainter *p){
  if(active_&&!pending_.isEmpty()&&activeTool_!="erase"){
   // Responsive preview rasterizes only the new segment on sample. All exact
   // normalized points survive; final persistence/export still uses PagePaint.
-  if(!previewFallback_&&(previewPixels_!=pixels||preview_.isNull())){
+  if(!previewFallback_&&(previewPixels_!=pixels||preview_[0].isNull())){
    clearPreview();QVariantMap previous;for(int i=0;i<pending_.size();i++){auto m=pending_[i].toMap();stampPreview(m,i?&previous:nullptr,pixels);if(previewFallback_)break;previous=m;}
   }
   if(previewFallback_)PagePaint::stroke(*p,QSizeF(width(),height()),{{"tool",activeTool_},{"color",activeColor_.name()},{"width",activeWidth_},{"points",pending_}});
-  else if(!preview_.isNull()){
+  else if(!preview_[0].isNull()){
    const qreal sx=width()/pixels.width(),sy=height()/pixels.height();
    p->save();if(activeTool_=="highlighter")p->setOpacity(.30);
-   p->drawImage(QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy),preview_);p->restore();
+   const bool graphite=activeTool_=="pencil";
+   if(graphite)p->setOpacity(PagePaint::graphiteOpacity);
+   const QRectF target(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy);
+   for(int layer=0;layer<(graphite?3:1);layer++)p->drawImage(target,preview_[layer]);
+   p->restore();
   }
  }
 }
-void InkCanvas::start(QPointF p,double pressure,bool stylus){
+void InkCanvas::start(QPointF p,double pressure,bool stylus,double tilt){
  if(!editable_||width()<=0||height()<=0)return;
- active_=true;tablet_=stylus;pending_.clear();erased_.clear();clearPreview();activeTool_=tool_;activeColor_=color_;activeWidth_=activeTool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_);sample(p,pressure,stylus);
+ active_=true;tablet_=stylus;pending_.clear();erased_.clear();clearPreview();activeTool_=tool_;activeColor_=color_;activeWidth_=activeTool_=="highlighter"?14./qMin(paperWidth_,paperHeight_):1.8*1.6/1.5/qMin(paperWidth_,paperHeight_);sample(p,pressure,stylus,tilt);
 }
-void InkCanvas::sample(QPointF p,double pressure,bool stylus){
+void InkCanvas::sample(QPointF p,double pressure,bool stylus,double tilt){
  if(!active_||width()<=0||height()<=0)return;double x=qBound(0.,p.x()/width(),1.),y=qBound(0.,p.y()/height(),1.);
  if(activeTool_=="erase"){
   const auto distance=[&](QPointF a,QPointF b){QPointF ab=b-a,ap=p-a;double den=QPointF::dotProduct(ab,ab),t=den?qBound(0.,QPointF::dotProduct(ap,ab)/den,1.):0.;auto d=p-(a+t*ab);return std::hypot(d.x(),d.y());};
@@ -111,9 +134,13 @@ void InkCanvas::sample(QPointF p,double pressure,bool stylus){
  }else if(pending_.size()<250000){
   const double stored=stylus?(.4+1.2*qBound(0.,pressure,1.))/1.6:1./1.6;
   QVariantMap point{{"x",x},{"y",y},{"pressure",stored}};
+  if(activeTool_=="pencil"){
+   point["pressure"]=stylus?qBound(0.,pressure,1.):.5;
+   point["tilt"]=qRound(100*qBound(0.,tilt,1.));
+  }
   const bool hadPrevious=!pending_.isEmpty();QVariantMap previous=hadPrevious?pending_.last().toMap():QVariantMap();
   pending_.append(point);if(previewFallback_){update();return;}const auto pixels=rasterSize();
-  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_.isNull()&&hadPrevious)){clearPreview();update();return;}
+  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_[0].isNull()&&hadPrevious)){clearPreview();update();return;}
   const auto dirty=stampPreview(point,hadPrevious?&previous:nullptr,pixels);if(dirty.isEmpty())update();else update(dirty);
  }
 }
@@ -129,7 +156,10 @@ bool InkCanvas::event(QEvent *e){
   // finish the same pen stroke through both paths when evdev is active.
   if(rawInput_){e->accept();return true;}
   auto *t=static_cast<QTabletEvent*>(e);
-  if(e->type()==QEvent::TabletPress)beginStylus(t->position(),t->pressure());else if(e->type()==QEvent::TabletMove)moveStylus(t->position(),t->pressure());else endStylus();
+  const auto tilt=std::min(1.,std::hypot(t->xTilt(),t->yTilt())/60.);
+  if(e->type()==QEvent::TabletPress)beginStylus(t->position(),t->pressure(),tilt);
+  else if(e->type()==QEvent::TabletMove)moveStylus(t->position(),t->pressure(),tilt);
+  else endStylus();
   e->accept();return true;
  }
  return QQuickPaintedItem::event(e);

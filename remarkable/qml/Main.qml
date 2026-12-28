@@ -204,6 +204,7 @@ Window {
     color: editing ? "#fffdf8" : panel
     title: "Society of Mind | Notebooks"
     property string tool: "pen"
+    property string writingTool: "pen"
     property color penColor: "#000000"
     property color markerColor: "#ffcc00"
     property color inkColor: tool === "highlighter" ? markerColor : penColor
@@ -252,7 +253,7 @@ Window {
     }
     Connections {
         target: penInput
-        function onPenPressed(normalized, pressure, eraser) {
+        function onPenPressed(normalized, pressure, eraser, tilt) {
             win.lastPen = normalized;
             let hit = win.inkAt(normalized);
             if (hit) {
@@ -264,17 +265,17 @@ Window {
                     win.savedPenTool = win.tool;
                     win.tool = "erase";
                 }
-                hit.canvas.beginStylus(hit.local, pressure);
+                hit.canvas.beginStylus(hit.local, pressure, tilt);
             } else {
                 win.controlPen = true;
                 penInput.mouseInApp(win, normalized, 0);
             }
         }
-        function onPenMoved(normalized, pressure) {
+        function onPenMoved(normalized, pressure, tilt) {
             win.lastPen = normalized;
             if (win.activeInk) {
                 let p = win.activeInk.mapFromItem(win.contentItem, normalized.x * win.width, normalized.y * win.height);
-                win.activeInk.moveStylus(p, pressure);
+                win.activeInk.moveStylus(p, pressure, tilt);
             } else if (win.controlPen)
                 penInput.mouseInApp(win, normalized, 1);
         }
@@ -372,6 +373,73 @@ Window {
         nameFilters: ["PDF (*.pdf)"]
         defaultSuffix: "pdf"
         onAccepted: workspace.exportPdf(selectedFile)
+    }
+    Sheet {
+        id: accounts
+        objectName: "accounts"
+        title: "Accounts"
+        standardButtons: Dialog.NoButton
+        footer: RowLayout {
+            Item { Layout.fillWidth: true }
+            TouchButton {
+                objectName: "closeAccounts"
+                text: "Done"
+                quiet: true
+                Layout.margins: 12 * win.u
+                onClicked: accounts.close()
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8 * win.u
+            RowLayout {
+                Glyph {
+                    symbol: "cloud"
+                    ink: win.accent
+                    implicitWidth: 25 * win.u
+                    implicitHeight: implicitWidth
+                }
+                Copy {
+                    text: "Google Drive"
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                TouchButton {
+                    visible: drive.configured && !drive.connected && !drive.busy
+                    objectName: "driveSignIn"
+                    text: "Sign in"
+                    primary: true
+                    onClicked: drive.connectDrive()
+                }
+                TouchButton {
+                    visible: drive.connected || drive.busy
+                    quiet: true
+                    text: drive.busy ? "Cancel" : "Disconnect"
+                    onClicked: drive.busy ? drive.cancelSync() : drive.disconnectDrive()
+                }
+            }
+            Copy {
+                Layout.fillWidth: true
+                color: win.muted
+                text: drive.configured ? (drive.status || "On this device") : "Drive is unavailable in this build."
+                wrapMode: Text.Wrap
+            }
+            Loader {
+                Layout.fillWidth: true
+                active: accounts.visible && drive.code !== ""
+                visible: active
+                sourceComponent: DriveCode {
+                    verificationUrl: drive.verificationUrl
+                    userCode: drive.code
+                    unit: win.u
+                }
+            }
+            TouchButton {
+                visible: drive.connected && !drive.busy
+                text: "Sync now"
+                primary: true
+                onClicked: drive.sync()
+            }
+        }
     }
     Sheet {
         id: folderDialog
@@ -893,16 +961,6 @@ Window {
                 }
             }
             Line {}
-            Loader {
-                Layout.fillWidth: true
-                active: drive.code !== ""
-                visible: active
-                sourceComponent: DriveCode {
-                    verificationUrl: drive.verificationUrl
-                    userCode: drive.code
-                    unit: win.u
-                }
-            }
             RowLayout {
                 spacing: 6 * win.u
                 Glyph {
@@ -920,20 +978,12 @@ Window {
                     font.pixelSize: Math.round(15 * win.u)
                 }
                 TouchButton {
-                    visible: drive.configured && !drive.connected && !drive.busy
-                    text: "Sign in to Drive"
-                    onClicked: drive.connectDrive()
-                }
-                TouchButton {
-                    visible: drive.connected || drive.busy
+                    objectName: "accountsButton"
+                    text: "Accounts"
+                    symbol: "account"
+                    iconOnly: win.compact
                     quiet: true
-                    text: drive.busy ? "Cancel" : "Disconnect"
-                    onClicked: drive.busy ? drive.cancelSync() : drive.disconnectDrive()
-                }
-                TouchButton {
-                    visible: drive.connected && !drive.busy
-                    text: "Sync"
-                    onClicked: drive.sync()
+                    onClicked: accounts.open()
                 }
                 TouchButton {
                     visible: penInput.available && penInput.calibrated
@@ -999,13 +1049,18 @@ Window {
                     ToolKey {
                         required property var modelData
                         objectName: modelData[0]
-                        symbol: modelData[0]
-                        text: modelData[1]
-                        selected: win.tool === modelData[0]
+                        readonly property bool pencil: modelData[0] === "pen" && win.writingTool === "pencil"
+                        symbol: pencil ? "pencil" : modelData[0]
+                        text: pencil ? "Pencil" : modelData[1]
+                        selected: win.tool === symbol
                         enabled: win.canWrite
                         onClicked: {
-                            win.tool = modelData[0];
                             win.tab = "Draw";
+                            if (modelData[0] === "pen" && selected) {
+                                win.paletteOpen = !win.paletteOpen;
+                                return;
+                            }
+                            win.tool = symbol;
                             win.paletteOpen = false;
                         }
                     }
@@ -1186,6 +1241,30 @@ Window {
                     onClicked: {
                         win.tab = "Draw";
                         pdfExport.open();
+                    }
+                }
+            }
+            RowLayout {
+                visible: win.paletteOpen && (win.tool === "pen" || win.tool === "pencil")
+                Layout.fillWidth: true
+                Layout.leftMargin: 6 * win.u
+                Layout.rightMargin: 6 * win.u
+                Repeater {
+                    model: [["pen", "Pen"], ["pencil", "Pencil"]]
+                    TouchButton {
+                        required property var modelData
+                        objectName: "choose_" + modelData[0]
+                        Layout.fillWidth: true
+                        symbol: modelData[0]
+                        text: modelData[1]
+                        quiet: true
+                        selected: win.tool === modelData[0]
+                        enabled: win.canWrite
+                        onClicked: {
+                            win.writingTool = modelData[0];
+                            win.tool = win.writingTool;
+                            win.paletteOpen = false;
+                        }
                     }
                 }
             }
@@ -1419,6 +1498,10 @@ Window {
                             }
                             Connections {
                                 target: workspace
+                                function onStrokeAppended(page, stroke) {
+                                    if (page === pageItem.pageId)
+                                        canvas.appendStroke(stroke);
+                                }
                                 function onInkChanged(page) {
                                     if (page === pageItem.pageId)
                                         canvas.strokes = workspace.strokes(page);
