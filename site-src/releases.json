@@ -20,8 +20,9 @@
     "size": ""
   },
   "mac": {
-    "_": "signed: true once Apple has checked the app (docs/mac-release.md). The page then leaves out the steps that let it open.",
+    "_": "signed: true once Apple has checked the app (docs/mac-release.md). The page then leaves out the steps that let it open. download: false only switches the button off, until the installer is published.",
     "state": "out",
+    "download": false,
     "file": "Notebooks-mac-apple-silicon.dmg",
     "url": "https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/Notebooks-mac-apple-silicon.dmg",
     "signed": false
