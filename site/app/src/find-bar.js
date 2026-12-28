@@ -101,6 +101,7 @@ export function mountFindBar({bar,area,continuous,getDoc,getPdf,readInk,inkIds,p
  input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>void search(),140);});
  bar.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();step(e.shiftKey?-1:1);}else if(e.key==='Escape'){e.preventDefault();close();area.focus({preventScroll:true});}e.stopPropagation();});
  bar.querySelector('[data-find=prev]').onclick=()=>step(-1);bar.querySelector('[data-find=next]').onclick=()=>step(1);bar.querySelector('[data-find=close]').onclick=close;
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='f'&&getDoc()&&!document.querySelector('dialog[open]')){e.preventDefault();start();}});
+ // Ctrl or ⌘, not both: ⌃⌘F is full screen on a Mac.
+ document.addEventListener('keydown',e=>{if(e.ctrlKey!==e.metaKey&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='f'&&getDoc()&&!document.querySelector('dialog[open]')){e.preventDefault();start();}});
  return {start,close,layout:draw,get open(){return open;},changed(){if(open){if(getDoc()?.id!==docId)close();else{clearTimeout(timer);timer=setTimeout(()=>void search(),400);}}}};
 }
