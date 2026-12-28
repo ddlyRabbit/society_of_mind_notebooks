@@ -13,7 +13,7 @@ int main(int argc,char **argv){
  QString doc,page,second;
  {
   Workspace w(tmp.path());
-  w.create("Scratch","ruled");doc=w.active();if(doc.isEmpty()||w.pages().size()!=1)return 1;
+  w.create("Scratch","ruled");doc=w.active();if(doc.isEmpty()||w.pages().size()!=2)return 1;
   page=w.pages()[0].toMap()["id"].toString();
   QVariantMap point{{"x",.4},{"y",.5},{"pressure",.6}};
   QVariantMap stroke{{"tool","pen"},{"color","#202020"},{"width",.003},{"points",QVariantList{point}}};
@@ -34,7 +34,11 @@ int main(int argc,char **argv){
   Workspace w(tmp.path());w.createFolder("Client");auto folder=w.selectedFolder();if(folder.isEmpty())return 12;
   w.create("Folder note","grid");auto privateDoc=w.active();auto p=w.pages()[0].toMap()["id"].toString();
   w.addTyped(p,"Test typed note");if(w.pageObjects(p).size()!=1)return 13;
-  w.addMeeting(p);if(w.pages().size()!=2)return 14;auto mp=w.pages()[1].toMap()["id"].toString();
+  // A full page never refuses: the next note goes on to a page after it, which is added.
+  {const auto notebook=w.active();w.create("Full","ruled");const auto one=w.pages()[0].toMap()["id"].toString();QStringList went;for(int i=0;i<7;i++)went.append(w.addTyped(one,"Note "+QString::number(i)));
+   if(w.pages().size()!=3||went.count(one)!=3||w.pageObjects(w.pages()[1].toMap()["id"].toString()).size()!=3||w.pageObjects(w.pages()[2].toMap()["id"].toString()).size()!=1||!w.error().isEmpty())return 31;
+   w.trashDocument(w.active());w.open(notebook);}
+  w.addMeeting(p);if(w.pages().size()!=3)return 14;auto mp=w.pages()[2].toMap()["id"].toString();
   if(w.meetingBlocks(mp).size()!=1)return 15;
   // A lock from the shared journal must hide all associated notebooks.
   Reducer r;auto salt=QByteArray::fromHex(QByteArray(32,'a')),password=QByteArray("test-password");

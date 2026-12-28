@@ -5,7 +5,7 @@ const LIST = 'https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/d
 /** Only the fields the page shows, and only in the form it expects. */
 export function clean(raw) {
   const out = {};
-  for (const app of ['android', 'ubuntu', 'remarkable']) {
+  for (const app of ['android', 'ubuntu', 'mac', 'remarkable']) {
     const a = raw?.[app]; if (!a || !/^\d+\.\d+\.\d+$/.test(a.version) || !a.files || typeof a.files !== 'object') continue;
     const files = Object.entries(a.files).filter(([n, f]) => /^Notebooks[\w.-]*$/.test(n) && Number.isSafeInteger(f?.size) && f.size > 0 && /^[0-9a-f]{64}$/.test(f.sha256));
     if (files.length) out[app] = {version: a.version, files: Object.fromEntries(files.map(([n, f]) => [n, {size: f.size, sha256: f.sha256}]))};

@@ -15,8 +15,8 @@ ${show('film-sync','A line written by hand on a phone appears on a laptop, and a
 <section class="band tint"><div class="wrap"><div class="head"><h2>The models on your device</h2><p class="lede">${f.aiSwitch?'Transcription downloads by itself. Gemma waits for you.':'Downloaded once, then yours.'} Writing, typing, PDFs and search need none.</p></div>
 <table class="fold"><thead><tr><th scope="col">Job</th><th scope="col">Model</th><th scope="col">Download</th><th scope="col">Needs</th></tr></thead><tbody>
 ${row('Meeting transcript','Whisper large v3 turbo','0.6 GB','5 GB of memory'+(f.androidMeetings?`, or Android 8 with ${f.androidRecordGB} GB`:''))}
-${row('Meeting summary','Gemma 4 E4B','4.6 GB'+(f.android?`, ${f.androidModelGB} GB on Android`:''),'12 GB of memory. A graphics card makes it faster.')}
-${row('Handwriting to text','Gemma 4 E4B, the same one','0.6 GB more','12 GB of memory')}</tbody></table></div></section>
+${row('Meeting summary','Gemma 4 E4B','4.6 GB'+(f.android?`, ${f.androidModelGB} GB on Android`:''),'12 GB of memory, or 8 GB on a Mac. A graphics card makes it faster.')}
+${row('Handwriting to text','Gemma 4 E4B, the same one','0.6 GB more','12 GB of memory, or 8 GB on a Mac')}</tbody></table></div></section>
 
 ${(x=>x&&`<section class="band" id="chat"><div class="wrap"><div class="head"><h2>Rather use ChatGPT or Claude?</h2></div>
 ${x}</div></section>`)(show('film-copy','A transcript copied in the app, pasted into a chat window, and the answer pasted back as the summary',[[films.copy.at[0],'Copy transcript','One press in the meeting.'],[films.copy.at[1],'Paste it there','Into ChatGPT or Claude.'],[films.copy.at[3],'Paste summary','It sorts itself into the lists.']]))}

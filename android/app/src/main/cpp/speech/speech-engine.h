@@ -11,6 +11,7 @@ class Engine final {
   std::atomic<bool> cancelled_{false};
   int threads_;
   bool gpu_;
+  bool fast_ = false;
   int graphics_index_ = 0;
   std::string model_path_;
   std::string gpu_name_;
@@ -25,6 +26,8 @@ public:
   void cancel() { cancelled_.store(true); }
   bool cancelled() const { return cancelled_.load(); }
   bool gpu_requested() const { return gpu_; }
+  // The graphics chip's quicker attention. Set it before the model is loaded.
+  void fast_attention(bool on) { fast_ = on; }
   // Loads the model now, on the graphics chip or not at all.
   void require_gpu();
   std::string gpu_name() const { return gpu_name_; }

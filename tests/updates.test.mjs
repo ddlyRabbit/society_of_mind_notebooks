@@ -19,6 +19,11 @@ test('Play update is handled by Play, with explicit install and store fallback',
  assert.deepEqual(updateActions(await client.check()),['install','store']);assert.deepEqual(calls,[]);
  assert.deepEqual(updateActions(await client.install()),['store']);await client.store();assert.deepEqual(calls,['install','store']);
 });
+test('a Mac hears about a new version and gets it from the website',async()=>{
+ const calls=[];const client=createUpdateClient({getPlatform:()=>'macos',Plugins:{DesktopUpdateNative:{check:async()=>({channel:'mac-direct',status:'available',version:'1.0.8'}),open:async()=>{calls.push('open');return {channel:'mac-direct',status:'storeOpened'};}}}});
+ const s=await client.check();assert.ok(isUpdateAvailable(s));assert.match(updateMessage(s),/from the website/);assert.deepEqual(updateActions(s),['store']);assert.match(updateMessage(await client.store()),/browser/);assert.deepEqual(calls,['open']);assert.equal(client.install,undefined);assert.equal(client.watch,true);
+ assert.deepEqual(updateActions({channel:'mac-direct',status:'current'}),[]);
+});
 test('direct update separates check, verified download, permission and installation',async()=>{
  const calls=[];
  const client=createUpdateClient({getPlatform:()=> 'android',Plugins:{UpdateNative:{

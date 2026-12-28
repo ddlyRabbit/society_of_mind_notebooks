@@ -120,5 +120,5 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 { // Version, size and checksum of the newest downloads. Without an answer the page simply leaves them out.
  const at=$$('[data-newest],[data-sum]');
  if(at.length)fetch('/api/versions').then(r=>r.ok?r.json():{}).then(all=>{for(const n of at){const [app,name]=(n.dataset.newest||n.dataset.sum).split(' '),v=all[app],f=v?.files?.[name];if(!f)continue;
-  if(n.dataset.newest)n.textContent='Version '+v.version+', '+Math.round(f.size/1e6)+' MB';else $('code',n).textContent='sha256sum '+name+'\n'+f.sha256;n.hidden=false;}}).catch(()=>{});
+  if(n.dataset.newest)n.textContent='Version '+v.version+', '+Math.round(f.size/1e6)+' MB';else $('code',n).textContent=(app==='mac'?'shasum -a 256 ':'sha256sum ')+name+'\n'+f.sha256;n.hidden=false;}}).catch(()=>{});
 }

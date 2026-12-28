@@ -3,6 +3,8 @@
 export function createUpdateClient(cap=globalThis.Capacitor) {
  const platform=cap?.getPlatform?.()||'web';
  const desktop=['windows','linux','macos'].includes(platform)?cap?.Plugins?.DesktopUpdateNative:null;
+ // A Mac's own check only says what is out; the website has the file.
+ if(desktop?.open)return {platform,watch:true,check:()=>desktop.check(),store:()=>desktop.open()};
  if(desktop)return {platform,check:()=>desktop.check(),download:()=>desktop.download(),install:()=>desktop.install()};
  const android=platform==='android'?cap?.Plugins?.UpdateNative:null;
  const ios=['ios','macos'].includes(platform)?cap?.Plugins?.WorkspaceNative:null;
@@ -22,11 +24,11 @@ export function updateMessage(s) {
   case 'unconfigured':return s.channel==='appstore'?'App Store listing not registered yet.':'Direct updates are unavailable for this installation.';
   case 'current':return 'You are up to date.';
   case 'noRelease':return 'No stable Android release has been published yet.';
-  case 'available':return s.channel==='play'?'An update is available through Google Play.':'A new release is available to download. Its installer will be verified before installation.';
+  case 'available':return s.channel==='mac-direct'?'A new version is out. Get it from the website and put it in Applications again. Your notes stay.':s.channel==='play'?'An update is available through Google Play.':'A new release is available to download. Its installer will be verified before installation.';
   case 'ready':return 'The downloaded installer matches this app and its verified release. Install when ready.';
   case 'permissionRequired':return 'Android needs permission to install updates from Notebooks. Return here after allowing it, then tap Install update again.';
   case 'installerOpened':return 'Confirm the update in the system installer. You can cancel and keep using Notebooks.';
-  case 'storeOpened':return 'The store will handle availability, download and installation.';
+  case 'storeOpened':return s.channel==='mac-direct'?'The download page is open in your browser.':'The store will handle availability, download and installation.';
   case 'store':return s.channel==='appstore'?'Check the App Store for updates.':s.channel==='mac-direct'?'Check the verified Notebooks download page for a new macOS release.':'Check Google Play for updates. Availability depends on your account and release track.';
   default:return 'Check for updates to see the available release.';
  }
@@ -35,7 +37,7 @@ export function updateActions(state) {
  switch(state?.status) {
   case 'web':return [];
   case 'unconfigured':return [];
-  case 'available':return state.channel==='direct'?['download']:['install','store'];
+  case 'available':return state.channel==='mac-direct'?['store']:state.channel==='direct'?['download']:['install','store'];
   case 'ready':case 'permissionRequired':case 'installerOpened':return state.channel==='direct'?['install']:['store'];
   case 'store':case 'storeOpened':return ['store'];
   case 'current':return state.channel==='play'?['store']:[];
@@ -43,7 +45,7 @@ export function updateActions(state) {
  }
 }
 export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,report,available=()=>{},client=createUpdateClient()}) {
- let state=null,operation=null,active=false,epoch=0,lastError='';const key='notebooks-update-checked-at';
+ let state=null,operation=null,active=false,epoch=0,lastError='';const key='notebooks-update-checked-at',watched=client.watch===true||['android','windows','linux'].includes(client.platform);
  function badge(s){const yes=isUpdateAvailable(s);entry.textContent=yes?'App updates •':'App updates';available(yes);}
  function render(status=lastError,error=!!lastError) {
   if(!active)return;
@@ -68,7 +70,7 @@ export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,repo
    }catch(error){if(action==='check'){state=null;badge(null);}lastError=error?.message||'The update operation failed.';}
   });
   operation=task;
-  render({check:'Checking for updates…',download:'Downloading and verifying the installer…',install:'Opening the system update installer…',store:'Opening the store…'}[action],false);
+  render({check:'Checking for updates…',download:'Downloading and verifying the installer…',install:'Opening the system update installer…',store:state?.channel==='mac-direct'?'Opening the download page…':'Opening the store…'}[action],false);
   try{await task;}finally{if(operation===task)operation=null;}
   if(active&&runEpoch===epoch)render();
   return state;
@@ -76,14 +78,14 @@ export function createUpdatesUI({modal,actions,button,el,close,entry,dialog,repo
  async function open(){active=true;epoch++;render();if(operation){await operation;if(active)render();return;}if(!state)await perform('check');}
  dialog.addEventListener('close',()=>{active=false;epoch++;});
  function checkForeground() {
-  if(!['android','windows','linux'].includes(client.platform)||active||operation||document.visibilityState!=='visible')return;
+  if(!watched||active||operation||document.visibilityState!=='visible')return;
   let last=0;try{last=Number(localStorage.getItem(key)||0);}catch{}
   if(Date.now()-last<24*60*60*1000)return;
   // One bounded, silent foreground check; no APK download or install.
   try{localStorage.setItem(key,String(Date.now()));}catch{}
   perform('check').catch(report);
  }
- return {open,startForegroundChecks(){if(['android','windows','linux'].includes(client.platform)){
+ return {open,startForegroundChecks(){if(watched){
    document.addEventListener('visibilitychange',checkForeground);
    setTimeout(checkForeground,1500);
   }}};

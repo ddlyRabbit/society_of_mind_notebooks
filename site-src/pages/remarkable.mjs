@@ -17,5 +17,5 @@ export const body=({usb,remarkableReel,faq,facts})=>`
 ['Which reMarkable tablets does it run on?','reMarkable 1 and reMarkable 2 with software 3.29.1. Setup checks this before it writes anything. Paper Pro, Paper Pro Move and Paper Pure are not supported.'],
 ['Do I need a reMarkable subscription to sync?','No. Notebooks syncs through your own Google Drive. '+(facts.prices?'Sync is free for three months, then monthly or one payment for good. Without sync it is free forever. <a href="/pricing">See pricing</a>':'It’s free.')],
 ['Does it replace the reMarkable software?','No. The tablet starts as usual, and your reMarkable notes stay where they are. Leave Notebooks and the built-in software is back. You can remove Notebooks with the same installer.'],
-['Can it record meetings on the tablet?','The tablet has no microphone. Record on an Android phone, an Ubuntu computer or in the web app, and read the notes on the tablet.'],
+['Can it record meetings on the tablet?','The tablet has no microphone. Record on an Android phone, a Mac or Ubuntu computer, or in the web app, and read the notes on the tablet.'],
 ['Who makes it?','Society of Mind, not reMarkable AS.']])}</div></section>`;

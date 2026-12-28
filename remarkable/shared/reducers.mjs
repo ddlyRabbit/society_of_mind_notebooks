@@ -20,6 +20,18 @@ export const newNotebooks = ({ persona = null, copy = null, original = '', docs 
 export const textLines = ({ text }) => numberLines(text.split('\n').map(parseLine)).map(l => ({
     level: l.level, list: l.list || '', depth: l.depth || 0, done: !!l.done, mark: l.list === 'number' ? listMark(l.n, l.depth) : '', runs: parseInline(l.text) }));
 
+// Extra space, both ways, by the rules of the other apps. pages: the one the finger is on and those after it, each
+// {things: [{top, bottom, at, n}], size: [w, h], held}. rows: 0 only looks; more opens, less closes.
+import { openPlan, closePlan, emptyAround, lineAt } from '../../web/src/page-space.js';
+import { rowShare } from '../../web/src/paper.js';
+export const space = ({ pages, page, y, rows, last }) => {
+    const row = rowShare(page), line = lineAt(pages[0].things, y), around = emptyAround(pages, line, row);
+    if (!rows) return { line, row, up: around.rows, edge: around.edge };
+    const plan = rows > 0 ? openPlan(pages, line, rows * row, row) : closePlan(pages, line, Math.min(-rows, around.rows) * row, row, last);
+    return { line, row, add: plan.add ?? null, remove: plan.remove ?? null, fixed: plan.fixed,
+        jobs: plan.jobs.map(j => ({ from: j.from, to: j.to, by: j.by, things: j.things.map(t => t.n) })) };
+};
+
 // Resolve names at read time, so editing the roster updates old paragraphs
 // without rewriting the original meeting text or the manually entered header.
 import { labelledText, suggestedFields } from '../../web/src/meeting-details.js';

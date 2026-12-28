@@ -205,7 +205,7 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "GemmaNative", jsName = "GemmaNative"
     public let pluginMethods: [CAPPluginMethod] = ["probe", "status", "install", "generate", "close", "keepAwake", "network", "remove"].map { .init(name: $0, returnType: CAPPluginReturnPromise) }
     private let runner = GemmaRunner(), lock = NSLock()
-    private var sessions: [String: GemmaSession] = [:], work = 0, tail: Task<Void, Never>?, memoryWatch: NSObjectProtocol?
+    private var sessions: [String: GemmaSession] = [:], work = 0, lastWork = Date.distantPast, tail: Task<Void, Never>?, memoryWatch: NSObjectProtocol?
 
     public override func load() {
         memoryWatch = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in self?.idle(after: 0) }
@@ -234,16 +234,16 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         }
         lock.unlock()
     }
-    private func finished() { lock.lock(); work -= 1; lock.unlock(); idle(after: 20) }
-    /// Gives the memory back soon after the last user of the model has closed.
+    private func finished() { lock.lock(); work -= 1; lastWork = Date(); lock.unlock(); idle(after: 5) }
+    /// In memory only while it works: with nothing asked for a few seconds it goes, whoever may ask again.
     private func idle(after seconds: UInt64) {
         Task { [weak self] in
             if seconds > 0 { try? await Task.sleep(nanoseconds: seconds * 1_000_000_000) }
             guard let self else { return }
-            if self.isIdle(ignoringSessions: seconds == 0) { await self.runner.close() }
+            if self.isIdle(for: Double(seconds)) { await self.runner.close() }
         }
     }
-    private func isIdle(ignoringSessions: Bool) -> Bool { lock.lock(); defer { lock.unlock() }; return work == 0 && (ignoringSessions || sessions.isEmpty) }
+    private func isIdle(for seconds: Double) -> Bool { lock.lock(); defer { lock.unlock() }; return work == 0 && Date().timeIntervalSince(lastWork) >= seconds - 0.2 }
 
     /// The screen stays on while the page asks for it, and only while this app is in front.
     @objc public func keepAwake(_ call: CAPPluginCall) {
@@ -281,7 +281,7 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     @objc public func status(_ call: CAPPluginCall) { submit(call) { _ in self.row(Gemma.verifiedBackend()) } }
     @objc public func close(_ call: CAPPluginCall) {
         if let id = call.getString("session") { lock.lock(); let s = sessions.removeValue(forKey: id); lock.unlock(); s?.cancel() }
-        idle(after: 20); call.resolve()
+        idle(after: 5); call.resolve()
     }
     @objc public func install(_ call: CAPPluginCall) {
         guard call.getBool("confirmed") == true else { call.reject("Confirm the download first"); return }

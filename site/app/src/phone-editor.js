@@ -1,4 +1,5 @@
 import {scrollJumps} from './scroll-jumps.js';
+import {Speed} from './glide.js';
 // The paper keeps its shared coordinates. Only gestures and editor chrome are local.
 import {objectAt} from './objects.js';
 import {numberLines,parseLine,parseInline,listMark,readCells} from './text-blocks.js';
@@ -20,7 +21,7 @@ function command(title,run){
  const b=node('button');b.type='button';b.title=title;b.setAttribute('aria-label',title);b.onclick=run;return b;
 }
 
-export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,prepare,openSpace,meeting,ready,report,canEdit,afterGesture}){
+export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,prepare,openSpace,glide,letGo,meeting,ready,report,canEdit,afterGesture}){
  const tabs=bar.querySelector('.bar-tabs');
  const add=command('Insert here',()=>void choose().catch(report)),done=command('Done editing',()=>void editor.commitText().catch(report));
  add.id='phoneAdd';done.id='phoneDone';add.append(icon('plus'));done.append(glyph('check',icon));
@@ -127,9 +128,9 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   view.append(readerJumps.group);bar.classList.add('tools-folded');view.showModal();view.scrollTop=0;readerJumps.hide();
  }
  // Capture on the scroll area so the finger stays attached if a preview becomes active.
- let gesture=null,coast=0;
+ let gesture=null;
  function cancel(){
-  cancelAnimationFrame(coast);const g=gesture;if(!g)return;
+  const g=gesture;if(!g)return;
   gesture=null;clearTimeout(g.timer);
   g.space?.cancel();
   if(g.drag)void editor.pointerUp({pointerId:g.id},true).catch(report);
@@ -138,7 +139,6 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  const paper=e=>e.target.closest('#inkCanvas,.continuous-preview');
  area.addEventListener('contextmenu',e=>{if(enabled()&&paper(e))e.preventDefault();});
  area.addEventListener('pointerdown',e=>{
-  cancelAnimationFrame(coast);
   if(!enabled()||e.pointerType!=='touch')return;
   if(gesture&&!e.isPrimary)cancel();
   if(!paper(e))return;
@@ -146,7 +146,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   if(!e.isPrimary||gesture){cancel();return;}
   if(!ready())return;
   const hit=pages.locate(e.clientX,e.clientY);if(!hit)return;
-  const g=gesture={id:e.pointerId,x:e.clientX,y:e.clientY,top:area.scrollTop,hit,owner:doc().id,last:e.clientY,now:e.clientY,at:e.timeStamp,speed:0};
+  const g=gesture={id:e.pointerId,x:e.clientX,y:e.clientY,top:area.scrollTop,hit,owner:doc().id,now:e.clientY,speed:new Speed(),caught:glide.caught===e.pointerId};
   area.setPointerCapture(g.id);
   if(!canEdit())return;
   g.timer=setTimeout(async()=>{
@@ -168,9 +168,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   g.now=e.clientY;if(g.insert){g.space?.move(e.clientY);return;}
   if(!g.scroll&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)return;
   clearTimeout(g.timer);g.scroll=true;
-  area.scrollTop=g.top+g.y-e.clientY;
-  g.speed=Math.max(-2.6,Math.min(2.6,(g.last-e.clientY)/Math.max(8,e.timeStamp-g.at)));
-  g.last=e.clientY;g.at=e.timeStamp;
+  area.scrollTop=g.top+g.y-e.clientY;g.speed.add(e.timeStamp,0,-e.clientY);
  },true);
  area.addEventListener('pointerup',e=>{
   const g=gesture;if(!g||e.pointerId!==g.id)return;
@@ -183,14 +181,12 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   }
   if(g.drag){void editor.pointerUp(e).catch(report).finally(afterGesture);return;}
   if(g.scroll){
-   if(e.timeStamp-g.at<70&&Math.abs(g.speed)>.2){
-    let prev=performance.now();
-    const frame=now=>{if(doc()?.id!==g.owner||!enabled())return;const dt=Math.min(34,now-prev);prev=now;area.scrollTop+=dt*g.speed;g.speed*=Math.exp(-dt/180);if(Math.abs(g.speed)>.08)coast=requestAnimationFrame(frame);};
-    coast=requestAnimationFrame(frame);
-   }
+   if(!letGo(g.speed,e.timeStamp,g.owner))pages.schedule();
    afterGesture();return;
   }
-  if(!canEdit()||Math.hypot(e.clientX-g.x,e.clientY-g.y)>=8)return;
+  // A finger that only stopped the moving page types nothing.
+  if(g.caught)pages.schedule();
+  if(!canEdit()||g.caught||Math.hypot(e.clientX-g.x,e.clientY-g.y)>=8)return;
   void (async()=>{
    if(!await activate(g.hit,g.owner))return;
    const found=objectAt(editor.objects.filter(o=>!o.paperBackground),g.hit.x,g.hit.y);
@@ -199,11 +195,11 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
    if(found?.kind==='text'&&!found.cleanup)editor.clickAt(g.hit);
    else if(found){editor.selected=found.id;editor.positionSelection(found);}
    else if(editor.selected)editor.clearSelection();
-   else editor.phoneText(g.hit);
+   else void editor.phoneText(g.hit).catch(report);
   })().catch(report);
  },true);
  for(const name of ['pointercancel','lostpointercapture'])area.addEventListener(name,e=>{if(gesture?.id===e.pointerId)cancel();},true);
  window.addEventListener('blur',cancel);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();view.close();sheet.close();}});
- return {layout,stopCoast:()=>cancelAnimationFrame(coast),blocking:()=>!!gesture?.scroll||sheet.open||view.open,close:()=>{cancel();sheet.close();view.close();}};
+ return {layout,blocking:()=>!!gesture?.scroll||sheet.open||view.open,close:()=>{cancel();sheet.close();view.close();}};
 }

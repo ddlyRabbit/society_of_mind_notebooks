@@ -5,12 +5,16 @@ import {starterPlan,planEvents} from './starter-notebooks.js';
 import {reduceFolders} from './folder-model.js';
 export const WELCOME_KEY='welcome-v1',STARTERS_KEY='starters-v1';
 
-/** Nothing here yet, nothing ever was, and nobody has been welcomed. */
-export async function isNew(library,binding=null){
- if(await library.cacheState(WELCOME_KEY))return false;
- return !(await library.list({includeDeleted:true,includeTrashed:true})).length&&!(await library.folderEvents(null)).length&&!(binding&&(await library.folderEvents(binding)).length);
+/**
+ * There is no notebook here: nobody has started yet, or someone has thrown everything away and starts over. What is in
+ * Trash and folders left empty do not count. Only who skipped the welcome is not asked again, until they sign out.
+ */
+export async function isNew(library){
+ const kept=await library.cacheState(WELCOME_KEY);if(kept&&!kept.persona)return false;return !(await library.list()).length;
 }
 export const welcomed=(library,persona=null)=>library.setCacheState(WELCOME_KEY,{v:1,persona,at:Date.now()});
+/** Signed out: whoever comes next with nothing here is welcome again. */
+export const forgetWelcome=library=>library.setCacheState(WELCOME_KEY,null);
 
 /** The notebooks for a persona, or only Getting started. null: something arrived meanwhile, so nothing is added. */
 export async function makeStarters(library,persona,device,{settled=false}={}){

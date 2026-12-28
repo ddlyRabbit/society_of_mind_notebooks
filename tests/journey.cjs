@@ -99,6 +99,11 @@ async function handwriting(page,{name='Shop list',minutes=60,reading=null,elsewh
  const errors=got.reduce((n,g)=>n+within(plain(g),page0),0)+Math.abs(total-got.reduce((n,g)=>n+letters(g),0));
  const rate=errors/total;log('handwriting',JSON.stringify({got,letterErrors:+rate.toFixed(3),seconds:Math.round((Date.now()-started)/1000)}));assert.ok(rate<.1,'Too many letters were misread');return {got,rate};
 }
+/** A device without room for Gemma says so when handwriting should become text, and changes nothing. */
+async function handwritingElsewhere(page,{name='Shop list'}={}){
+ await notebook(page,name);await write(page,LINES.slice(0,1));await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await open(page,name);await page.waitForFunction(INK);await tab(page,'draw');await page.locator('#cleanInk').click();
+ await page.waitForFunction(()=>/need (8|12) GB of memory/.test((document.querySelector('#toast')?.textContent||'')+(document.querySelector('dialog[open]')?.textContent||'')),null,{timeout:60000});await shot(page,'handwriting-too-small');const s=await state(page,name);assert.equal(s.objects.length,0);assert.ok(s.strokes>0);log('PASS handwriting to text: the app says what it needs, and the ink stays');
+}
 /** Everything the app keeps about the meeting in a notebook. */
 const meetingState=(page,name)=>page.evaluate(async name=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title===name),r=doc?.sections.find(s=>s.type==='meeting')?.records;if(!r)return null;const all=k=>Object.values(r[k]||{});return {summary:all('meetingSummary').at(-1)||null,transcript:Object.entries(r).filter(([k])=>/Transcript|TranscriptBlocks|meetingText/.test(k)).flatMap(([,v])=>Object.values(v)).map(x=>x.text).filter(Boolean).join(' '),sessions:all('meetingSessions').map(s=>[s.state,s.processing?.state,s.processing?.reason]),audio:all('meetingSessions').some(s=>s.syncAudio),chunks:all('meetingAudioChunks').length};},name);
 const HEARD=['bank','menu','oven','second shop'];
@@ -217,4 +222,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={updated,recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={updated,handwritingElsewhere,recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
