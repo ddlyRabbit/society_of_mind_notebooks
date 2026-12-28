@@ -22,7 +22,8 @@ const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/l
  assert.equal(await menu(app,'Settings…'),'on');await page.locator('#accountView').waitFor();await wait(400);screen('mac-settings');await page.locator('#accountClose').click();
  // One menu is seen, and every shortcut of the ones that are not works from the keyboard.
  const shown=sh('/usr/bin/osascript','-e','tell application "System Events" to tell (first process whose frontmost is true) to get name of every menu bar item of menu bar 1');J.log('  in the menu bar:',shown);if(shown!==null)assert.equal(shown,'Apple, Notebooks');
- if(key('n')!==null){
+ const pressed=key('n');assert.ok(pressed!==null||!process.env.CI,'this Mac does not let the test press keys');
+ if(pressed!==null){
   await until('⌘N',async()=>(await titles(page)).length===before+2);await J.ready(page);
   key('3');await until('⌘3, the marker',()=>page.locator('#highlighter[aria-pressed=true]').count());key('1');await until('⌘1, the pen',()=>page.locator('#pen[aria-pressed=true]').count());
   key('s','control+command');await until('⌃⌘S, no library',async()=>!await page.locator('#library.open').count());key('s','control+command');await until('⌃⌘S, the library',()=>page.locator('#library.open').count());
