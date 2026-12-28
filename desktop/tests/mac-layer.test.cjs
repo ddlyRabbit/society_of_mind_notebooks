@@ -25,5 +25,6 @@ test('a file address works once, sleep is held off only while there is work, and
  const held=[],electron={app:{on(){}},powerSaveBlocker:{start:()=>held.push(1),stop:()=>held.pop()}},m=new Mac({electron,dir:'/nowhere'}),id='00000000-0000-4000-8000-000000000000';
  m.opened.set(id,'/tmp/a.pdf');assert.equal(m.take('/opened/'+id),'/tmp/a.pdf');assert.equal(m.take('/opened/'+id),null);assert.equal(m.take('/index.html'),null);
  m.power();assert.equal(held.length,0);m.said={busy:true};m.power();m.power();assert.equal(held.length,1);m.said={};m.power();assert.equal(held.length,0);m.progress({loaded:1,total:10});assert.equal(held.length,1);m.progress({loaded:10,total:10});assert.equal(held.length,0);
- let hidden=0;m.win={isDestroyed:()=>false,setProgressBar(){},isFullScreen:()=>false,hide:()=>hidden++};assert.equal(m.hides(),true);assert.equal(hidden,1);m.quitting=true;assert.equal(m.hides(),false);assert.equal(hidden,1);
+ let hidden=0;m.win={isDestroyed:()=>false,setProgressBar(){},isFullScreen:()=>false,hide:()=>hidden++};assert.equal(m.hides(),true);assert.equal(hidden,1);assert.equal(m.free(),false);m.quitting=true;assert.equal(m.hides(),false);assert.equal(hidden,1);
+ assert.equal(m.free(),false,'before the page has said anything');m.said={busy:true};assert.equal(m.free(),false);m.said={busy:false};assert.equal(m.free(),true);
 });

@@ -113,6 +113,8 @@ class Mac{
  async begin(){await this.dressed;this.ready=true;this.win.show();if(this.full)this.win.setFullScreen(true);this.hand();}
  /** A Mac keeps Notebooks open without its window. Quit is what ends it. True: the window only went away. */
  hides(){if(this.quitting)return false;const w=this.win;if(w.isFullScreen()){w.once('leave-full-screen',()=>w.hide());w.setFullScreen(false);}else w.hide();return true;}
+ /** Asked to quit, with nothing being recorded or written. */
+ free(){return this.quitting&&this.said.busy===false;}
  async hand(){
   if(!this.ready||!this.waiting.length)return;const files=[];
   for(const p of this.waiting.splice(0,50))try{const st=await fs.stat(p);if(!st.isFile()||st.size>MAX_PDF)throw Error();const id=crypto.randomUUID();this.opened.set(id,p);files.push({url:'/opened/'+id,name:path.basename(p)});}catch{this.electron.dialog.showErrorBox('This PDF could not be opened',path.basename(p)+' is missing or larger than 200 MB.');}

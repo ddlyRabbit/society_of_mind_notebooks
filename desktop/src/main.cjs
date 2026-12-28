@@ -62,7 +62,10 @@ async function start(){
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:/.test(url))void openExternal(url).catch(()=>{});return {action:'deny'};});
  win.webContents.on('will-attach-webview',e=>e.preventDefault());
  let asking=false;
- win.on('close',e=>{if(app.__closing)return;e.preventDefault();if(mac?.hides()||asking)return;asking=true;const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close().catch(()=>{});win.close();letGo();};
+ win.on('close',e=>{if(app.__closing)return;
+  // Quit, a restart or logging out of a Mac with nothing under way: no wait, or macOS takes it for a no.
+  if(mac?.free()){app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();void workspace.close().catch(()=>{});letGo();return;}
+  e.preventDefault();if(mac?.hides()||asking)return;asking=true;const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close().catch(()=>{});win.close();letGo();};
   // Only interrupt when closing would actually lose work. A page that no longer answers can be closed too.
   const busy=Promise.race([win.webContents.executeJavaScript('window.notebooksBusy?.()!==false').catch(()=>false),new Promise(r=>setTimeout(()=>r('silent'),4000))]);
   const word=mac?'Quit':'Close';
