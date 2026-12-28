@@ -5,6 +5,7 @@
 #include <QVariantList>
 #include <QDir>
 #include <QSet>
+#include <QHash>
 #include "reducer.h"
 #include "notestore.h"
 #include "pdf.h"
@@ -38,6 +39,13 @@ public:
  Q_INVOKABLE bool addStroke(const QString &page,const QVariantMap &stroke);
  Q_INVOKABLE bool erase(const QString &page,const QStringList &ids);
  Q_INVOKABLE bool undo(const QString &page);
+ /** Extra space where a finger is held: {line, row, up, edge}, heights as shares of the page. up: how many rows can close. */
+ Q_INVOKABLE QVariantMap spaceAt(const QString &page,double y);
+ /** Opens that many rows there, or closes them when negative. What follows moves along, over pages too; one Undo. */
+ Q_INVOKABLE bool space(const QString &page,double y,int rows);
+ /** How thick the pen, the pencil and the marker draw: a step from 0 to 7, 3 as always. Each keeps its own on this tablet. */
+ Q_INVOKABLE int lineWidth(const QString &tool)const;
+ Q_INVOKABLE void setLineWidth(const QString &tool,int step);
  Q_INVOKABLE void clearError();
  Q_INVOKABLE void selectFolder(const QString &id);
  Q_INVOKABLE void setSearch(const QString &query);
@@ -51,7 +59,8 @@ public:
  Q_INVOKABLE QVariantList pageObjects(const QString &page)const;
  Q_INVOKABLE QVariantList meetingBlocks(const QString &page)const;
  Q_INVOKABLE void addMeeting(const QString &page);
- Q_INVOKABLE void addTyped(const QString &page,const QString &text);
+ /** Both answer the page it went to: a full page passes it on to the next one, which is added if there is none. */
+ Q_INVOKABLE QString addTyped(const QString &page,const QString &text);
  Q_INVOKABLE void editTyped(const QString &id,const QString &text);
  Q_INVOKABLE void trashDocument(const QString &id);
  Q_INVOKABLE void restoreDocument(const QString &id);
@@ -67,9 +76,11 @@ public:
  /** The template a folder came from, empty for a folder of one's own. */
  Q_INVOKABLE QString folderTemplate(const QString &folder)const;
  Q_INVOKABLE bool duplicateStructure(const QString &folder,bool original=false);
- Q_INVOKABLE void insertImage(const QString &page,const QUrl &source);
+ Q_INVOKABLE QString insertImage(const QString &page,const QUrl &source);
   QString rootPath()const{return root_.absolutePath();}
   void switchRoot(const QString &path);
+  /** Signed out. With no notebook left, there or here, it starts from the beginning. */
+  void leaveAccount(const QString &local);
   void reload();
 signals:
  void strokeAppended(const QString &page,const QVariantMap &stroke);
@@ -92,7 +103,16 @@ private:
  bool readable(const QJsonObject &)const; bool folderReadable(const QString &)const;
  bool folderEvent(const QString &kind,const QString &id,const QString &name);
  bool make(const QJsonObject &plan,bool starters);
+ QString pageWithRoom(QString page,double top,double height,double &y);
  void finishStarters();
+ QStringList halfMade_; // folders of notebooks that were being made when the tablet went off
+ struct Thing {QString kind;QJsonObject value;};
+ QJsonObject spaceRequest(const QString &page,double y,QStringList &ids,QList<Thing> &things);
+ QString addPage(const QString &after);
+ bool events(const QString &doc,const QList<QPair<QString,QJsonObject>> &list);
+ bool takeBackSpace(const QJsonObject &entry);
+ QHash<QString,QString> renamed_; // a stroke that moved has a new id; Undo of an earlier step finds it by this
+ QString nowKnownAs(QString id)const{while(renamed_.contains(id))id=renamed_.value(id);return id;}
  bool write(const QString &path,const QByteArray &bytes);
  bool event(const QString &doc,const QString &kind,const QJsonObject &payload);
  bool commitInk(const QString &page,const QJsonArray &ops); QJsonArray pageOps(const QString &page);

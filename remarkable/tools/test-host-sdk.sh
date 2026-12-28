@@ -45,6 +45,7 @@ g++ -DSOM_DRIVE_TEST "${flags[@]}" "$out/drive-client.cpp" "$root/tests/drive-te
 python3 "$root/tools/drive-client.py" --inside "$out/drive-test" "$out/drive-client/device-oauth.json"
 "$loader" --library-path "$lib" "$out/pen-test"
 "$loader" --library-path "$lib" "$out/starters-test"
+"$loader" --library-path "$lib" "$out/space-test"
 node "$root/tests/pencil-lines.mjs" generate "$out/pencil-lines.json"
 "$loader" --library-path "$lib" "$out/pencil-lines-test" "$out/pencil-lines.json" "$out/pencil-lines-native.json"
 node "$root/tests/pencil-lines.mjs" verify "$out/pencil-lines-native.json"

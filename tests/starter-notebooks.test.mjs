@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import 'fake-indexeddb/auto';
 import {PERSONAS,WELCOME,starterPlan,planEvents,structurePlan,originalPlan,templateOf,quietContents,welcomeBook} from '../web/src/starter-notebooks.js';
-import {Library,reduceEvents} from '../web/src/library.js';import {isNew,welcomed,makeStarters,settleStarters,joiningFolders,STARTERS_KEY} from '../web/src/starter-workspace.js';
+import {Library,reduceEvents} from '../web/src/library.js';import {isNew,welcomed,forgetWelcome,makeStarters,settleStarters,joiningFolders,STARTERS_KEY} from '../web/src/starter-workspace.js';
 import {reduceFolders} from '../web/src/folder-model.js';import {parseLine} from '../web/src/text-blocks.js';
 let n=0;const fresh=()=>new Library({name:'starter-'+(++n)}).open(),noInk={pageIds:async()=>[]},unbound=async()=>null,device={device:'computer'};
 const headings=d=>d.objects.flatMap(o=>o.text.split('\n').map(parseLine).filter(l=>l.level).map(l=>l.text)),meetings=d=>d.sections.filter(s=>s.type==='meeting');
@@ -24,11 +24,14 @@ test('starters come all at once, only into an empty library, and once',async()=>
  const l=await fresh();assert.equal(await isNew(l),true);const made=await makeStarters(l,'student',device);assert.equal(made.docs.length,7);assert.deepEqual(made.folders.map(f=>f.name),['My first course','Semester']);
  const docs=await l.list(),course=made.folders[0].id;assert.equal(docs[0].title,WELCOME);assert.deepEqual(docs.filter(d=>d.folderId===course).map(d=>d.title),['Lecture notes','Assignments','Revision']);assert.equal(await isNew(l),false);
  assert.equal(await makeStarters(l,'founder',device),null);assert.equal((await l.list()).length,7);
- // Someone who has used the app before is never taken for new, whatever they deleted.
- const used=await fresh(),d=await used.createNotebook('Mine');await used.remove(d.id);assert.equal((await used.list()).length,0);assert.equal(await isNew(used),false);
- const trashed=await fresh(),t=await trashed.createNotebook('Mine');await trashed.trashDocument(t.id);assert.equal(await isNew(trashed),false);const folder=await fresh();await folder.changeFolder(null,'create',{name:'A'});assert.equal(await isNew(folder),false);
- const seen=await fresh();await welcomed(seen);assert.equal(await isNew(seen),false);const elsewhere=await fresh(),b={provider:'google',accountId:'1'};await elsewhere.changeFolder(b,'create',{name:'A'});assert.equal(await isNew(elsewhere),true);assert.equal(await isNew(elsewhere,b),false);
- for(const x of [l,used,trashed,folder,seen,elsewhere])x.db.close();
+ // Any notebook at all, and nobody is welcomed. Everything thrown away, and someone starts over: Trash and empty folders do not count.
+ const used=await fresh(),d=await used.createNotebook('Mine');assert.equal(await isNew(used),false);await used.trashDocument(d.id);assert.equal(await isNew(used),true);await used.changeFolder(null,'create',{name:'Left over'});assert.equal(await isNew(used),true);
+ const over=await makeStarters(used,'founder',device);assert.equal(over.docs.length,8);assert.equal((await used.list()).length,8);assert.equal((await used.list({includeTrashed:true})).length,9,'what is in Trash stays there');assert.deepEqual(reduceFolders(await used.folderEvents(null)).map(f=>f.name).sort(),['Company','Customers','Left over','Product']);
+ const removed=await fresh(),r=await removed.createNotebook('Mine');await removed.remove(r.id);assert.equal(await isNew(removed),true);
+ // Chosen once, all of it deleted: again. Skipped: not again, until that person signs out.
+ for(const x of await used.list())await used.trashDocument(x.id);await welcomed(used,'founder');assert.equal(await isNew(used),true);
+ const skipped=await fresh();await welcomed(skipped);assert.equal(await isNew(skipped),false);await forgetWelcome(skipped);assert.equal(await isNew(skipped),true);
+ for(const x of [l,used,removed,skipped])x.db.close();
 });
 test('signing in to an account with notebooks leaves behind what nobody touched, and nothing else',async()=>{
  const l=await fresh(),made=await makeStarters(l,'student',device),by=t=>made.docs.find(d=>d.title===t).id,removed=[];

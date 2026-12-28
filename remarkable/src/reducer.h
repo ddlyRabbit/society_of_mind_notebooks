@@ -26,9 +26,11 @@ public:
  QJsonObject newNotebooks(const QJsonObject &request)const;
  QString folderTemplate(const QString &folder,const QJsonArray &docs)const;
  QJsonArray textLines(const QString &text)const;
+ /** What moves when empty space is opened or closed (web/src/page-space.js). */
+ QJsonObject space(const QJsonObject &request)const;
 private:
  ReducerPlatform platform_;
  QJSEngine engine_;
- QJSValue doc_,folders_,folderEvent_,matches_,meeting_,workspaces_,art_,notebooks_,lines_,template_;
+ QJSValue doc_,folders_,folderEvent_,matches_,meeting_,workspaces_,art_,notebooks_,lines_,template_,space_;
  static QJsonValue call(const QJSValue &function,const QJsonValue &arg);
 };

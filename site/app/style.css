@@ -114,7 +114,7 @@ aside footer #updatesOpen{min-height:36px;padding:4px 0}.form-actions{flex-wrap:
 #pageArea.continuous-mode{display:block;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;touch-action:pan-y}
 .continuous-pages{position:relative;margin:0 auto;min-height:0;isolation:isolate;touch-action:pan-y}
 .continuous-mode #pageFrame{position:absolute;z-index:2;outline:1px solid var(--accent);outline-offset:-1px;margin:0}
-.continuous-preview{position:absolute;display:block;overflow:hidden;padding:0;border:0;border-radius:0;background:#fffdf8;box-shadow:var(--shadow);touch-action:pan-y;white-space:normal}
+.continuous-preview{position:absolute;display:block;overflow:hidden;padding:0;border:0;border-radius:0;background:#fffdf8;box-shadow:var(--shadow);touch-action:none;white-space:normal}
 .continuous-preview canvas{display:block;width:100%;height:100%;pointer-events:none}
 .continuous-page-label{position:absolute;bottom:5px;right:5px;padding:2px 9px;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:8px;font-size:12px;opacity:.86;pointer-events:none}
 .continuous-preview:not(.rendered) canvas{opacity:0}
@@ -279,7 +279,7 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
 
 /* The account button and what it opens, on the web and on computers. Phones and tablets have neither. */
 #accountButton{position:relative;flex:none;width:44px;min-width:44px;height:44px;margin-right:-5px;padding:0;border-radius:50%}#accountClose{margin-right:-5px}
-.account-face{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;overflow:hidden;background:var(--btn);color:var(--on-color);font-size:15px;font-weight:650;line-height:1}.account-face.plain{background:var(--soft);color:var(--accent2)}.account-face img{display:block;width:100%;height:100%;object-fit:cover}
+.account-face[hidden]{display:none!important}.account-face{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;overflow:hidden;background:var(--btn);color:var(--on-color);font-size:15px;font-weight:650;line-height:1}.account-face.plain{background:var(--soft);color:var(--accent2)}.account-face img{display:block;width:100%;height:100%;object-fit:cover}
 .account-mark{position:absolute;right:3px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel)}.account-mark[hidden]{display:none}.account-mark.trouble{right:0;top:0;width:17px;height:17px;background:#b3261e;color:#fff;font-size:12px;font-weight:800;line-height:17px;text-align:center}
 #library.account-open>:not(#drawerEdge,#accountView,.drawer-status){display:none}
 #accountView{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;margin:0 -8px;padding:0 8px}#accountView[hidden]{display:none}
@@ -296,7 +296,8 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
 .android-notes #library:not(.in-accounts)>:is(.storage-panel,footer),
 .android-notes #library.in-accounts>:is(.columns,.create,.note-imports,.search){display:none}
 .android-notes #library .asidehead h1{font-size:23px;letter-spacing:-.65px}
-.android-notes #library .accounts-switch{padding:7px 8px;background:transparent;border:none;color:var(--accent);min-height:42px;font-size:14px;gap:4px}
+.android-notes #library .asidehead>.account-face{width:40px;height:40px;font-size:18px}.android-notes #library .accounts-switch .account-face{width:28px;height:28px;font-size:13px;margin-right:4px}.android-notes #library.in-accounts .asidehead h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.android-notes #library .accounts-switch{display:inline-flex;align-items:center;white-space:nowrap;flex:none;padding:7px 8px;background:transparent;border:none;color:var(--accent);min-height:42px;font-size:14px;gap:4px}
 .android-notes #library .create{grid-template-columns:1.55fr 1fr}
 .android-notes #library .create button,.android-notes #library .search{height:46px;border-radius:14px}
 .android-notes #library .search{background:color-mix(in srgb,var(--ink) 5%,transparent);border:none}
@@ -501,3 +502,6 @@ dialog.hello::backdrop{background:var(--bg)}
 .context-menu .danger{position:relative;margin-top:9px}.context-menu .danger:before{content:'';position:absolute;left:0;right:0;top:-5px;height:1px;background:var(--border)}
 @media(pointer:coarse){.context-menu button{min-height:46px;font-size:16px}}
 .folder-row{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.stroke-size{position:fixed;z-index:70;display:grid;gap:6px;width:232px;padding:10px 14px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 40px #0003}
+.stroke-size canvas{width:100%;height:84px;border-radius:9px;background:#fffdf8}.stroke-size input{width:100%;min-height:32px;margin:0}
+#strokeSize path{stroke-linecap:round}

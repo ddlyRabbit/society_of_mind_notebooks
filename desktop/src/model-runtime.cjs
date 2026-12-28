@@ -59,6 +59,7 @@ function validateSelection(result,ids){if(!result||Object.keys(result).length!==
 function pcm(raw,probe=false){if(typeof raw!=='string'||raw.length>2560000||! /^[A-Za-z0-9+/]*={0,2}$/.test(raw)||raw.length%4)throw Error('Invalid bounded PCM');const x=Buffer.from(raw,'base64');if(x.length<4||x.length>1920000||x.length%4||(probe&&x.length!==512000))throw Error('Invalid PCM length');for(let i=0;i<x.length;i+=4){const v=x.readFloatLE(i);if(!Number.isFinite(v)||Math.abs(v)>1.001)throw Error('Invalid PCM sample');}return x;}
 function fixturePCM(b){const f=Buffer.alloc(b.length*2);for(let i=0;i<b.length;i+=2)f.writeFloatLE(b.readInt16LE(i)/32768,i*2);return f;}
 const FIXTURES=[['thewhisper-selftest.pcm',60160,'9e3ba78f28ec20314c34147a7c44b42355e5d4062f6e1289961d7524edcffaa5'],['thewhisper-probe-selftest.pcm',256000,'6d5a840a89e77ee59a4a01e26e0808c8090e8db3d228d4e1bd297d5d5fe67dea']];
+const IDLE_MS=5000;
 const SPEECH_ARGS={pack:PACK,vadVersion:'6.2.0',vadModelSHA256:MODELS.vad.sha};
 class LocalModels {
  constructor({dir,binDir,fixtures,emit=()=>{},admission=false,gemma=runsGemma()}){this.gemma=gemma===true;this.gpuPath=null;this.gpuRest=0;this.speechGPU=null;this.speechRest=0;this.speechChip=null;this.dir=dir;this.binDir=binDir;this.fixtures=fixtures;this.emit=emit;this.admission=admission===true;this.jobs=new Map();this.fetches=new Map();this.testing=new Set();this.waiting=new Map();this.workers=new Map();this.variant=null;this.checkPromise=null;this.readyCache=new Map();}
@@ -128,7 +129,13 @@ class LocalModels {
   if(typeof id!=='string'||!/^[A-Za-z0-9_-]{16,80}$/.test(id)||this.jobs.has(id)||this.waiting.has(id))throw Error('Local model operation busy or invalid');
   const c=new AbortController();c.engine=engine;
   if(!this.testing.has(id)){this.waiting.set(id,c);try{while(this.jobs.size||this.testing.size||this.waiting.keys().next().value!==id){if(c.signal.aborted)throw Error('Local inference cancelled');await new Promise(r=>setTimeout(r,40));}}finally{this.waiting.delete(id);}}
-  this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);}}
+  this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);this.rest(engine);}}
+ // In memory only while it works: with nothing asked for a few seconds an engine goes, whoever may ask again. The next
+ // request starts it. So a page that was reloaded, or forgot to let go, keeps nothing loaded.
+ rest(engine){
+  this.resting??=new Map();clearTimeout(this.resting.get(engine));if(!this.workers.has(engine))return;
+  const t=setTimeout(()=>{this.resting.delete(engine);if([...this.jobs.values(),...this.waiting.values()].some(c=>c.engine===engine))this.rest(engine);else this.closeEngine(engine);},this.idleMs??IDLE_MS);t.unref?.();this.resting.set(engine,t);
+ }
  async engine(name,signal){if(this.workers.has(name))return this.workers.get(name);
   // The last engine first gives its memory back, or the card looks full.
   await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(Math.max(1,Math.min(16,Math.ceil(os.availableParallelism()/2))))]:[path.join(this.dir,MODELS.gemma.name),...(name==='text'&&await this.eyesHere()?['eyes='+path.join(this.dir,MODELS.eyes.name)]:[])];const card=name==='text'?this.gpuPath:this.speechChip?.use===true?this.speechGPU:null,gpu=card&&Date.now()>=(name==='text'?this.gpuRest:this.speechRest);const w=new Worker(gpu?card:this.executable(name),gpu?[...args,'gpu']:args);w.gpu=!!gpu;this.workers.set(name,w);return w;}

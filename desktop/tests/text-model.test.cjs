@@ -100,3 +100,13 @@ test('an engine check that failed once is asked again, not remembered until the 
   const put=(n,t)=>fs.writeFile(path.join(dir,n),'#!/usr/bin/env node\n'+t,{mode:0o755});await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');const v=process.platform==='darwin'?'metal':'avx2';await put('som-desktop-speech-'+v,'');await put('som-desktop-text-'+v,'');
   assert.equal(await m.capability(),os.totalmem()>=5e9);}finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+test('a model is in memory only while it works, and comes back by itself',linux,()=>withEngines(null,answer('done'),async(m,x)=>{
+ m.idleMs=150;const ask=name=>m.job(name.padEnd(20,'x'),()=>m.textRun(x,true),'text'),wait=ms=>new Promise(r=>setTimeout(r,ms));
+ assert.equal(await ask('one'),'done');const first=m.workers.get('text');await wait(60);assert.equal(await ask('two'),'done');assert.equal(m.workers.get('text'),first,'work that follows at once uses the same engine');
+ // Nobody lets go of it: it goes by itself.
+ await wait(400);assert.equal(m.workers.size,0);await first.gone;assert.ok(first.p.exitCode!==null||first.p.signalCode!==null);
+ assert.equal(await ask('three'),'done');assert.notEqual(m.workers.get('text'),first);
+ // A long job, and one that waits for its turn, are work.
+ const long=m.job('long'.padEnd(20,'x'),async()=>{const r=await m.textRun(x,true);await wait(350);return r;},'text'),next=m.job('speech'.padEnd(20,'x'),()=>wait(300),'speech'),last=ask('last'),kept=m.workers.get('text');await wait(500);assert.equal(m.workers.get('text'),kept);assert.equal(await long,'done');await next;assert.equal(await last,'done');assert.equal(m.workers.get('text'),kept);
+ await wait(400);assert.equal(m.workers.size,0);
+}));

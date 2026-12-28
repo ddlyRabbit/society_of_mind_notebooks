@@ -136,6 +136,9 @@ int main(int argc,char **argv){
   // One press on a notebook's cross, and back from Trash.
   if(!tap("trash_Quick notes")||win->property("updateNotice").toString()!="Moved to Trash."||w.documents().size()!=1||w.trash().size()!=4||!w.active().isEmpty()){app.exit(56);return;}settle();
   if(!tap("openTrash")){app.exit(57);return;}picture("trash");if(!tap("restore_Quick notes")||w.documents().size()!=2||w.trash().size()!=3){app.exit(58);return;}settle();if(!tap("closeTrash")){app.exit(59);return;}settle();
+  // Signed out with everything thrown away: the welcome is back at once, and the choice gives new notebooks.
+  {const auto folders=w.folders();for(const auto &d:w.documents())w.trashDocument(d.toMap()["id"].toString());for(const auto &f:folders){w.selectFolder(f.toMap()["id"].toString());for(const auto &d:w.documents())w.trashDocument(d.toMap()["id"].toString());}w.selectFolder("");settle();
+   if(welcome->isVisible()||!w.isNew()){qWarning()<<"Nothing left"<<w.documents().size();app.exit(69);return;}win->setProperty("signedIn",true);emit drive.changed();settle();if(!welcome->isVisible()){app.exit(69);return;}if(!tap("helloStart")){app.exit(69);return;}settle();if(!tap("persona_founder")){app.exit(69);return;}settle();if(welcome->isVisible()||w.isNew()||w.isEmpty()){app.exit(69);return;}}
   w.selectFolder("");win->resize(768,1024);settle();
   qInfo()<<"Welcome, six workspaces, first library and Duplicate structure passed.";
   auto signIn=item("driveSignIn");
@@ -152,7 +155,7 @@ int main(int argc,char **argv){
   qInfo()<<"Accounts opens and closes, Drive controls stay inside it and the folder sidebar retains its original layout.";
   auto button=win->findChild<QObject*>("newNotebook");if(!button){app.exit(5);return;}
   QMetaObject::invokeMethod(button,"clicked");
-  if(w.active().isEmpty()||w.pages().size()!=1){app.exit(6);return;}
+  if(w.active().isEmpty()||w.pages().size()!=2){app.exit(6);return;}
   QTimer::singleShot(700,&app,[&]{
    // Exercise the real toolbar with window coordinates. The raw digitizer
    // must never start a stroke under a toolbar or the floating restore key.
@@ -205,8 +208,27 @@ int main(int argc,char **argv){
    swipe(0,220);
    if(view->property("contentY").toDouble()>=after){qWarning()<<"Reverse drag blocked";app.exit(23);return;}
    w.open("");w.create("UI smoke","ruled");settle();
+   swipe(-230,0);if(w.pages().size()!=2||pageNo()!=2){qWarning()<<"Second page of a new notebook"<<pageNo()<<w.pages().size();app.exit(24);return;}
    swipe(-230,0);
-   if(w.pages().size()!=2||pageNo()!=2){qWarning()<<"Last sheet did not grow exactly once"<<pageNo()<<w.pages().size();app.exit(24);return;}
+   if(w.pages().size()!=3||pageNo()!=3){qWarning()<<"Last sheet did not grow exactly once"<<pageNo()<<w.pages().size();app.exit(24);return;}
+   // Let go while moving, the paper goes on and comes to rest by itself.
+   w.open("");w.create("Glide smoke","ruled");for(int i=0;i<4;i++)w.grow(w.pages().last().toMap()["id"].toString());settle();
+   {const QPoint start(win->width()/2,win->height()*3/4);auto touches=QTest::touchEvent(win,finger,false);touches.press(0,start,win).commit();for(int i=1;i<=12;i++){touches.move(0,start+QPoint(0,-25*i),win).commit();QThread::msleep(8);}touches.release(0,start+QPoint(0,-300),win).commit();
+    const auto left=view->property("contentY").toDouble();wait(500);const auto later=view->property("contentY").toDouble();wait(4000);const auto rest=view->property("contentY").toDouble();
+    if(later<left+60||rest<later||view->property("moving").toBool()){qWarning()<<"The page does not glide"<<left<<later<<rest;app.exit(61);return;}qInfo()<<"Glides"<<rest-left<<"after letting go.";}
+   // Hold a finger, then drag: room below, closed again, one Undo each. A finger that moves at once only scrolls.
+   w.open("");w.create("Space smoke","ruled");settle();
+   {const auto sheet=w.pages()[0].toMap()["id"].toString();const auto middle=[&]{const auto p=w.strokes(sheet).value(0).toMap()["points"].toList();return p.isEmpty()?-1.:p[0].toMap()["y"].toDouble();};
+    for(double y:{.12,.7})w.addStroke(sheet,{{"tool","pen"},{"color","#000000"},{"width",.004},{"points",QVariantList{QVariantMap{{"x",.2},{"y",y},{"pressure",.6}},QVariantMap{{"x",.7},{"y",y},{"pressure",.6}}}}});settle();
+    const auto low=[&]{double most=0;for(const auto &v:w.strokes(sheet))most=qMax(most,v.toMap()["points"].toList()[0].toMap()["y"].toDouble());return most;};
+    const auto hold=[&](int dy,const QString &name){const QPoint start(win->width()/2,win->height()/2);auto touches=QTest::touchEvent(win,finger,false);touches.press(0,start,win).commit();wait(650);const bool on=win->property("spacing").toBool();for(int i=1;i<=8;i++){touches.move(0,start+QPoint(0,dy*i/8),win).commit();QThread::msleep(8);}picture(name);touches.release(0,start+QPoint(0,dy),win).commit();settle();return on&&!win->property("spacing").toBool();};
+    const auto top=view->property("contentY").toDouble();
+    if(!hold(130,"space-open")||low()<.79||middle()<0||w.strokes(sheet).size()!=2){qWarning()<<"Room"<<low()<<w.error();app.exit(62);return;}
+    if(!w.undo(sheet)||qAbs(low()-.7)>.001){qWarning()<<"Undo of room"<<low();app.exit(63);return;}
+    if(!hold(-150,"space-close")||low()>.62||low()<.5||w.strokes(sheet).size()!=2){qWarning()<<"Closing"<<low()<<w.error();app.exit(64);return;}
+    if(!w.undo(sheet)||qAbs(low()-.7)>.001||view->property("contentY").toDouble()!=top){qWarning()<<"Undo of closing"<<low();app.exit(65);return;}
+    swipe(0,-200);if(qAbs(low()-.7)>.001||win->property("spacing").toBool()){app.exit(66);return;}
+    qInfo()<<"Hold and drag opens and closes space, with one Undo each.";}
    w.open("");w.create("Ink smoke","ruled");settle();
    qInfo()<<"Horizontal touch paging, short swipe rejection, last sheet and continuous vertical scroll passed.";
    auto canvas=findCanvas(win->contentItem());if(!canvas){win->grabWindow().save(QString::fromLocal8Bit(argv[2]));qWarning()<<"Canvas not found in visible visual tree";app.exit(7);return;}
@@ -220,6 +242,11 @@ int main(int argc,char **argv){
       samples.last().toMap()["tilt"].toInt()!=88||qAbs(samples.last().toMap()["pressure"].toDouble()-.96)>.5/1024||
       !w.undo(sheet)||!w.strokes(sheet).isEmpty()){qWarning()<<"Raw pencil mismatch"<<lead;app.exit(37);return;}
    win->setProperty("tool","pen");settle();
+   // Each tool keeps its own width; what is written stays as it was.
+   {const auto stroke=[&]{penInput.penPressed({.3,.5},.5,false);penInput.penMoved({.5,.5},.5);penInput.penReleased();return w.strokes(sheet).last().toMap()["width"].toDouble();};
+    const double usual=stroke();if(!tap("palette")){app.exit(67);return;}settle();picture("line-widths");if(!tap("width_7")||win->property("paletteOpen").toBool()){app.exit(67);return;}settle();const double thick=stroke();win->setProperty("tool","highlighter");settle();const double marker=stroke();if(!tap("palette")){app.exit(67);return;}settle();picture("line-widths-marker");if(!tap("width_1")){app.exit(67);return;}settle();const double thin=stroke();picture("line-widths-drawn");
+    if(qAbs(thick/usual-4)>.01||qAbs(thin/marker-.5)>.01||w.lineWidth("pen")!=7||w.lineWidth("pencil")!=3){qWarning()<<"Widths"<<usual<<thick<<marker<<thin;app.exit(68);return;}
+    while(!w.strokes(sheet).isEmpty())if(!w.undo(sheet)){app.exit(68);return;}w.setLineWidth("pen",3);win->setProperty("tool","pen");settle();}
    qInfo()<<"Pencil palette, evdev signal delivery, saved tilt/pressure and single-step undo passed.";
    canvas->beginStylus(QPointF(100,100),.5);canvas->moveStylus(QPointF(220,220),.8);canvas->endStylus();auto page=w.pages()[0].toMap()["id"].toString();
    if(w.strokes(page).size()!=1||canvas->strokes()!=w.strokes(page)){app.exit(8);return;}
@@ -245,7 +272,7 @@ int main(int argc,char **argv){
    w.addTyped(page,"UI smoke test");w.addMeeting(page);
    auto notebookExport=tmp.filePath("notebook-export.pdf");w.exportPdf(QUrl::fromLocalFile(notebookExport));try{PdfDocument exported(notebookExport);if(exported.count()<2){app.exit(12);return;}}catch(...){qWarning()<<"Notebook export failed"<<w.error();app.exit(12);return;}
    QTimer::singleShot(650,&app,[&]{
-    if(w.pages().size()!=2){app.exit(9);return;}
+    if(w.pages().size()!=3){app.exit(9);return;}
     auto image=win->grabWindow();if(image.isNull()||!image.save(QString::fromLocal8Bit(argv[2]))){app.exit(10);return;}
     if(argc>=4){w.open("");w.importPdf(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[3])));QTimer::singleShot(700,&app,[&]{
      auto pdfcanvas=findCanvas(win->contentItem());if(!w.isPdf()||!pdfcanvas||pdfcanvas->backgroundImage().isNull()){app.exit(11);return;}

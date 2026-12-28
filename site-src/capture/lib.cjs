@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const scene=JSON.parse(fs.readFileSync(path.join(__dirname,'scene.json'),'utf8')),OUT=process.env.OUT||path.join(__dirname,'out');fs.mkdirSync(OUT,{recursive:true});
 const pdf=fs.readFileSync(path.join(__dirname,'moon.pdf')).toString('base64'),sleep=ms=>new Promise(r=>setTimeout(r,ms)),log=(...a)=>console.log(new Date().toISOString().slice(11,19),...a);
-async function prime(page){await page.evaluate(()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});}
+async function prime(page){await page.addInitScript(()=>{globalThis.notebooksQuiet=true;});await page.evaluate(()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});}
 async function seed(page){
  const ids=await page.evaluate(async({scene,pdf})=>{
   const at=p=>import(new URL('/src/'+p,location.href).href),{Library}=await at('library.js'),{InkStore}=await at('ink.js'),{createTextObject,textLayout}=await at('objects.js'),{writeCells}=await at('text-blocks.js'),{inkDocumentId}=await at('sync.js'),{ensureFonts}=await at('fonts.js');

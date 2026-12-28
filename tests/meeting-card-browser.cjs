@@ -15,7 +15,7 @@ const seed=async ({summary=true,y=.45,rows=[]})=>{
 const read=page=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{const d=(await l.list())[0],s=d.sections.find(s=>s.type==='meeting');return {at:{page:d.pages.findIndex(p=>p.id===s.records.blockLayout.position.pageId),y:s.records.blockLayout.position.y},sessions:Object.values(s.records.meetingSessions||{}),summary:s.records.meetingSummary?.session1,texts:d.objects.map(o=>[o.text,o.y,o.h])};}finally{l.db.close();}});
 async function open(browser,url,phone,data,before=()=>{},arg=null){
  const context=await browser.newContext({serviceWorkers:'block',...(phone?{viewport:{width:393,height:852},isMobile:true,hasTouch:true,userAgent:ANDROID}:{viewport:{width:1280,height:900}})});
- await context.addInitScript(()=>{localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});await context.addInitScript(before,arg);
+ await context.addInitScript(()=>{globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});await context.addInitScript(before,arg);
  const page=await context.newPage(),errors=[];page.setDefaultTimeout(9000);page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await page.evaluate(seed,data);await page.reload();
  await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');await page.locator('.meeting-bar').first().waitFor({state:'attached'});await page.waitForTimeout(700);return {context,page,errors};
 }

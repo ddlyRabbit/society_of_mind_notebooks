@@ -31,6 +31,7 @@ export function cleanCourseContext(raw,{page=false}={}){
  return context;
 }
 const page=(template='blank',id=uuid(),context=null,paper=null)=>({id,template:tpl(template),...(context?{context:cleanCourseContext(context,{page:true})}:{}),...(paper?{paper:cleanPaper(paper)}:{})});
+const morePages=(count,template,paper)=>Array.from({length:Math.max(0,count-1)},()=>page(template,uuid(),null,paper));
 const storedPage=p=>{if(!p||typeof p.id!=='string'||!/^[-\w]{1,80}$/.test(p.id))throw new Error('Invalid page ID');return applyPageMeta(page(p.template,p.id,p.context,p.paper),cleanPageMeta({id:p.id,...('bookmarked'in p?{bookmarked:p.bookmarked}:{}),...('outlineTitle'in p?{outlineTitle:p.outlineTitle}:{})}));};
 const sortEvents=(a,b)=>a.clock-b.clock||a.id.localeCompare(b.id);
 function safeEvent(e){if(!e||!['create','patch','page-add','page-delete','page-move','page-template','course-template','remove','object-add','object-patch','object-remove',...STUDY_KINDS].includes(e.kind)||typeof e.docId!=='string'||!/^[-\w]{1,90}$/.test(e.docId)||typeof e.id!=='string'||!/^[-\w]{1,90}$/.test(e.id)||!Number.isSafeInteger(e.clock)||e.clock<0||typeof e.payload!=='object'||e.payload===null)throw new Error('Invalid library event');if(e.kind==='patch'&&'pageMeta'in e.payload)cleanPageMeta(e.payload.pageMeta);return validateSectionEvent(lockEvent(validTrashEvent(validateStudyEvent(validateObjectEvent(e)))));}
@@ -236,13 +237,13 @@ export class Library {
    await req(events.add(e));const doc=reduceEvents([e]);await req(docs.put(doc));await req(state.put({id},key));return doc;
   });
  }
- async createBoundNotebook(title,template,binding,{paper=null,sectionPlaceholder=false,sectionTitle='Untitled section',initialSectionType='handwritten'}={}){
+ async createBoundNotebook(title,template,binding,{paper=null,pages=1,sectionPlaceholder=false,sectionTitle='Untitled section',initialSectionType='handwritten'}={}){
   if(binding?.provider!=='google'||!binding.accountId)throw Error('Connect Google Drive first');
   const id=uuid();
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const state=t.objectStore('state'),clock=Math.max(Date.now(),(await req(state.get('clock'))||0)+1);
    const pg=page(template,uuid(),null,paper),sectionV1=sectionPlaceholder||initialSectionType!=='handwritten'?cleanSectionOperation({v:1,op:'create',id:DEFAULT_SECTION,title:sectionTitle,type:initialSectionType,pageId:pg.id,placeholder:sectionPlaceholder}):null;
-   const event={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title,provider:binding.provider,pages:[pg],...(sectionV1?{sectionV1}:{})}};
+   const event={id:uuid(),docId:id,kind:'create',clock,payload:{type:'notebook',title,provider:binding.provider,pages:[pg,...morePages(pages,template,paper)],...(sectionV1?{sectionV1}:{})}};
    await req(state.put(clock,'clock'));await req(state.put(binding,'binding:'+id));await req(t.objectStore('events').add(event));const doc=reduceEvents([event]);await req(t.objectStore('docs').put(doc));return doc;
   });
  }
@@ -291,9 +292,9 @@ export class Library {
    const doc=reduceEvents(all);await req(docs.put(doc));await req(state.put(clock,'clock'));return doc;
   });
  }
- async createNotebook(title,template='blank',{provider=null,paper=null,sectionPlaceholder=false,sectionTitle='Untitled section',initialSectionType='handwritten'}={}){
+ async createNotebook(title,template='blank',{provider=null,paper=null,pages=1,sectionPlaceholder=false,sectionTitle='Untitled section',initialSectionType='handwritten'}={}){
   const pg=page(template,uuid(),null,paper),sectionV1=sectionPlaceholder||initialSectionType!=='handwritten'?cleanSectionOperation({v:1,op:'create',id:DEFAULT_SECTION,title:sectionTitle,type:initialSectionType,pageId:pg.id,placeholder:sectionPlaceholder}):null;
-  return this._write('create',uuid(),{type:'notebook',title,provider,pages:[pg],...(sectionV1?{sectionV1}:{})});
+  return this._write('create',uuid(),{type:'notebook',title,provider,pages:[pg,...morePages(pages,template,paper)],...(sectionV1?{sectionV1}:{})});
  }
  /** A new notebook with its pages' contents, in one transaction. pages: [[object,…],…] */
  async createFilledNotebook(title,pages,{template='blank',paper=null,source=null,assets=new Map()}={}){
@@ -313,7 +314,7 @@ export class Library {
   const scope='folder-events-v1:'+folderScope(binding);
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const events=t.objectStore('events'),docs=t.objectStore('docs'),state=t.objectStore('state'),rows=await req(state.get(scope))||[];
-   if(onlyIfEmpty&&(await req(docs.count())||rows.length))return null;
+   if(onlyIfEmpty&&(await req(docs.getAll())).some(d=>!d.deleted&&!d.trashed))return null;
    const clock=rows.reduce((n,e)=>Math.max(n,e.clock+1),Math.max(Date.now(),(await req(state.get('clock'))||0)+1)),plan=make({uuid,clock}),made=[];
    for(const d of plan.docs){for(const e of d.events)await req(events.add(safeEvent(e)));const doc=reduceEvents(d.events);if(!doc||doc.id!==d.id)throw Error('Invalid notebook plan');await req(docs.add(doc));made.push(doc);}
    const folders=plan.folders.map(cleanFolderEvent);if(folders.length)await req(state.put(mergeFolderEvents(rows,folders),scope));

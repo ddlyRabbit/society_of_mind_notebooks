@@ -4,7 +4,7 @@ import {localAI,mountLocalAIPanel,sizeText} from './local-ai.js';
 import {NotebookLock} from './notebook-lock.js';
 import {createReliabilityUI} from './reliability-ui.js';
 import {installAccountUI} from './account.js';
-import {createAccountView,hasAccountView} from './account-view.js';
+import {createAccountView,hasAccountView,drawFace} from './account-view.js';
 import {createAccountPhoto,drawPhoto} from './account-photo.js';
 import './native-device.js';
 import {createUpdatesUI} from './updates.js';
@@ -29,10 +29,12 @@ import {outlineNumbers} from './text-blocks.js';
 import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
 import {openFontMenu} from './font-menu.js';
+import {Glide,Speed,installTouchpadGlide} from './glide.js';
+import {StrokeSizes,openStrokeSize,SIZED} from './stroke-size.js';
 import {openContextMenu} from './context-menu.js';
 import {createTour,TOUR} from './tour.js';
 import {openWelcome} from './welcome-ui.js';
-import {isNew,welcomed,makeStarters,settleStarters,joiningFolders} from './starter-workspace.js';
+import {isNew,welcomed,makeStarters,settleStarters,joiningFolders,forgetWelcome} from './starter-workspace.js';
 import {structurePlan,originalPlan,templateOf,planEvents,quietContents} from './starter-notebooks.js';
 import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
@@ -40,7 +42,7 @@ import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './objects.js';
-import {planSpace,planNext} from './page-space.js';
+import {openPlan,closePlan,emptyAround} from './page-space.js';
 import {keepCaretInView} from './keep-caret.js';
 import {createAgreement,askForAgreement} from './agreement.js';
 import {onPhone} from './phone-gemma.js';
@@ -142,7 +144,7 @@ function openMembership(){
 function updateReadOnly(){
  const allowed=canEditWorkspace();
  if(!current)return;
- const editing=['pen','pencil','highlighter','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','insertCamera','insertTable','bulletList','numberList','todoList','lineSpacing','paperStyle','cleanInk','recordAudio','capturePdf','addPage','addMeeting','heading1','heading2','heading3'];
+ const editing=['pen','pencil','highlighter','strokeSize','eraser','undo','redo','color','width','penKind','eraseKind','shapeKind','lasso','insertText','insertImage','insertCamera','insertTable','bulletList','numberList','todoList','lineSpacing','paperStyle','cleanInk','recordAudio','capturePdf','addPage','addMeeting','heading1','heading2','heading3'];
  for(const id of editing){const b=$(id);if(b)b.disabled=!allowed||(id==="rename"&&Boolean(currentPrivatePdf));}
  if(!allowed&&!['pan','objects'].includes(tool))selectTool('pan');
 }
@@ -186,7 +188,9 @@ $('dialogClose').onclick=close;
 function actions(...buttons){const d=el('div',undefined,{class:'form-actions'});d.append(...buttons);return d;}
 // On the web and on computers everything below the notebooks sits behind one button. Lines about finished work go with it.
 const accountView=!android&&hasAccountView({embedded})?createAccountView({library:$('library'),el,icon,closed:()=>{if(!vaultJob)vaultStatus('');if(!exportJob)exportStatus('');}}):null;
-const accountPhoto=accountView?createAccountPhoto({link:id=>standaloneCloud.accountPhotoLink('google',{accountId:id}),picture:async url=>native?.googlePhoto?(await native.googlePhoto({url})).picture:drawPhoto(url),changed:()=>void renderStorage()}):null;
+// The Android drawer has a view of its own for the account; it says here how to show a person.
+let androidPerson=null;
+const accountPhoto=accountView||android?createAccountPhoto({link:id=>standaloneCloud.accountPhotoLink('google',{accountId:id}),picture:async url=>globalThis.somDesktop?.native&&native?.googlePhoto?(await native.googlePhoto({url})).picture:drawPhoto(url),changed:()=>void renderStorage()}):null;
 const updatesUI=createUpdatesUI({modal,actions,button,el,close,entry:$('updatesOpen'),dialog:$('dialog'),report,available:yes=>accountView?.update(yes)});
 $('updatesOpen').onclick=updatesUI.open;
 if(!embedded)installAccountUI({entry:$('accountOpen'),modal,actions,button,el,close,report});
@@ -471,8 +475,11 @@ function pushMeetings(page,top,bottom){
  if(moved)continuous.relayout(null);
 }
 async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.delete(key);const v=continuous.insets.get(key);if(v&&current?.id===doc&&canEditWorkspace())await moveBlock({sectionId:key.slice(8)},{pageId:v.pageId,y:v.y},from);}}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},report,toast});
-const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!draggingBlock&&!spacing&&!phoneEditor?.blocking()&&!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout(),frameReady:()=>pencilReady});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},roomAt:(id,y,h)=>roomAt(id,y,h),report,toast});
+// The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
+const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
+const letGo=(speed,at,owner=current?.id)=>glide.start(speed.at(at),{while:()=>current?.id===owner&&!pendingOpen});
+const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!glide.moving&&!fingerPan&&!draggingBlock&&!spacing&&!phoneEditor?.blocking()&&!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout(),frameReady:()=>pencilReady});
 const noteJumps=scrollJumps($('pageArea'),{
  canShow:()=>!!current&&!pendingOpen&&!draggingBlock&&!spacing&&!objectEditor.editing&&!objectEditor.drag&&!drawing&&!pinch,
  otherPages:end=>!continuous.enabled&&pageIndex!==(end?current.pages.length-1:0),
@@ -487,7 +494,6 @@ const noteJumps=scrollJumps($('pageArea'),{
   return current?.id===owner;
  },report
 });
-noteJumps.group.addEventListener('pointerdown',()=>phoneEditor?.stopCoast());
 $('editor').append(noteJumps.group);
 let findBar=null;
 findBar=mountFindBar({bar:$('findBar'),area:$('pageArea'),continuous,getDoc:()=>current,getPdf:()=>pdf,readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),inkIds:doc=>ink.pageIds(inkDocumentId(doc)),panels:()=>[...sectionPanels.values()].map(p=>p.root),report});
@@ -605,7 +611,15 @@ async function createFolder(){
 function androidLibrary(){
  const library=$('library'),head=library.querySelector('.asidehead'),title=head.querySelector('h1');
  const setup=button('Accounts',()=>switchView(!library.classList.contains('in-accounts')),'accounts-switch');
- setup.id='accountsMenu';setup.prepend(icon('person'));setup.setAttribute('aria-expanded','false');
+ setup.id='accountsMenu';setup.setAttribute('aria-expanded','false');
+ // Who is signed in: the photo on the button, and photo and name above the account's own options.
+ const face=()=>el('span',undefined,{class:'account-face','aria-hidden':'true'}),small=face(),large=face();title.before(large);
+ let who={name:'',photo:''},inside=false;
+ function people(){
+  const known=Boolean(who.name||who.photo);large.hidden=!inside||!known;drawFace(small,who,el);drawFace(large,who,el);
+  title.textContent=inside?who.name||'Accounts':'Notebooks';setup.replaceChildren(inside?icon('back'):known?small:icon('person'),inside?'Notes':'Accounts');
+ }
+ people();
  $('closeLibrary').before(setup);
  const create=library.querySelector('.create'),imports=el('div',undefined,{class:'note-imports'});
  const add=button('Import',()=>toggle(!imports.hidden),'note-import-button');
@@ -624,9 +638,10 @@ function androidLibrary(){
  $('folderColumn').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.dataset.held)expand(false);});
  function switchView(on){
   toggle(true);expand(false);library.classList.toggle('in-accounts',on);
-  title.textContent=on?'Accounts':'Notebooks';setup.replaceChildren(icon(on?'back':'person'),on?'Notes':'Accounts');
+  inside=on;people();
   setup.setAttribute('aria-expanded',String(on));library.scrollTop=0;
  }
+ androidPerson=next=>{if(next.name===who.name&&next.photo===who.photo)return;who=next;people();};
  $('closeLibrary').addEventListener('click',()=>switchView(false));
  $('newNotebook').addEventListener('click',()=>toggle(true));
  library.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open){switchView(false);setup.focus();}});
@@ -829,7 +844,9 @@ else renderInk(ctx,[d],canvas.width,canvas.height,{live:true});});}
 
 function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
-const strokeWidth=(kind,id)=>kind==='highlighter'?MARKER_POINTS/pagePoints(id):penStroke({},pagePoints(id)).width;
+// A new notebook is two pages long.
+const NEW_PAGES=2,strokeSizes=new StrokeSizes();
+const strokeWidth=(kind,id)=>(kind==='highlighter'?MARKER_POINTS/pagePoints(id):penStroke({},pagePoints(id)).width)*strokeSizes.factor(SIZED.includes(kind)?kind:'pen');
 function eraseNear(p){const threshold=Math.max(10,Number(width.value)*2)/Math.min(fitSize.w,fitSize.h);const sx=fitSize.w/Math.min(fitSize.w,fitSize.h),sy=fitSize.h/Math.min(fitSize.w,fitSize.h);for(const s of strokes){if(drawing.erased.has(s.id))continue;let hit=false;for(let i=0;i<s.points.length;i++){const a=s.points[i],b=s.points[i+1]||a,dx=(b.x-a.x)*sx,dy=(b.y-a.y)*sy,px=(p.x-a.x)*sx,py=(p.y-a.y)*sy,t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(px-t*dx,py-t*dy)<threshold+s.width/2){hit=true;break;}}if(hit)drawing.erased.add(s.id);}if(drawing.erased.size!==drawing.lastErased){drawing.lastErased=drawing.erased.size;baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,strokes.filter(s=>!drawing.erased.has(s.id)),base.width,base.height);}}
 function drawSelection(){
  if(!selectedInk.length)return;const b=selectionBounds(strokes,selectedInk);if(!Number.isFinite(b.xmin))return;
@@ -861,7 +878,7 @@ async function commitStray(s){
  scheduleSync();
 }
 function previewPointer(id,e,key=null){
- if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'||(android||e.pointerType==='tap')&&e.pointerType!=='pen'&&tool!=='objects')return false;
+ if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'||e.pointerType==='tap'&&glide.caught!==null||(android||e.pointerType==='tap')&&e.pointerType!=='pen'&&tool!=='objects')return false;
  if(!['pen','pencil','highlighter'].includes(tool)){
   const {clientX,clientY}=e;void (async()=>{await objectEditor.commitText();await continuous.request(id,true,key);if(tool==='objects'&&currentPage()?.id===id){const hit=continuous.locate(clientX,clientY);if(hit?.id===id)objectEditor.clickAt(hit);}})().catch(report);return true;
  }
@@ -869,7 +886,7 @@ function previewPointer(id,e,key=null){
  const move=m=>{if(m.pointerId===e.pointerId)for(const x of m.getCoalescedEvents?.()||[m])strayPoint(s,x);},end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);void commitStray(s).catch(report).finally(()=>{stray=null;replayDeferredView();});};
  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);return true;
 }
-let activePointer=null;let panStart=null,temporaryEraser=null,priorTool='pen',drawTool='pen';const touches=new Map();let pinch=null;
+let activePointer=null;let fingerPan=null,panStart=null,temporaryEraser=null,priorTool='pen',drawTool='pen';const touches=new Map();let pinch=null;
 function beginPointer(e){
  if(e.pointerType!=='touch'&&!canEditWorkspace()&&!['pan','objects'].includes(tool))return;
  const barrel=canEditWorkspace()&&e.pointerType==='pen'&&!e.nativePencil&&(e.button===2||e.button===5||(e.buttons&34)!==0);
@@ -886,13 +903,13 @@ function beginPointer(e){
  }
  if(activePointer!==null)return;
  if(e.pointerType==='touch'||android&&e.pointerType!=='pen'&&tool!=='objects'){
-  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);panStart={tap:tool==='objects',x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;
+  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);panStart={tap:tool==='objects',caught:glide.caught===e.pointerId,speed:new Speed(),x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;
  }
  if(tool==='objects'){objectEditor.pointerDown(e);return;}
  // A to-do box can be ticked with the pen in hand.
  if(['pen','pencil','highlighter'].includes(tool)&&objectEditor.toggleTodoAt(objectEditor.point(e))){e.preventDefault();return;}
  e.preventDefault();activePointer=e.pointerId;if(!e.nativePencil)canvas.setPointerCapture(e.pointerId);
- if(tool==='pan'){panStart={x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;}
+ if(tool==='pan'){panStart={speed:new Speed(),x:e.clientX,y:e.clientY,left:$('pageArea').scrollLeft,top:$('pageArea').scrollTop};return;}
  const p=point(e);
  if(tool==='lasso'&&selectedInk.length){const b=selectionBounds(strokes,selectedInk);if(p.x>=b.xmin-.025&&p.x<=b.xmax+.025&&p.y>=b.ymin-.025&&p.y<=b.ymax+.025){inkMove={start:p,point:p};return;}selectedInk=[];}
  drawing={doc:inkDocumentId(current),page:currentPage().id,tool,points:[p],color:color.value,width:strokeWidth(tool,currentPage().id),erased:new Set()};
@@ -905,7 +922,7 @@ function movePointer(e){
  if(tool==='objects'&&!panStart){objectEditor.pointerMove(e);return;}if(activePointer!==e.pointerId)return;
  if(panStart){
   if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
-  panStart.tap=false;$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
+  panStart.tap=false;panStart.speed.add(e.timeStamp,-e.clientX,-e.clientY);$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
  if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
 }
@@ -916,7 +933,8 @@ async function finish(e,cancelled=false){
  }
  if(panStart&&activePointer===e.pointerId){
   const start=panStart;panStart=null;activePointer=null;
-  if(start.tap&&!cancelled&&tool==='objects'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<8){
+  if(!start.tap&&!cancelled)letGo(start.speed,e.timeStamp);
+  if(start.tap&&!start.caught&&!cancelled&&tool==='objects'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<8){
    const p=objectEditor.point(e),page=currentPage();if(objectEditor.editing)await objectEditor.commitText();
    if(page===currentPage())objectEditor.clickAt(p);
   }
@@ -968,7 +986,7 @@ function selectTool(id){
  if(id!==tool)priorTool=tool;tool=id;canvas.style.cursor=id==='pan'?'grab':id==='objects'?'move':'crosshair';
  for(const v of ['pen','pencil','highlighter','eraser','pan','lasso'])$(v).setAttribute('aria-pressed',String(v===id));$('insertText').setAttribute('aria-pressed',String(id==='objects'));showColor(id==='objects'?objectEditor.textColor||'#000000':color.value);
  if(!['line','rectangle','ellipse','arrow'].includes(id))$('shapeKind').value='';
- paint();pencilAdapter?.refresh();
+ showStrokeSize();paint();pencilAdapter?.refresh();
 }
 function showColor(value){let known=false;for(const b of document.querySelectorAll('.swatch[data-color]')){const on=b.dataset.color===value;known||=on;b.setAttribute('aria-pressed',String(on));}const custom=$('customColor');if(!known&&/^#[\da-f]{6}$/i.test(value||''))custom.style.setProperty('--swatch',value);custom.setAttribute('aria-pressed',String(!known));}
 // One colour for pen and text. The marker keeps its own.
@@ -977,6 +995,10 @@ function setColor(value){
  toolColors.pen=value;if(tool==='objects'||objectEditor.editing){objectEditor.setTextColor(value);showColor(value);return;}objectEditor.textColor=value;selectTool(tool==='pencil'||drawTool==='pencil'?'pencil':'pen');
 }
 for(const b of document.querySelectorAll('.swatch')){b.addEventListener('pointerdown',e=>e.preventDefault());if(b.dataset.color)b.onclick=()=>setColor(b.dataset.color);}
+// The width button belongs to whichever of the three was used last, and its line shows how thick that is.
+const sizedTool=()=>SIZED.includes(tool)?tool:SIZED.includes(drawTool)?drawTool:'pen';
+function showStrokeSize(){$('strokeSize').querySelector('path').style.strokeWidth=(1+strokeSizes.of(sizedTool())*.95)+'px';}
+$('strokeSize').onclick=()=>{const kind=sizedTool();if(tool!==kind)selectTool(kind);openStrokeSize($('strokeSize'),{tool:kind,color:color.value,sizes:strokeSizes,onChange:showStrokeSize});};
 $('customColor').onclick=()=>{const c=$('customColor').style.getPropertyValue('--swatch').trim();setColor(c);openColorPicker($('customColor'),c,setColor);};
 // Font and size belong to a whole text box and are remembered for the next one.
 const TEXT_KEY='som-text-style-2',SIZES=[6,7,8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72],pageUnit=()=>{const p=currentPage(),g=p?pageGeometry(p):null;return g?Math.min(g.width,g.height):595;};
@@ -1021,7 +1043,7 @@ if(android){
  $('addMeeting').addEventListener('click',()=>bar.classList.add('tools-folded'));
  phoneEditor=installPhoneEditor({enabled:phonePaper,doc:()=>current,page:currentPage,area:$('pageArea'),bar,editor:objectEditor,pages:continuous,icon,
   prepare:()=>{if(tool!=='objects')selectTool('objects');showTab('insert');bar.classList.add('tools-folded');},
-  openSpace,meeting:addMeeting,ready:()=>pencilReady&&!busy&&!pendingOpen&&!drawing&&!objectEditor.drag&&activePointer===null,report,canEdit:canEditWorkspace,afterGesture:replayDeferredView});
+  openSpace,glide,letGo,meeting:addMeeting,ready:()=>pencilReady&&!busy&&!pendingOpen&&!drawing&&!objectEditor.drag&&activePointer===null,report,canEdit:canEditWorkspace,afterGesture:replayDeferredView});
  phoneSize.addEventListener('change',()=>phoneEditor.layout());
  if(phoneSize.matches&&objectEditor.textStyle.fontSize===.0165)objectEditor.textStyle.fontSize=16/Math.max(320,Math.min(innerWidth,innerHeight));
 
@@ -1042,7 +1064,7 @@ async function takeBack(redo){
  if(!canEditWorkspace()||!currentPage())return;await objectEditor.commitText();selectedInk=[];const doc=current,pg=currentPage().id,inkId=inkDocumentId(doc),stroke=async(page=pg)=>{await ink[redo?'redo':'undo'](inkId,page);if(page===pg)await reloadInk();else{continuous.invalidate([page]);scheduleSync();}},
   typed=async page=>{if(page===pg)return objectEditor.changeHistory(redo);const updated=await objectEditor.history[redo?'redo':'undo'](doc.id,page);if(updated)await objectEditor.onChange(updated);};
  // Marks from an earlier session are not in the order list; ink still remembers its own.
- if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.addedPage?undoAddedPage(kind.addedPage,redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
+ if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
 }
 $('undo').onclick=safe(()=>takeBack(false));$('redo').onclick=safe(()=>takeBack(true));
 document.addEventListener('keydown',e=>{if($('dialog').open||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.isContentEditable||!currentPage())return;if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$((e.shiftKey||e.key.toLowerCase()==='y')?'redo':'undo').click();}});
@@ -1164,7 +1186,7 @@ $('quickNote').onclick=safe(()=>quickNote());
 async function consumeQuickNote(){if(embedded||window.parent!==window||typeof window.notebooksDevice?.takeQuickNote!=='function')return;try{const req=await window.notebooksDevice.takeQuickNote();if(req?.requestId&&/^[-\w]{1,90}$/.test(req.requestId))await quickNote(req.requestId);}catch(e){if(e?.code!=='UNIMPLEMENTED'&&e?.code!=='UNAVAILABLE')report(e);}}
 async function newNotebook(){
  if(!await checkNewWorkspace()||busy)return;await objectEditor.commitText();const style=lastPaper(),drive=embedded?(await cloud.listConnections()).find(c=>c.provider==='google'):null;if(embedded&&!drive){hostSend({type:'som-notebooks:connect'});return;}
- let d=embedded?await courses.createDriveNotebook('Untitled notebook',style,drive.accountId,{paper:newPaper()}):await library.createNotebook('Untitled notebook',style,{paper:newPaper()});
+ let d=embedded?await courses.createDriveNotebook('Untitled notebook',style,drive.accountId,{paper:newPaper(),pages:NEW_PAGES}):await library.createNotebook('Untitled notebook',style,{paper:newPaper(),pages:NEW_PAGES});
  if(!embedded){
   // Establish the storage scope before a quick Record tap can create local-only audio.
   if(!openFolder){
@@ -1335,7 +1357,7 @@ for(const b of document.querySelectorAll('[data-paper]'))b.onclick=safe(async()=
  const style=b.dataset.paper;if(!canEditWorkspace()||pendingOpen||!pencilReady||current?.type!=='notebook')return;try{localStorage.setItem(PAPER_KEY,style);}catch{}
  await objectEditor.commitText();current=await library.setNotebookPaper(current.id,style,withoutBackground(currentPage().paper));await showPage();scheduleSync();
 });
-// Extra space: hold on empty paper, then drag down. Everything below the line moves with the finger:
+// Extra space: hold on empty paper, then drag down, or up to close empty space. Everything below the line moves with the finger:
 // typed, handwritten and meetings. What no longer fits goes on to the next page.
 const SPACE='open-space',captionShare=o=>o.caption?objectEditor.measure(c=>captionLayout(c,o,Math.max(1,$('objectCanvas').width),Math.max(1,$('objectCanvas').height)).height):0;
 let spacing=null;
@@ -1352,42 +1374,58 @@ async function openSpace(hit,clientY){
   const beside=[...continuous.insets.values()].find(v=>v.pageId===hit.id&&v.y>0&&Math.abs(v.y-y)<.002);if(beside)y=hit.y<beside.y?beside.y-.002:beside.y+.002;
   const row=rowShare(page),height=continuous.rowAt(hit.id,y).fullH*row,most=Math.floor(.9/row),from=clientY+area.scrollTop,gap=el('div',undefined,{class:'open-space','aria-hidden':'true'});
   continuous.setInset(SPACE,hit.id,gap,y);
-  const size=()=>{const next=Math.max(0,Math.min(most,Math.round((at+area.scrollTop-from)/height)));if(next!==rows){rows=next;continuous.sizeInset(SPACE,rows*height);}};
+  // Down opens space at the line. Up closes the empty space around it, down to a row, and never takes anything else.
+  let empty=null,up=0;void pagesFrom(current,hit.id,y).then(pages=>{if(gone())return;empty=emptyAround(pages,y,row);up=Math.min(empty.rows,most);size();}).catch(report);
+  const size=()=>{const next=Math.max(-up,Math.min(most,Math.round((at+area.scrollTop-from)/height)));if(next===rows)return;if(next<0!==rows<0)continuous.setInset(SPACE,hit.id,gap,next<0?empty.edge:y);rows=next;continuous.sizeInset(SPACE,Math.max(0,rows)*height,Math.max(0,-rows)*row);};
   const tick=()=>{const r=area.getBoundingClientRect(),edge=Math.min(60,r.height/6),by=Math.max(0,at-r.bottom+edge)-Math.max(0,r.top+edge-at);if(rows&&by){area.scrollTop+=Math.max(-14,Math.min(14,by/4));size();}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
   return {get rows(){return rows;},move(y){at=y;size();},cancel,
    async commit(least=0){
-    cancelAnimationFrame(frame);const n=Math.max(rows,least);if(!n||gone()){cancel();return;}
-    busy=true;try{await makeRoom({id:hit.id,y},n*row,row);}finally{busy=false;cancel();replayDeferredView();}
+    cancelAnimationFrame(frame);const n=rows<0?rows:Math.max(rows,least);if(!n||gone()){cancel();return;}
+    busy=true;try{if(n<0)await closeRoom({id:hit.id,y},-n*row,row);else await makeRoom({id:hit.id,y},n*row,row);}finally{busy=false;cancel();replayDeferredView();}
    }};
  }catch(e){cancel();throw e;}
 }
-/** Everything on a page from this height down. */
-async function thingsBelow(pageId,from){
- const doc=current,out=[];
- for(const o of doc.objects||[])if(o.pageId===pageId&&!o.paperBackground&&o.y>=from-.005)out.push({top:o.y,bottom:Math.min(1,o.y+o.h+captionShare(o)),object:o});
+/** Everything on a page. at: from that height on, a line above it means that it stands below. */
+async function thingsOn(doc,pageId){
+ const out=[];
+ for(const o of doc.objects||[])if(o.pageId===pageId&&!o.paperBackground)out.push({top:o.y,bottom:Math.min(1,o.y+o.h+captionShare(o)),at:o.y+.005,object:o,fixed:Boolean(o.cleanup)});
  // A stroke goes with the side its middle is on.
- for(const s of await ink.getPage(inkDocumentId(doc),pageId)){let low=1,high=0;for(const p of s.points){low=Math.min(low,p.y);high=Math.max(high,p.y);}if((low+high)/2>=from)out.push({top:low,bottom:Math.min(1,high+s.width/2),stroke:s});}
- for(const s of sectionsFor(doc))if(s.type!=='handwritten'&&s.pageIds.length){const spot=blockSpot(doc,s);if(spot.pageId===pageId&&spot.y>=from)out.push({top:spot.y,bottom:spot.y,section:s,spot});}
+ for(const s of await ink.getPage(inkDocumentId(doc),pageId)){let low=1,high=0;for(const p of s.points){low=Math.min(low,p.y);high=Math.max(high,p.y);}out.push({top:low,bottom:Math.min(1,high+s.width/2),at:(low+high)/2,stroke:s});}
+ for(const s of sectionsFor(doc))if(s.type!=='handwritten'&&s.pageIds.length){const spot=blockSpot(doc,s);if(spot.pageId===pageId)out.push({top:spot.y,bottom:spot.y,at:spot.y,section:s,spot});}
  return out;
 }
-async function makeRoom({id,y},delta,row){
- const doc=current,inkId=inkDocumentId(doc);let index=doc.pages.findIndex(p=>p.id===id),things=await thingsBelow(id,y);
- // Nothing left on this page: the next one is what stands below the line.
- while(!things.length&&index+1<doc.pages.length)things=await thingsBelow(doc.pages[++index].id,0);
- if(!things.length||current?.id!==doc.id||!canEditWorkspace())return;
- const page=doc.pages[index],plan=planSpace(things,delta,row),jobs=[[page.id,page.id,plan.stay,delta]];let target=null,added=null;
- const fixed=list=>list.some(t=>t.object?.cleanup);let next=[],down=0;
- if(fixed(things))throw Error('Text made from handwriting by an earlier version can’t be moved.');
- if(plan.over.length){
-  const after=doc.pages[index+1],same=after&&['width','height'].every(k=>Math.abs(pageGeometry(after)[k]-pageGeometry(page)[k])<.01);
-  if(same){next=await thingsBelow(after.id,0);down=fixed(next)?null:planNext(next,plan.bottom,row);}
-  target=same&&down!==null?after.id:added=await appendPage(page.id);if(!target||current?.id!==doc.id)return;
-  // First what is there already, then what comes in above it.
-  if(down&&!added)jobs.unshift([target,target,next,down]);jobs.push([page.id,target,plan.over,plan.shift]);
+/** This page and those after it, as far as they matter: up to the page after the next one with anything on it. */
+async function pagesFrom(doc,id,y){
+ const held=new Set(sectionsFor(doc).filter(s=>s.type!=='handwritten').flatMap(s=>s.pageIds)),out=[];let found=false;
+ for(const p of doc.pages.slice(doc.pages.findIndex(p=>p.id===id))){
+  const g=pageGeometry(p),things=await thingsOn(doc,p.id);out.push({id:p.id,things,size:[g.width,g.height],held:held.has(p.id)});if(found)break;found=out.length>1?things.length>0:things.some(t=>t.at>=y);
  }
- selectedInk=[];const pages=[...new Set(jobs.flatMap(j=>[j[0],j[1]]))];
+ return out;
+}
+const unmovable=plan=>{if(plan.fixed)throw Error('Text made from handwriting by an earlier version can’t be moved.');};
+async function makeRoom({id,y},delta,row){
+ const doc=current,pages=await pagesFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;const plan=openPlan(pages,y,delta,row);unmovable(plan);
+ const added=plan.add===null?null:await appendPage(pages[plan.add].id);if(plan.add!==null&&!added||current?.id!==doc.id)return;
+ // Nothing stands below anywhere: the room is a blank page after this one. Nobody is asked; one Undo takes it back.
+ if(!plan.jobs.length){await editOrder.together(async()=>editOrder.note({addedPage:added},doc.id,id));return;}
+ const name=n=>n==='new'?added:pages[n].id,over=plan.jobs.find(j=>j.from!==j.to);
+ await moveThings(doc,pages[plan.at].id,plan.jobs.map(j=>[name(j.from),name(j.to),j.things,j.by]),{added});if(over&&current?.id===doc.id)growNotebook(name(over.to));
+}
+/** Empty space goes; what comes after it moves up, over the edge of a page too. A page left with nothing goes to Trash. */
+async function closeRoom({id,y},delta,row){
+ const doc=current,pages=await pagesFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;
+ const plan=closePlan(pages,y,delta,row,pages.at(-1).id===doc.pages.at(-1).id);unmovable(plan);
  await editOrder.together(async()=>{
-  if(added)editOrder.note({addedPage:added},doc.id,page.id);
+  if(plan.jobs.length)await moveThings(doc,id,plan.jobs.map(j=>[pages[j.from].id,pages[j.to].id,j.things,j.by]),{grouped:true});if(plan.remove===null||current?.id!==doc.id)return;
+  const gone=pages[plan.remove].id,updated=await library.trashPage(doc.id,gone);editOrder.note({removedPage:gone},doc.id,id);if(current?.id!==doc.id)return;
+  const open=currentPage()?.id;current=updated;pageIndex=Math.min(current.pages.length-1,Math.max(0,current.pages.findIndex(p=>p.id===open)));await showPage();await refreshLibrary();scheduleSync();
+ });
+}
+/** jobs: [from page, to page, things, how far down]. Everything in them is one step for Undo, noted on the page called at. */
+async function moveThings(doc,at,jobs,{added=null,grouped=false}={}){
+ const inkId=inkDocumentId(doc);selectedInk=[];const pages=[...new Set(jobs.flatMap(j=>[j[0],j[1]]))],together=grouped?run=>run():run=>editOrder.together(run);
+ await together(async()=>{
+  if(added)editOrder.note({addedPage:added},doc.id,at);
   const objects=jobs.flatMap(([from,to,list,by])=>list.filter(t=>t.object).map(t=>({item:t.object,pageId:to,from,y:Math.max(0,Math.min(1-t.object.h,t.object.y+by))})));
   if(objects.length){
    const {doc:updated,moved}=await library.movePageItems(doc.id,objects,doc.lockTokens||[]),now=new Map(updated.objects.map(o=>[o.id,o]));
@@ -1398,10 +1436,17 @@ async function makeRoom({id,y},delta,row){
    const strokes=list.filter(t=>t.stroke).map(t=>t.stroke);if(!strokes.length)continue;const ids=strokes.map(s=>s.id),moved=transformSelection(strokes,ids,{dy:by});
    if(from===to)await ink.replaceStrokes(inkId,from,moved);else{await ink.addStrokes(inkId,to,moved.flatMap(m=>m.fragments));await ink.erase(inkId,from,ids);}
   }
-  for(const [,to,list,by] of jobs)for(const {section,spot} of list.filter(t=>t.section)){const after={pageId:to,y:Math.round(Math.max(0,Math.min(.999,spot.y+by))*1e4)/1e4};await moveBlock({sectionId:section.id},after,spot);editOrder.note({sectionId:section.id,before:spot,after},doc.id,page.id);}
+  for(const [,to,list,by] of jobs)for(const {section,spot} of list.filter(t=>t.section)){const after={pageId:to,y:Math.round(Math.max(0,Math.min(.999,spot.y+by))*1e4)/1e4};await moveBlock({sectionId:section.id},after,spot);editOrder.note({sectionId:section.id,before:spot,after},doc.id,at);}
  });
  if(current?.id!==doc.id)return;
- await objectEditor.onChange(current);continuous.invalidate(pages);await reloadInk();if(target)growNotebook(target);
+ await objectEditor.onChange(current);continuous.invalidate(pages);await reloadInk();
+}
+/** Room for something h tall where someone tapped a full page. Returns the height it starts at. */
+async function roomAt(pageId,y,h){
+ const doc=current,page=doc?.pages.find(p=>p.id===pageId);if(!page||busy||doc.type!=='notebook')return null;
+ const band=(await occupiedBands(doc,pageId)).find(([a,z])=>y>a&&y<z),row=rowShare(page);if(band)y=y-band[0]<=band[1]-y?band[0]:band[1];y=Math.max(0,Math.min(.94,y));
+ busy=true;try{await makeRoom({id:pageId,y},Math.ceil(h/row)*row,row);}finally{busy=false;replayDeferredView();}
+ return current?.id===doc.id&&currentPage()?.id===pageId?y:null;
 }
 /** Undo and redo for the page that was added to take what no longer fitted. */
 async function undoAddedPage(id,redo){
@@ -1431,7 +1476,7 @@ async function placeSpace(){
  function begin(h){
   h.on=true;stopPlacing();try{area.setPointerCapture(h.id);}catch{/* the pointer has just been lifted */}
   // Whatever this finger had started, scrolling or a new text box, ends here.
-  if(activePointer===h.id){activePointer=null;panStart=null;}touches.delete(h.id);
+  if(activePointer===h.id){activePointer=null;panStart=null;}touches.delete(h.id);fingerPan?.();
   void openSpace(h.hit,h.y).then(space=>{if(!space){if(hold===h)hold=null;return;}h.space=space;if(hold!==h){if(h.up)finish(h);else space.cancel();return;}space.move(h.last);if(!h.armed)navigator.vibrate?.(12);}).catch(e=>{if(hold===h)hold=null;report(e);});
  }
  function finish(h){void h.space.commit(h.armed?ROWS:0).catch(report);}
@@ -1452,6 +1497,19 @@ async function placeSpace(){
  area.addEventListener('contextmenu',e=>{if(hold)e.preventDefault();},true);
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&hold?.on){own(e);drop();}},true);window.addEventListener('blur',drop);
 }
+// A finger on a page beside the active one moves the paper the same way as on the active page, and lets it glide.
+$('pageArea').addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='touch'||e.defaultPrevented||phonePaper()||!e.target.closest?.('.continuous-preview'))return;
+ if(fingerPan||!e.isPrimary){fingerPan?.();return;}if(activePointer!==null||drawing||stray||spacing)return;
+ const area=$('pageArea'),x=e.clientX,y=e.clientY,left=area.scrollLeft,top=area.scrollTop,speed=new Speed(),owner=current?.id,stop=new AbortController(),options={signal:stop.signal,capture:true};let moved=false;
+ // On the window: the page under the finger may be put away while it moves.
+ const end=fingerPan=up=>{stop.abort();fingerPan=null;if(!moved||!up||!letGo(speed,up.timeStamp,owner))continuous.schedule();};
+ window.addEventListener('pointermove',m=>{
+  if(m.pointerId!==e.pointerId||!moved&&Math.hypot(m.clientX-x,m.clientY-y)<8)return;if(drawing||stray||spacing||activePointer!==null||current?.id!==owner){end();return;}
+  moved=true;speed.add(m.timeStamp,-m.clientX,-m.clientY);area.scrollLeft=left+x-m.clientX;area.scrollTop=top+y-m.clientY;
+ },options);
+ window.addEventListener('pointerup',m=>{if(m.pointerId===e.pointerId)end(m);},options);window.addEventListener('pointercancel',m=>{if(m.pointerId===e.pointerId)end();},options);
+},true);
 $('extraSpace').onclick=safe(placeSpace);
 keepCaretInView({area:$('pageArea')});
 /** Add a page after the last one, or after the open one, with the last paper used. */
@@ -1736,7 +1794,9 @@ async function holdsNotebooks({provider,accountId}){
 }
 function adoptLocalWork(){return adopting||=(async()=>{
  if(embedded||updateRequired())return 0;const target=await activeStorage();if(!target)return 0;let count=0,binding=target.provider==='native'?null:{provider:target.provider,accountId:target.accountId};
- const waiting=binding?await settleStarters({library,ink,bindingFor:id=>sync.bindingFor(id),holds:()=>holdsNotebooks(target),onRemove:async id=>{if(current?.id===id)await clearCourseView();}}):new Set();
+ const had=binding?(await library.list()).length:0,waiting=binding?await settleStarters({library,ink,bindingFor:id=>sync.bindingFor(id),holds:()=>holdsNotebooks(target),onRemove:async id=>{if(current?.id===id)await clearCourseView();}}):new Set();
+ // They made way for notebooks in that account. Should those all be in its Trash, the first sync finds nothing: welcome again.
+ if(had&&!hello?.open&&!(await library.list()).length){await forgetWelcome(library);unsure=true;}
  // The oldest first: joining is a change to each, and the list stays in the order it had.
  for(const doc of (await library.list()).reverse()){
   if(waiting.has(doc.id)||doc.course||isCoursePdf(doc)||doc.deleted||await sync.bindingFor(doc.id)||activeCapture()?.docId===doc.id||[...processingJournals.values()].some(j=>j.docId===doc.id))continue;
@@ -1748,7 +1808,7 @@ function adoptLocalWork(){return adopting||=(async()=>{
  if(binding){const events=await joiningFolders(library,waiting.size>0);if(events.length)await library.mergeFolderEvents(binding,events);}
  return count;
 })().finally(()=>{adopting=null;});}
-async function afterConnect(){const n=await adoptLocalWork();await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
+async function afterConnect(){const n=await adoptLocalWork();if(!(await library.list()).length)unsure=true;await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
 const openLink=url=>native?.openExternalLink?native.openExternalLink({url}).catch(report):window.open(url,'_blank','noopener');
 const agreement=createAgreement({cloud,ask:open=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open)});
 async function connectStorage(provider){
@@ -1761,8 +1821,8 @@ async function connectStorage(provider){
 }
 /** The photo and name on the account button. Without a photo, or a connection, it is the first letter. */
 function showPerson(active){
- if(!accountView)return;const google=active?.provider==='google',photo=accountPhoto.of(google?active.accountId:null),name=google&&active.person!=='Google Drive'?active.person:'';
- accountView.person({name,photo});if(google)void accountPhoto.look();
+ if(!accountPhoto)return;const google=active?.provider==='google',photo=accountPhoto.of(google?active.accountId:null),name=google&&active.person!=='Google Drive'?active.person:'';
+ (accountView?accountView.person:androidPerson)?.({name,photo});if(google)void accountPhoto.look();
 }
 async function signInChoices(){
  const desktop=globalThis.somDesktop?.native===true,phone=!desktop&&!browserOnly?globalThis.Capacitor?.getPlatform?.():null;
@@ -1793,9 +1853,11 @@ async function renderStorage(){
 async function disconnectStorage(provider){
  await storageActionUI.run('Logging out of '+providerName(provider),async()=>{
   const hold=syncQueueUI.pause();let disconnected=false,kept=false;
-  try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('You are still signed in.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;if(current)await reconcileDriveView();await refreshLibrary();}
+  try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('You are still signed in.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;await forgetWelcome(library);if(current)await reconcileDriveView();await refreshLibrary();}
   finally{syncQueueUI.finish(hold,disconnected||kept);if(disconnected||kept)scheduleSync(true);else syncSchedule.say('Sync paused');}
  }).finally(renderStorage);
+ // Signed out with nothing left: from the beginning. The web app closes here and asks who comes next.
+ if(!globalThis.somWeb&&!globalThis.notebooksQuiet&&!await activeStorage().catch(()=>null)&&await isNew(library)){accountView?.close({focus:false});await showWelcome();}
 }
 async function cloudDialog(){if(embedded){hostSend({type:'som-notebooks:connect'});return;}await renderStorage();}
 $('cloudOpen').onclick=safe(cloudDialog);
@@ -1818,15 +1880,14 @@ const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable
 const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
 async function firstStart(){
  if(globalThis.notebooksQuiet)return;// set by checks of other things
- // A first start used to begin with the language, so having one means this is not the first.
- const begun=hasPrimaryLanguage()&&!globalThis.somWeb,target=await activeStorage().catch(()=>null);
- if(begun||updateRequired()||!await isNew(library)){if(!hasPrimaryLanguage()&&!globalThis.somWeb)languageDialog();return;}
+ const target=await activeStorage().catch(()=>null);
+ if(updateRequired()||!await isNew(library)){if(!hasPrimaryLanguage()&&!globalThis.somWeb)languageDialog();return;}
  if(target)unsure=true;else await showWelcome();
 }
 /** After every sync that worked. The first one says whether this account is new. */
 async function afterFirstSync(){
- for(const tell of sawFirstSync.splice(0))tell();if(!unsure)return;unsure=false;const target=await activeStorage();
- if(!hello?.open&&!current&&!busy&&!updateRequired()&&await isNew(library,target&&target.provider!=='native'?target:null))await showWelcome();
+ for(const tell of sawFirstSync.splice(0))tell();if(!unsure||globalThis.notebooksQuiet)return;unsure=false;
+ if(!hello?.open&&!current&&!busy&&!updateRequired()&&await isNew(library))await showWelcome();
 }
 async function showWelcome(){
  if(hello?.open)return;const connected=Boolean(await activeStorage().catch(()=>null)),choices=connected?{}:await signInChoices().catch(()=>({}));
@@ -1841,7 +1902,7 @@ async function showWelcome(){
    const synced=new Promise(ok=>sawFirstSync.push(()=>ok(true)));await connectStorage(choices.google?'google':'microsoft');
    const target=await activeStorage();if(!target)return 'stayed';say('Looking for your notebooks…');
    if(!await Promise.race([synced,new Promise(r=>setTimeout(()=>r(false),45000))]))throw Error('Signed in. Your notebooks are still on their way.');
-   if(await isNew(library,target))return 'empty';await settle(null);await refreshLibrary();const first=docs.find(d=>!d.lockMasked);if(first&&!current)await openDoc(first.id,{initial:true});
+   if(await isNew(library))return 'empty';await settle(null);await refreshLibrary();const first=docs.find(d=>!d.lockMasked);if(first&&!current)await openDoc(first.id,{initial:true});
    drawer.open=true;if(!wideEnough.matches)drawer.over=true;showDrawer();return 'found';
   }:null});
 }

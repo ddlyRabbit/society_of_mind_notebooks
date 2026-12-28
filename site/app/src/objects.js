@@ -215,8 +215,8 @@ function addLabel(parent,title,control){const label=html('label',{class:'field'}
 function options(values,value){const select=html('select');for(const [v,label] of values){const option=html('option',{value:v},label);select.append(option);}select.value=String(value);return select;}
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,roomAt=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,roomAt,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.bar=html('div',{class:'object-controls',hidden:''});
@@ -362,7 +362,6 @@ export class ObjectEditor {
  recordAudio(near=null){
   if(!this.canEdit())return;
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
-  if(!findPlacement((doc.objects||[]).filter(o=>o.pageId===page.id),.62,.09,{near})){this.toast('No room for a voice note on this page. Move an item or choose a different page.');return;}
   if(!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){this.toast('Microphone recording is unavailable here.');return;}
   this.cancelRecording();const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Voice note'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Up to 10 minutes.'));
   const status=html('p',{class:'voice-status','role':'status'},'Ready to record');wrap.append(status);
@@ -380,10 +379,12 @@ export class ObjectEditor {
      stream.getTracks().forEach(t=>t.stop());if(state.cancelled||this.recording!==state)return;
      try{const recording=await finalizeRecording(state.chunks,rec.mimeType||state.chunks[0]?.type,state.durationMs||Math.max(1,Math.round(performance.now()-state.started)));
       if(state.cancelled||this.recording!==state)return;recording.assetHash=await sha256(recording.bytes);if(state.cancelled||this.recording!==state)return;
-      const latest=await this.library.get(doc.id),{value}=placeObject(latest,page,createAudioObject(recording),near);
-      const updated=await this.library.addObject(doc.id,page.id,value,{bytes:recording.bytes});
+      // On a full page it goes on to the next one.
+      const audio=createAudioObject(recording),fits=findPlacement(((await this.library.get(doc.id))?.objects||[]).filter(o=>o.pageId===page.id&&!o.paperBackground),audio.w,audio.h,{near}),to=fits?page.id:await this.nextPage(page.id)||page.id;
+      const latest=await this.library.get(doc.id),{value}=placeObject(latest,{id:to},audio,fits?near:to===page.id?near:null);
+      const updated=await this.library.addObject(doc.id,to,value,{bytes:recording.bytes});
       if(this.recording===state)this.recording=null;
-      const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;this.dialog.close();await this.onChange(updated);this.toast('Voice note saved.');
+      const added=updated.objects.at(-1);this.history.record(doc.id,to,null,added);this.selected=added?.id;this.dialog.close();await this.onChange(updated);this.toast('Voice note saved.');
      }catch(e){this.cancelRecording();status.textContent='Could not save this voice note.';this.report(e);}
     });
     state.started=performance.now();rec.start(500);stop.disabled=false;status.textContent='Recording · 0:00';
@@ -399,12 +400,13 @@ export class ObjectEditor {
   if(objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y))return;
   const x=clamp(p.x-.01,0,.9);this.openText({...createTextObject('',this.newStyle()),x,y:clamp(p.y-.012,.013,.96),w:Math.min(.55,1-x),h:.035});
  }
- phoneText(p){
+ async phoneText(p){
   if(!this.canEdit()||this.editing)return;
   // A full line by default. Leave existing material in place and use the closest empty line.
   const w=.88,h=.055,near=clamp(p.y-.014,.055,.89),taken=this.taken();
-  const pos=findPlacement(taken,w,h,{near,gap:.012})||findPlacement(taken,.52,h,{near,gap:.012});
-  if(!pos){this.toast('No room for another line. Insert extra space or add a page.');return;}
+  let pos=findPlacement(taken,w,h,{near,gap:.012})||findPlacement(taken,.52,h,{near,gap:.012});
+  // On a full page the rest moves down for it.
+  if(!pos){const y=await this.roomAt(this.pageId,p.y,h+.024);if(y==null||this.editing)return;pos={x:.06,y:Math.min(.98-h,y+.012),w,h};}
   this.openText({...createTextObject('',this.newStyle()),...pos});
  }
  addText(text='',opts={}){
