@@ -3,7 +3,7 @@
 import {PDFDocument} from '../vendor/pdf-lib.mjs';
 import {abortIfNeeded} from './pdf-byte-source.js';
 import {imageInfo} from './object-model.js';
-export const SCAN_LIMITS=Object.freeze({pages:40,fileBytes:24*1024*1024,sourcePixels:24e6,edge:2400,outputBytes:100*1024*1024});
+export const SCAN_LIMITS=Object.freeze({pages:40,fileBytes:64*1024*1024,sourcePixels:210e6,edge:2400,outputBytes:100*1024*1024});
 export function validateCrop(crop){
  const values=['left','top','right','bottom'].map(k=>Number(crop?.[k]??0));
  if(values.some(v=>!Number.isFinite(v)||v<0||v>90)||values[0]+values[2]>90||values[1]+values[3]>90)throw Error('Crop must leave at least 10% of the page.');
@@ -11,10 +11,10 @@ export function validateCrop(crop){
 }
 export async function scanImage(file,{signal}={}){
  abortIfNeeded(signal);
- if(!file||file.size<1||file.size>SCAN_LIMITS.fileBytes||!['image/jpeg','image/png',''].includes(file.type))throw Error('Choose a JPEG or PNG image no larger than 24 MiB.');
- const info=imageInfo(new Uint8Array(await file.arrayBuffer()));abortIfNeeded(signal);if(info.width*info.height>SCAN_LIMITS.sourcePixels)throw Error('Image exceeds 24 megapixels.');
+ if(!file||file.size<1||file.size>SCAN_LIMITS.fileBytes||!['image/jpeg','image/png',''].includes(file.type))throw Error('Choose a JPEG or PNG image no larger than 64 MB.');
+ const info=imageInfo(new Uint8Array(await file.arrayBuffer()),SCAN_LIMITS.sourcePixels);abortIfNeeded(signal);if(info.width*info.height>SCAN_LIMITS.sourcePixels)throw Error('Image is too large. Use a lower resolution photo.');
  let bitmap;
- try{bitmap=await createImageBitmap(file,{imageOrientation:'from-image'});abortIfNeeded(signal);
+ try{bitmap=await createImageBitmap(file,{imageOrientation:'from-image',...(info.width*info.height>24e6?{resizeWidth:SCAN_LIMITS.edge,resizeQuality:'high'}:{})});abortIfNeeded(signal);
   if(!bitmap.width||!bitmap.height||bitmap.width*bitmap.height>SCAN_LIMITS.sourcePixels)throw Error('Image is too large. Use a lower resolution photo.');
   const scale=Math.min(1,SCAN_LIMITS.edge/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));

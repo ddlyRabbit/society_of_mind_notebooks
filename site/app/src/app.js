@@ -84,7 +84,7 @@ import {shareOutput,exportResultMessage,copiesFiles} from './share-output.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
 import {prepareLink,checkedLink,fallbackInstructions} from './link-import.js';
 import {scanImage,renderScanPage,buildScannedPdf,SCAN_LIMITS,validateCrop} from './document-scan.js';
-import {pageGeometry,cleanPaper,withoutBackground,MIN_SPACING,MAX_SPACING,DEFAULT_SPACING,rowShare} from './paper.js';
+import {setPaperDepth,pageGeometry,cleanPaper,withoutBackground,MIN_SPACING,MAX_SPACING,DEFAULT_SPACING,rowShare} from './paper.js';
 import {ContinuousPages,pageRatio,renderPagePreview} from './continuous-pages.js';
 const $=id=>document.getElementById(id);
 // The name moves between notebooks with the page, so it is not always in the document.
@@ -96,7 +96,7 @@ const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||!window
 const phoneSize=matchMedia('(max-width:600px), (max-height:500px) and (max-width:960px)');
 const phonePaper=()=>android&&phoneSize.matches&&current?.type==='notebook'&&continuous.enabled&&!writingMode;
 let phoneEditor=null,drawAvailable=!android;
-if(android)document.body.classList.add('android-notes','no-pen');
+if(android){document.body.classList.add('android-notes','no-pen');setPaperDepth(.75);}
 const releasePolicy=createReleasePolicyGate({publicKey:embedded?null:releasePolicyPublicKey,identify:async()=>{
  if(!window.Capacitor?.isNativePlatform?.())return {app:'notebooks',platform:'web',channel:'web',build:notebooksWebBuild};
  const info=await native?.releasePolicyInfo?.();return info?.versionCode!==undefined?{app:info.app,platform:info.platform,channel:info.channel,build:info.versionCode}:info;
@@ -162,7 +162,12 @@ let searchUI=null,searchHighlight=null;const maskedLockedIds=new Set();
 let libraryGeneration=0,docs=[],privateCourses=[],currentPrivatePdf=null,current=null,pageIndex=0,strokes=[],pdf=null,renderTask=null,renderVersion=0,tool=android?'objects':'pen',drawing=null,busy=false,zoom=1,toastTimeout,fitSize={w:0,h:0};
 const PAPER_STYLES=[['blank','Plain'],['ruled','Ruled'],['grid','Squared'],['dot','Dotted'],['isometric','Isometric']];
 const color=$('color'),width=$('width'),paper=$('paperCanvas'),canvas=$('inkCanvas'),ctx=canvas.getContext('2d'),base=$('baseInkCanvas'),baseCtx=base.getContext('2d');
-function toast(message){$('toast').textContent=String(message);$('toast').classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.remove('show'),4500);}
+// A dialog covers everything outside it, so while one is open the message is shown in it.
+// The dialog may be taken away with the message still in it, so the message is held on to here.
+const toastBox=$('toast');
+function placeToast(){const host=[...document.querySelectorAll('dialog[open]')].at(-1)||document.body;if(toastBox.parentNode!==host)host.append(toastBox);}
+document.addEventListener('close',placeToast,true);
+function toast(message){placeToast();toastBox.textContent=String(message);toastBox.classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>toastBox.classList.remove('show'),4500);}
 function report(error){console.error(error);toast(error?.message||'Something went wrong. Your local work has not been removed.');}
 function safe(fn){return async(...args)=>{try{return await fn(...args);}catch(e){report(e);}};}
 function el(tag,text,attrs={}){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;for(const [k,v]of Object.entries(attrs)){if(k==='class')e.className=v;else if(k==='type')e.type=v;else e.setAttribute(k,v);}return e;}
@@ -318,12 +323,13 @@ function dragBlock(grip,session){
   }
   function paint(){
    const r=continuous.root.getBoundingClientRect(),top=y-offsetY-r.top;
-   // The page opens exactly where the card is, so the card never lies over anything.
-   const spot=continuous.spotAt(top,rows);if(!spot)return;
+   // The page opens where the card is and the card stays in that opening, so it never lies over
+   // anything: held over the contents or another meeting, it waits below or above it.
+   const spot=continuous.besideAt(top,rows);if(!spot)return;
    target=spot;preview(target);
    // Translate the real card, retaining focus, playback and pointer capture.
-   const dx=x-offsetX-r.left-parseFloat(card.style.left),dy=top-parseFloat(card.style.top);
-   card.style.transform='translate3d('+dx+'px,'+dy+'px,0)';
+   const dx=x-offsetX-r.left-parseFloat(card.style.left);
+   card.style.transform='translate3d('+dx+'px,0,0)';
    Object.assign(gap.style,{left:card.style.left,top:card.style.top,width:card.style.width,height:v.height+'px'});
   }
   function tick(now){
@@ -479,7 +485,8 @@ function pushMeetings(page,top,bottom){
  if(moved)continuous.relayout(null);
 }
 async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.delete(key);const v=continuous.insets.get(key);if(v&&current?.id===doc&&canEditWorkspace())await moveBlock({sectionId:key.slice(8)},{pageId:v.pageId,y:v.y},from);}}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},roomAt:(id,y,h)=>roomAt(id,y,h),report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
 const letGo=(speed,at,owner=current?.id)=>glide.start(speed.at(at),{while:()=>current?.id===owner&&!pendingOpen});
@@ -681,7 +688,7 @@ async function duplicateStructure(folder,original=''){
  if(!await checkNewWorkspace())return;await objectEditor.commitText();await folderUI.materialize(folder);
  const inside=[];for(const d of docs)if(!isCoursePdf(d)&&!d.lockMasked&&!d.hiddenIn&&folderOf(d)===folder.id){const live=await library.get(d.id);if(live)inside.push(live);}inside.sort((a,b)=>b.createdAt-a.createdAt);
  const names=new Set(folderList().map(f=>f.name));let name=folder.name.slice(0,74)+' copy',n=2;while(names.has(name))name=folder.name.slice(0,72)+' copy '+n++;
- const template=original||templateOf(folder.id,await library.list({includeDeleted:true,includeTrashed:true})),made=await library.addPlan(({uuid,clock})=>planEvents(original?originalPlan(name,original):structurePlan(name,inside,template),{uuid,clock}),{binding:folder.binding}),target=await activeStorage().catch(()=>null);
+ const template=original||templateOf(folder.id,await library.list({includeDeleted:true,includeTrashed:true})),made=await library.addPlan(({uuid,clock})=>planEvents(original?originalPlan(name,original,starterDevice()):structurePlan(name,inside,template),{uuid,clock}),{binding:folder.binding}),target=await activeStorage().catch(()=>null);
  if(folder.binding&&target)for(const d of [...made.docs].reverse())await target.bind(d.id);
  openFolder=made.folders[0].id;await refreshLibrary();scheduleSync(true);const field=$('folderHead').querySelector('input');field?.focus();field?.select();
 }
@@ -738,7 +745,7 @@ function renderLibrary(){
  renderFolders();showSort();showExportSize();
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
  const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
- const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:'doc-icon'}),info=el('div',undefined,{class:'document-info'});glyph.append(icon(doc.type==='pdf'?'pdf':'notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
+ const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
  // On a phone or tablet a notebook is filed from its options; on a computer it is dragged.
  if(android&&!doc.course){
   const more=button('',()=>{
@@ -941,7 +948,8 @@ async function finish(e,cancelled=false){
   if(start.tap||cancelled||!letGo(start.speed,e.timeStamp))continuous.schedule();
   if(start.tap&&!start.caught&&!cancelled&&tool==='objects'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<8){
    const p=objectEditor.point(e),page=currentPage();if(objectEditor.editing)await objectEditor.commitText();
-   if(page===currentPage())objectEditor.clickAt(p);
+   // With an item selected, a tap beside it only lets go of it.
+   if(page===currentPage()){if(objectEditor.getSelection()&&!objectAt(objectEditor.objects.filter(o=>!o.paperBackground),p.x,p.y))objectEditor.clearSelection();else objectEditor.clickAt(p);}
   }
   return;
  }
@@ -966,7 +974,7 @@ const pencilActive=()=>Boolean(canEditWorkspace()&&pencilReady&&current&&current
 pencilAdapter=installPencilAdapter(canvas,{key:pencilKey,active:pencilActive,begin:beginPointer,move:movePointer,finish:e=>finishAndReplayResize(e),action:nativeToolAction,cancel:id=>{if(activePointer!==id)return;activePointer=null;drawing=null;inkMove=null;panStart=null;paint();replayDeferredView();},report});
 // A drag on the page must never extend a text selection: that auto-scrolls the
 // notebook under the pen.
-$('pageArea').addEventListener('mousedown',e=>{if(e.target.closest('.page-inset,.text-box'))return;e.preventDefault();if(!objectEditor.editing)document.activeElement?.blur?.();});
+$('pageArea').addEventListener('mousedown',e=>{if(e.target.closest('.page-inset,.text-box,.caption-field'))return;e.preventDefault();if(!objectEditor.editing)document.activeElement?.blur?.();});
 const allowDOMPointer=e=>!pencilAdapter.suppressDOM(e)||activePointer===e.pointerId;
 canvas.addEventListener('pointerdown',e=>{if(allowDOMPointer(e))beginPointer(e);});
 canvas.addEventListener('pointermove',e=>{if(allowDOMPointer(e))movePointer(e);});
@@ -1334,12 +1342,12 @@ $('linkForm').onsubmit=e=>{e.preventDefault();void importLink().catch(report);};
 async function scanDocument(){
  if(busy||embedded||!await checkNewWorkspace())return;
  let nativeScan=typeof window.notebooksDevice?.scanDocument==='function'?()=>window.notebooksDevice.scanDocument():null;
- const pages=[],name=input('Scanned document'),connections=await cloud.listConnections(),targets=[['local','On this device']];for(const c of connections)targets.push([c.provider,providerName(c.provider)+' · private app folder']);if(native?.pickFolder)targets.push(['native','A private Files folder…']);const target=select(targets);let token=0,controller=new AbortController(),scanBytes=null,previewUrl=null;
- const revoke=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;};controller.signal.addEventListener('abort',()=>{++token;revoke();scanBytes=null;pages.length=0;},{once:true});const discard=()=>{controller.abort();revoke();scanBytes=null;pages.length=0;close();};
- const save=async bytes=>{if(!await checkNewWorkspace())return;if(!bytes?.length)throw Error('No scan pages to save.');const selected=target.value,title=name.value.trim()||'Scanned document',expected=connections.find(c=>c.provider===selected)?.accountId;let folder=null;if(selected==='native'){if(!window.confirm('Choose a private folder that only you can access. Continue?')){if(pages.length)await show(0);else showNativePrepared();return;}folder=await native.pickFolder();if(!folder?.token){if(pages.length)await show(0);else showNativePrepared();return;}}pdfDialogOperation=null;const progress=pdfProgressDialog('Saving private scan',controller,'Creating annotatable PDF…');busy=true;try{const doc=await importBytes(title+'.pdf',bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});if(selected!=='local'){abortIfNeeded(controller.signal);if(selected==='native'){await sync.bindNativeFolder(doc.id,folder,true);current=await library.get(doc.id);await sync.syncNativeFolder(folder,true);}else{if(!expected)throw Error('Storage account changed. Scan was saved on this device.');await sync.bindDoc(doc.id,selected,expected);current=await library.get(doc.id);await runSync(selected,expected);}}toast('Private scan saved.');revoke();pages.length=0;scanBytes=null;}catch(e){if(controller.signal.aborted)toast('Scan cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}};
- const nativeBridge=()=>native;let nativePageCount=0;const showNativePrepared=()=>{modal('Save scanned document',el('p',nativePageCount+' pages captured. Your scan stays local until you choose private storage.'),field('Document name',name),actions(button('Discard',discard),button('Save scan',()=>save(scanBytes),'primary')));pdfDialogOperation=controller;};
- const nativeCapture=async()=>{const mine=++token;let result;try{result=await nativeScan();if(result?.cancelled||result?.unavailable){if(result?.unavailable)toast('Native scanner unavailable. Use the camera or image picker instead.');return;}if(!result?.token||result.mimeType!=='application/pdf'||!Number.isSafeInteger(result.pageCount)||result.pageCount<1||result.pageCount>SCAN_LIMITS.pages){if(result?.token)await nativeBridge().releaseTransfer({token:result.token});throw Error('Invalid scanner result.');}const bytes=await readTransfer(nativeBridge(),result,SCAN_LIMITS.outputBytes,{signal:controller.signal});if(mine!==token||controller.signal.aborted)return;scanBytes=bytes;nativePageCount=result.pageCount;revoke();pages.length=0;showNativePrepared();}catch(e){if(!controller.signal.aborted)throw e;}};
- const picker=(camera=false)=>{const i=el('input',undefined,{type:'file',accept:'image/jpeg,image/png,.jpg,.jpeg,.png'});if(camera)i.setAttribute('capture','environment');else i.multiple=true;i.onchange=safe(async()=>{const files=[...i.files];if(pages.length+files.length>SCAN_LIMITS.pages)throw Error('Scan supports at most 40 pages.');i.disabled=true;try{for(const file of files){const next=await scanImage(file,{signal:controller.signal});if(pages.reduce((n,p)=>n+p.blob.size,0)+next.blob.size>SCAN_LIMITS.outputBytes)throw Error('Scan exceeds the 100 MiB local preview budget. Save the current pages first.');pages.push(next);}await show(Math.max(0,pages.length-1));}finally{i.disabled=false;}});return i;};
+ const pages=[],name=input('Scanned document'),connections=await cloud.listConnections(),targets=[['local','On this device']];for(const c of connections)targets.push([c.provider,providerName(c.provider)+' · private app folder']);if(native?.pickFolder)targets.push(['native','A private Files folder…']);const target=select(targets);let token=0,controller=new AbortController(),previewUrl=null;
+ const revoke=()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;};controller.signal.addEventListener('abort',()=>{++token;revoke();pages.length=0;},{once:true});const discard=()=>{controller.abort();revoke();pages.length=0;close();};
+ const save=async bytes=>{if(!await checkNewWorkspace())return;if(!bytes?.length)throw Error('No scan pages to save.');const selected=target.value,title=name.value.trim()||'Scanned document',expected=connections.find(c=>c.provider===selected)?.accountId;let folder=null;if(selected==='native'){if(!window.confirm('Choose a private folder that only you can access. Continue?')){await show(0);return;}folder=await native.pickFolder();if(!folder?.token){await show(0);return;}}pdfDialogOperation=null;const progress=pdfProgressDialog('Saving private scan',controller,'Creating annotatable PDF…');busy=true;try{const doc=await importBytes(title+'.pdf',bytes,{signal:controller.signal,onProgress:p=>progress(phaseLabel(p),p.loaded,p.total)});if(selected!=='local'){abortIfNeeded(controller.signal);if(selected==='native'){await sync.bindNativeFolder(doc.id,folder,true);current=await library.get(doc.id);await sync.syncNativeFolder(folder,true);}else{if(!expected)throw Error('Storage account changed. Scan was saved on this device.');await sync.bindDoc(doc.id,selected,expected);current=await library.get(doc.id);await runSync(selected,expected);}}toast('Private scan saved.');revoke();pages.length=0;}catch(e){if(controller.signal.aborted)toast('Scan cancelled. Any committed private copy is retained.');else throw e;}finally{busy=false;closePdfProgress(controller);}};
+ const nativeBridge=()=>native;
+ const nativeCapture=async()=>{const mine=++token;let result;try{result=await nativeScan();if(result?.cancelled||result?.unavailable){if(result?.unavailable)toast('Native scanner unavailable. Use the camera or image picker instead.');return;}if(!result?.token||result.mimeType!=='application/pdf'||!Number.isSafeInteger(result.pageCount)||result.pageCount<1||result.pageCount>SCAN_LIMITS.pages){if(result?.token)await nativeBridge().releaseTransfer({token:result.token});throw Error('Invalid scanner result.');}const bytes=await readTransfer(nativeBridge(),result,SCAN_LIMITS.outputBytes,{signal:controller.signal});if(mine!==token||controller.signal.aborted)return;revoke();pages.length=0;/* The scanner has shown and cropped the pages already: here they become the PDF at once. */await save(bytes);}catch(e){if(!controller.signal.aborted)throw e;}};
+ const picker=(camera=false)=>{const i=el('input',undefined,{type:'file',accept:camera?'image/*':'image/jpeg,image/png,.jpg,.jpeg,.png'});if(camera)i.setAttribute('capture','environment');else i.multiple=true;i.onchange=safe(async()=>{const files=[...i.files];if(pages.length+files.length>SCAN_LIMITS.pages)throw Error('Scan supports at most 40 pages.');i.disabled=true;try{for(const file of files){const next=await scanImage(file,{signal:controller.signal});if(pages.reduce((n,p)=>n+p.blob.size,0)+next.blob.size>SCAN_LIMITS.outputBytes)throw Error('Scan exceeds the 100 MiB local preview budget. Save the current pages first.');pages.push(next);}await show(Math.max(0,pages.length-1));}finally{i.disabled=false;}});return i;};
  async function show(selected=0){
   revoke();const mine=++token;const panel=el('div');let renderPreview=null;panel.append(el('p','Camera and image picker work on this device only. Preview and adjust pages before saving. JPEG/PNG, up to 40 pages, 100 MiB output.',{class:'muted'}));
   if(nativeScan)panel.append(button('Use document scanner',nativeCapture,'primary'));
@@ -1349,7 +1357,7 @@ async function scanDocument(){
    const up=button('Move earlier',async()=>{[pages[selected-1],pages[selected]]=[pages[selected],pages[selected-1]];await show(selected-1);});up.disabled=!selected;const down=button('Move later',async()=>{[pages[selected+1],pages[selected]]=[pages[selected],pages[selected+1]];await show(selected+1);});down.disabled=selected===pages.length-1;panel.append(actions(button('Rotate 90°',async()=>{pg.rotation=(pg.rotation+90)%360;await show(selected);}),up,down,button('Remove page',async()=>{pages.splice(selected,1);await show(selected);})));
    renderPreview=async()=>{const canvas=await renderScanPage(pg,{signal:controller.signal,maxEdge:560});try{const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.82));if(mine!==token||controller.signal.aborted)return;if(blob){previewUrl=URL.createObjectURL(blob);img.src=previewUrl;}}finally{canvas.width=canvas.height=0;}};
   }
-  const create=button('Create PDF',async()=>{if(busy)return;busy=true;const progress=pdfProgressDialog('Creating scan',controller,'Processing pages on this device…');try{const bytes=await buildScannedPdf(pages,{signal:controller.signal,onProgress:(n,total)=>progress('Creating PDF pages…',n,total)});pdfDialogOperation=null;await save(bytes);}finally{busy=false;if($('dialogTitle').textContent==='Creating scan')closePdfProgress(controller);}},'primary');create.disabled=pages.length===0;
+  const create=button('Create PDF',async()=>{if(busy)return;busy=true;const progress=pdfProgressDialog('Creating scan',controller,'Processing pages on this device…');try{const bytes=await buildScannedPdf(pages,{signal:controller.signal,onProgress:(n,total)=>progress('Creating PDF pages…',n,total)});await save(bytes);}catch(e){/* The pages are still here for another try. */if(!controller.signal.aborted&&pages.length)await show(selected);throw e;}finally{busy=false;if($('dialogTitle').textContent==='Creating scan')closePdfProgress(controller);}},'primary');create.disabled=pages.length===0;
   modal('Scan document',panel,field('Document name',name),actions(button('Cancel',discard),create));pdfDialogOperation=controller;if(renderPreview)await renderPreview();
  }
  await show();
@@ -1491,12 +1499,20 @@ async function placeSpace(){
 {
  const area=$('pageArea'),HOLD=420,ROWS=8;let hold=null;
  const own=e=>{e.preventDefault();e.stopPropagation();};
- const drop=()=>{const h=hold;hold=null;if(h){clearTimeout(h.timer);h.space?.cancel();}};
+ const drop=()=>{const h=hold;hold=null;if(h){clearTimeout(h.timer);h.space?.cancel();if(h.lifted)void objectEditor.pointerUp({pointerId:h.id},true).catch(report);}};
+ letHold=drop;
  function begin(h){
   h.on=true;stopPlacing();try{area.setPointerCapture(h.id);}catch{/* the pointer has just been lifted */}
   // Whatever this finger had started, scrolling or a new text box, ends here.
   if(activePointer===h.id){activePointer=null;panStart=null;}touches.delete(h.id);fingerPan?.();
   void openSpace(h.hit,h.y).then(space=>{if(!space){if(hold===h)hold=null;return;}h.space=space;if(hold!==h){if(h.up)finish(h);else space.cancel();return;}space.move(h.last);if(!h.armed)navigator.vibrate?.(12);}).catch(e=>{if(hold===h)hold=null;report(e);});
+ }
+ // Held on something that is on the page: it comes along with the finger, on to other pages too.
+ async function carry(h,item){
+  h.on=h.item=true;stopPlacing();try{area.setPointerCapture(h.id);}catch{/* the pointer has just been lifted */}
+  if(activePointer===h.id){activePointer=null;panStart=null;}touches.delete(h.id);fingerPan?.();
+  await objectEditor.commitText();await continuous.request(h.hit.id,true,h.hit.key);const found=objectEditor.objects.find(o=>o.id===item.id);
+  if(hold!==h||!found||currentPage()?.id!==h.hit.id){if(hold===h)hold=null;return;}objectEditor.beginTouchDrag(found,h.hit,h.id,area);h.lifted=true;navigator.vibrate?.(15);
  }
  function finish(h){void h.space.commit(h.armed?ROWS:0).catch(report);}
  area.addEventListener('pointerdown',e=>{
@@ -1505,12 +1521,12 @@ async function placeSpace(){
   if(phonePaper()||!paper||!e.isPrimary||e.button!==0||spacing||current?.type!=='notebook'||!canEditWorkspace()||!continuous.enabled||busy||!pencilReady)return;
   if(!armed&&e.pointerType!=='touch'&&!(e.pointerType==='mouse'&&['objects','pan'].includes(tool)))return;
   const hit=continuous.locate(e.clientX,e.clientY);if(!hit)return;
-  if(!armed&&objectAt((current.objects||[]).filter(o=>o.pageId===hit.id&&!o.paperBackground),hit.x,hit.y))return;
+  const item=armed?null:objectAt((current.objects||[]).filter(o=>o.pageId===hit.id&&!o.paperBackground),hit.x,hit.y);if(item&&(item.cleanup||e.pointerType!=='touch'||tool!=='objects'||objectEditor.drag))return;
   const h=hold={id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientY,hit,armed};
-  if(armed){own(e);begin(h);}else h.timer=setTimeout(()=>{if(hold===h&&!pinch&&!drawing)begin(h);},HOLD);
+  if(armed){own(e);begin(h);}else h.timer=setTimeout(()=>{if(hold!==h||pinch||drawing||objectEditor.drag)return;if(item)void carry(h,item).catch(e=>{if(hold===h)hold=null;report(e);});else begin(h);},HOLD);
  },true);
- area.addEventListener('pointermove',e=>{const h=hold;if(!h||e.pointerId!==h.id)return;h.last=e.clientY;if(h.on){own(e);h.space?.move(e.clientY);}else if(Math.hypot(e.clientX-h.x,e.clientY-h.y)>=8)drop();},true);
- area.addEventListener('pointerup',e=>{const h=hold;if(!h||e.pointerId!==h.id)return;if(!h.on){drop();return;}own(e);hold=null;h.up=true;h.last=e.clientY;if(h.space){h.space.move(e.clientY);finish(h);}},true);
+ area.addEventListener('pointermove',e=>{const h=hold;if(!h||e.pointerId!==h.id)return;h.last=e.clientY;if(h.on){own(e);if(h.lifted)objectEditor.pointerMove(e);else h.space?.move(e.clientY);}else if(Math.hypot(e.clientX-h.x,e.clientY-h.y)>=8)drop();},true);
+ area.addEventListener('pointerup',e=>{const h=hold;if(!h||e.pointerId!==h.id)return;if(!h.on){drop();return;}own(e);hold=null;h.up=true;h.last=e.clientY;if(h.item){if(h.lifted)void objectEditor.pointerUp(e).catch(report).finally(replayDeferredView);return;}if(h.space){h.space.move(e.clientY);finish(h);}},true);
  for(const name of ['pointercancel','lostpointercapture'])area.addEventListener(name,e=>{if(hold?.id===e.pointerId&&(name==='pointercancel'||e.target===area))drop();},true);
  area.addEventListener('touchmove',e=>{if(hold?.on)e.preventDefault();},{passive:false,capture:true});
  area.addEventListener('contextmenu',e=>{if(hold)e.preventDefault();},true);

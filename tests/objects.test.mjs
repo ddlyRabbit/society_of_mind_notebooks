@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {Library,sha256,reduceEvents} from '../web/src/library.js';
 import {cleanObject,cleanObjectPatch,imageInfo} from '../web/src/object-model.js';
-import {createTextObject,createImageObject,objectAt,updateObjectGeometry,wrapText} from '../web/src/objects.js';
+import {createTextObject,createImageObject,objectAt,updateObjectGeometry,wrapText,landingSpot,scaleObject} from '../web/src/objects.js';
 import {SyncEngine} from '../web/src/sync.js';
 const imageBytes=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMV0AAAAASUVORK5CYII=','base64'));
 async function asset(){const {width,height,mime}=imageInfo(imageBytes);return {name:'screenshot.png',assetHash:await sha256(imageBytes),assetSize:imageBytes.length,pixelWidth:width,pixelHeight:height,mime};}
@@ -57,4 +57,14 @@ test('incoming shared image bytes report every affected page; ordinary uploads d
  const incoming=await sb.sync('google');assert.deepEqual(incoming.changes.documents,[doc.id]);assert.deepEqual(incoming.changes.assetPages.map(x=>x.pageId).sort(),doc.pages.map(x=>x.id).sort());assert.ok(incoming.changes.assetPages.every(x=>x.docId===doc.id));
  assert.equal([...files.keys()].filter(k=>k.startsWith('a/')).length,1);
  assert.deepEqual((await sb.sync('google')).changes,{documents:[],inkPages:[],assetPages:[]});
+});
+test('an item that is let go lands whole on one page, and a picture is scaled around its middle',()=>{
+ const page=(id,index,top,start=0,end=1)=>({id,key:id+start,index,start,end,top,h:1000*(end-start),w:700,fullH:1000}),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' '+b);
+ // Two pages, one under the other, on a screen 100 wider than the paper.
+ const two=[page('a',0,100),page('b',1,1100)],put=(top,height=200,rows=two)=>landingSpot(rows,800,{left:120,top,width:350,height});
+ let s=put(500);assert.equal(s.pageId,'a');near(s.y,.4);near(s.x,.1);near(s.w,.5);near(s.h,.2);
+ s=put(950);assert.equal(s.pageId,'a');near(s.y,.8);s=put(1050);assert.equal(s.pageId,'b');near(s.y,0);s=put(5000);assert.equal(s.pageId,'b');near(s.y,.8);s=put(-90);assert.equal(s.pageId,'a');near(s.y,0);
+ // A meeting 300 high splits the first page at .4: nothing lands across it while one side has room.
+ const split=[page('a',0,100,0,.4),page('a',0,800,.4,1),page('b',1,1400)];s=put(420,200,split);assert.equal(s.pageId,'a');near(s.y,.2);s=put(700,200,split);near(s.y,.4);s=put(820,700,split);assert.equal(s.pageId,'b');
+ const o={kind:'image',x:.2,y:.5,w:.4,h:.2},big=scaleObject(o,1.5);near(big.w,.6);near(big.h,.3);near(big.x,.1);near(big.y,.45);const most=scaleObject(o,99);near(most.w,1);near(most.h,.5);const least=scaleObject(o,.001);near(least.w/least.h,2);assert.ok(least.w>=.0599);
 });
