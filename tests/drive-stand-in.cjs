@@ -5,7 +5,7 @@
 const fs=require('node:fs'),SCOPE='https://www.googleapis.com/auth/drive.file';
 /** Runs inside the app, so it can use nothing from this file. */
 function makeDrive(files){
- const FOLDER='application/vnd.google-apps.folder',uploads=new Map(),calls=[];
+ const FOLDER='application/vnd.google-apps.folder',uploads=new Map(),calls=[],news={at:1,all:null};
  // Files may have been deleted on the first device, so counting them could give an id that is taken.
  let n=Math.max(0,...files.map(f=>+/^file(\d+)$/.exec(f.id)?.[1]||0));
  const text=(status,value,headers={})=>({status,headers:{'content-type':'application/json',...headers},data:value===null?'':JSON.stringify(value)}),missing=()=>text(404,{error:{code:404}});
@@ -26,6 +26,9 @@ function makeDrive(files){
   if(u.origin!=='https://www.googleapis.com'||head('authorization')!=='Bearer stand-in')return text(401,{error:{code:401}});calls.push(method+' '+u.pathname);
   const json=()=>JSON.parse(decodeURIComponent(escape(body))),id=/^\/drive\/v3\/files\/([\w-]+)$/.exec(u.pathname)?.[1];
   if(u.pathname==='/drive/v3/about')return text(200,{user:{permissionId:'person-1',displayName:'Test person'}});
+  // What changed since a mark: a number that grows with every change.
+  if(u.pathname.startsWith('/drive/v3/changes')&&method==='GET'){const all=JSON.stringify(files.map(f=>[f.id,f.name,f.parents,f.trashed,f.appProperties,f.data?.length]));if(news.all!==all){news.all=all;news.at++;}
+   return text(200,u.pathname.endsWith('/startPageToken')?{startPageToken:String(news.at)}:{changes:news.at>Number(u.searchParams.get('pageToken'))?[{fileId:'x'}]:[],newStartPageToken:String(news.at)});}
   if(u.pathname==='/drive/v3/files'&&method==='GET')return text(200,{files:matches(u.searchParams.get('q')||'').map(shown)});
   if(u.pathname==='/drive/v3/files'&&method==='POST')return text(200,shown(add(json(),'')));
   if(u.pathname==='/upload/drive/v3/files'&&method==='POST'){

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download,removePrivate} from '../web/src/cloud.js';
+import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download,removePrivate,newsSince} from '../web/src/cloud.js';
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
 const bytes=Uint8Array.from([9,6,255,13,10,0]);
 test('PKCE and exact callback state validation',async()=>{let x=await makePkce();assert.equal(x.verifier.length,43);assert.equal(x.challenge.length,43);const uri='co.societyofmind.notebooks://oauth';assert.equal(verifyCallback(uri+'?code=abc&state='+x.state,uri,x.state),'abc');for(let v of [uri+'?code=abc&state=wrong',uri+'?state='+x.state+'&state='+x.state+'&code=1',uri+'?code=abc&state='+x.state+'#token','evil://oauth?code=abc&state='+x.state])assert.throws(()=>verifyCallback(v,uri,x.state));});
@@ -152,4 +152,15 @@ test('small records go only after Drive confirms the notebook file that holds th
  for(const wrong of [{sha256Checksum:'0'.repeat(64)},{trashed:true},{shared:true},{name:'other'}]){file=wrong;calls=[];await assert.rejects(go(),/Nothing was removed/);assert.deepEqual(calls,[]);}file={};
  for(const x of [{small:[{path:'p/doc-1/'+hash+'.pdf',id:'pdf'}]},{small:[{path:'r/scope/id/0001.bin',id:'audio'}]},{small:[{path:'a/doc-1/'+hash,id:'picture'}]},{replaced:[{path:'m/doc-1/e.json',id:'m'}]},{replaced:[{path,id:'new'}]},{keep:{path:'m/doc-1/e.json',hash,id:'x'}}]){calls=[];await assert.rejects(go(x),/Refused/);assert.deepEqual(calls,[]);}
  await assert.rejects(removePrivate('google',{keep,small},{accountId:'someone-else'}),/account/i);
+});
+test('one small question says whether anything changed in Drive, and only for the account that is meant',async()=>{
+ configureCloudForTests({});const store=new Map(),asked=[];let at=7,answer=null;
+ globalThis.Capacitor={Plugins:{WorkspaceNative:{getSecret:async({key})=>({value:store.get(key)??null}),setSecret:async({key,value})=>store.set(key,value),deleteSecret:async({key})=>store.delete(key),googleAuthorize:async({scopes})=>({accessToken:'g-token',grantedScopes:scopes})}}};
+ globalThis.fetch=async url=>{const u=new URL(url);if(u.pathname==='/drive/v3/about')return json({user:{permissionId:'account-1',displayName:'Test'}});if(u.pathname==='/drive/v3/files')return json({files:[{id:'folder',name:'Private',ownedByMe:true,shared:false}]});
+  asked.push(u.pathname+u.search);if(u.pathname==='/drive/v3/changes/startPageToken')return json({startPageToken:String(at)});if(u.pathname==='/drive/v3/changes')return json(answer??{changes:at>Number(u.searchParams.get('pageToken'))?[{fileId:'x'}]:[],newStartPageToken:String(at)});throw Error('Unexpected '+url);};
+ await connect('google');assert.deepEqual(await newsSince('google',null,{accountId:'account-1'}),{news:true,mark:'7'});assert.deepEqual(await newsSince('google','7'),{news:false,mark:'7'});at=9;assert.deepEqual(await newsSince('google','7'),{news:true,mark:'9'});
+ const q=new URL('https://x'+asked.at(-1)).searchParams;assert.equal(q.get('pageSize'),'1');assert.equal(q.get('spaces'),'drive');assert.ok(!/name/.test(q.get('fields')),'asks for no names');
+ // More pages are news too. Nonsense is an error, and the caller looks properly.
+ answer={changes:[],nextPageToken:'8'};assert.deepEqual(await newsSince('google','7'),{news:true,mark:'7'});answer={};await assert.rejects(newsSince('google','7'),/did not say/);
+ const n=asked.length;await assert.rejects(newsSince('google','7',{accountId:'somebody-else'}),/mismatch/);assert.equal(asked.length,n);assert.deepEqual(await newsSince('microsoft','7'),{news:true,mark:null});
 });

@@ -25,6 +25,7 @@ import {latestSummary} from './meeting-details.js';
 import {mountFindBar} from './find-bar.js';
 import {openColorPicker} from './color-picker.js';
 import {importVault} from './obsidian-import.js';
+import {vaultGuide} from './vault-guide.js';
 import {outlineNumbers} from './text-blocks.js';
 import {EditOrder} from './edit-order.js';
 import {FONTS,isFont,ensureFonts,DEFAULT_FONT} from './fonts.js';
@@ -76,7 +77,8 @@ const cloud=embedded?(await import('./host-cloud.js')).studyDriveAdapter:standal
 const hostSend=message=>{if(embedded)window.parent.postMessage(message,location.origin);};
 
 import {SyncEngine,inkDocumentId} from './sync.js';
-import {SyncSchedule,SYNCING,FAILED,SIGN_IN} from './sync-schedule.js';
+import {DriveNews,OFTEN,APART} from './drive-news.js';
+import {SyncSchedule,SYNCING,FAILED,SIGN_IN,SYNCED} from './sync-schedule.js';
 import {loadPdf,loadPdfFromLibrary,drawPaper,NOTE_SIZE,exportAnnotated,pageSelection} from './reader.js';
 import {shareOutput,exportResultMessage} from './share-output.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
@@ -1302,7 +1304,8 @@ async function nativeVault(){
 $('importObsidian').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(!await checkNewWorkspace())return;
  // Android's file picker cannot return a folder, so it uses the system folder picker.
- if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();
+ const choose=async()=>{close();if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
+ modal('Bring your Obsidian notes',...vaultGuide({el,icon,browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.()}),actions(button('Cancel',close),button('Choose folder',choose,'primary')));$('dialogBody').querySelector('.primary').focus({preventScroll:true});
 });
 $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$('vaultInput').value='';if(!list.length||vaultJob)return;await runVaultImport(list[0].webkitRelativePath.split('/')[0],list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),read:async()=>f})));});
 // Paste a link in the library: a PDF is copied, a web page is printed to PDF.
@@ -1996,11 +1999,16 @@ async function signInToSync(){
 // Local writes already rendered when they committed, so a sync that only sent things needs no new
 // view. A fault while showing what came in is reported, but it is not a failed sync.
 async function afterSync(error,work){try{if(error){await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}else await work();}catch(e){report(e);}}
+const driveNews=new DriveNews({ask:(mark,accountId)=>cloud.newsSince('google',mark,{accountId})});
+/** The Google account notebooks go to, when it can be asked what is new. */
+const newsAccount=async()=>typeof cloud.newsSince==='function'?(await cloud.listConnections()).find(c=>c.provider==='google')?.accountId||null:null;
 async function syncAllStorage(){
  // A sync someone else started may have read this device before the latest change.
  while(sync.running.size)await Promise.allSettled([...sync.running.values()]);
- let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
+ const looked=await driveNews.before(await newsAccount().catch(()=>null));let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
  const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
+ // A folder on this device has nobody to ask, so with one of those the look stays a whole one.
+ looked(!error&&results.length===1&&results[0].provider==='google');
  await afterSync(null,async()=>{
   const access=await reconcileDriveView();
   // Incoming changes in other documents or pages must not suspend the user's active page.
@@ -2020,8 +2028,13 @@ async function runSync(provider,expectedAccountId=null){
 }
 function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
 /** Nothing changed here; see whether another device has something new. */
-const lookForChanges=()=>syncSchedule.ask({now:true,quiet:true});
-window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)lookForChanges();},60000);
+async function lookForChanges(ticking=false){
+ // Trouble, or nothing synced yet: the whole look, which also says what is wrong.
+ if(syncSchedule.label===SYNCED&&!syncStop()&&!syncSchedule.running&&!await driveNews.due(await newsAccount().catch(()=>null),{ticking}))return;
+ if(ticking&&syncSchedule.label!==SYNCED&&Date.now()-driveNews.looked<APART)return;
+ syncSchedule.ask({now:true,quiet:true});
+}
+window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)void lookForChanges(true);},OFTEN);
 async function clearCourseView(){stopPlacing();noteJumps.hide();phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();

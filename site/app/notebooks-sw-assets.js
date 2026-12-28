@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="d8c740b3534d1745840d";
+const SHELL_VERSION="f2d26f7b502421adf7bc";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -51,6 +51,7 @@ const SHELL_FILES=[
  "src/course-notebooks.js",
  "src/course-pdfs.js",
  "src/document-scan.js",
+ "src/drive-news.js",
  "src/edit-order.js",
  "src/editable-archive.js",
  "src/file-drop.js",
@@ -148,6 +149,7 @@ const SHELL_FILES=[
  "src/tracker-section.js",
  "src/trash-model.js",
  "src/updates.js",
+ "src/vault-guide.js",
  "src/vendor/noble-hashes/LICENSE",
  "src/vendor/noble-hashes/_md.js",
  "src/vendor/noble-hashes/_u64.js",
