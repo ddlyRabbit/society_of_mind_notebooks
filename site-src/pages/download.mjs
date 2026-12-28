@@ -1,6 +1,6 @@
 export const meta={title:'Download Notebooks for Android, Ubuntu and reMarkable',description:'Get Notebooks for Android phones and tablets or for Ubuntu, or use the web app. Also for reMarkable 1 and 2. iPhone, iPad and Mac are coming.'};
 export const body=({usb,source,facts,release,check,file,releases,anyOut,win,esc})=>`
-<section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Downloads</h1><p class="lede">Free forever without sync.</p></div></section>
+<section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Downloads</h1><p class="lede">${facts.prices?'Free forever without sync.':'Everything is free.'}</p></div></section>
 <section class="band"><div class="wrap plat">
 <article id="ubuntu"><h2>Ubuntu</h2><div><p>24.04 or later, 64-bit Intel or AMD. Meetings need 5 GB of memory for transcripts and 12 GB for summaries.</p>
 <p><a href="/linux">Notebooks on Linux</a></p>${source('ubuntu')||`<pre tabindex="0"><code>sudo apt install ./${esc(file('ubuntu'))}</code></pre>`}${check('ubuntu')}</div><div>${release('ubuntu')}</div></article>

@@ -14,5 +14,5 @@ export const body=({pic,win,film,release,source,check,faq,facts})=>`
 ['Which Linux does it need?','Ubuntu 24.04 or later on a 64-bit Intel or AMD computer. It comes as a .deb. On any other system, the web app opens in Chrome, Edge, Firefox and Safari.'],
 ['Does it work without internet?','Yes. Writing, typing, PDFs and search never need it. Transcription, summaries and handwriting to text work offline once their models are downloaded.'],
 ['Do I need a graphics card?','No. A card makes summaries and handwriting to text faster. Transcripts need 5 GB of memory, summaries 12 GB.'],
-['Is it free?','Yes, every feature, for good, without sync between devices.'],
+['Is it free?',facts.prices?'Yes, every feature, for good, without sync between devices.':'Yes, every feature, sync between devices included.'],
 ['Where are my notes kept?','On your computer. If you connect Google Drive, a copy goes to your own Drive. We have no server with notes on it.']])}</div></section>`;
