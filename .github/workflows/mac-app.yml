@@ -80,6 +80,10 @@ jobs:
         timeout-minutes: 8
         if: ${{ !cancelled() }}
         run: PROFILE=/tmp/mac-profile node tests/mac.cjs
+      - name: Copy PDF, and paste it in Google Chrome
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: PROFILE=/tmp/copy-profile node tests/copy.cjs
       - name: Google Drive, with a stand-in account
         timeout-minutes: 5
         if: ${{ !cancelled() }}
