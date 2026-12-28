@@ -105,8 +105,8 @@ test('the Neural Engine is kept only where it hears the same words in less time'
  await withSpeech(withNeural(gpu,fast,'process.exit(8)'),cpu,async(m,check)=>{await check();assert.equal((await tried(m)).none,true);assert.equal(m.speechOn().neural,'none');});
 });
 test('a Neural Engine that stops is followed by the graphics chip, then by the processor',linux,async()=>{
- const words='The meeting is tomorrow.',cpu=hears('native-cpu',words,500),once='if(require("fs").existsSync(__dirname+"/broken"))process.exit(7);';
- await withSpeech(withNeural(hears('native-gpu',words,100),once+hears('native-gpu',words,10)),cpu,async(m,check,dir)=>{
+ const words='The meeting is tomorrow.',cpu=hears('native-cpu',words,1500),once='if(require("fs").existsSync(__dirname+"/broken"))process.exit(7);';
+ await withSpeech(withNeural(hears('native-gpu',words,400),once+hears('native-gpu',words,10)),cpu,async(m,check,dir)=>{
   await check();assert.equal((await tried(m)).use,true);m.closeEngine('speech');await fs.writeFile(path.join(dir,'broken'),'');
   assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,'native-gpu');assert.equal(m.workers.get('speech').neural,false);assert.ok(m.neuralRest>Date.now());assert.equal(m.speechRest,0);
  });
