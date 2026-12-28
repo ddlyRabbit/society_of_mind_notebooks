@@ -16,7 +16,7 @@ command -v python3 >/dev/null || missing="$missing python3"
 if [[ -n "$client" ]]; then [[ -f "$client" ]] || stop "No file at $client"; cp "$client" google-client.json; node -e "const {cleanClient}=require('./src/google-drive.cjs');cleanClient(require('fs').readFileSync('google-client.json','utf8'))" >/dev/null || { rm google-client.json; stop 'That is not a Google desktop client file.'; }; fi
 say 'Preparing. The first time this builds the speech and notes engines, which is the slow part.'
 npm ci --no-audit --no-fund >"$log" 2>&1 && node node_modules/electron/install.js >>"$log" 2>&1 || { tail -20 "$log"; stop 'npm could not install what the build needs.'; }
-stamp="$(cat native/* scripts/build-native.py ../native/qwen-apple/*.cpp ../native/qwen-apple/*.h ../android/app/src/main/cpp/speech/speech-engine.* | shasum -a 256 | cut -c1-64)"
+stamp="$(cat native/*.* native/neural/* scripts/build-native.py ../native/qwen-apple/*.cpp ../native/qwen-apple/*.h ../android/app/src/main/cpp/speech/speech-engine.* | shasum -a 256 | cut -c1-64)"
 if [[ "$(cat native-bin/built-from 2>/dev/null)" != "$stamp" && "${NOTEBOOKS_ENGINES:-}" != built ]]; then
   python3 scripts/build-native.py --private-tester --jobs "$(sysctl -n hw.perflevel0.logicalcpu 2>/dev/null || echo 4)" >"$log" 2>&1 || { tail -20 "$log"; stop 'The engines did not build.'; }
   printf %s "$stamp" > native-bin/built-from

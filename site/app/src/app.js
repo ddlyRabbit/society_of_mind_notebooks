@@ -1990,7 +1990,7 @@ async function refreshCurrentFromSync({asset=false}={}){
 }
 const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused?'Sync paused':navigator.onLine?null:'Offline';
 const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
-$('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}syncSchedule.ask({now:true,asked:true});});
+$('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}cloud.lookAfresh?.('google');syncSchedule.ask({now:true,asked:true});});
 async function signInToSync(){
  if(embedded){await cloudDialog();return;}
  const c=(await cloud.listConnections()).find(c=>['google','microsoft'].includes(c.provider));if(!c){await renderStorage();accountView?.open();$('storagePanel').querySelector('button')?.focus();return;}
@@ -1999,16 +1999,17 @@ async function signInToSync(){
 // Local writes already rendered when they committed, so a sync that only sent things needs no new
 // view. A fault while showing what came in is reported, but it is not a failed sync.
 async function afterSync(error,work){try{if(error){await reconcileDriveView();await refreshLibrary();if(current)await refreshCurrentFromSync();}else await work();}catch(e){report(e);}}
-const driveNews=new DriveNews({ask:(mark,accountId)=>cloud.newsSince('google',mark,{accountId})});
+const driveNews=new DriveNews({ask:accountId=>cloud.anyNews('google',{accountId})});
+let folderToWatch=false;
 /** The Google account notebooks go to, when it can be asked what is new. */
-const newsAccount=async()=>typeof cloud.newsSince==='function'?(await cloud.listConnections()).find(c=>c.provider==='google')?.accountId||null:null;
+const newsAccount=async()=>typeof cloud.anyNews==='function'&&!folderToWatch?(await cloud.listConnections()).find(c=>c.provider==='google')?.accountId||null:null;
 async function syncAllStorage(){
  // A sync someone else started may have read this device before the latest change.
  while(sync.running.size)await Promise.allSettled([...sync.running.values()]);
- const looked=await driveNews.before(await newsAccount().catch(()=>null));let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
+ driveNews.look();let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>(await adoptLocalWork(),{results:await sync.syncAll(),folders:await folderUI.syncCatalog()})));}catch(error){await afterSync(error);return {error};}
  const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
- // A folder on this device has nobody to ask, so with one of those the look stays a whole one.
- looked(!error&&results.length===1&&results[0].provider==='google');
+ // A folder on this device has nobody to ask, so with one of those a look stays a whole one.
+ folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded))driveNews.came();
  await afterSync(null,async()=>{
   const access=await reconcileDriveView();
   // Incoming changes in other documents or pages must not suspend the user's active page.
@@ -2034,7 +2035,9 @@ async function lookForChanges(ticking=false){
  if(ticking&&syncSchedule.label!==SYNCED&&Date.now()-driveNews.looked<APART)return;
  syncSchedule.ask({now:true,quiet:true});
 }
-window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void lookForChanges();membershipForeground();}else notebookLock.background();});setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)void lookForChanges(true);},OFTEN);
+window.addEventListener('online',()=>{scheduleSync(true);membershipForeground();});window.addEventListener('offline',()=>{syncSchedule.halt('Offline');});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void lookForChanges();membershipForeground();}else{syncSchedule.hurry();notebookLock.background();}});window.addEventListener('blur',()=>syncSchedule.hurry());window.addEventListener('pagehide',()=>syncSchedule.hurry());
+for(const name of ['pointerdown','pointermove','keydown','wheel'])window.addEventListener(name,()=>{if(driveNews.touch())void lookForChanges();},{capture:true,passive:true});
+setInterval(()=>{if(current?.locked)void notebookLock.canRead(current.id);},15000);setInterval(()=>{if(document.visibilityState==='visible'&&!drawing&&!objectEditor.drag)void lookForChanges(true);},OFTEN);
 async function clearCourseView(){stopPlacing();noteJumps.hide();phoneEditor?.close();findBar?.close();stopSectionPanel();contentsSignature='';invalidateMeeting('privacy-clear',current?.id||null);searchUI?.close();clearSearchHighlight();disposeThumbnails();reliability.stop();pendingOpen?.controller?.abort();pdfDialogOperation?.abort();preparedPdfExport=null;continuous.clear();continuous.setEnabled(false);exitWritingWindow(false);renderedRawInk=null;syncAssetRefreshKeys.clear();pendingOpen=null;resizePending=false;readyGeometry=null;syncViewPending=false;syncViewEpoch++;clearTimeout(resizing);stopReading();pencilAdapter?.cancel();setPageReady(false);++libraryGeneration;++renderVersion;renderTask?.cancel();drawing=null;selectedInk=[];inkMove=null;current=null;currentPrivatePdf=null;editorWriteSession=null;if(embedded)hostWritable=false;const oldPdf=pdf;pdf=null;if(oldPdf)void oldPdf.destroy().catch(()=>{});strokes=[];objectEditor.version++;objectEditor.objects=[];objectEditor.docId=null;objectEditor.pageId=null;objectEditor.drag=null;objectEditor.clearSelection();objectEditor.cancelRecording();objectEditor.closePlayer();if(objectEditor.dialog.open)objectEditor.dialog.close();for(const image of objectEditor.images.values())image.close?.();objectEditor.images.clear();activePointer=null;touches.clear();pinch=null;panStart=null;for(const c of [paper,$('objectCanvas'),base,canvas])c.width=c.width;
  $('editor').hidden=true;$('welcome').hidden=false;docName.value='';$('docSub').textContent='';$('courseContext').replaceChildren();$('courseContext').hidden=true;close();}
 let routeGeneration=0,routeQueue=Promise.resolve();

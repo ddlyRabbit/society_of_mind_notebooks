@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="f2d26f7b502421adf7bc";
+const SHELL_VERSION="f84c9e003484fa3a0724";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -51,6 +51,7 @@ const SHELL_FILES=[
  "src/course-notebooks.js",
  "src/course-pdfs.js",
  "src/document-scan.js",
+ "src/drive-mirror.js",
  "src/drive-news.js",
  "src/edit-order.js",
  "src/editable-archive.js",

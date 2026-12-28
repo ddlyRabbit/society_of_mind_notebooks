@@ -5,7 +5,8 @@ On Linux both engines are also built for graphics chips (Vulkan). That needs
 glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers
 libvulkan-dev on Ubuntu. The app uses them where they work, else the CPU.
 On a Mac with Apple silicon each engine is one file, which runs on the processor
-or, when asked, on the graphics chip (Metal)."""
+or, when asked, on the graphics chip (Metal). There the speech engine can also run
+its largest part on the Neural Engine, see native/neural."""
 import argparse, hashlib, json, os, platform, shutil, subprocess, tarfile, tempfile, urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
@@ -48,6 +49,10 @@ def main():
  for engine in SOURCES:
   if args.only and not args.only.startswith(engine+'-'):continue
   src=source(engine)
+  if mac and engine=='speech':
+   # The encoder may run on the Neural Engine, from a Core ML model that the worker names.
+   shutil.copyfile(NATIVE/'neural'/'whisper-encoder.mm',src/'src'/'coreml'/'whisper-encoder.mm');(OUT/'neural').mkdir(exist_ok=True)
+   for part in ('encoder.mlmodel','encoder.map'):shutil.copyfile(NATIVE/'neural'/part,OUT/'neural'/part)
   for variant in ('metal',) if mac else ('portable','avx2',*(('vulkan',) if platform.system()=='Linux' else ())):
    if args.only and args.only!=engine+'-'+variant:continue
    build=BUILD/(engine+'-'+variant)

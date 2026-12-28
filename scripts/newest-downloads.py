@@ -19,6 +19,7 @@ KITS=['Notebooks-Mac-Apple-Silicon.zip','Notebooks-Mac-Intel.zip','Notebooks-Win
 APPS={
  'android':('notebooks-android-','notebooks-update.json',{'Notebooks-{v}.apk':'Notebooks.apk'}),
  'ubuntu':('notebooks-ubuntu-','SHA256SUMS',{'Notebooks-{v}-ubuntu-amd64.deb':'Notebooks-ubuntu-amd64.deb'}),
+ 'mac':('notebooks-mac-','SHA256SUMS',{'Notebooks-{v}-mac-apple-silicon.dmg':'Notebooks-mac-apple-silicon.dmg'}),
  'remarkable':('remarkable-v','SHA256SUMS',{k:k for k in KITS}),
 }
 number=lambda v:tuple(int(x) for x in v.split('.'))

@@ -115,7 +115,8 @@ void Engine::load_model(){
  // kernel. Native builds do not define this and retain their existing behavior.
  cfg.flash_attn=true;
 #else
- cfg.flash_attn=false;
+ // Only a graphics chip that was tried with it on this computer, see speech-worker.cpp.
+ cfg.flash_attn=fast_&&gpu_;
 #endif
  context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);
  if(!context_&&gpu_){gpu_=false;cfg.use_gpu=false;context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);}

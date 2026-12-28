@@ -2,20 +2,21 @@
 // node tests/journey.cjs seed|kept|handwriting|meeting|offline … on the installed app.
 // PROFILE keeps the notes between runs; AUDIO is the recording to import.
 const {_electron:electron}=require('playwright-core'),path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
-// A computer with less than 12 GB of memory records and transcribes, and says so.
-const notes=(Number(process.env.SOM_TEST_MEMORY)||require('node:os').totalmem())>=12e9;
+// A computer with less than 12 GB of memory, or a Mac with less than 8, records and transcribes, and says so.
+const notes=(Number(process.env.SOM_TEST_MEMORY)||require('node:os').totalmem())>=(process.platform==='darwin'?8e9:12e9);
 const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=process.argv.slice(2),memo=path.join(profile,'journey-seed.json');
 (async()=>{
  fs.mkdirSync(profile,{recursive:true});
+ // The stand-in microphone reads its file inside the audio service, which macOS shuts off from files.
  // DRIVE names a file with the contents of a stand-in Google Drive; no real account is used.
- const drive=process.env.DRIVE;if(drive)fs.writeFileSync(path.join(profile,'google-client.json'),JSON.stringify({installed:{client_id:'stand-in-for-tests.apps.googleusercontent.com',client_secret:'stand-in-for-tests'}}));
- const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
+ const drive=process.env.DRIVE,emptyDrive=drive&&!fs.existsSync(drive);if(drive)fs.writeFileSync(path.join(profile,'google-client.json'),JSON.stringify({installed:{client_id:'stand-in-for-tests.apps.googleusercontent.com',client_secret:'stand-in-for-tests'}}));
+ const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`,...(process.platform==='darwin'?['--disable-features=AudioServiceSandbox']:[])]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
  const app=await electron.launch({chromiumSandbox:true,timeout:100000,args:exe?args:[path.resolve(__dirname,'..'),...args],...(exe?{executablePath:exe}:{})});
  let failed,keepDrive;try{
   const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});
   for(const step of steps){
    J.log('—',step);
-   if(step==='drive'||step==='drive-agreed'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page,{agreed:step==='drive-agreed'});}
+   if(step==='drive'||step==='drive-agreed'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page,{agreed:step==='drive-agreed',empty:emptyDrive});}
    else if(step==='web-meetings')await J.webMeetings(page);
    else if(step==='sync'){await J.synced(page);J.log('files in Drive',(await keepDrive()).length);}
    else if(step==='create-notes'){await J.createNotes(page);await keepDrive();}
@@ -23,13 +24,29 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='first')await J.firstStart(page);
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(memo,'utf8')));
    else if(step==='speech')await J.speechArrives(page);
+   // SOM_TEST_NEURAL=1: the Neural Engine is tried soon, and used if it hears the same words. A
+   // test Mac has none, so Core ML answers on its processor; only the words count there.
+   else if(step==='neural'){
+    const file=path.join(profile,'meeting-models-v1','speech-chip-v1.json');let n;for(const from=Date.now();!n;){n=JSON.parse(fs.readFileSync(file,'utf8')).neural;if(!n){if(Date.now()-from>1500000)throw Error('The Neural Engine was never tried');await page.waitForTimeout(3000);}}
+    J.log('  tried:',JSON.stringify(n));assert.equal(n.same,true);assert.equal(n.use,true);await page.reload();await J.speechArrives(page);J.log('PASS the Neural Engine’s model was made here and heard the same words');
+   }
+   else if(step==='meeting-neural'){
+    let seen=false;const look=setInterval(()=>{try{seen=seen||/speech-metal.*encoder\.mlmodelc/.test(require('node:child_process').execFileSync('/bin/ps',['-axww','-o','args='],{encoding:'utf8'}));}catch{}},1000);
+    try{await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{name:'Harbor cafe, Neural Engine',notes});}finally{clearInterval(look);}assert.equal(seen,true);J.log('PASS transcribed that way');
+   }
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const left=fs.readdirSync(path.join(profile,'meeting-models-v1'));J.log('  on the disk:',left.join(' '));assert.ok(!left.some(f=>/gguf|trocr|handwriting|gemma|qwen/i.test(f)));assert.ok(left.some(f=>/whisper/.test(f)));});
    else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='install')await J.installAI(page);
+   else if(step==='handwriting-too-small'){assert.equal(notes,false);await J.handwritingElsewhere(page);}
    else if(step==='handwriting')await J.handwriting(page,{elsewhere:true});
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{notes});
    // The microphone hears the sound file, once from its start.
+   // On a Mac the window can be put away while the recording goes on.
+   else if(step==='record-hidden')await J.meeting(page,async page=>{
+     const bar=page.locator('.meeting-bar').first(),shown=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isVisible());await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await page.waitForTimeout(1000*Number(process.env.SECONDS||48));assert.equal(await shown(),false);
+     await app.evaluate(({app})=>{app.emit('activate');});await page.waitForTimeout(800);assert.equal(await shown(),true);await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();J.log('PASS recorded with the window put away');
+    },{name:'Harbor cafe, window away',notes});
    else if(step==='record'||step==='record-again')await J.meeting(page,async page=>{
      const bar=page.locator('.meeting-bar').first();await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();J.log('  recording');await page.waitForTimeout(1000*Number(process.env.SECONDS||48));await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();
     },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet',notes});

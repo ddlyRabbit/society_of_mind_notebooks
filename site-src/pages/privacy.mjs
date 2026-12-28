@@ -13,13 +13,14 @@ ${facts.web!=='open'?'':row('A link pasted in the web app','When you press Impor
 ${row('A transcript','When you paste it into ChatGPT or Claude yourself.','That service, under its terms.')}
 ${!facts.community?'':row('What you post in the community','When you post.','Our database at Cloudflare. Anyone can read it.')}
 ${!facts.android?'':row('A version check','When the Android app from our own download opens.','GitHub.')}
+${!facts.mac?'':row('A version check on a Mac','Once a day while the Mac app is open.','This website. Nothing about you goes with it.')}
 ${!facts.android?'':row('Your sign-in','Only if you choose a Society of Mind account on a phone.','Our account service. It knows who you are, never what you wrote.')}
 ${!facts.android?'':row('A scanned page','When you scan a document on a phone.','Processed on the phone. Google’s scanner may send Google technical data about how it ran.')}
 </tbody></table></div></section>
 
 <section class="band tint"><div class="wrap"><div class="head"><h2>AI runs on your device</h2></div>${f3([['Speech','Never sent anywhere to be transcribed.'],facts.aiSwitch&&['Off switch','Per device. Off deletes the models. Transcription stays.'],['Web app','No AI at all.']])}</div></section>
 
-<section class="band"><div class="wrap"><div class="head"><h2>If you connect Drive</h2></div>${f3([['It sees only its own files','The ones it made, or you opened with it.'],['Your password stays with Google','You sign in on Google’s own page.'+(facts.drive.ubuntu?' Ubuntu keeps the pass in your system keyring.':'')],['Stop any time','Disconnect, or remove access in your Google account. The files stay in your Drive until you delete them.']])}</div></section>
+<section class="band"><div class="wrap"><div class="head"><h2>If you connect Drive</h2></div>${f3([['It sees only its own files','The ones it made, or you opened with it.'],['Your password stays with Google','You sign in on Google’s own page.'+(facts.drive.ubuntu?' Ubuntu keeps the pass in your system keyring, a Mac in its Keychain.':'')],['Stop any time','Disconnect, or remove access in your Google account. The files stay in your Drive until you delete them.']])}</div></section>
 
 <section class="band tint" id="web"><div class="wrap"><div class="head"><h2>In the web app</h2></div>${f3([['Your Drive is its home','The browser keeps a copy to open quickly.'],['You stay signed in','Until you log out. Our server renews Google’s pass each hour and keeps nothing of it.'],['Shared computer?','Log out, and clear this site’s data.']])}</div></section>
 

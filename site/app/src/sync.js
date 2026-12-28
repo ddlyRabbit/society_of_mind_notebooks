@@ -34,7 +34,7 @@ export class SyncEngine {
  async bindingFor(id){const value=await this.library.cacheState(docKey(id));return value?{provider:value.provider,accountId:value.accountId,name:value.folder?.name||null}:null;}
  async _backend(binding){
   if(binding.provider!=='native'){
-   const c=this.cloud,provider=binding.provider,options={accountId:binding.accountId};
+   const c=this.cloud,provider=binding.provider,options={accountId:binding.accountId,recent:true};
    const check=async()=>{if(!sameBinding(binding,await this._connection(provider)))throw new Error('Storage account changed during sync. Nothing further will be uploaded.');};
    return notebookFiles({list:async prefix=>{await check();return c.listPrivate(provider,prefix,options);},read:async (path,entry,transfer={})=>{await check();abortIfNeeded(transfer.signal);return c.readPrivate(provider,path,{...options,entry,...transfer});},upload:async(path,bytes,{latest=false}={})=>{await check();return c.uploadPrivate(provider,path,bytes,{...options,knownAbsent:true,...(c.arrangePrivate?{place:await this._place(binding,path,latest)}:{})});},...(provider==='google'&&c.removePrivate?{remove:async change=>{await check();return c.removePrivate(provider,change,options);}}:{})},{scope:provider+':'+binding.accountId,name:(this.library.name||'notebooks')+'-drive-files'});
   }
@@ -164,7 +164,7 @@ export class SyncEngine {
   await backend.flush?.();
   if(packs&&this.cloud.arrangePrivate){const placer=await this._placer(binding),place=path=>placer(path,backend.latest(path)),files=backend.standing(),mark=()=>sha256(textEncoder.encode(JSON.stringify(files.map(e=>[e.id,e.name,e.parent,place(e.path)]).sort())));
    // Only when a file, a title or a folder is not where it was left.
-   if(await this.library.cacheState('arranged:'+key)!==await mark()){await this.cloud.arrangePrivate(binding.provider,files,place,{accountId:binding.accountId});await this.library.setCacheState('arranged:'+key,await mark());}}
+   if(await this.library.cacheState('arranged:'+key)!==await mark()){await this.cloud.arrangePrivate(binding.provider,files,place,{accountId:binding.accountId,recent:true});await this.library.setCacheState('arranged:'+key,await mark());}}
   // Notes this device kept about the small files of an older version.
   if(packs)for(const kind of ['m/','i/'])await this.library.dropStatesUnder(key+kind);
   return stats;
