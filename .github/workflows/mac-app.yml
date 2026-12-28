@@ -45,7 +45,7 @@ jobs:
         run: |
           hdiutil attach -nobrowse -mountpoint /tmp/disk dist/*.dmg; app=/tmp/disk/Notebooks.app
           codesign --verify --deep --strict "$app"
-          for f in som-desktop-speech-metal som-desktop-text-metal som-cpu-probe llama.cpp-LICENSE.txt whisper.cpp-LICENSE.txt; do [ -f "$app/Contents/Resources/native-bin/$f" ]; done
+          for f in som-desktop-speech-metal som-desktop-text-metal som-cpu-probe neural/encoder.mlmodel neural/encoder.map llama.cpp-LICENSE.txt whisper.cpp-LICENSE.txt; do [ -f "$app/Contents/Resources/native-bin/$f" ]; done
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' -c 'Print LSMinimumSystemVersion' -c 'Print CFBundleDocumentTypes' "$app/Contents/Info.plist"
           otool -l "$app/Contents/Resources/native-bin/som-desktop-speech-metal" | grep -A3 LC_BUILD_VERSION
           # No keys and nobody's sign-in file.
@@ -126,6 +126,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: mac-journey, path: /tmp/shots}
+  # The third way to transcribe. These Macs have no Neural Engine, so Core ML uses the processor:
+  # this shows that the model made on the Mac hears the same words, and not how fast it is.
+  neural:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 70
+    env: {PROFILE: /tmp/notebooks-neural, SOM_TEST_NEURAL: '1'}
+    defaults: {run: {working-directory: desktop}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: mac-app, path: new}
+      - run: *install
+      - run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash ../tests/make-meeting-audio.sh "$AUDIO"
+      - run: node tests/journey.cjs first speech neural meeting-neural
+        timeout-minutes: 50
+      - if: always()
+        run: du -sh "$PROFILE"/meeting-models-v1/*; cat "$PROFILE/meeting-models-v1/speech-chip-v1.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: mac-neural, path: /tmp/shots}
   # Gemma itself, as on a Mac with 8 GB. This one has 7, and a chip that can't do it, so the
   # processor is allowed to do the work here.
   gemma:

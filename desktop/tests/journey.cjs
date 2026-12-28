@@ -23,6 +23,16 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='first')await J.firstStart(page);
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(memo,'utf8')));
    else if(step==='speech')await J.speechArrives(page);
+   // SOM_TEST_NEURAL=1: the Neural Engine is tried soon, and used if it hears the same words. A
+   // test Mac has none, so Core ML answers on its processor; only the words count there.
+   else if(step==='neural'){
+    const file=path.join(profile,'meeting-models-v1','speech-chip-v1.json');let n;for(const from=Date.now();!n;){n=JSON.parse(fs.readFileSync(file,'utf8')).neural;if(!n){if(Date.now()-from>1500000)throw Error('The Neural Engine was never tried');await page.waitForTimeout(3000);}}
+    J.log('  tried:',JSON.stringify(n));assert.equal(n.same,true);assert.equal(n.use,true);await page.reload();await J.speechArrives(page);J.log('PASS the Neural Engine’s model was made here and heard the same words');
+   }
+   else if(step==='meeting-neural'){
+    let seen=false;const look=setInterval(()=>{try{seen=seen||/speech-metal.*encoder\.mlmodelc/.test(require('node:child_process').execFileSync('/bin/ps',['-axww','-o','args='],{encoding:'utf8'}));}catch{}},1000);
+    try{await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{name:'Harbor cafe, Neural Engine',notes});}finally{clearInterval(look);}assert.equal(seen,true);J.log('PASS transcribed that way');
+   }
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const left=fs.readdirSync(path.join(profile,'meeting-models-v1'));J.log('  on the disk:',left.join(' '));assert.ok(!left.some(f=>/gguf|trocr|handwriting|gemma|qwen/i.test(f)));assert.ok(left.some(f=>/whisper/.test(f)));});
    else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='install')await J.installAI(page);

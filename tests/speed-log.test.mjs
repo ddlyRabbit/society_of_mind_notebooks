@@ -8,5 +8,9 @@ test('says which chip did each job and how long it took',()=>{
  noteSpeechChip({chip:'gpu',chipName:'A card',cpuMs:9000,gpuMs:500});assert.match(speedLines(s).at(-1),/graphics chip \(A card\): 18 times as fast/);
  noteSpeechChip({chip:'cpu',cpuMs:900,gpuMs:1500});assert.match(speedLines(s).at(-1),/uses the processor/);
  noteSpeechChip({chip:'cpu',cpuMs:900,gpuMs:0,chipWhy:'ended'});assert.match(speedLines(s).at(-1),/driver stopped/);
+ const mac={chip:'gpu',chipName:'Apple M1',cpuMs:9000,gpuMs:2000};noteSpeechChip({...mac,neural:'waiting'});assert.deepEqual(speedLines(s).slice(-3),['Transcription uses the graphics chip (Apple M1): 4.5 times as fast as the processor when it was tried here.','The same 8 seconds of sound: processor 9.0 s, graphics chip 2.0 s.','The Neural Engine is tried when the Mac has nothing else to do.']);
+ noteSpeechChip({...mac,neural:'used',neuralMs:1000,otherMs:1900,neuralFirstMs:200000});assert.deepEqual(speedLines(s).slice(-2),['The same 8 seconds of sound: processor 9.0 s, graphics chip 2.0 s, with the Neural Engine 1.0 s.','Transcription uses the Neural Engine and the graphics chip: 1.0 s where the graphics chip alone took 1.9 s. Getting it ready took 3 minutes, once.']);
+ noteSpeechChip({...mac,neural:'slower',neuralMs:2500,otherMs:1900});assert.match(speedLines(s).at(-1),/tried and is not used: 2\.5 s where 1\.9 s/);
+ noteSpeechChip({chip:'gpu',chipName:'A card',cpuMs:9000,gpuMs:500});assert.match(speedLines(s).at(-1),/graphics chip \(A card\): 18/);
  assert.equal(chipOf('native-metal-selected'),'gpu');assert.equal(chipOf('native-silence-check'),'');
 });

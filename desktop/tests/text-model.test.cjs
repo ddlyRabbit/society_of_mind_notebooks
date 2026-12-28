@@ -86,6 +86,34 @@ test('a graphics chip that fails in the middle: the processor hears the same cli
  const twice='globalThis.n=(globalThis.n||0)+1;if(globalThis.n>2)process.exit(9);';
  await withSpeech(hears('native-gpu','The meeting is tomorrow.',5,twice),hears('native-cpu','The meeting is tomorrow.',300),async(m,check)=>{assert.equal((await check()).use,true);for(const b of ['native-gpu','native-gpu','native-cpu','native-cpu'])assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,b);assert.ok(m.speechRest>Date.now());});
 });
+// The same engine file prepares the Neural Engine's model, and uses it when it is named last.
+const withNeural=(normal,neural,prepare='require("fs").mkdirSync(require("path").join(process.argv[5],"encoder.mlmodelc"));process.exit(0)')=>`if(process.argv[2]==='prepare'){${prepare};}else if(process.argv.length===7){if(!require("fs").existsSync(process.argv[6]))process.exit(7);${neural}}else{${normal}}`;
+const tried=async m=>{Object.assign(m,{neural:true,quiet:50,ready:async()=>true});m.neuralSoon();for(let i=0;i<400&&!m.speechChip.neural;i++)await new Promise(r=>setTimeout(r,25));return m.speechChip.neural;};
+test('the Neural Engine is kept only where it hears the same words in less time',linux,async()=>{
+ const words='The meeting is tomorrow.',cpu=hears('native-cpu',words,500),gpu=hears('native-gpu',words,200),fast=hears('native-gpu',words,20),model=m=>fs.access(m.neuralModel()).then(()=>true,()=>false);
+ await withSpeech(withNeural(gpu,fast),cpu,async(m,check)=>{
+  m.neural=true;await check();assert.equal(m.speechOn().neural,'waiting');const n=await tried(m);assert.equal(n.use,true);assert.ok(n.ms<n.otherMs&&n.makeMs>0&&n.firstMs>0);assert.equal(m.speechOn().neural,'used');assert.ok(await model(m));
+  assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,'native-gpu');assert.equal(m.workers.get('speech').neural,true);assert.equal((await m.readChip()).neural.use,true);
+  // An update of macOS makes it prepare again, so the check is repeated.
+  const stamp=m.neuralStamp;m.neuralStamp=()=>'newer';assert.equal((await m.readChip()).neural,undefined);m.neuralStamp=stamp;
+ });
+ for(const [other,state] of [[gpu,'slower'],[hears('native-gpu','The meeting is on Monday.',20),'other words'],['process.exit(7)','failed']])await withSpeech(withNeural(gpu,other),cpu,async(m,check)=>{await check();assert.equal((await tried(m)).use,false);assert.equal(m.speechOn().neural,state);assert.equal(await model(m),false);assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,'native-gpu');assert.equal(m.workers.get('speech').neural,false);});
+ await withSpeech(withNeural(gpu,fast,'process.exit(8)'),cpu,async(m,check)=>{await check();assert.equal((await tried(m)).none,true);assert.equal(m.speechOn().neural,'none');});
+});
+test('a Neural Engine that stops is followed by the graphics chip, then by the processor',linux,async()=>{
+ const words='The meeting is tomorrow.',cpu=hears('native-cpu',words,500),once='if(require("fs").existsSync(__dirname+"/broken"))process.exit(7);';
+ await withSpeech(withNeural(hears('native-gpu',words,100),once+hears('native-gpu',words,10)),cpu,async(m,check,dir)=>{
+  await check();assert.equal((await tried(m)).use,true);m.closeEngine('speech');await fs.writeFile(path.join(dir,'broken'),'');
+  assert.equal((await m.speechRun(Buffer.alloc(120320))).backend,'native-gpu');assert.equal(m.workers.get('speech').neural,false);assert.ok(m.neuralRest>Date.now());assert.equal(m.speechRest,0);
+ });
+});
+test('work that comes in goes before the trial of the Neural Engine',linux,async()=>{
+ const words='The meeting is tomorrow.',cpu=hears('native-cpu',words,500);
+ await withSpeech(withNeural(hears('native-gpu',words,100),hears('native-gpu',words,10),'setTimeout(()=>{require("fs").mkdirSync(require("path").join(process.argv[5],"encoder.mlmodelc"));process.exit(0);},600)'),cpu,async(m,check)=>{
+  await check();Object.assign(m,{neural:true,quiet:30,small:true,pressure:async()=>1,ready:async()=>true});m.neuralSoon();while(!m.trial)await new Promise(r=>setTimeout(r,5));const first=m.trial;
+  await m.job('meeting'.padEnd(20,'x'),async()=>assert.equal(first.signal.aborted,true),'speech');assert.equal(m.speechChip.neural,undefined);assert.equal((await tried(m)).use,true);
+ });
+});
 test('a graphics card that never answers: the processor takes over',linux,()=>withEngines('process.stdin.resume()',answer('processor'),async(m,x)=>{
  const w=await m.engine('text');assert.ok(w.gpu);const run=w.run.bind(w);w.run=(h,b,_ms,raw)=>run(h,b,200,raw);assert.equal(await m.textRun(x,true),'processor');assert.equal(m.textBackend,'native-cpu');assert.ok(m.gpuRest>Date.now());
 }));
