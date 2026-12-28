@@ -84,7 +84,7 @@ export class ContinuousPages{
  }
  setEnabled(value){
   if(Boolean(value)===this.enabled)return;
-  this.enabled=Boolean(value);this.area.classList.toggle('continuous-mode',this.enabled);
+  this.enabled=Boolean(value);this.area.classList.toggle('continuous-mode',this.enabled);this.area.style.overflowX='';
   if(this.enabled){this.area.append(this.root);this.root.append(this.frame);this.activeId=null;}
   else{this.clear();this.root.remove();this.area.append(this.frame);this.frame.style.removeProperty('position');this.frame.style.removeProperty('top');this.frame.style.removeProperty('left');this.frame.style.removeProperty('transform');this.area.scrollTop=0;this.area.scrollLeft=0;}
  }
@@ -156,6 +156,9 @@ export class ContinuousPages{
   const part=this.rows.filter(r=>r.id===this.activeId).findIndex(r=>r.key===this.activeKey);
   const layout=continuousLayout(this.doc.pages,this.dimensions,{width,zoom:this.zoom,gap:this.doc.type==='notebook'?0:14,blocks:id=>byPage.get(id)||[],dpr:window.devicePixelRatio||1});
   this.rows=layout.rows;this.layoutWidth=Math.max(width,layout.width);this.root.style.width=this.layoutWidth+'px';
+  // At 125 or 150% the browser rounds the area's width up, and a page as wide as that would bring a sideways
+  // scrollbar for half a pixel.
+  this.area.style.overflowX=this.layoutWidth>width+1?'':'hidden';
   const put=(v,top,w)=>Object.assign(v.element.style,{top:top+'px',left:this.leftOf(w)+'px',width:w+'px'});
   for(const row of layout.rows){let top=row.top-row.inset;for(const v of row.above){put(v,top,row.w);top+=v.height;}}
   for(const v of this.insets.values())if(v.y>=1&&v.pageId!=='@end'){const row=layout.rows.findLast(r=>r.id===v.pageId);if(row)put(v,row.top+row.h,row.w);}

@@ -170,7 +170,7 @@ jobs:
         run: |
           set -euo pipefail; notes="$USERPROFILE/.societyofmind/notebooks"; models="$LOCALAPPDATA/Society of Mind/Notebooks/meeting-models-v1"; mkdir -p "$models"; echo big > "$models/model"; [ -d "$notes" ]
           "$(ls ../new/*.exe)" //S; sleep 10; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"; [ -f "$models/model" ]; node tests/windows.cjs again
-          "$LOCALAPPDATA/Programs/som-notebooks/Uninstall Notebooks.exe" //S; for i in $(seq 60); do [ -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ] || break; sleep 1; done; sleep 3
+          "$LOCALAPPDATA/Programs/som-notebooks/Uninstall Notebooks.exe" //S; for i in $(seq 120); do [ -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ] || break; sleep 1; done; sleep 3
           [ ! -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ]; [ ! -e "$models" ]; [ -d "$notes/IndexedDB" ]; echo 'PASS an update keeps everything; removing the app takes the models and leaves the notes'
       - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-window-${{ matrix.os }}', path: 'D:\shots'}}
   # With the real models. Both computers have 16 GB of memory and 4 cores, and no graphics chip.

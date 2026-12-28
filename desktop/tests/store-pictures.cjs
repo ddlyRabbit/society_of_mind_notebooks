@@ -11,6 +11,8 @@ process.env.OUT=process.env.SHOTS;const L=require('../../site-src/capture/lib.cj
   await page.emulateMedia({colorScheme:'light'});
   await L.openDoc(page,'Backyard telescope');await L.drawer(page,true);await L.shot(page,'1-notebook');await L.drawer(page,false);await L.scroll(page,360);await L.shot(page,'2-handwriting');
   await L.openDoc(page,'Observing the Moon');await L.drawer(page,false);await L.sleep(1500);await L.shot(page,'3-pdf');
+  // At 150%, as here, a page that just fits brings no sideways scrollbar.
+  const bar=await page.locator('#pageArea').evaluate(n=>n.offsetHeight-n.clientHeight);if(bar>2)throw Error('A sideways scrollbar, '+bar);
   await page.emulateMedia({colorScheme:'dark'});await L.openDoc(page,'Backyard telescope');await L.drawer(page,false);await L.scroll(page,0);await L.shot(page,'6-dark');await page.emulateMedia({colorScheme:'light'});
   if(process.env.AUDIO){
    await J.speechArrives(page);await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{name:'Harbor cafe meetings'});await page.locator('.meeting-bar').first().evaluate(n=>n.scrollIntoView({block:'start'}));await L.sleep(3000);await L.shot(page,'4-meeting');
