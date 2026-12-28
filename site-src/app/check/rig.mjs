@@ -1,7 +1,7 @@
 // A private copy of the web, for tests only: the built site plus a stand-in for
 // Google sign-in and Drive. No real account, no real files. The host names point
 // here through the test machine's own hosts file.
-import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createRequire} from 'node:module';
+import https from 'node:https';import http from 'node:http';import fs from 'node:fs';import {createHash} from 'node:crypto';import {createRequire} from 'node:module';
 import {onRequest} from '../../../functions/api/link.js';import {onRequest as onPass} from '../../../functions/api/pass.js';import {CLIENT_ID} from '../../community/settings.js';
 const serve=createRequire(import.meta.url)('../../check/serve.cjs');
 export const G={person:'A',people:{A:{permissionId:'1001',displayName:'Asha Test',emailAddress:'asha@example.test'},B:{permissionId:'2002',displayName:'Bilal Test',emailAddress:'bilal@example.test'}},deny:false,life:3600,asked:[],calls:[],odd:[],files:new Map(),n:0,offline:false,models:null};
@@ -51,7 +51,7 @@ export async function start({cert,key}){
   if(q.method==='OPTIONS'){r.writeHead(204,cors).end();return;}
   const id=/^Bearer t-(.+)-\d+$/.exec(q.headers.authorization||'')?.[1],who=Object.values(G.people).find(x=>x.permissionId===id);if(G.revoked?.has(q.headers.authorization?.slice(7)))return js(r,{},401);if(!who){G.odd.push('no pass '+u.pathname);return js(r,{},401);}
   if(G.broken>0){G.broken--;return js(r,{error:{code:503}},503);}
-  G.calls.push({id,m:q.method,p:u.pathname});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
+  G.calls.push({id,m:q.method,p:u.pathname,...(u.searchParams.get('alt')==='media'?{media:true}:{})});const mine=[...G.files.values()].filter(f=>f.owner===id&&!f.trashed),pub=f=>({id:f.id,name:f.name,size:f.body?String(f.body.length):undefined,sha256Checksum:f.body?f.sha??=createHash('sha256').update(f.body).digest('hex'):undefined,mimeType:f.mimeType,ownedByMe:true,shared:false,trashed:f.trashed===true,parents:[f.parent],appProperties:f.app}),add=f=>{f.id='f'+(++G.n)+'x'.repeat(12);f.owner=id;G.files.set(f.id,f);return f;};
   if(u.pathname==='/drive/v3/about')return js(r,{user:who});
   // What changed since a mark, file by file, as Google tells it: whoever did it, and removed for good or in the bin.
   if(u.pathname.startsWith('/drive/v3/changes')&&q.method==='GET'){

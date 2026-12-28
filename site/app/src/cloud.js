@@ -109,10 +109,10 @@ export async function arrangePrivate(provider,entries,placeOf,options={}){
   const seen=await seenBefore(c,options),root=seen?seen.root:await verifyPrivateRoot(c);await driveTree(c,!seen);let moved=0,next=0,failed=null;const jobs=[];
   for(const e of entries){const place=placeOf(e.path),parent=await folderOf(c,place),name=place?.name||(e.tagged?e.name:physicalName(e.path,e.hash));for(const id of [e.id,...(e.alternateIds||[])])if(e.parent!==parent||e.name!==name||place&&!e.tagged)jobs.push([e,id,parent,name,place]);}
   await Promise.all(Array.from({length:Math.min(4,jobs.length)},async()=>{while(next<jobs.length&&!failed){const [e,id,parent,name,place]=jobs[next++],r=await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(id)}`,{fields:'id',...(e.parent!==parent?{addParents:parent,...(e.parent?{removeParents:e.parent}:{})}:{})}),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,...(place&&!e.tagged?{appProperties:tagsFor(e.path,e.hash)}:{})})},true);if(!r.ok&&r.status!==404)failed=await errorResponse(r);else{moved++;const change={parent,name,tagged:e.tagged||!!place};Object.assign(e,change);mirrors.get(c.accountId)?.moved(id,change);}}}));
-  if(failed)throw failed;if(seen)return {moved};
+  if(failed)throw failed;if(seen?.named)return {moved};
   // The folder's first name said nothing to the person who finds it in their Drive.
   const f=await jsonApi(c,mkurl(`${GOOGLE}/files/${idPart(root)}`,{fields:'id,name'}));if(f.name===OLD_ROOT_NAME)await rawApi(c,mkurl(`${GOOGLE}/files/${idPart(root)}`,{fields:'id'}),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:config.googleFolderName})});
-  return {moved};
+  const now=mirrors.get(c.accountId);if(now)now.named=true;return {moved};
  },options);
 }
 const OLD_ROOT_NAME='Workspace private files';

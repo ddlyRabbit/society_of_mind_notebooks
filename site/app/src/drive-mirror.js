@@ -3,7 +3,7 @@
 // Anything else, any error, another account, and every half hour: it is thrown away, and the next look is a whole one.
 export const ROUND=10000,WHOLE=30*60000;
 export class DriveMirror{
- constructor({mark,root,entries,now=()=>Date.now()}){this.now=now;this.mark=mark;this.root=root;this.full=this.asked=now();this.entries=new Map(entries.map(e=>[e.path,{...e}]));this.own=new Map();this.asking=null;}
+ constructor({mark,root,entries,now=()=>Date.now()}){this.now=now;this.mark=mark;this.root=root;this.full=this.asked=now();this.entries=new Map(entries.map(e=>[e.path,{...e}]));this.own=new Map();this.asking=null;/* the app's own folder has its proper name */this.named=false;}
  get old(){return this.now()-this.full>=WHOLE;}
  list(prefix=''){return [...this.entries.values()].filter(e=>e.path.startsWith(prefix)).map(e=>({...e}));}
  /** This window made or changed that file. Files never change what is in them, so a name and a place are all there is. */
