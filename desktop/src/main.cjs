@@ -1,6 +1,6 @@
 'use strict';
 const {spawn}=require('node:child_process');
-const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard,systemPreferences}=electron;
+const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
 const {Workspace}=require('./workspace.cjs'),{LocalModels,runsGemma}=require('./model-runtime.cjs'),{DesktopUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
@@ -13,19 +13,21 @@ let win=null,workspace=null,models=null,updates=null,capture=null,drive=null,dri
 // evaluated before any Chromium/profile storage or single-instance lock.
 const profileArg=process.argv.find(x=>x.startsWith("--som-private-test-profile="));
 if(profileArg){const dir=profileArg.slice("--som-private-test-profile=".length);if(!path.isAbsolute(dir)||dir===path.parse(dir).root)throw Error("Invalid private test profile");fss.mkdirSync(dir,{recursive:true,mode:0o700});app.setPath("userData",dir);}
+// Everything that only a Mac has. Nothing of it runs elsewhere.
+const mac=process.platform==='darwin'?new (require('./mac.cjs').Mac)({electron,dir:app.getPath('userData')}):null;
 function trusted(u){try{const x=new globalThis.URL(u);return x.protocol===SCHEME+':'&&x.host==='notebooks'&&x.pathname==='/index.html';}catch{return false;}}
 function check(event){if(!win||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!trusted(event.senderFrame.url))throw Error('Untrusted desktop request');}
 function openExternal(raw){const u=new globalThis.URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.href.length>8192)throw Error('Only ordinary web links can open in your browser');return shell.openExternal(u.href);}
 function ipc(prefix,allowed,target){for(const method of allowed)ipcMain.handle('som:'+prefix+':'+method,async(event,args)=>{check(event);if(!args||typeof args!=='object'||Array.isArray(args))throw Error('Invalid desktop request');try{return await target()[method](args);}catch(e){throw Error(typeof e?.message==='string'&&/^[A-Za-z0-9 .,():'-]{1,200}$/.test(e.message)?e.message:'Desktop operation failed. Your work is retained.');}});}
-async function fileHandler(request){try{const u=new globalThis.URL(request.url);if(u.host!=='notebooks'||request.method!=='GET'||u.username||u.password||u.port)return new Response('',{status:404});const parts=decodeURIComponent(u.pathname).split('/').filter(Boolean);if(parts.some(p=>p==='.'||p==='..'||p.includes('\\')||p.includes('\0')))return new Response('',{status:404});const p=path.resolve(root,...(parts.length?parts:['index.html']));if(!p.startsWith(root+path.sep))return new Response('',{status:404});const st=await fs.lstat(p);if(!st.isFile()||st.isSymbolicLink())return new Response('',{status:404});if(!app.isPackaged&&!(await fs.realpath(p)).startsWith((await fs.realpath(root))+path.sep))return new Response('',{status:404});const mime=MIME[path.extname(p).toLowerCase()]||'application/octet-stream';return new Response(Readable.toWeb(fss.createReadStream(p)),{headers:{'Content-Type':mime,'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Content-Length':String(st.size)}});}catch{return new Response('',{status:404});}}
+async function fileHandler(request){try{const u=new globalThis.URL(request.url);if(u.host!=='notebooks'||request.method!=='GET'||u.username||u.password||u.port)return new Response('',{status:404});const given=mac?.take(u.pathname);if(given)return new Response(Readable.toWeb(fss.createReadStream(given)),{headers:{'Content-Type':'application/pdf','Cache-Control':'no-store'}});const parts=decodeURIComponent(u.pathname).split('/').filter(Boolean);if(parts.some(p=>p==='.'||p==='..'||p.includes('\\')||p.includes('\0')))return new Response('',{status:404});const p=path.resolve(root,...(parts.length?parts:['index.html']));if(!p.startsWith(root+path.sep))return new Response('',{status:404});const st=await fs.lstat(p);if(!st.isFile()||st.isSymbolicLink())return new Response('',{status:404});if(!app.isPackaged&&!(await fs.realpath(p)).startsWith((await fs.realpath(root))+path.sep))return new Response('',{status:404});const mime=MIME[path.extname(p).toLowerCase()]||'application/octet-stream';return new Response(Readable.toWeb(fss.createReadStream(p)),{headers:{'Content-Type':mime,'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Content-Length':String(st.size)}});}catch{return new Response('',{status:404});}}
 async function start(){
- await app.whenReady();if(process.platform!=='darwin')Menu.setApplicationMenu(null);protocol.handle(SCHEME,fileHandler);const ses=session.defaultSession;
+ await app.whenReady();if(!mac)Menu.setApplicationMenu(null);protocol.handle(SCHEME,fileHandler);const ses=session.defaultSession;
  ses.setPermissionCheckHandler((contents,permission,origin,details)=>contents===win?.webContents&&permission==='media'&&origin.replace(/\/$/,'')===ORIGIN);
  // Pressing Record, or opening the camera, is the person's yes. Ubuntu has no question of its
  // own for it; macOS asks by itself, once, in its own words.
  ses.setPermissionRequestHandler(async(contents,permission,callback,details)=>{
   const kinds=Array.isArray(details.mediaTypes)?details.mediaTypes:[];if(contents!==win?.webContents||permission!=='media'||!trusted(contents.getURL())||kinds.length!==1||!['audio','video'].includes(kinds[0]))return callback(false);
-  try{callback(process.platform==='darwin'&&!profileArg?await systemPreferences.askForMediaAccess(kinds[0]==='audio'?'microphone':'camera'):true);}catch{callback(false);}});
+  try{callback(mac&&!profileArg?await mac.media(kinds[0]):true);}catch{callback(false);}});
  // No public web content, authentication in a remote webview, screen capture,
  // arbitrary IPC, or automatic file downloads in this local renderer.
  ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,callback)=>callback({cancel:true}));
@@ -35,8 +37,8 @@ async function start(){
  // Explicit private diagnostic package may enable candidate UI, not installed
  // readiness. Production remains unset pending signed admission.
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
- models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{gemma:runsGemma(Number(process.env.SOM_TEST_MEMORY))}:{}),emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
- void models.retire();
+ models=new LocalModels({dir:path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{gemma:runsGemma(Number(process.env.SOM_TEST_MEMORY))}:{}),emit:e=>{mac?.progress(e);if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
+ if(mac)mac.models=models;void models.retire();
  updates=new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
  // The client file can ship inside the app, or be added once by the user.
@@ -53,19 +55,21 @@ async function start(){
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
  ipc('update',['check','download','install'],()=>updates);
- win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
+ win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...mac?.options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
+ mac?.attach(win);
  win.webContents.on('will-navigate',(e,url)=>{if(!trusted(url)){e.preventDefault();if(/^https?:/.test(url))void openExternal(url).catch(()=>{});}});
  win.webContents.on('will-redirect',(e,url)=>{if(!trusted(url))e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:/.test(url))void openExternal(url).catch(()=>{});return {action:'deny'};});
  win.webContents.on('will-attach-webview',e=>e.preventDefault());
  let asking=false;
- win.on('close',e=>{if(app.__closing)return;e.preventDefault();if(asking)return;asking=true;const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close().catch(()=>{});win.close();letGo();};
+ win.on('close',e=>{if(app.__closing)return;e.preventDefault();if(mac?.hides()||asking)return;asking=true;const finish=async()=>{app.__closing=true;models.shutdown();capture.shutdown();drive.shutdown();await workspace.close().catch(()=>{});win.close();letGo();};
   // Only interrupt when closing would actually lose work. A page that no longer answers can be closed too.
   const busy=Promise.race([win.webContents.executeJavaScript('window.notebooksBusy?.()!==false').catch(()=>false),new Promise(r=>setTimeout(()=>r('silent'),4000))]);
-  void busy.then(b=>b?dialog.showMessageBox(win,{type:'question',title:'Close Notebooks?',message:b==='silent'?'Notebooks is not answering. Close anyway?':'A recording or meeting notes are still in progress. Close anyway?',buttons:['Keep open','Close'],defaultId:0,cancelId:0}):{response:1}).then(r=>r.response===1?finish():undefined).finally(()=>{asking=false;});});
- await win.loadURL(URL);win.show();
+  const word=mac?'Quit':'Close';
+  void busy.then(b=>{if(!b)return {response:1};mac?.show();return dialog.showMessageBox(win,{type:'question',title:word+' Notebooks?',message:b==='silent'?'Notebooks is not answering. '+word+' anyway?':'A recording or meeting notes are still in progress. '+word+' anyway?',buttons:['Keep open',word],defaultId:0,cancelId:0});}).then(r=>r.response===1?finish():void(mac&&(mac.quitting=false))).finally(()=>{asking=false;});});
+ await win.loadURL(URL);if(mac)await mac.begin();else win.show();
 }
-if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});start().catch(e=>{app.__closing=true;/* Never close without a word. */dialog.showErrorBox('Notebooks could not open','Your notes are still on this computer. Restart it and try again.\n\n'+String(e?.message||e).slice(0,300));app.quit();});}
+if(!app.requestSingleInstanceLock())app.quit();else{app.on('second-instance',()=>{if(mac)mac.show();else if(win){if(win.isMinimized())win.restore();win.focus();}});start().catch(e=>{app.__closing=true;/* Never close without a word. */dialog.showErrorBox('Notebooks could not open','Your notes are still on this computer. Restart it and try again.\n\n'+String(e?.message||e).slice(0,300));app.quit();});}
 app.on('window-all-closed',()=>app.quit());
 // Everything is saved by now. If a page, a driver or a download keeps the process from ending,
 // a second start would find it still there and show nothing, so it is ended from outside.
@@ -74,4 +78,4 @@ const endLater=seconds=>{if(process.platform!=='win32')spawn('/bin/sh',['-c','bo
 // A window that does not go when asked is taken away.
 const letGo=()=>{const w=win;setTimeout(()=>{if(w&&!w.isDestroyed())w.destroy();},5000).unref();};
 app.on('will-quit',()=>endLater(8));
-app.on('before-quit',()=>{models?.shutdown();if(app.__closing){letGo();endLater(20);}});
+app.on('before-quit',()=>{/* A Mac asks to quit before the question about a recording. */if(mac)mac.quitting=true;if(!mac||app.__closing)models?.shutdown();if(app.__closing){letGo();endLater(20);}});

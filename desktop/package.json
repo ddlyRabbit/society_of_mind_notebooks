@@ -125,8 +125,17 @@
       "entitlements": "resources/mac.entitlements",
       "entitlementsInherit": "resources/mac.entitlements",
       "darkModeSupport": true,
+      "fileAssociations": [
+        {
+          "ext": "pdf",
+          "name": "PDF document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        }
+      ],
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Record a voice note or meeting only after you choose Record. The sound stays on this Mac and, if you connect it, in your own Google Drive.",
+        "NSCameraUseContinuityCameraDeviceType": true,
         "NSCameraUsageDescription": "Take a photo for your notes only after you open the camera panel. Photos stay on this Mac and, if you connect it, in your own Google Drive.",
         "ITSAppUsesNonExemptEncryption": false
       }

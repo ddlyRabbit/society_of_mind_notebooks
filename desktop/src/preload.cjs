@@ -11,4 +11,4 @@ const capture={...bridge('capture',['capture','cancel']),onProgress:callback=>{c
 const cloudReady=ipcRenderer.sendSync('som:cloud-ready')===true;
 const update=bridge('update',['check','download','install']);
 contextBridge.exposeInMainWorld('Capacitor',Object.freeze({getPlatform:()=>({win32:'windows',darwin:'macos'})[process.platform]||'linux',isNativePlatform:()=>true,Plugins:Object.freeze({WorkspaceNative:workspace,MeetingInferenceNative:Object.freeze(inference),DesktopUpdateNative:update,CapacitorHttp:bridge('cloud',['request'])})}));
-contextBridge.exposeInMainWorld('somDesktop',Object.freeze({native:true,cloudConfigured:cloudReady,cloudProviders:['google'],capture:Object.freeze(capture)}));
+contextBridge.exposeInMainWorld('somDesktop',Object.freeze({native:true,cloudConfigured:cloudReady,cloudProviders:['google'],capture:Object.freeze(capture),...(process.platform==='darwin'?{mac:Object.freeze({state:s=>ipcRenderer.send('som:mac-state',s)})}:{})}));

@@ -46,7 +46,12 @@ class Worker {
 function evidence(raw){if(typeof raw!=='string'||Buffer.byteLength(raw)>10000)throw Error('Invalid bounded evidence');const rows=JSON.parse(raw);if(!Array.isArray(rows)||rows.length<1||rows.length>24)throw Error('Invalid bounded evidence');const ids=new Set();for(const r of rows){if(!r||Object.keys(r).length!==3||typeof r.id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(r.id)||ids.has(r.id)||typeof r.text!=='string'||!r.text.trim()||Buffer.byteLength(r.text)>900||!['transcript','typed-note','handwritten-note'].includes(r.source))throw Error('Invalid local evidence');ids.add(r.id);}return {rows,ids};}
 function selectionInput(raw){const {rows,ids}=evidence(raw);const options=[...ids].map(id=>'"'+id+'"').join(' | ');const prompt='<|im_start|>system\n'+SYSTEM+'\n<|im_end|>\n<|im_start|>user\n'+JSON.stringify(rows).replace(/</g,'\\u003c')+'\n<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n';const grammar='root ::= "{" ws "\\"overview\\"" ws ":" ws ids ws "," ws "\\"decisions\\"" ws ":" ws ids ws "," ws "\\"actions\\"" ws ":" ws ids ws "," ws "\\"questions\\"" ws ":" ws ids ws "}"\nids ::= "[" ws (id (ws "," ws id){0,3})? ws "]"\nid ::= "\\"" ('+options+') "\\""\nws ::= [ \\t\\n\\r]{0,16}\n';const a=Buffer.from(gemmaChat(prompt)),b=Buffer.from(grammar);return {ids,header:frame(a.length,b.length),bytes:Buffer.concat([a,b])};}
 // Half the processor's threads, so the computer stays responsive.
-const textThreads=()=>Math.max(2,Math.min(Number(process.env.SOM_TEXT_THREADS_TEST)||12,Math.floor(os.availableParallelism?.()/2)||4));
+const textThreads=()=>Math.max(2,Math.min(Number(process.env.SOM_TEXT_THREADS_TEST)||12,fastCores||Math.floor(os.availableParallelism?.()/2)||4));
+// An Apple chip has fast cores and slow ones, and work that is shared out evenly waits for the
+// slowest. So a Mac uses its fast cores, all of them and no others. 0 elsewhere, or if it won't say.
+let fastCores=0;
+async function countFastCores(){if(process.platform!=='darwin')return;const n=await exec('/usr/sbin/sysctl',['-n','hw.perflevel0.logicalcpu'],{timeout:5000}).then(r=>Number(r.stdout),()=>0);fastCores=Number.isSafeInteger(n)&&n>0?Math.min(16,n):0;}
+const speechThreads=()=>fastCores||Math.max(1,Math.min(16,Math.ceil(os.availableParallelism()/2)));
 function textInput(a){const p=Buffer.from(typeof a.prompt==='string'&&a.prompt?gemmaChat(a.prompt):''),g=Buffer.from(typeof a.grammar==='string'?a.grammar:'');if(!p.length||p.length>16000||!g.length||g.length>24000||p.includes(0)||g.includes(0))throw Error('Invalid local text request');return {header:frame(p.length,g.length),bytes:Buffer.concat([p,g])};}
 /** One picture of handwriting for Gemma: a PNG, what to do with it, and what the answer may hold. */
 function pictureInput(a){
@@ -65,7 +70,7 @@ class LocalModels {
  suffix(){return process.platform==='win32'?'.exe':'';}
  async capability(){if(!this.checkPromise)this.checkPromise=(async()=>{try{const exe=path.join(this.binDir,'som-cpu-probe'+this.suffix());const r=JSON.parse((await exec(exe,[],{timeout:20000,/* a system may first scan a new program */windowsHide:true,maxBuffer:1024})).stdout);
   // On a Mac one file does both: the processor by default, Metal when asked.
-  const mac=process.platform==='darwin';this.variant=mac?'metal':r.avx2===true?'avx2':'portable';for(const engine of ['speech','text'])await fs.access(this.executable(engine));if(mac){this.gpuPath=this.executable('text');this.speechGPU=this.executable('speech');this.speechChip=await this.readChip();}else if(this.variant==='avx2'){const gpu=path.join(this.binDir,'som-desktop-text-vulkan'+this.suffix());this.gpuPath=await fs.access(gpu).then(()=>gpu,()=>null);const heard=path.join(this.binDir,'som-desktop-speech-vulkan'+this.suffix());this.speechGPU=await fs.access(heard).then(()=>heard,()=>null);this.speechChip=await this.readChip();}return os.totalmem()>=5e9;}catch{/* asked again next time */this.checkPromise=null;return false;}})();return this.checkPromise;}
+  const mac=process.platform==='darwin';await countFastCores();this.variant=mac?'metal':r.avx2===true?'avx2':'portable';for(const engine of ['speech','text'])await fs.access(this.executable(engine));if(mac){this.gpuPath=this.executable('text');this.speechGPU=this.executable('speech');this.speechChip=await this.readChip();}else if(this.variant==='avx2'){const gpu=path.join(this.binDir,'som-desktop-text-vulkan'+this.suffix());this.gpuPath=await fs.access(gpu).then(()=>gpu,()=>null);const heard=path.join(this.binDir,'som-desktop-speech-vulkan'+this.suffix());this.speechGPU=await fs.access(heard).then(()=>heard,()=>null);this.speechChip=await this.readChip();}return os.totalmem()>=5e9;}catch{/* asked again next time */this.checkPromise=null;return false;}})();return this.checkPromise;}
  executable(engine){if(!this.variant||!['speech','text'].includes(engine))throw Error('Unsupported local runtime');return path.join(this.binDir,`som-desktop-${engine}-${this.variant}`+this.suffix());}
  // Which chip transcribes on this computer. The check after the download tries both
  // on the same sound; the graphics chip is used only when it heard the same words in
@@ -74,15 +79,20 @@ class LocalModels {
  async chipStamp(file=this.speechGPU){const st=await fs.stat(file),cards=await fs.readdir('/sys/class/drm').catch(()=>[]),ids=await Promise.all(cards.filter(c=>/^card\d+$/.test(c)).sort().map(c=>fs.readFile('/sys/class/drm/'+c+'/device/device','utf8').then(x=>x.trim(),()=>'?')));return [st.size,Math.round(st.mtimeMs),...ids].join();}
  async readChip(){if(!this.speechGPU)return null;try{const c=JSON.parse(await fs.readFile(this.chipFile(),'utf8'));return c?.v===1&&c.stamp===await this.chipStamp()?c:null;}catch{return null;}}
  async chooseChip(samples,heard,cpuMs,signal){
-  if(!this.speechGPU)return;const plain=r=>r.segments.map(x=>x.text).join(' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();let gpuMs=0,same=false,name='';
-  this.closeEngine('speech');this.speechChip={use:true};
-  try{
-   const w=await this.engine('speech',signal),run=async(x,probe)=>{const r=await w.run(frame(probe?1:0,x.length),x,Number(process.env.SOM_GPU_TEST_MS)||60000);if(!probe&&r.backend!==GPU)throw Error('Not the graphics chip');return r;};
-   const voice=await run(samples[0],false);name=String(voice.chip||'').slice(0,80);const at=performance.now(),probe=await run(samples[1],true);gpuMs=performance.now()-at;
-   same=voice.qualityAvailable===true&&plain(voice)===plain(heard)&&probe.languageCode==='en'&&probe.languageConfidence>=.8;
-  }catch{/* no chip with room, or its driver does not manage it */}
-  this.closeEngine('speech');if(signal.aborted){this.speechChip=null;return;}
-  this.speechChip={v:1,stamp:await this.chipStamp(),use:same&&gpuMs<cpuMs*.8,same,name,cpuMs:Math.round(cpuMs),gpuMs:Math.round(gpuMs)};
+  if(!this.speechGPU)return;const plain=r=>r.segments.map(x=>x.text).join(' ').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const hear=async fast=>{let gpuMs=0,same=false,name='';this.closeEngine('speech');this.speechChip={use:true,fast};
+   try{
+    const w=await this.engine('speech',signal),run=async(x,probe)=>{const r=await w.run(frame(probe?1:0,x.length),x,Number(process.env.SOM_GPU_TEST_MS)||60000);if(!probe&&r.backend!==GPU)throw Error('Not the graphics chip');return r;};
+    const voice=await run(samples[0],false);name=String(voice.chip||'').slice(0,80);const at=performance.now(),probe=await run(samples[1],true);gpuMs=performance.now()-at;
+    same=voice.qualityAvailable===true&&plain(voice)===plain(heard)&&probe.languageCode==='en'&&probe.languageConfidence>=.8;
+   }catch{/* no chip with room, or its driver does not manage it */}
+   this.closeEngine('speech');return {same,name,gpuMs,fast};};
+  // Apple's chips have a quicker way to do the largest part of the work. It is tried beside the
+  // ordinary one, and the faster of those that heard the same words stands for the chip.
+  const tries=[await hear(false)];if(process.platform==='darwin'&&!signal.aborted)tries.push(await hear(true));
+  if(signal.aborted){this.speechChip=null;return;}
+  const {same,name,gpuMs,fast}=tries.sort((a,b)=>b.same-a.same||a.gpuMs-b.gpuMs)[0];
+  this.speechChip={v:1,stamp:await this.chipStamp(),use:same&&gpuMs<cpuMs*.8,same,name,cpuMs:Math.round(cpuMs),gpuMs:Math.round(gpuMs),...(tries.length>1?{fast,tried:tries.map(t=>({fast:t.fast,same:t.same,ms:Math.round(t.gpuMs)}))}:{})};
   await fs.writeFile(this.chipFile(),JSON.stringify(this.speechChip),{mode:0o600}).catch(()=>{});
  }
  speechOn(){const c=this.speechChip;return c?.v===1?{chip:c.use?'gpu':'cpu',chipName:c.use?c.name:'',cpuMs:c.cpuMs,gpuMs:c.gpuMs}:{chip:'cpu',chipName:''};}
@@ -131,7 +141,7 @@ class LocalModels {
   this.jobs.set(id,c);try{return await fn(c.signal);}finally{this.jobs.delete(id);}}
  async engine(name,signal){if(this.workers.has(name))return this.workers.get(name);
   // The last engine first gives its memory back, or the card looks full.
-  await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(Math.max(1,Math.min(16,Math.ceil(os.availableParallelism()/2))))]:[path.join(this.dir,MODELS.gemma.name),...(name==='text'&&await this.eyesHere()?['eyes='+path.join(this.dir,MODELS.eyes.name)]:[])];const card=name==='text'?this.gpuPath:this.speechChip?.use===true?this.speechGPU:null,gpu=card&&Date.now()>=(name==='text'?this.gpuRest:this.speechRest);const w=new Worker(gpu?card:this.executable(name),gpu?[...args,'gpu']:args);w.gpu=!!gpu;this.workers.set(name,w);return w;}
+  await Promise.race([this.leaving?.get(name),new Promise(r=>setTimeout(r,this.leaving?.has(name)?4000:0))]);if(signal?.aborted)throw Error('Local inference cancelled');const args=name==='speech'?[path.join(this.dir,MODELS.speech.name),path.join(this.dir,MODELS.vad.name),String(speechThreads())]:[path.join(this.dir,MODELS.gemma.name),...(name==='text'&&await this.eyesHere()?['eyes='+path.join(this.dir,MODELS.eyes.name)]:[])];const card=name==='text'?this.gpuPath:this.speechChip?.use===true?this.speechGPU:null,gpu=card&&Date.now()>=(name==='text'?this.gpuRest:this.speechRest);const w=new Worker(gpu?card:this.executable(name),gpu?[...args,name==='speech'&&this.speechChip?.fast===true?'gpu-fast':'gpu']:args);w.gpu=!!gpu;this.workers.set(name,w);return w;}
  closeEngine(name){const w=this.workers.get(name);if(w){this.workers.delete(name);(this.leaving??=new Map()).set(name,w.gone);w.gone.then(()=>{if(this.leaving.get(name)===w.gone)this.leaving.delete(name);});w.close();}}
  cancel(a){const f=[...this.fetches.values()].find(f=>f.id===a.requestId);f?.controller.abort();const next=this.waiting.get(a.requestId);next?.abort();const c=this.jobs.get(a.requestId);if(!c)return {ok:!!f||!!next};c.abort();this.closeEngine(c.engine||'speech');return {ok:true};}
  // The chip chosen at the check. If the graphics chip fails or hears nothing it can
