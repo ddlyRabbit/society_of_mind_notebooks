@@ -73,7 +73,7 @@ jobs:
       - name: It starts, keeps notes and works its window
         timeout-minutes: 15
         env: {SHOTS: /tmp/shots, SOM_DESKTOP_EXECUTABLE: /Applications/Notebooks.app/Contents/MacOS/Notebooks}
-        run: PROFILE=/tmp/a node tests/journey.cjs seed && PROFILE=/tmp/a node tests/journey.cjs kept && PROFILE=/tmp/b node tests/mac.cjs
+        run: PROFILE=/tmp/a node tests/journey.cjs seed && PROFILE=/tmp/a node tests/journey.cjs kept && PROFILE=/tmp/b node tests/mac.cjs && PROFILE=/tmp/c node tests/copy.cjs
       - run: |
           cd dist; shasum -a 256 ./*.dmg | sed 's| \./| |' > SHA256SUMS; cat SHA256SUMS
       - uses: actions/upload-artifact@v4
