@@ -1,5 +1,5 @@
 export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Android, Ubuntu, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
-export const body=({duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,was,anyOut})=>`
+export const body=({SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,was,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Offline, on your own device.</p>
@@ -48,4 +48,5 @@ ${remarkableReel()}</div></div></section>
 <div class="map"><div class="box"><h3>Your device</h3><ul><li>Handwriting</li><li>Typed notes</li><li>PDFs</li><li>Recordings</li><li>Transcripts</li><li>Search index</li><li>AI models</li></ul></div><div class="lane" aria-hidden="true"></div><div class="box"><h3>Your Google Drive</h3><p>${facts.sync?'Optional.':'Coming later, and optional.'} The app sees only the files it made or you opened with it.</p></div></div>
 <div class="row gap"><a class="btn" href="/privacy">What leaves your device, and when</a></div></div></section>
 
-<section class="band"><div class="wrap close"><h2>Free forever without sync</h2><p class="lede">Sync: three months free, then ${money('month')} a month, or ${was()} ${money('once')} once for a perpetual licence. Limited discount.</p><div class="row"><a class="btn" href="/pricing">See pricing</a><a class="btn line" href="/download">Downloads</a></div></div></section>`;
+${facts.prices?`<section class="band"><div class="wrap close"><h2>Free forever without sync</h2><p class="lede">Sync: three months free, then ${money('month')} a month, or ${was()} ${money('once')} once for a perpetual licence. Limited discount.</p><div class="row"><a class="btn" href="/pricing">See pricing</a><a class="btn line" href="/download">Downloads</a></div></div></section>`
+:`<section class="band" id="source"><div class="wrap close"><h2>Free, with the code in the open</h2><p class="lede">Every feature, sync included. Help us improve it, or fork it, change it and run your own.</p><div class="row"><a class="btn" href="${SOURCE}">Source code on GitHub</a><a class="btn line" href="/download">Downloads</a></div><p class="small">The code is free for any noncommercial use, under the <a href="${SOURCE}/blob/main/LICENSE">PolyForm Noncommercial licence</a>. <a href="${SOURCE}/blob/main/CONTRIBUTING.md">How to help</a></p></div></section>`}`;

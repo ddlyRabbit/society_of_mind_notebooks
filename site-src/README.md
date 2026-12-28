@@ -20,7 +20,7 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 | `site-src/app/build.mjs` | Builds the web app from the app's own `web/` folder, with a list of small edits. Stops if the app's code has changed under an edit. |
 | `site-src/app/web-record.js` | Recording in the browser: level, keeping every second, sending to Drive, pointing to the apps. |
 | `site-src/app/without-ai/` | Empty stand-ins for every AI file, and for the unused Microsoft Drive file. |
-| `functions/_middleware.js` | Swaps dollars for rupees when Cloudflare says the visit is from India. **Rupee prices live here.** |
+| `functions/_middleware.js` | Swaps dollars for rupees when Cloudflare says the visit is from India. **Rupee prices live here.** Asleep while prices are hidden. |
 | `site-src/community/` | The community: `page.js` (the page), `schema.js` (the database tables, made by the server on first use), `settings.js` (Google client and **the versions of the terms and the privacy policy**), and its tests. |
 | `functions/api/pass.js` | Renews Google's pass for the web app, so nobody taps every hour. On once `GOOGLE_CLIENT_SECRET` is set. |
 | `functions/api/link.js` | Import by link in the web app: fetches one PDF for someone who is signed in. |
@@ -127,6 +127,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 - Films and pictures carry a mark from their own bytes in the pages, because browsers and Cloudflare keep them for a day. Run `build.mjs` after changing one.
 - One block per address in `_headers`: Cloudflare keeps only the last one. Cloudflare adds its own visitor counter to pages unless told not to. The site promises no tracking, so the pages carry `no-transform`, which stops it. Keep that header, or switch Web Analytics off for this address in Cloudflare.
 - `site/_routes.json` lists the addresses the server code runs on: `/`, `/pricing` and `/terms` for prices, `/api/*` for the community and import by link. A price on any other page would stay in dollars.
+- **Prices are hidden since 28 December 2026.** `"prices": false` in `releases.json` leaves out the pricing page and every price, and `/pricing` leads home. `true` brings all of it back as it was. While they are hidden no page runs on our server, only `/api/*` does. The terms and the privacy policy lost their price parts that day. Nobody was asked to agree again, because nothing was taken from anyone.
 - The web app's security header allows only this site and Google. A new outside address needs a line in `site-src/build.mjs`.
 - The recorder writes AAC where the browser can, then WebM. Plain MP4 comes last on purpose: some browsers put Opus inside it, which fewer players open.
 - Web recordings carry no `processing` field. An installed app takes them up by itself once the notebook is open there and every piece has arrived.
