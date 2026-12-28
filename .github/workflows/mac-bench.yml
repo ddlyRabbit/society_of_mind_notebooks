@@ -2,6 +2,20 @@ name: Mac engines, measured
 on: {push: {branches: ['claude/mac-app-1.0.6'], paths: ['.github/workflows/mac-bench.yml']}}
 permissions: {contents: read}
 jobs:
+  hidden-window:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - run: |
+          mkdir t; cd t; npm init -y >/dev/null; npm i --silent electron@45.8.2; say -o a.aiff "Hello, this is a test of the microphone. The oven is broken and the bank will call on Monday about the shop." ; afconvert -f WAVE -d LEI16@48000 -c 1 a.aiff a.wav; ls -l a.wav
+          cat > main.js <<'P'
+          const {app,BrowserWindow,session}=require('electron');const [hide,sound]=process.argv.slice(-2);
+          app.whenReady().then(async()=>{session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(true));
+           const w=new BrowserWindow({width:600,height:400,show:true,webPreferences:{backgroundThrottling:false}});await w.loadURL('https://example.com');
+           const p=w.webContents.executeJavaScript(`(async()=>{const s=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,sampleRate:{ideal:16000}}});const type=['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x));const r=new MediaRecorder(s,{mimeType:type}),b=[];r.ondataavailable=e=>b.push(e.data);r.start(1000);await new Promise(f=>setTimeout(f,11000));const end=new Promise(f=>r.onstop=f);r.stop();await end;const a=await new AudioContext().decodeAudioData(await new Blob(b).arrayBuffer()),d=a.getChannelData(0),o=[];for(let i=0;i<d.length;i+=a.sampleRate){let m=0;for(let k=i;k<Math.min(d.length,i+a.sampleRate);k++)m=Math.max(m,Math.abs(d[k]));o.push(+m.toFixed(2));}return {type,seconds:+a.duration.toFixed(1),label:s.getAudioTracks()[0].label,loudest:o}})()`,true);
+           if(hide==='hide')setTimeout(()=>w.hide(),1500);console.log('RESULT',hide,sound,JSON.stringify(await p.catch(e=>String(e))));app.quit();});
+          P
+          for h in show hide; do for f in none AudioServiceSandbox; do perl -e 'alarm 60; exec @ARGV' npx electron --use-fake-device-for-media-stream "--use-file-for-fake-audio-capture=$PWD/a.wav%noloop" --disable-features=$f . $h $f 2>&1 | grep -E "RESULT|rror" | head -5; done; done
   gemma-memory:
     runs-on: macos-26
     timeout-minutes: 40
