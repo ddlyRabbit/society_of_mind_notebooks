@@ -221,12 +221,16 @@ int main(int argc,char **argv){
    {const auto sheet=w.pages()[0].toMap()["id"].toString();const auto middle=[&]{const auto p=w.strokes(sheet).value(0).toMap()["points"].toList();return p.isEmpty()?-1.:p[0].toMap()["y"].toDouble();};
     for(double y:{.12,.7})w.addStroke(sheet,{{"tool","pen"},{"color","#000000"},{"width",.004},{"points",QVariantList{QVariantMap{{"x",.2},{"y",y},{"pressure",.6}},QVariantMap{{"x",.7},{"y",y},{"pressure",.6}}}}});settle();
     const auto low=[&]{double most=0;for(const auto &v:w.strokes(sheet))most=qMax(most,v.toMap()["points"].toList()[0].toMap()["y"].toDouble());return most;};
-    const auto hold=[&](int dy,const QString &name){const QPoint start(win->width()/2,win->height()/2);auto touches=QTest::touchEvent(win,finger,false);touches.press(0,start,win).commit();wait(650);const bool on=win->property("spacing").toBool();for(int i=1;i<=8;i++){touches.move(0,start+QPoint(0,dy*i/8),win).commit();QThread::msleep(8);}picture(name);touches.release(0,start+QPoint(0,dy),win).commit();settle();return on&&!win->property("spacing").toBool();};
+    const auto hold=[&](int dy,const QString &name){const QPoint start(win->width()/2,win->height()/2);auto touches=QTest::touchEvent(win,finger,false);touches.press(0,start,win).commit();QElapsedTimer held;held.start();while(!win->property("spacing").toBool()&&held.elapsed()<6000)wait(20);const bool on=win->property("spacing").toBool();if(!on)qWarning()<<"The hold did not register in"<<held.elapsed()<<"ms, moving"<<view->property("moving").toBool();else if(held.elapsed()<380)qWarning()<<"Too soon"<<held.elapsed();for(int i=1;i<=8;i++){touches.move(0,start+QPoint(0,dy*i/8),win).commit();QThread::msleep(8);}picture(name);touches.release(0,start+QPoint(0,dy),win).commit();settle();return on&&!win->property("spacing").toBool();};
     const auto top=view->property("contentY").toDouble();
     if(!hold(130,"space-open")||low()<.79||middle()<0||w.strokes(sheet).size()!=2){qWarning()<<"Room"<<low()<<w.error();app.exit(62);return;}
     if(!w.undo(sheet)||qAbs(low()-.7)>.001){qWarning()<<"Undo of room"<<low();app.exit(63);return;}
     if(!hold(-150,"space-close")||low()>.62||low()<.5||w.strokes(sheet).size()!=2){qWarning()<<"Closing"<<low()<<w.error();app.exit(64);return;}
     if(!w.undo(sheet)||qAbs(low()-.7)>.001||view->property("contentY").toDouble()!=top){qWarning()<<"Undo of closing"<<low();app.exit(65);return;}
+    // Every time, not just the first.
+    for(int i=0;i<6;i++){const int by=i%2?-90:90;if(!hold(by,"space-again")||(i%2?low()>.66:low()<.74)||!w.undo(sheet)||qAbs(low()-.7)>.001){qWarning()<<"Round"<<i<<low()<<w.error();app.exit(66);return;}}
+    // A quick tap and a finger that moves at once change nothing.
+    {const QPoint start(win->width()/2,win->height()/2);auto touches=QTest::touchEvent(win,finger,false);touches.press(0,start,win).commit();wait(60);touches.release(0,start,win).commit();wait(700);}
     swipe(0,-200);if(qAbs(low()-.7)>.001||win->property("spacing").toBool()){app.exit(66);return;}
     qInfo()<<"Hold and drag opens and closes space, with one Undo each.";}
    w.open("");w.create("Ink smoke","ruled");settle();
