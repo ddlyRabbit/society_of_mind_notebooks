@@ -2,6 +2,13 @@ import {CHUNK_MS,MAX_CHUNK_BYTES,MAX_RECORD_MS,audioMime,sha256,chunkRecord} fro
 import {isAudioBytes} from './audio.js';
 const nativeBridge=()=>globalThis.Capacitor?.isNativePlatform?.()?globalThis.Capacitor?.Plugins?.MeetingNative:null;
 export function captureCapability(){const native=nativeBridge();return {native:!!native,available:!!native||!!(navigator.mediaDevices?.getUserMedia&&globalThis.MediaRecorder),background:native?'Native microphone capture with visible operating-system controls.':'Browser control is limited: minimized/hidden pages may be throttled; closing the browser or suspending the device stops recording.'};}
+// Android has no permission question for showing a recording at the top of the screen, only a setting, and a phone
+// maker's own switch may be off while Android says yes. So the app asks, once, whatever Android reports.
+const LIVE_KEY='som-live-updates-asked';
+export async function askAboutLiveUpdates(ask){
+ const native=nativeBridge();if(!native?.liveUpdates||localStorage.getItem(LIVE_KEY)||(await native.liveUpdates())?.supported!==true)return;
+ localStorage.setItem(LIVE_KEY,'1');if(await ask()===true)await native.openLiveUpdates();
+}
 function args(scope,id){return {scope,id};}
 function decodeBase64(value){if(typeof value!=='string'||value.length>Math.ceil(MAX_CHUNK_BYTES/3)*4+8)throw Error('Oversized native audio');return Uint8Array.from(atob(value),x=>x.charCodeAt(0));}
 export async function readNativeStatus(scope,id){const native=nativeBridge();return native?native.status(args(scope,id)):null;}

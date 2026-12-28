@@ -5,9 +5,8 @@ import {numberLines,parseLine,parseInline,listMark,readCells} from './text-block
 
 const node=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
 const paths={
- space:'M4 3h16M4 21h16M12 7v10m-3-7 3-3 3 3m-6 4 3 3 3-3',
  meeting:'M4 10v4M8 6v12M12 9v6M16 4v16M20 8v8',
- type:'M4 7V4h16v3M12 4v16m-4 0h8',
+ voice:'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
  check:'M4 12l5 5L20 6',
  read:'M3 5h6q3 0 3 3 0-3 3-3h6v14h-6q-3 0-3 2 0-2-3-2H3zM12 8v13'
 };
@@ -21,7 +20,7 @@ function command(title,run){
  const b=node('button');b.type='button';b.title=title;b.setAttribute('aria-label',title);b.onclick=run;return b;
 }
 
-export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,prepare,insertSpace,meeting,ready,report,canEdit,afterGesture}){
+export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,prepare,openSpace,meeting,ready,report,canEdit,afterGesture}){
  const tabs=bar.querySelector('.bar-tabs');
  const add=command('Insert here',()=>void choose().catch(report)),done=command('Done editing',()=>void editor.commitText().catch(report));
  add.id='phoneAdd';done.id='phoneDone';add.append(icon('plus'));done.append(glyph('check',icon));
@@ -48,18 +47,6 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   else for(const b of tabs.querySelectorAll('[data-show]'))b.removeAttribute('aria-label');
   add.disabled=!canEdit();
  }
- // Keep only the active line above the soft keyboard. Never scroll while reading.
- function keepCaret(){
-  const edit=editor.editing,sel=getSelection();
-  if(!enabled()||!edit||!sel?.isCollapsed||!sel.rangeCount||!edit.lines.contains(sel.anchorNode))return;
-  const r=sel.getRangeAt(0).getBoundingClientRect(),a=area.getBoundingClientRect();
-  if(!r.height)return;
-  const bottom=Math.min(a.bottom,window.visualViewport?.height||innerHeight);
-  if(r.bottom>bottom-26)area.scrollTop+=r.bottom-bottom+26;
-  else if(r.top<a.top+12)area.scrollTop+=r.top-a.top-12;
- }
- area.addEventListener('input',e=>{if(e.target.closest('.text-lines'))requestAnimationFrame(keepCaret);});
- window.visualViewport?.addEventListener('resize',()=>requestAnimationFrame(keepCaret));
  const sheet=node('dialog','phone-insert'),list=node('div','insert-options'),line=node('div','insert-point');
  sheet.setAttribute('aria-label','Insert here');
  const head=node('div','insert-head'),dismiss=command('Close',()=>sheet.close());
@@ -93,11 +80,10 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   const y=pages.topOf(hit.id,hit.y);
   if(y!=null){line.style.top=y+'px';pages.root.append(line);}
   const options=[
-   ['type','Text box',()=>editor.phoneText(hit)],
-   ['space','Extra space',()=>insertSpace(hit)],
    ['meeting','Meeting',()=>meeting({pageId:hit.id,y:hit.y})],
    ['image','Image',()=>editor.pickImage(hit.y)],
    ['camera','Camera',()=>editor.takePhoto(hit.y)],
+   ['voice','Voice note',()=>editor.recordAudio(hit.y)],
    ['table','Table',()=>editor.insertTable(3,3,hit.y)]
   ];
   list.replaceChildren();
@@ -145,7 +131,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  function cancel(){
   cancelAnimationFrame(coast);const g=gesture;if(!g)return;
   gesture=null;clearTimeout(g.timer);
-  if(g.insert)line.remove();
+  g.space?.cancel();
   if(g.drag)void editor.pointerUp({pointerId:g.id},true).catch(report);
   afterGesture();
  }
@@ -160,7 +146,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   if(!e.isPrimary||gesture){cancel();return;}
   if(!ready())return;
   const hit=pages.locate(e.clientX,e.clientY);if(!hit)return;
-  const g=gesture={id:e.pointerId,x:e.clientX,y:e.clientY,top:area.scrollTop,hit,owner:doc().id,last:e.clientY,at:e.timeStamp,speed:0};
+  const g=gesture={id:e.pointerId,x:e.clientX,y:e.clientY,top:area.scrollTop,hit,owner:doc().id,last:e.clientY,now:e.clientY,at:e.timeStamp,speed:0};
   area.setPointerCapture(g.id);
   if(!canEdit())return;
   g.timer=setTimeout(async()=>{
@@ -169,7 +155,8 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
     if(!await activate(hit,g.owner)||gesture!==g||g.scroll)return;
     const found=objectAt(editor.objects.filter(o=>!o.paperBackground&&!o.cleanup),hit.x,hit.y);
     if(!found){
-     g.insert=true;line.style.top=pages.topOf(hit.id,hit.y)+'px';pages.root.append(line);navigator.vibrate?.(12);return;
+     // Drag from here and everything below follows. Lift without moving for the list of things to insert.
+     g.insert=true;const space=await openSpace(hit,g.y);if(gesture!==g){if(g.lift&&space){space.move(g.now);await space.commit();}else space?.cancel();afterGesture();return;}g.space=space;space?.move(g.now);navigator.vibrate?.(12);return;
     }
     g.drag=true;editor.beginTouchDrag(found,hit,g.id,area);navigator.vibrate?.(15);
    }catch(err){cancel();report(err);}
@@ -178,8 +165,9 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  area.addEventListener('pointermove',e=>{
   const g=gesture;if(!g||e.pointerId!==g.id)return;
   if(g.drag){editor.pointerMove(e);return;}
+  g.now=e.clientY;if(g.insert){g.space?.move(e.clientY);return;}
   if(!g.scroll&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)return;
-  clearTimeout(g.timer);if(g.insert){g.insert=false;line.remove();}g.scroll=true;
+  clearTimeout(g.timer);g.scroll=true;
   area.scrollTop=g.top+g.y-e.clientY;
   g.speed=Math.max(-2.6,Math.min(2.6,(g.last-e.clientY)/Math.max(8,e.timeStamp-g.at)));
   g.last=e.clientY;g.at=e.timeStamp;
@@ -187,7 +175,12 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
  area.addEventListener('pointerup',e=>{
   const g=gesture;if(!g||e.pointerId!==g.id)return;
   clearTimeout(g.timer);gesture=null;
-  if(g.insert){line.remove();void choose(g.hit).catch(report);return;}
+  if(g.insert){
+   if(g.space?.rows)void g.space.commit().catch(report).finally(afterGesture);
+   else if(!g.space&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>=8){g.now=e.clientY;g.lift=true;}
+   else{g.space?.cancel();if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<8)void choose(g.hit).catch(report);else afterGesture();}
+   return;
+  }
   if(g.drag){void editor.pointerUp(e).catch(report).finally(afterGesture);return;}
   if(g.scroll){
    if(e.timeStamp-g.at<70&&Math.abs(g.speed)>.2){

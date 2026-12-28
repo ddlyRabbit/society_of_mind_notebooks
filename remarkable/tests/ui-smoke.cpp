@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include "workspace.h"
 #include "drive.h"
 #include "inkcanvas.h"
@@ -21,6 +22,11 @@ int main(int argc,char **argv){
  QGuiApplication app(argc,argv);
  if(argc<3)return 2;
  QTemporaryDir tmp;
+ // Show the account controls without making a network request.
+ QFile config(tmp.filePath("device-oauth.json"));
+ if(!config.open(QIODevice::WriteOnly))return 30;
+ config.write(R"({"client_id":"test.apps.googleusercontent.com","client_secret":"fixture"})");
+ config.close();
  Workspace w(tmp.filePath("local"));Drive drive(&w,tmp.path());LinuxPen penInput(tmp.path());qmlRegisterType<InkCanvas>("SoM.Ink",1,0,"InkCanvas");
  QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&penInput);
  QObject::connect(&engine,&QQmlApplicationEngine::warnings,&app,[&](const QList<QQmlError> &warnings){for(const auto &e:warnings)qWarning()<<e.toString();});
@@ -70,14 +76,13 @@ int main(int argc,char **argv){
          <<"p95 ms"<<times[37]<<"(host only)";
   return true;
  };
- QTimer::singleShot(700,&app,[&]{
-  auto button=win->findChild<QObject*>("newNotebook");if(!button){app.exit(5);return;}
-  QMetaObject::invokeMethod(button,"clicked");
-  if(w.active().isEmpty()||w.pages().size()!=1){app.exit(6);return;}
-  QTimer::singleShot(700,&app,[&]{
-   // Exercise the real toolbar with window coordinates. The raw digitizer
-   // must never start a stroke under a toolbar or the floating restore key.
-   auto item=[&](const char *name){return win->findChild<QQuickItem*>(name);};
+   // Repeater delegates can have a visual parent outside the QObject tree.
+   std::function<QQuickItem*(QQuickItem*,const QString&)> visual=[&](QQuickItem *root,const QString &name)->QQuickItem*{
+    if(root->objectName()==name)return root;
+    for(auto *child:root->childItems())if(auto *hit=visual(child,name))return hit;
+    return nullptr;
+   };
+   auto item=[&](const char *name){auto *found=win->findChild<QQuickItem*>(name);return found?found:visual(win->contentItem(),name);};
    auto tap=[&](const char *name){
     auto key=item(name);
     if(!key||!key->isVisible()||!key->isEnabled())return false;
@@ -90,6 +95,25 @@ int main(int argc,char **argv){
     }
     return true;
    };
+ QTimer::singleShot(700,&app,[&]{
+  auto signIn=item("driveSignIn");
+  auto accounts=win->findChild<QObject*>("accounts");
+  for(const auto size:{QSize(420,740),QSize(1024,768),QSize(768,1024)}){
+   win->resize(size);settle();
+   if(!accounts||!signIn||signIn->isVisible()||!tap("accountsButton")){app.exit(31);return;}
+   settle();
+   if(!accounts->property("visible").toBool()||!signIn->isVisible()||!tap("closeAccounts")){app.exit(32);return;}
+   settle();
+   if(signIn->isVisible()||accounts->property("visible").toBool()){app.exit(33);return;}
+   if(item("newFolder")->isVisible()!=(size.width()>420)){app.exit(34);return;}
+  }
+  qInfo()<<"Accounts opens and closes, Drive controls stay inside it and the folder sidebar retains its original layout.";
+  auto button=win->findChild<QObject*>("newNotebook");if(!button){app.exit(5);return;}
+  QMetaObject::invokeMethod(button,"clicked");
+  if(w.active().isEmpty()||w.pages().size()!=1){app.exit(6);return;}
+  QTimer::singleShot(700,&app,[&]{
+   // Exercise the real toolbar with window coordinates. The raw digitizer
+   // must never start a stroke under a toolbar or the floating restore key.
    auto view=item("pages");
    for(const auto size:{QSize(420,740),QSize(768,1024)}){
     win->resize(size);
@@ -97,6 +121,11 @@ int main(int argc,char **argv){
     if(!view||view->width()!=win->width()||view->height()<win->height()*.94){
      qWarning()<<"Toolbar crowded out content"<<size<<view<<win->size();app.exit(14);return;
     }
+    if(!tap("palette")){app.exit(33);return;}settle();
+    if(!tap("choose_pencil")||win->property("tool").toString()!="pencil"){app.exit(34);return;}settle();
+    if(view->height()<win->height()*.94||!tap("erase")||!tap("pen")||
+       win->property("tool").toString()!="pencil"||!tap("pen")){app.exit(35);return;}settle();
+    if(!tap("choose_pen")||win->property("tool").toString()!="pen"){app.exit(36);return;}settle();
     penInput.penPressed({.5,.02},.5,false);
     penInput.penReleased();
     if(win->property("penDown").toBool()||!tap("tabInsert")||win->property("tab").toString()!="Insert"){
@@ -139,8 +168,38 @@ int main(int argc,char **argv){
    w.open("");w.create("Ink smoke","ruled");settle();
    qInfo()<<"Horizontal touch paging, short swipe rejection, last sheet and continuous vertical scroll passed.";
    auto canvas=findCanvas(win->contentItem());if(!canvas){win->grabWindow().save(QString::fromLocal8Bit(argv[2]));qWarning()<<"Canvas not found in visible visual tree";app.exit(7);return;}
+   win->setProperty("tool","pencil");settle();
+   penInput.penPressed({.48,.46},.17,false,.12);
+   penInput.penMoved({.55,.48},.96,.88);penInput.penReleased();
+   const auto sheet=w.pages()[0].toMap()["id"].toString();
+   auto lead=w.strokes(sheet).value(0).toMap();
+   auto samples=lead["points"].toList();
+   if(lead["tool"]!="pencil"||samples.size()!=2||samples.first().toMap()["tilt"].toInt()!=12||
+      samples.last().toMap()["tilt"].toInt()!=88||qAbs(samples.last().toMap()["pressure"].toDouble()-.96)>.5/1024||
+      !w.undo(sheet)||!w.strokes(sheet).isEmpty()){qWarning()<<"Raw pencil mismatch"<<lead;app.exit(37);return;}
+   win->setProperty("tool","pen");settle();
+   qInfo()<<"Pencil palette, evdev signal delivery, saved tilt/pressure and single-step undo passed.";
    canvas->beginStylus(QPointF(100,100),.5);canvas->moveStylus(QPointF(220,220),.8);canvas->endStylus();auto page=w.pages()[0].toMap()["id"].toString();
-   if(w.strokes(page).size()!=1){app.exit(8);return;}
+   if(w.strokes(page).size()!=1||canvas->strokes()!=w.strokes(page)){app.exit(8);return;}
+   // Time the part a preview benchmark misses: pen-up through fsync and
+   // delivery of the durable stroke to the visible QML canvas.
+   if(qEnvironmentVariableIsSet("SOM_MEASURE_TURNS")){
+    QVector<double> times;
+    for(int i=0;i<200;i++){
+     const double y=260+i*3;
+     canvas->beginStylus({80,y},.3);
+     for(int j=1;j<60;j++)canvas->moveStylus({80.+j*4,y+(j%3)},.3+j*.01);
+     QElapsedTimer t;t.start();canvas->endStylus();
+     times.append(t.nsecsElapsed()/1e6);
+     QThread::msleep(2);
+    }
+    if(canvas->strokes().size()!=201||canvas->strokes()!=w.strokes(page)){app.exit(35);return;}
+    std::sort(times.begin(),times.end());
+    qInfo()<<"200 pen lifts, 60 samples each, save + canvas delivery p50 ms"<<times[99]<<"p95 ms"<<times[189]<<"(host only)";
+   }
+   if(!w.undo(page)||canvas->strokes()!=w.strokes(page)){app.exit(36);return;}
+   canvas->beginStylus({100,100},.5);canvas->moveStylus({220,220},.8);canvas->endStylus();
+   if(canvas->strokes()!=w.strokes(page)){app.exit(37);return;}
    w.addTyped(page,"UI smoke test");w.addMeeting(page);
    auto notebookExport=tmp.filePath("notebook-export.pdf");w.exportPdf(QUrl::fromLocalFile(notebookExport));try{PdfDocument exported(notebookExport);if(exported.count()<2){app.exit(12);return;}}catch(...){qWarning()<<"Notebook export failed"<<w.error();app.exit(12);return;}
    QTimer::singleShot(650,&app,[&]{

@@ -46,7 +46,25 @@ int main(int argc,char **argv){
   w.open(privateDoc);if(w.pageObjects(p).size()!=1)return 20;
   w.switchRoot(tmp.path());w.open(privateDoc);if(!w.active().isEmpty())return 21;
  }
- if(argc==2){Workspace w(tmp.path());w.importPdf(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));if(!w.isPdf()||w.pages().size()!=2)return 22;auto page=w.pages()[0].toMap()["id"].toString();
+ if(argc==4){
+  QFile input(QString::fromLocal8Bit(argv[2]));if(!input.open(QIODevice::ReadOnly))return 26;
+  auto records=NoteStore::unpack(input.readAll(),"team");
+  QTemporaryDir root;QDir dir(root.path());QList<NoteStore::Record> batch;
+  for(auto it=records.begin();it!=records.end();++it)batch.append({it.key(),it.value()});
+  NoteStore::append(dir,"team",batch);
+  Workspace w(root.path());w.open("team");
+  auto block=w.meetingBlocks("p1").value(0).toMap();
+  if(block["title"]!="Design review"||block["participants"]!="Lee, Maya"||
+     block["transcript"].toStringList()!=QStringList{"0:01  Maya: Ready"})return 27;
+  w.changePaper("p2","grid");w.grow(w.pages().last().toMap()["id"].toString());w.reload();w.open("team");
+  if(w.pages().size()!=3)return 28;
+  for(auto v:w.pages())if(v.toMap()["template"]!="grid")return 29;
+  QMap<QString,QByteArray> saved;
+  for(const auto &r:NoteStore::rows(dir,"team").list)saved[r.path]=NoteStore::read(dir,"team",r);
+  auto packed=NoteStore::pack(saved);QFile output(QString::fromLocal8Bit(argv[3]));
+  if(!output.open(QIODevice::WriteOnly)||output.write(packed)!=packed.size())return 30;
+ }
+ if(argc>=2){Workspace w(tmp.path());w.importPdf(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));if(!w.isPdf()||w.pages().size()!=2)return 22;auto page=w.pages()[0].toMap()["id"].toString();
   QVariantMap point{{"x",.5},{"y",.5},{"pressure",.7}};QVariantMap stroke{{"tool","pen"},{"color","#000000"},{"width",.014},{"points",QVariantList{point}}};
   if(!w.addStroke(page,stroke)||w.strokes(page).size()!=1||w.pdfImage(page,200,300).isNull())return 23;
   auto id=w.active();w.open("");w.reload();w.open(id);if(w.strokes(page).size()!=1)return 24;

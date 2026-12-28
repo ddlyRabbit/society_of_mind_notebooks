@@ -47,6 +47,12 @@ jobs:
       - name: Extra space, line thickness, and which layout each device gets
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/extra-space-browser.cjs
+      - name: The meeting card hides nothing, is typed in directly, and always records
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/meeting-card-browser.cjs
+      - name: The web app moves to a new version by itself
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/shell-update-browser.cjs
       - run: python tests/android-meeting-ui.py
       - run: python tests/local-ai-browser.py
       - run: python tests/android-release-admission.py
@@ -181,7 +187,7 @@ jobs:
       - name: A recording becomes a transcript and notes
         timeout-minutes: 60
         if: ${{ !cancelled() && matrix.part == 'notes' }}
-        run: node tests/android-journey.cjs meeting restart reopen
+        run: node tests/android-journey.cjs record-while-busy meeting restart reopen
       # Turned off, the models are gone; a meeting still gets its transcript and goes
       # to a stand-in Google Drive. Turned on again, they come back.
       - name: Local AI off

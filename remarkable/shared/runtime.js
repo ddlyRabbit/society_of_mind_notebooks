@@ -5,6 +5,10 @@ if (!Object.fromEntries) Object.fromEntries = function (entries) {
     const out={}; for(const pair of entries) Object.defineProperty(out,pair[0],{value:pair[1],enumerable:true,writable:true,configurable:true}); return out;
 };
 if (!Array.prototype.flatMap) Object.defineProperty(Array.prototype,"flatMap",{value:function(fn){return Array.prototype.concat.apply([],this.map(fn));}});
+if (!Array.prototype.findLast) Object.defineProperty(Array.prototype, "findLast", {value: function(test, receiver) {
+    for (let i = this.length - 1; i >= 0; --i)
+        if (test.call(receiver, this[i], i, this)) return this[i];
+}});
 if (typeof TextEncoder === "undefined") {
     // Matches the browser encoder's substitution of isolated surrogates.
     var TextEncoder = function(){};

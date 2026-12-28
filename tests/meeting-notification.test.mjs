@@ -27,8 +27,10 @@ test('Android requests a live notification without drawing on top of other apps'
  assert.doesNotMatch(manifest,/SYSTEM_ALERT_WINDOW/);
  assert.match(manifest,/POST_PROMOTED_NOTIFICATIONS/);
  assert.match(service,/setUsesChronometer\(!paused\)/);
- assert.match(service,/SDK_INT>=36.*canPostPromotedNotifications/);
- assert.match(service,/setRequestPromotedOngoing\(true\)/);
+ // Asked for every time, so it appears as soon as the person allows it; the app can open that setting.
+ assert.match(service,/if\(Build\.VERSION\.SDK_INT>=36\)\{\s*builder\.setRequestPromotedOngoing\(true\)/);
+ const plugin=read('java/co/societyofmind/notebooks/MeetingNative.java');
+ assert.match(plugin,/ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS/);assert.match(plugin,/handleOnResume\(\)\{super\.handleOnResume\(\);MeetingRecorderService\.refresh\(\)/);
  assert.match(service,/paused\?"Resume":"Pause",toggle/);
  assert.match(service,/"Stop",stop/);
 });

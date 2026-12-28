@@ -215,8 +215,8 @@ function addLabel(parent,title,control){const label=html('label',{class:'field'}
 function options(values,value){const select=html('select');for(const [v,label] of values){const option=html('option',{value:v},label);select.append(option);}select.value=String(value);return select;}
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},nextPage=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,nextPage,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.bar=html('div',{class:'object-controls',hidden:''});
@@ -359,12 +359,12 @@ export class ObjectEditor {
  closePlayer(){this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.audioUrl)URL.revokeObjectURL(this.audioUrl);this.audioUrl=null;this.player.hidden=true;}
  async playSelectedAudio(){const object=this.getSelection(),doc=this.getDoc();if(object?.kind!=='audio'||!doc)return;this.closePlayer();const bytes=validateAsset(await this.readAsset(doc,object),object);if(await sha256(bytes)!==object.assetHash)throw Error('Voice recording hash mismatch');if(this.getDoc()?.id!==doc.id)return;this.audioUrl=URL.createObjectURL(new Blob([bytes],{type:object.mime}));this.audio.src=this.audioUrl;this.player.hidden=false;try{await this.audio.play();}catch{/* Native/browser audio controls remain visible for explicit playback. */}}
  cancelRecording(){const state=this.recording;if(!state)return;state.cancelled=true;this.recording=null;clearInterval(state.timer);try{if(state.recorder?.state!=='inactive')state.recorder?.stop();}catch{}state.stream?.getTracks().forEach(track=>track.stop());if(state.startButton)state.startButton.disabled=false;if(state.stopButton)state.stopButton.disabled=true;if(state.status)state.status.textContent='Recording cancelled. No audio was saved.';}
- recordAudio(){
+ recordAudio(near=null){
   if(!this.canEdit())return;
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
-  if(!findPlacement((doc.objects||[]).filter(o=>o.pageId===page.id),.62,.09)){this.toast('No room for a voice note on this page. Move an item or choose a different page.');return;}
+  if(!findPlacement((doc.objects||[]).filter(o=>o.pageId===page.id),.62,.09,{near})){this.toast('No room for a voice note on this page. Move an item or choose a different page.');return;}
   if(!navigator.mediaDevices?.getUserMedia||!globalThis.MediaRecorder){this.toast('Microphone recording is unavailable here.');return;}
-  this.cancelRecording();const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Voice note'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Record up to 10 minutes. Microphone access starts only when you tap Record. The clip stays in your private notebook storage. Closing this dialog discards an unfinished recording.'));
+  this.cancelRecording();const wrap=html('div',{class:'dialog-content'}),head=html('div',{class:'dialog-head'});head.append(html('h2',{},'Voice note'),formButton('Close',()=>this.dialog.close(),'icon'));wrap.append(head,html('p',{class:'muted'},'Up to 10 minutes.'));
   const status=html('p',{class:'voice-status','role':'status'},'Ready to record');wrap.append(status);
   const controls=html('div',{class:'form-actions'}),start=formButton('Record',()=>begin(),'primary'),stop=formButton('Stop and save',()=>finish());stop.disabled=true;controls.append(formButton('Cancel',()=>this.dialog.close()),start,stop);wrap.append(controls);
   const finish=()=>{const state=this.recording;if(!state||state.cancelled||state.recorder?.state!=='recording')return;clearInterval(state.timer);state.durationMs=Math.max(1,Math.min(MAX_AUDIO_MS,Math.round(performance.now()-state.started)));stop.disabled=true;status.textContent='Saving voice note…';try{state.recorder.stop();}catch(e){this.cancelRecording();this.report(e);}state.stream?.getTracks().forEach(track=>track.stop());};
@@ -380,7 +380,7 @@ export class ObjectEditor {
      stream.getTracks().forEach(t=>t.stop());if(state.cancelled||this.recording!==state)return;
      try{const recording=await finalizeRecording(state.chunks,rec.mimeType||state.chunks[0]?.type,state.durationMs||Math.max(1,Math.round(performance.now()-state.started)));
       if(state.cancelled||this.recording!==state)return;recording.assetHash=await sha256(recording.bytes);if(state.cancelled||this.recording!==state)return;
-      const latest=await this.library.get(doc.id),{value}=placeObject(latest,page,createAudioObject(recording));
+      const latest=await this.library.get(doc.id),{value}=placeObject(latest,page,createAudioObject(recording),near);
       const updated=await this.library.addObject(doc.id,page.id,value,{bytes:recording.bytes});
       if(this.recording===state)this.recording=null;
       const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;this.dialog.close();await this.onChange(updated);this.toast('Voice note saved.');
@@ -419,6 +419,8 @@ export class ObjectEditor {
   if(!object.table){for(const line of numberLines(object.text.split('\n').map(parseLine)))lines.append(this.lineNode(line.text,line));if(this.pending&&!object.text)this.styleLine(lines.firstChild,this.pending);this.renumber();}this.pending=null;
   const remove=formButton('×',()=>{edit.removed=true;void this.commitText();},'remove');remove.setAttribute('aria-label',object.table?'Delete table':'Delete text box');remove.addEventListener('pointerdown',e=>e.stopPropagation());
   box.append(grip,remove,lines,side);this.frame.append(box);this.frame.classList.add('typing');if(object.table)this.openTable(edit,at);this.placeText();this.paint();this.showStyle();
+  // A box that grows makes way for itself among the meetings below it.
+  new ResizeObserver((_,ro)=>{if(this.editing!==edit)ro.disconnect();else this.onGrow(edit.page,edit.object.y,edit.object.y+box.offsetHeight/Math.max(1,this.frame.clientHeight));}).observe(box);
   const drag=(node,move)=>node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const r=this.frame.getBoundingClientRect(),from={...edit.object},sx=e.clientX,sy=e.clientY;node.setPointerCapture(e.pointerId);const on=m=>{move(edit.object,from,(m.clientX-sx)/r.width,(m.clientY-sy)/r.height);this.placeText();},off=()=>{node.removeEventListener('pointermove',on);node.removeEventListener('pointerup',off);node.removeEventListener('pointercancel',off);this.saveSoon();};node.addEventListener('pointermove',on);node.addEventListener('pointerup',off);node.addEventListener('pointercancel',off);});
   drag(grip,(o,f,dx,dy)=>{o.x=clamp(f.x+dx,0,1-o.w);o.y=clamp(f.y+dy,0,.97);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
   if(!object.table)lines.addEventListener('input',e=>{for(const n of [...lines.childNodes])if(n.nodeName!=='DIV'){if(n.nodeType===3&&!n.data){n.remove();continue;}const d=html('div');n.replaceWith(d);d.append(n);this.caret(d);}if(!lines.firstChild)lines.append(this.lineNode(''));if(e.data===' ')this.autoList();this.renumber();this.saveSoon();});

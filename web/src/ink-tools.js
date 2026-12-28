@@ -3,7 +3,7 @@ import {nibWidth} from './ink.js';
  * Eraser radius is in the same display-pixel units as size.width / size.height. */
 const EPS=1e-9;
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
-const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,pressure:(a.pressure??.5)+((b.pressure??.5)-(a.pressure??.5))*t});
+const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,pressure:(a.pressure??.5)+((b.pressure??.5)-(a.pressure??.5))*t,...(a.tilt!==undefined?{tilt:Math.round(a.tilt+(b.tilt-a.tilt)*t)}:{})});
 const same=(a,b)=>Math.abs(a.x-b.x)<EPS&&Math.abs(a.y-b.y)<EPS;
 const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
 const intersect=(a,b)=>{if(!a||!b)return null;const start=Math.max(a[0],b[0]),end=Math.min(a[1],b[1]);return end>=start?[start,end]:null;};

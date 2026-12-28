@@ -76,6 +76,14 @@ public final class MeetingNative extends Plugin {
     @Override protected void handleOnDestroy(){invalidateImport();}
 
     private String scope(PluginCall c){String s=c.getString("scope"),id=c.getString("id");if(!MeetingRecorderService.valid(s,id))throw new IllegalArgumentException("Invalid private audio scope");return s;}
+    @Override protected void handleOnResume(){super.handleOnResume();MeetingRecorderService.refresh();}
+    @PluginMethod public void liveUpdates(PluginCall call){JSObject r=new JSObject();r.put("supported",Build.VERSION.SDK_INT>=36);r.put("allowed",MeetingRecorderService.liveUpdatesAllowed(getContext()));call.resolve(r);}
+    /** Android's page for live notifications when that is what is off. Otherwise the app's notification settings, where a phone maker adds its own switch. */
+    @PluginMethod public void openLiveUpdates(PluginCall call){
+        String[] pages=Build.VERSION.SDK_INT>=36&&!MeetingRecorderService.liveUpdatesAllowed(getContext())?new String[]{android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS,android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS}:new String[]{android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS};
+        for(String page:pages)try{getActivity().startActivity(new android.content.Intent(page).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getContext().getPackageName()));call.resolve();return;}catch(android.content.ActivityNotFoundException|SecurityException ignored){}
+        call.reject("Allow live notifications for Notebooks in your phone's settings.");
+    }
     @PluginMethod public void probe(PluginCall call){JSObject r=new JSObject();r.put("available",true);r.put("background",true);call.resolve(r);}
     @Override protected void handleOnNewIntent(android.content.Intent intent){
         if(intent==null||!MeetingRecorderService.OPEN.equals(intent.getAction()))return;

@@ -10,7 +10,11 @@ const validPage=page=>validId(page)||(Number.isSafeInteger(page)&&page>=0);
 const pageKey=(doc,page)=>{if(!validId(doc)||!validPage(page))throw new Error('Invalid document/page identity');return [doc,page]};
 function validateStroke(s){
  if(!s||(s.nonHandwriting!==undefined&&s.nonHandwriting!==true)||!validId(s.id)||!INK_TOOLS.includes(s.tool)||typeof s.color!=='string'||!/^#[\da-fA-F]{6}$/.test(s.color)||!finite(s.width)||s.width<=0||s.width>1||!Array.isArray(s.points)||!s.points.length||s.points.length>MAX_POINTS)throw new Error('Invalid vector stroke');
- for(const p of s.points)if(!p||!normalized(p.x)||!normalized(p.y)||!normalized(p.pressure))throw new Error('Invalid stroke point');
+ const graphite=s.points[0]?.tilt!==undefined;
+ for(const p of s.points){
+  if(!p||!normalized(p.x)||!normalized(p.y)||!normalized(p.pressure))throw new Error('Invalid stroke point');
+  if((p.tilt!==undefined)!==graphite||graphite&&(s.tool!=='pencil'||!Number.isInteger(p.tilt)||p.tilt<0||p.tilt>100))throw Error('Invalid pencil tilt');
+ }
  return s;
 }
 export function validateOp(op){
@@ -22,11 +26,14 @@ export function validateOp(op){
 }
 const compare=(a,b)=>(a.time-b.time)||(a.id<b.id?-1:a.id>b.id?1:0);
 // Erasures always win, even if the add arrives afterwards. Identical retries are idempotent.
-function canonical(op){return op.kind==='add'?JSON.stringify([op.id,op.doc,op.page,op.time,'add',op.stroke.tool,op.stroke.color,op.stroke.width,op.stroke.points.map(p=>[p.x,p.y,p.pressure]),op.stroke.nonHandwriting===true]):JSON.stringify([op.id,op.doc,op.page,op.time,'erase',[...new Set(op.targets)].sort()]);}
-function checkSame(a,b){if(canonical(a)!==canonical(b))throw new Error('Conflicting immutable operation ID')}
+function canonical(op){return op.kind==='add'?JSON.stringify([op.id,op.doc,op.page,op.time,'add',op.stroke.tool,op.stroke.color,op.stroke.width,op.stroke.points.map(p=>[p.x,p.y,p.pressure,p.tilt]),op.stroke.nonHandwriting===true]):JSON.stringify([op.id,op.doc,op.page,op.time,'erase',[...new Set(op.targets)].sort()]);}
+const leaned=op=>op.kind==='add'&&op.stroke.points[0]?.tilt!==undefined;
+const upright=op=>leaned(op)?{...op,stroke:{...op.stroke,points:op.stroke.points.map(({tilt,...p})=>p)}}:op;
+// A version from before tilt kept a pencil stroke without it. That copy is the same stroke; the one with tilt is kept.
+function checkSame(a,b){if(leaned(a)!==leaned(b)){a=upright(a);b=upright(b);}if(canonical(a)!==canonical(b))throw new Error('Conflicting immutable operation ID')}
 export function materialize(ops){
  const seen=new Map(), gone=new Set(), added=[];
- for(const op of ops){validateOp(op);if(seen.has(op.id)){checkSame(seen.get(op.id),op);continue;}seen.set(op.id,op);if(op.kind==='erase')for(const id of op.targets)gone.add(id);else added.push(op);}
+ for(const op of ops){validateOp(op);const twin=seen.get(op.id);if(twin){checkSame(twin,op);if(leaned(op)&&!leaned(twin)){seen.set(op.id,op);added[added.indexOf(twin)]=op;}continue;}seen.set(op.id,op);if(op.kind==='erase')for(const id of op.targets)gone.add(id);else added.push(op);}
  return added.sort(compare).filter(op=>!gone.has(op.id)).map(op=>op.stroke);
 }
 export async function sha256(input){const bytes=input instanceof Blob?await input.arrayBuffer():input;return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -48,7 +55,7 @@ export class InkStore{
  try{
  const rows=await request(os.index('byPage').getAll(key)), history=await request(hs.index('byPage').getAll(key));
  const out=make(rows.map(r=>r.op),history);const byId=new Map(rows.map(x=>[x.id,x.op]));
- for(const op of out.ops){validateOp(op);if(op.doc!==doc||op.page!==page)throw new Error('Operation belongs to a different document/page');if(byId.has(op.id)){checkSame(byId.get(op.id),op);continue;}byId.set(op.id,op);os.add({doc,page,id:op.id,op,pending:out.remote?0:1});}
+ for(const op of out.ops){validateOp(op);if(op.doc!==doc||op.page!==page)throw new Error('Operation belongs to a different document/page');const twin=byId.get(op.id);if(twin){checkSame(twin,op);if(leaned(op)&&!leaned(twin)){byId.set(op.id,op);const row=rows.find(r=>r.id===op.id);if(row)os.put({...row,op});}continue;}byId.set(op.id,op);os.add({doc,page,id:op.id,op,pending:out.remote?0:1});}
  if(out.history)hs.add({...out.history,doc,page,seq:1+history.reduce((max,h)=>Math.max(max,h.seq||0),0)});
  if(out.undone)hs.delete([doc,page,out.undone]);
  if(out.clearRedo)for(const h of history)if(h.state==='redo')hs.delete([doc,page,h.key]);
@@ -65,7 +72,7 @@ export class InkStore{
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}
  _addOp(doc,page,stroke){
- const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:fine(p.x,65536),y:fine(p.y,65536),pressure:fine(p.pressure??.5,1024)}))};validateStroke(op.stroke);return op;
+ const op=this._op(doc,page,'add',{});op.stroke={id:op.id,tool:stroke.tool||'pen',...(stroke.nonHandwriting===true?{nonHandwriting:true}:{}),color:stroke.color||'#202020',width:stroke.width??.003,points:stroke.points.map(p=>({x:fine(p.x,65536),y:fine(p.y,65536),pressure:fine(p.pressure??.5,1024),...(p.tilt!==undefined?{tilt:p.tilt}:{})}))};validateStroke(op.stroke);return op;
  }
  _change(doc,page,live,fragments,before){
  const ops=[];if(live.length)ops.push(this._op(doc,page,'erase',{targets:live.map(s=>s.id)}));
@@ -74,6 +81,8 @@ export class InkStore{
  return {ops,history:{key:uuid(),time:Date.now(),state:'undo',kind:'change',before,after:after.map(s=>({id:s.id}))},clearRedo:true,result:after};
  }
  async addStroke(doc,page,stroke){return this._apply(doc,page,()=>{const out=this._change(doc,page,[],[stroke],[]);return {...out,result:out.result[0]};})}
+ /** Several strokes as one step, for writing that moves here from another page. */
+ async addStrokes(doc,page,strokes){return this._apply(doc,page,()=>this._change(doc,page,[],strokes,[]));}
  async erase(doc,page,ids){if(!Array.isArray(ids))throw new Error('Invalid targets');return this._apply(doc,page,ops=>{const wanted=new Set(ids),selected=materialize(ops).filter(s=>wanted.has(s.id));if(!selected.length)return {ops:[],result:[]};const out=this._change(doc,page,selected,[],selected);return {...out,result:selected.map(s=>s.id)};})}
  // Replacements (partial erase, shape correction, move/resize) are committed atomically.
  // A concurrent deletion wins against the replaced ID: stale replacements are skipped.
@@ -125,7 +134,7 @@ async function transform(bytes,kind,max=MAX_BYTES){
 export const gzip=(bytes,max)=>transform(bytes,'compress',max);
 export async function gunzip(bytes,max){const raw=await transform(bytes,'decompress',max);verifyGzip(bytes,raw);return raw;}
 export async function encodeOps(ops,{compress=true}={}){
- if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');let size=4;const encoded=ops.map(op=>{validateOp(op);const meta=op.kind==='add'?{id:op.id,doc:op.doc,page:op.page,time:op.time,kind:'add',tool:op.stroke.tool,color:op.stroke.color,width:op.stroke.width,...(op.stroke.nonHandwriting===true?{nonHandwriting:true}:{})}:op;
+ if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');let size=4;const encoded=ops.map(op=>{validateOp(op);const meta=op.kind==='add'?{id:op.id,doc:op.doc,page:op.page,time:op.time,kind:'add',tool:op.stroke.tool,color:op.stroke.color,width:op.stroke.width,...(op.stroke.points[0].tilt!==undefined?{pencilTilt:op.stroke.points.map(p=>p.tilt)}:{}),...(op.stroke.nonHandwriting===true?{nonHandwriting:true}:{})}:op;
  const metaBytes=utf8.encode(JSON.stringify(meta)),points=op.kind==='add'?op.stroke.points:[];size+=8+metaBytes.length+points.length*24;if(size>MAX_BYTES)throw Error('Ink archive exceeds safe size');return {metaBytes,points}});
  const raw=new Uint8Array(size),dv=new DataView(raw.buffer);let off=0;dv.setUint32(off,ops.length,true);off+=4;
  for(const {metaBytes,points} of encoded){dv.setUint32(off,metaBytes.length,true);dv.setUint32(off+4,points.length,true);off+=8;raw.set(metaBytes,off);off+=metaBytes.length;for(const p of points){dv.setFloat64(off,p.x,true);dv.setFloat64(off+8,p.y,true);dv.setFloat64(off+16,p.pressure,true);off+=24}}
@@ -135,12 +144,32 @@ export async function encodeOps(ops,{compress=true}={}){
 export async function decodeOps(data){
  const bytes=toU8(data);if(bytes.length<10||bytes.length>MAX_BYTES+6||!magic.every((n,i)=>bytes[i]===n)||![0,1].includes(bytes[5]))throw Error('Unknown or invalid ink archive');const raw=bytes[5]?await transform(bytes.subarray(6),'decompress'):bytes.subarray(6);if(bytes[5])verifyGzip(bytes.subarray(6),raw);const dv=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);let off=0;const requireBytes=n=>{if(!Number.isSafeInteger(n)||n<0||n>raw.length-off)throw Error('Truncated ink archive')};requireBytes(4);const count=dv.getUint32(off,true);off+=4;if(count>MAX_OPS)throw Error('Too many ink operations');const ops=[];
  for(let i=0;i<count;i++){requireBytes(8);const len=dv.getUint32(off,true),n=dv.getUint32(off+4,true);off+=8;if(n>MAX_POINTS)throw Error('Too many points');requireBytes(len+n*24);const meta=JSON.parse(decodeUtf8.decode(raw.subarray(off,off+len)));off+=len;let op=meta;
- if(meta.kind==='add'){const points=[];for(let j=0;j<n;j++){points.push({x:dv.getFloat64(off,true),y:dv.getFloat64(off+8,true),pressure:dv.getFloat64(off+16,true)});off+=24}op={id:meta.id,doc:meta.doc,page:meta.page,time:meta.time,kind:'add',stroke:{id:meta.id,tool:meta.tool,color:meta.color,width:meta.width,points,...(meta.nonHandwriting===true?{nonHandwriting:true}:{})}}}else if(n!==0)throw Error('Invalid points on an erasure');ops.push(validateOp(op))}
+ if(meta.kind==='add'){
+  // WINK v1 retains the original x/y/pressure triples for older readers.
+  const tilt=meta.pencilTilt;
+  if(tilt!==undefined&&(!Array.isArray(tilt)||tilt.length!==n))throw Error('Invalid pencil tilt count');
+  const points=[];for(let j=0;j<n;j++){points.push({x:dv.getFloat64(off,true),y:dv.getFloat64(off+8,true),pressure:dv.getFloat64(off+16,true),...(tilt?{tilt:tilt[j]}:{})});off+=24}op={id:meta.id,doc:meta.doc,page:meta.page,time:meta.time,kind:'add',stroke:{id:meta.id,tool:meta.tool,color:meta.color,width:meta.width,points,...(meta.nonHandwriting===true?{nonHandwriting:true}:{})}}}else if(n!==0)throw Error('Invalid points on an erasure');ops.push(validateOp(op))}
  if(off!==raw.length)throw Error('Unexpected trailing ink bytes');return ops;
 }
 // Legacy 'pen' uses its original pressure response; newer pen styles share the same
 // normalized geometry and exact binary coordinate format.
-export const nibWidth=(s,p)=>s.width*(s.tool==='ballpoint'?.85+.3*p.pressure:s.tool==='fountain'?.2+1.75*Math.pow(p.pressure,1.15):s.tool==='pencil'?.45+.8*p.pressure:s.tool==='marker'||s.tool==='highlighter'?1:Math.max(.2,p.pressure*1.5));
+// Same three nested fills as PagePaint on reMarkable. Each layer is
+// composited once, independent of how densely the stylus sampled the line.
+export const graphiteOpacity=.32;
+export const isGraphite=s=>s.tool==='pencil'&&s.points[0]?.tilt!==undefined;
+function graphiteLean(p){
+ const t=Math.max(0,Math.min(1,(p.tilt-30)/65));
+ return t*t*(3-2*t);
+}
+export function graphiteFactor(p,layer){
+ if(layer===0)return 1;
+ const t=graphiteLean(p);
+ return layer===1 ? .55+.4*p.pressure-.28*t : .12+.70*p.pressure-.10*t;
+}
+function graphiteWidth(p){
+ return .45+.8*p.pressure+graphiteLean(p)*(2.8+2*p.pressure);
+}
+export const nibWidth=(s,p)=>s.width*(s.tool==='ballpoint'?.85+.3*p.pressure:s.tool==='fountain'?.2+1.75*Math.pow(p.pressure,1.15):s.tool==='pencil'?(p.tilt===undefined ? .45+.8*p.pressure : graphiteWidth(p)):s.tool==='marker'||s.tool==='highlighter'?1:Math.max(.2,p.pressure*1.5));
 // Learn's annotation pen: a round nib at every sample joined by tapered sides,
 // filled once so joins stay solid.
 function fillNib(ctx,pts,radius,width,height){
@@ -158,6 +187,11 @@ export const PEN_POINTS=1.8,MARKER_POINTS=14;
 export const penStroke=(e,pageSize)=>({width:PEN_POINTS*1.6/1.5/pageSize,pressure:e.pointerType==='pen'?(.4+1.2*Math.max(0,Math.min(1,e.pressure||0)))/1.6:1/1.6});
 export function renderInk(ctx,strokes,width,height){
  const dim=Math.min(width,height);ctx.save();ctx.lineCap='round';ctx.lineJoin='round';for(const s of strokes){const pts=s.points;if(!pts.length)continue;ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.globalAlpha=s.tool==='highlighter'?.30:s.tool==='marker'?.68:s.tool==='pencil'?.72:1;const penWidth=p=>Math.max(.5,nibWidth(s,p)*dim);
+ if(isGraphite(s)){
+  ctx.globalAlpha=graphiteOpacity;
+  for(let layer=0;layer<3;layer++)fillNib(ctx,pts,p=>penWidth(p)*graphiteFactor(p,layer)/2,width,height);
+  continue;
+ }
  // A continuous path avoids alpha accumulation at translucent marker/highlighter joints.
  if(s.tool==='highlighter'||s.tool==='marker'){ctx.lineWidth=Math.max(.5,s.width*dim);ctx.beginPath();ctx.moveTo(pts[0].x*width,pts[0].y*height);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x*width,pts[i].y*height);if(pts.length===1)ctx.lineTo(pts[0].x*width+.001,pts[0].y*height);ctx.stroke();continue;}
  if(s.tool==='pen'&&s.nonHandwriting!==true){fillNib(ctx,pts,p=>penWidth(p)/2,width,height);continue;}

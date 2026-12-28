@@ -28,7 +28,7 @@ This source includes platform projects, PWA and release workflow preparation, no
 All user notebooks/PDF originals and annotations are held locally or in user-authorized cloud folders. A device copy stays available for offline editing, and cloud sync is optional. User-controlled provider credentials are stored through native secure storage, never embedded in the source. See docs/privacy.md for draft privacy disclosures.
 
 ## Study workspace additions
-- Seven paper styles (plain, ruled, squared, dotted, Cornell, isometric, music); change an existing page without changing its identity.
+- Five paper styles (plain, ruled, squared, dotted, isometric); change an existing page without changing its identity.
 - Pressure-sensitive fine/ballpoint/fountain/pencil/marker/highlighter; color and thickness, stroke and precision eraser, persistent ink undo/redo, lasso move and resize, line/rectangle/ellipse/arrow.
 - Editable typed boxes (font, size, color, style, alignment), images and clipboard screenshots, private voice notes, and searchable typed content.
 - Page-specific source links, video timestamps, excerpts, PDF page links and PDF-page capture into notebooks. Use the system browser for source pages/video; no embedded third-party content in the privileged native WebView. Android share intake; iOS Files/image import and paste, native share extension remains a release enhancement.

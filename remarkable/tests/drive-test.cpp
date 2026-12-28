@@ -126,7 +126,7 @@ void remotePdf(Mock &m,const QByteArray &bytes){
 }
 }
 int main(int argc,char **argv){
- QCoreApplication app(argc,argv);if(argc!=2)return 2;
+ QCoreApplication app(argc,argv);if(argc!=2&&argc!=3)return 2;
  try{
   {QTemporaryDir bare;Workspace w(bare.path()+"/local");Drive drive(&w,bare.path());require(drive.configured()&&!drive.connected(),"built-in sign-in file unused");}
   QTemporaryDir t;const auto base=t.path();write(base+"/device-oauth.json",json({{"client_id","test-client"},{"client_secret","test-secret"}}));
@@ -170,6 +170,25 @@ int main(int argc,char **argv){
    // Gone from Drive by hand: the tablet still has it and puts it back.
    {QMutexLocker lock(&mock.mutex);for(auto it=mock.records["A"].begin();it!=mock.records["A"].end();)if(Wire::parsePhysical(it.value().name)[0].startsWith("n/"+aid+"/"))it=mock.records["A"].erase(it);else ++it;}
    w.open("");drive.sync();settle(drive);require(mock.count("A","n/"+aid+"/")==1,"the notebook did not come back");
+  }
+  if(argc==3){
+   QFile large(QString::fromLocal8Bit(argv[2]));require(large.open(QIODevice::ReadOnly),"heavy fixture");
+   const auto original=large.readAll();require(original.size()>1024*1024,"not a heavy notebook");
+   const auto hash=Wire::hash(original),path="n/team/"+hash.left(32)+".bin";
+   mock.add("A",path,original);drive.sync();settle(drive);
+   w.open("team");require(w.active()=="team"&&w.strokes("p1").size()==1,"heavy companion ink missing");
+   for(int i=0;i<2;i++){
+    require(w.addStroke("p1",{{"tool","pen"},{"color","#000000"},{"width",.003},
+     {"points",QVariantList{QVariantMap{{"x",.3},{"y",.8},{"pressure",.6}}}}}),"heavy tablet ink");
+    w.open("");drive.sync();settle(drive);
+    require(drive.status()=="Private Drive synced"&&mock.count("A","n/team/")==2,"missing or excess small files");
+    require(mock.records["A"].value(Wire::physical(path,hash)).bytes==original,"heavy file was replaced");
+    w.open("team");require(w.strokes("p1").size()==i+2,"heavy sync lost a stroke");
+   }
+   const auto joined=mock.book("A","team");
+   int inks=0;for(auto key:joined.keys())if(key.startsWith("i/team/"))inks++;
+   require(inks==3,"delta missing tablet ink");w.open("");
+   std::cout<<"Large companion file retained, two tablet edits in one small change file passed\n";
   }
   drive.disconnectDrive();settle(drive);
   const auto grantFile=base+"/drive-session.enc";

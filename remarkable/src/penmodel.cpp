@@ -2,7 +2,19 @@
 #include <cmath>
 #include <algorithm>
 PenModel::PenModel(int xMin,int xMax,int yMin,int yMax,int pMin,int pMax):minX(xMin),maxX(xMax),minY(yMin),maxY(yMax),minP(pMin),maxP(pMax){}
-void PenModel::reset(){penPresent=false;touching=false;previous=false;eraser=false;hasX=false;hasY=false;changed=false;desynced=false;p=0;}
+// Some digitizers report signed values, others use an offset midpoint.
+// Normalize each side independently and ignore unsupported axes.
+void PenModel::TiltAxis::update(int raw){
+ if(high<=low){value=0;return;}
+ const double center=low<0&&high>0?0.:(double(low)+high)*.5;
+ value=std::clamp((raw-center)/(raw>=center?high-center:center-low),-1.,1.);
+}
+void PenModel::setTiltAxis(int code,int minimum,int maximum,int initial){
+ if(code!=ABS_TILT_X&&code!=ABS_TILT_Y)return;
+ auto &axis=code==ABS_TILT_X?tiltX:tiltY;
+ axis={minimum,maximum,0};axis.update(initial);
+}
+void PenModel::reset(){tiltX.value=tiltY.value=0;penPresent=false;touching=false;previous=false;eraser=false;hasX=false;hasY=false;changed=false;desynced=false;p=0;}
 PenFrame PenModel::handle(const input_event &ev){
  if(ev.type==EV_SYN&&ev.code==SYN_DROPPED){reset();desynced=true;return {PenFrame::Cancel};}
  // A dropped kernel frame must not synthesize a fresh stroke midway through
@@ -11,6 +23,8 @@ PenFrame PenModel::handle(const input_event &ev){
  if(ev.type==EV_ABS){
   if(ev.code==ABS_X){x=ev.value;hasX=true;changed=true;}
   else if(ev.code==ABS_Y){y=ev.value;hasY=true;changed=true;}
+  else if(ev.code==ABS_TILT_X){tiltX.update(ev.value);changed=true;}
+  else if(ev.code==ABS_TILT_Y){tiltY.update(ev.value);changed=true;}
   else if(ev.code==ABS_PRESSURE){p=ev.value;changed=true;}
  }else if(ev.type==EV_KEY){
   if(ev.code==BTN_TOOL_PEN){penPresent=ev.value!=0;changed=true;}
@@ -22,6 +36,8 @@ PenFrame PenModel::handle(const input_event &ev){
  if(!hasX||!hasY||maxX<=minX||maxY<=minY||maxP<=minP)return {};
  auto normalize=[](int v,int lo,int hi){return std::clamp((double(v)-lo)/(double(hi)-lo),0.,1.);};
  PenFrame f{PenFrame::None,{normalize(x,minX,maxX),normalize(y,minY,maxY)},normalize(p,minP,maxP),eraser};
+ // Magnitude is invariant under the tablet's axis swaps and rotations.
+ f.tilt=eraser?0.:std::min(1.,std::hypot(tiltX.value,tiltY.value));
  if(touching&&!previous)f.phase=PenFrame::Press;
  else if(touching&&changed)f.phase=PenFrame::Move;
  else if(!touching&&previous)f.phase=PenFrame::Release;

@@ -87,9 +87,11 @@ with sync_playwright() as p:
  page.wait_for_timeout(520)
  moved=rows()[0]['y']
  assert moved>original+.06,(original,moved)
- hold(canvas_point(.12))
- page.get_by_role('button',name='Extra space',exact=True).tap()
+ # Hold on empty paper and drag: what is below comes along.
+ hold(canvas_point(.12),90)
+ page.locator('.open-space').wait_for(state='detached')
  page.wait_for_timeout(600)
+ assert not page.locator('dialog[open]').count()
  assert rows()[0]['y']>moved+.08,rows()
  page.tap('#undo')
  page.wait_for_timeout(600)

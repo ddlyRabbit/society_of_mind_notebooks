@@ -36,7 +36,7 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getText=
    const state=await speechStatus(speech,asrId,{signal,verify}),asrReady=state?.installed===true&&state?.verified===true;
    return {ready:asrReady,available:true,textAvailable:false,textState:text?.off?'off':'unsupported',textReason:text?.reason||tooSmall(),requiredBytes:asrBytes,installedBytes:asrReady?asrBytes:0,reason:asrReady?'The local speech model is verified.':'Download the speech model before recording.',modelIds:[asrId],verifiedModelIds:asrReady?[asrId]:[],backend:asr.backend,downloadRequired:!asrReady,speech,text,asrId,asrReady,textReady:false,asrBytes,textBytes:0};
   }
-  if(!asr||!textCanRun)return {ready:false,available:false,requiredBytes:asrBytes&&textBytes?asrBytes+textBytes:null,installedBytes:0,reason:!asr?(speech?.reason||'This device cannot record meetings. That needs '+(['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())?'6':'5')+' GB of memory.'):text?.reason||tooSmall(),modelIds,verifiedModelIds:[],backend:asr?.backend||null,downloadRequired:false,speech,text,asrId};
+  if(!asr||!textCanRun)return {ready:false,available:false,requiredBytes:asrBytes&&textBytes?asrBytes+textBytes:null,installedBytes:0,reason:!asr?(speech?.reason||'This device cannot transcribe. That needs '+(['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())?'6':'5')+' GB of memory.'):text?.reason||tooSmall(),modelIds,verifiedModelIds:[],backend:asr?.backend||null,downloadRequired:false,speech,text,asrId};
   let q,asrStatus,textStatus;
   try{asrStatus=await speechStatus(speech,asrId,{signal,verify});q=text.create({signal});textStatus=await q.status();cancelled(signal);}
   finally{q?.stop();}
@@ -48,7 +48,7 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getText=
   return {ready,available:true,textAvailable:textReady||!apart,...(apart&&!textReady?{textState:'download',textReason:''}:{}),requiredBytes,installedBytes,reason:ready?'Both required local models are verified.':'Download the complete Meeting AI pack before recording.',modelIds,verifiedModelIds:[...(asrReady?[asrId]:[]),...(textReady?[textId]:[])],backend:asr.backend+' + '+text.backend,downloadRequired:!ready,speech,text,asrId,asrReady,textReady,asrBytes,textBytes};
  }
  function publicStatus(s){const {speech,text,asrId,asrReady,textReady,asrBytes,textBytes,...p}=s;return {...p,runtimeBytes:p.available&&(p.backend||'').includes('web')?MEETING_WEB_RUNTIME_BYTES:0,requiredModelIds:[SELECTED_TRANSCRIPTION_FAMILY,...(p.textAvailable===false?[]:[textModelId(text)])]};}
- async function status(options){try{return publicStatus(await inspect(options));}catch(e){if(options?.signal?.aborted)throw e;return {ready:false,available:false,requiredBytes:0,installedBytes:0,reason:'Local Meeting AI status could not be verified: '+String(e.message||e).slice(0,140),modelIds:[TEXT_MODEL],requiredModelIds:[SELECTED_TRANSCRIPTION_FAMILY,TEXT_MODEL],verifiedModelIds:[],backend:null,downloadRequired:false};}}
+ async function status(options){try{return publicStatus(await inspect(options));}catch(e){if(options?.signal?.aborted)throw e;/* The engine gave no answer. That says nothing about what is installed, so it is asked again. */return {ready:false,available:false,unsure:true,requiredBytes:0,installedBytes:0,reason:'Transcription did not answer: '+String(e.message||e).slice(0,140),modelIds:[TEXT_MODEL],requiredModelIds:[SELECTED_TRANSCRIPTION_FAMILY,TEXT_MODEL],verifiedModelIds:[],backend:null,downloadRequired:false};}}
  async function install({signal,onProgress}={}){
   if(installing)throw Error('Meeting AI setup already in progress');installing=true;
   try{
@@ -77,7 +77,7 @@ export function createMeetingAIManager({getSpeech=meetingSpeechSelector,getText=
   let e;try{e=speech.create(id,{signal});const s=await e.status(id,{verify});cancelled(signal);return s;}finally{e?.stop();}}
  async function speechState(){
   const speech=await getSpeech({enabled:true}),id=speech.preferred,pack=['native-thewhisper-turbo-q5_0','web-thewhisper-turbo-q5_0'].includes(id)&&speech.packs[id];
-  if(!pack)return {possible:false,reason:'This device cannot record meetings. That needs '+(['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())?'6':'5')+' GB of memory.'};
+  if(!pack)return {possible:false,reason:'This device cannot transcribe. That needs '+(['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())?'6':'5')+' GB of memory.'};
   const s=await speechStatus(speech,id).catch(()=>null);/* null: the engine is at work and could not say */return {possible:true,bytes:safeBytes(pack.bytes),...(s?{ready:s.installed===true&&s.verified===true}:{})};
  }
  function installSpeech({signal,onProgress}={}){

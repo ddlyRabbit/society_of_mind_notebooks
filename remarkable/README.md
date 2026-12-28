@@ -88,6 +88,24 @@ paper style and PDF export. Tap the title (the three dots on narrow screens)
 to rename a notebook. The expand icon hides the toolbar. The small arrow in
 the top right restores it. The page stays at full width in both modes.
 
+With Pen active, tap it again or tap the ink colour to choose **Pencil**.
+Hold the tip upright to write. Lean it over for a wider, softer edge and
+press harder for a broader dark core. Switch to the eraser and back to
+resume the same tool. Pens without tilt data still respond to pressure.
+
+Each shaded stroke is a single undoable vector. WINK v1 stores the usual
+x, y and pressure samples plus an optional `pencilTilt` metadata array.
+Each entry is an integer percentage of lean from 0 to 100, independent of
+screen rotation. Updated companion apps can display, erase and export it.
+Older readers see a regular pressure-sensitive pencil and may lose the
+shading if they rewrite the stroke. This change captures tilt on reMarkable.
+The Android capture path still supplies pressure only.
+
+Picking a pattern changes the whole notebook, including pages added later.
+It preserves the selected page’s dimensions, spacing, margins and tint. Like
+the web picker, it replaces an image background with the selected pattern.
+It does not change a PDF original.
+
 Swipe left with one finger for the next page, or right for the previous page.
 A left swipe on the last editable notebook sheet creates one more sheet with
 the current paper style. PDFs stay within their original page count. Drag up
@@ -95,7 +113,8 @@ or down for continuous scrolling. Both gestures also work in focus mode.
 
 ## Google Drive sign-in
 
-Configure the limited-input Google client below. Tap **Sign in to Drive** and
+Configure the limited-input Google client below. Tap **Accounts** in the library
+footer, then **Sign in**. You can also sync or disconnect here. To sign in,
 scan the QR or open the displayed URL on a phone. Enter the displayed code
 on Google's page. The QR is generated locally from the returned verification
 URL alone. It contains no tokens. The encoder in `qml/qr.mjs` is the MIT
@@ -134,9 +153,11 @@ refresh grant or a storage failure.
   typed/image layers, and notebook PDF export with meeting transcript/summary.
   Exports never overwrite originals. Rendering and page ink are bounded for
   older tablet memory. The app does not write stock reMarkable notes.
-* Direct read-only Linux Marker digitizer adapter with four-point on-device calibration, pressure and eraser events, plus normal Qt-pointer fallback. Input is scoped to the foreground app; no keyboard recording or OS-wide input injection. A real-device calibration and palm-rejection test remain necessary. Native Marker frames bypass Qt duplicate tablet events. New touch contacts are suppressed while the Marker is in proximity; page scrolling is disabled during proximity/contact. The live stroke uses an incrementally growing 128px-tiled raster, dirty-rectangle updates and an append-only settled page cache; no full-stroke reconstruction per point. Original pressure samples and canonical final vector renderer are retained, including PDF export. If preview allocation fails, the exact vector renderer is used instead.
+* Direct read-only Linux Marker digitizer adapter with four-point on-device calibration, pressure, optional tilt and eraser events, plus normal Qt-pointer fallback. Input is scoped to the foreground app; no keyboard recording or OS-wide input injection. A real-device calibration and palm-rejection test remain necessary. Native Marker frames bypass Qt duplicate tablet events. New touch contacts are suppressed while the Marker is in proximity; page scrolling is disabled during proximity/contact. The live stroke uses an incrementally growing 128px-tiled raster, dirty-rectangle updates and an append-only settled page cache; no full-stroke reconstruction per point. Original pressure samples and canonical final vector renderer are retained, including PDF export. If preview allocation fails, the exact vector renderer is used instead.
 * Meeting sections display combined transcript and the newest summary with
-  Key points, Action items and Open questions. Recording and inference take
+  Key points, Action items and Open questions. The tablet and its PDF exports
+  resolve transcript names from the meeting roster. Suggested titles and
+  participants fill only untouched fields. Recording and inference take
   place on the connected companion app; no speech models on the e-paper device.
 * Limited-input Google Drive device authorization, exact private root/account
   verification, account-specific immutable journal, local adoption with
@@ -161,7 +182,11 @@ refresh grant or a storage failure.
   Set `SOM_MEASURE_TURNS=1` when running `tools/test-host-ui.sh` to time
   40 alternating page turns in each of a notebook and a local two-page PDF.
   This measures release to the first Qt frame signal at 768×1024 offscreen.
-  Neither host timing measures physical pen-to-panel latency.
+  The same switch times 200 simulated pen lifts with 60 samples per stroke.
+  This includes validation, durable storage and delivery to the canvas. It
+  ends before the display refresh. It also checks the live stroke list
+  against a complete replay and repeats that check after undo.
+  None of these timings measures physical pen-to-panel latency.
 * For a stock-app comparison, use the same tablet, firmware, pen, paper,
   document, brightness and power mode. Alternate app order. Capture both
   the tip and screen at 240 fps or faster. For at least 30 strokes per app,

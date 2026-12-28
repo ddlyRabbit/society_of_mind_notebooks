@@ -37,6 +37,11 @@ void LinuxPen::discover(){
   auto key=QString("%1:%2:%3:%4:%5:%6:%7").arg(QString::fromLocal8Bit(rawName)).arg(x.minimum).arg(x.maximum).arg(y.minimum).arg(y.maximum).arg(pressure.minimum).arg(pressure.maximum);
   deviceKey_=QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(),QCryptographicHash::Sha256).toHex());
   fd_=fd;model_=std::make_unique<PenModel>(x.minimum,x.maximum,y.minimum,y.maximum,pressure.minimum,pressure.maximum);
+  for(int code:{ABS_TILT_X,ABS_TILT_Y}){
+   input_absinfo axis{};
+   if(bit(abs.data(),code)&&ioctl(fd,EVIOCGABS(code),&axis)==0)
+    model_->setTiltAxis(code,axis.minimum,axis.maximum,axis.value);
+  }
   load();status_=calibrated()?"Marker calibrated":"Tap the four targets with your Marker";
   notifier_=new QSocketNotifier(fd_,QSocketNotifier::Read,this);connect(notifier_,&QSocketNotifier::activated,this,&LinuxPen::readEvents);emit changed();return;
  }
@@ -82,8 +87,8 @@ void LinuxPen::readEvents(){
     continue;
    }
    auto point=transform_.map(frame.raw);
-   if(frame.phase==PenFrame::Press){if(point.x()>=0&&point.x()<=1&&point.y()>=0&&point.y()<=1){contact_=true;emit penPressed(point,frame.pressure,frame.eraser);}}
-   else if(frame.phase==PenFrame::Move&&contact_)emit penMoved(point,frame.pressure);
+   if(frame.phase==PenFrame::Press){if(point.x()>=0&&point.x()<=1&&point.y()>=0&&point.y()<=1){contact_=true;emit penPressed(point,frame.pressure,frame.eraser,frame.tilt);}}
+   else if(frame.phase==PenFrame::Move&&contact_)emit penMoved(point,frame.pressure,frame.tilt);
    else if(frame.phase==PenFrame::Release&&contact_){contact_=false;emit penReleased();}
   }
  }

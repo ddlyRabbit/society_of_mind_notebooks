@@ -14,6 +14,7 @@ class Reducer {
 public:
  Reducer();
  QJsonObject document(const QJsonArray &events);
+ QJsonObject meetingDisplay(const QJsonObject &records)const;
  QJsonArray folders(const QJsonArray &events);
  QJsonObject folderEvent(const QJsonObject &event);
  QByteArray folderBytes(const QJsonObject &event);
@@ -21,6 +22,6 @@ public:
 private:
  ReducerPlatform platform_;
  QJSEngine engine_;
- QJSValue doc_,folders_,folderEvent_,matches_;
- QJsonValue call(const QJSValue &function,const QJsonValue &arg);
+ QJSValue doc_,folders_,folderEvent_,matches_,meeting_;
+ static QJsonValue call(const QJSValue &function,const QJsonValue &arg);
 };

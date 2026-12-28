@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="1962d916dccf34d9b495";
+const SHELL_VERSION="22e86dd77015b161caca";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -65,6 +65,7 @@ const SHELL_FILES=[
  "src/ink-pako.js",
  "src/ink-tools.js",
  "src/ink.js",
+ "src/keep-caret.js",
  "src/library.js",
  "src/link-import.js",
  "src/local-ai.js",
@@ -102,6 +103,7 @@ const SHELL_FILES=[
  "src/objects.js",
  "src/obsidian-import.js",
  "src/page-cleanup.js",
+ "src/page-space.js",
  "src/paper.js",
  "src/pasted-summary.js",
  "src/pdf-byte-source.js",
@@ -109,7 +111,6 @@ const SHELL_FILES=[
  "src/pdf-export-worker.js",
  "src/phone-editor.js",
  "src/phone-gemma.js",
- "src/preset-authority.js",
  "src/primary-language.js",
  "src/pwa-install.js",
  "src/reader.js",
