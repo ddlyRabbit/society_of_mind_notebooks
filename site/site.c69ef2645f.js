@@ -68,6 +68,9 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
   let w=innerWidth;const ro=new ResizeObserver(()=>{if(canvas.clientWidth!==w){w=canvas.clientWidth;if(art0.length)finish();}});ro.observe(canvas);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',finish);pick('pen','ink');
  }
 }
+{ // The drawings of sending a page move only on screen, never with reduced motion, and can be stopped.
+ for(const box of $$('.scene')){const b=$('.play',box);let stopped=calm(),near=false;const set=()=>{box.classList.toggle('go',near&&!stopped);b.textContent=stopped?'Play':'Pause';};b.hidden=calm();b.onclick=()=>{stopped=!stopped;set();};new IntersectionObserver(es=>{for(const e of es)near=e.isIntersecting;set();},{threshold:.35}).observe(box);set();}
+}
 { // Films play only on screen, never with reduced motion, and can always be stopped.
  for(const box of $$('.film')){const f=$('video',box),b=$('.play',box);let asked=null;const label=()=>{b.textContent=f.paused?'Play':'Pause';};f.addEventListener('play',label);f.addEventListener('pause',label);
   // The picture stays until the film really moves: no flash, and nothing to wait for.

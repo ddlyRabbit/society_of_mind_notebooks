@@ -179,3 +179,5 @@ export function cleanArchiveSections(input,pageIds){
  if(out.length&&assigned.size!==valid.size)throw Error('Incomplete archived page assignments');
  return out;
 }
+/** A meeting sits at any height: {pageId, y} is where on which page it was dropped. @end is below the last page. */
+export const blockSpot=(doc,section)=>{const p=section.records?.blockLayout?.position;return p?.pageId==='@end'?{pageId:'@end',y:0}:doc.pages.some(x=>x.id===p?.pageId)?{pageId:p.pageId,y:p.y>0&&p.y<1?p.y:0}:{pageId:section.pageIds[0],y:0};};

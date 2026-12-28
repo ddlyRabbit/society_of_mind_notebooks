@@ -9,6 +9,7 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 | Path | What it is |
 |---|---|
 | `site-src/pages/*.mjs` | The pages. Edit the words here. |
+| `site-src/send.mjs` | The two moving drawings on the home page: Copy PDF into Gmail, Share to WhatsApp. |
 | `site-src/build.mjs` | Builds the pages, headers and sitemap into `site/`. Prices (dollars) are at the top. Stops on a long dash. |
 | `site-src/releases.json` | Download links and the switches for what each app can do. Read its first line. |
 | `site-src/films.json`, `media.json` | When each step lights up beside a film, the credit for the paper, and picture sizes. |

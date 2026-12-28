@@ -15,12 +15,10 @@
 #include <QFileInfo>
 #include <QBuffer>
 #include <QPdfWriter>
-#include <QPageLayout>
-#include <QPageSize>
 #include <QPainter>
-#include <QTextDocument>
-#include <QAbstractTextDocumentLayout>
 #include "pagepaint.h"
+#include "notebookpdf.h"
+#include <QLocale>
 #include <algorithm>
 #include <cmath>
 namespace {
@@ -225,7 +223,9 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
  QVariantList out;auto d=docs_.value(active_);if(!readable(d)||indexOf(d["pages"].toArray(),page)<0)return out;
  for(auto v:d["sections"].toArray()){
   auto s=v.toObject();if(s["type"]!="meeting")continue;auto pg=s["pageIds"].toArray();if(pg.isEmpty())continue;
-  auto records=s["records"].toObject();auto position=records["blockLayout"].toObject()["position"].toObject();QString anchor=position["pageId"].toString();if(anchor=="@end")anchor=d["pages"].toArray().last().toObject()["id"].toString();if(anchor.isEmpty()||indexOf(d["pages"].toArray(),anchor)<0)anchor=pg.first().toString();if(anchor!=page)continue;
+  auto records=s["records"].toObject();auto position=records["blockLayout"].toObject()["position"].toObject();QString anchor=position["pageId"].toString();
+  // Where in the page it stands: from 0, its top, to 1, below it.
+  double y=position["y"].toDouble();if(!(y>0&&y<1))y=0;if(anchor=="@end"){anchor=d["pages"].toArray().last().toObject()["id"].toString();y=1;}if(anchor.isEmpty()||indexOf(d["pages"].toArray(),anchor)<0){anchor=pg.first().toString();y=0;}if(anchor!=page)continue;
   QJsonObject display;
   try{
    QJsonObject input;
@@ -250,7 +250,9 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
    for(auto line:lines){auto ms=elapsed+qint64(line["startMs"].toDouble());transcript.append(QString("%1:%2  %3").arg(ms/60000).arg(ms/1000%60,2,10,QChar('0')).arg(line["text"].toString()));}
    elapsed+=qint64(session.second["elapsedMs"].toDouble());
   }
-  QVariantMap m{{"id",s["id"].toString()},{"title",title},{"participants",participants},{"transcript",transcript},{"partialAudio",latest["partialAudio"].toBool()}};
+  QString when;for(const auto &session:finished){const auto started=session.second["startedAt"].toDouble();if(started>0){when=QLocale().toString(QDateTime::fromMSecsSinceEpoch(qint64(started)),"d MMM yyyy, hh:mm");break;}}
+  if(elapsed>0){const auto sec=elapsed/1000;const auto two=[](qint64 n){return QString("%1").arg(n,2,10,QChar('0'));};when+=(when.isEmpty()?QString():QString::fromUtf8(" · "))+(sec>=3600?QString::number(sec/3600)+":"+two(sec/60%60):QString::number(sec/60))+":"+two(sec%60);}
+  QVariantMap m{{"id",s["id"].toString()},{"title",title},{"participants",participants},{"transcript",transcript},{"partialAudio",latest["partialAudio"].toBool()},{"y",y},{"name",s["title"].toString()},{"when",when}};
   for(auto k:{"keyPoints","actions","questions"}){QStringList list;for(auto row:latest[k].toArray())list.append(row.toObject()["text"].toString());m[k]=list;}
   out.append(m);
  }return out;
@@ -357,27 +359,17 @@ void Workspace::exportPdf(const QUrl &dest){
 
   }else{
    auto pages=d["pages"].toArray();if(pages.isEmpty())throw std::runtime_error("Notebook has no visible pages");
-   // Pages at the end with nothing on them are left out, as in the other apps.
-   const auto blank=[&](const QString &id){for(const auto &o:d["objects"].toArray())if(o.toObject()["pageId"].toString()==id&&!o.toObject()["paperBackground"].toBool())return false;return meetingBlocks(id).isEmpty()&&Wire::materialize(pageOps(id)).isEmpty();};
-   while(pages.size()>1&&blank(pages.last().toObject()["id"].toString()))pages.removeLast();
+   // A meeting below the last page stays below the last page there is. Pages at the end with nothing on them are left out.
+   const auto meetingsOn=[&](const QString &id,bool below){QVariantList list;for(const auto &m:meetingBlocks(id))if((m.toMap()["y"].toDouble()>=1)==below)list.append(m);return list;};
+   const auto lowest=[&](const QString &id){double y=0;for(const auto &v:d["objects"].toArray()){const auto o=v.toObject();if(o["pageId"].toString()==id&&!o["paperBackground"].toBool())y=qMax(y,o["y"].toDouble()+o["h"].toDouble());}for(const auto &v:Wire::materialize(pageOps(id)))for(const auto &q:v.toObject()["points"].toArray())y=qMax(y,q.toObject()["y"].toDouble());return y;};
+   const auto after=meetingsOn(pages.last().toObject()["id"].toString(),true);
+   while(pages.size()>1){const auto id=pages.last().toObject()["id"].toString();if(lowest(id)>0||!meetingsOn(id,false).isEmpty())break;pages.removeLast();}
    QSaveFile file(output);if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner))throw std::runtime_error("Cannot create notebook export");
    {
-    QPdfWriter writer(&file);writer.setTitle(d["title"].toString());writer.setResolution(72);
-    auto dimensions=[](QJsonObject page){auto paper=page["paper"].toObject();return QSizeF(paper["width"].toDouble(595.28),paper["height"].toDouble(841.89));};
-    auto setSize=[&](QSizeF size){if(!writer.setPageLayout(QPageLayout(QPageSize(size,QPageSize::Point),QPageLayout::Portrait,QMarginsF(0,0,0,0),QPageLayout::Point)))throw std::runtime_error("Invalid notebook page size");};
-    setSize(dimensions(pages.first().toObject()));QPainter painter(&writer);if(!painter.isActive())throw std::runtime_error("Cannot write PDF");bool first=true;
-    auto newPage=[&](QSizeF size){if(first){first=false;return;}setSize(size);if(!writer.newPage())throw std::runtime_error("Cannot create next export page");};
-    for(auto p:pages){auto pg=p.toObject();auto id=pg["id"].toString();auto size=dimensions(pg);newPage(size);
-     PagePaint::paper(painter,size,pg["template"].toString(),pg["paper"].toObject().toVariantMap());PagePaint::objects(painter,size,objectsFor(id));for(auto v:Wire::materialize(pageOps(id)))PagePaint::stroke(painter,size,v.toObject().toVariantMap());
-     // The full meeting text lives in the notebook, not only one summary card.
-     for(auto v:meetingBlocks(id)){auto m=v.toMap();QString text=m["title"].toString()+"\n"+m["participants"].toString()+"\n\nSummary\n";
-      for(auto hd:{qMakePair(QString("Key points"),QString("keyPoints")),qMakePair(QString("Action items"),QString("actions")),qMakePair(QString("Open questions"),QString("questions"))}){text+=hd.first+"\n";for(auto row:m[hd.second].toStringList())text+="• "+row+"\n";text+="\n";}
-      text+="Transcript\n"+m["transcript"].toStringList().join("\n\n");
-      QTextDocument doc;doc.setDefaultFont(QFont("Carlito",12));doc.setPlainText(text);doc.setPageSize(QSizeF(size.width()-72,size.height()-72));int count=doc.pageCount();if(count>1000)throw std::runtime_error("Meeting export exceeds tablet page limit");
-      for(int j=0;j<count;j++){newPage(size);painter.fillRect(QRectF(QPointF(0,0),size),Qt::white);painter.save();painter.translate(36,36-j*doc.pageSize().height());QAbstractTextDocumentLayout::PaintContext context;context.clip=QRectF(0,j*doc.pageSize().height(),doc.pageSize().width(),doc.pageSize().height());painter.setClipRect(context.clip);doc.documentLayout()->draw(&painter,context);painter.restore();}
-     }
-    }
-    painter.end();
+    QPdfWriter writer(&file);writer.setTitle(d["title"].toString());writer.setResolution(72);QList<NotebookPdf::Page> sheets;
+    for(const auto &p:pages){const auto pg=p.toObject();const auto id=pg["id"].toString();const auto paper=pg["paper"].toObject();const QSizeF size(paper["width"].toDouble(595.28),paper["height"].toDouble(841.89));const auto style=pg["template"].toString();const auto items=objectsFor(id);const auto strokes=Wire::materialize(pageOps(id));
+     sheets.append({size,[=](QPainter &painter){PagePaint::paper(painter,size,style,paper.toVariantMap());PagePaint::objects(painter,size,items);for(const auto &v:strokes)PagePaint::stroke(painter,size,v.toObject().toVariantMap());},meetingsOn(id,false),lowest(id)});}
+    sheets.last().meetings+=after;NotebookPdf::write(writer,sheets);
    }
    if(!file.commit())throw std::runtime_error("Notebook export failed");
   }

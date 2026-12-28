@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="bf90b527f2ca46ef7a87";
+const SHELL_VERSION="6f2561fe273cfedce4bb";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -107,6 +107,7 @@ const SHELL_FILES=[
  "src/object-model.js",
  "src/objects.js",
  "src/obsidian-import.js",
+ "src/page-blocks.js",
  "src/page-cleanup.js",
  "src/page-space.js",
  "src/paper.js",

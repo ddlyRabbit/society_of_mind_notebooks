@@ -16,6 +16,11 @@ export function meetingInfo(records){
  const value=k=>(h[k]||h.read?.[k]||(!h.ink?.[k]?.length&&!h.manual?.[k]&&auto[k])||'').trim();
  return {title:value('title'),participants:value('participants')};
 }
+/** What stands in the two fields: typed words, and handwriting as lines of {x,y} from 0 to 1. */
+export function meetingFields(records){
+ const h=records?.[MEETING_INFO]?.[HEADER]||{},auto=suggestedFields(records||{});
+ return Object.fromEntries(FIELDS.map(([k])=>{const ink=(h.ink?.[k]||[]).map(unpack).filter(p=>p.length);return [k,{text:String(h[k]||(!ink.length&&!h.manual?.[k]&&auto[k])||'').trim(),ink}];}));
+}
 export function mountMeetingHeader({get,defaults=()=>({}),save,canWrite,signal,report}){
  const host=document.createElement('div');host.className='meeting-fields';const draws=[];
  const change=async(field,patch)=>{const old=get()||{};await save({...old,...patch(old)});};

@@ -140,6 +140,9 @@ jobs:
           cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept
           xvfb-run -a -s '-screen 0 1360x900x24' node tests/editor-smoke.cjs
           PROFILE=/home/runner/notebooks-account xvfb-run -a -s '-screen 0 1360x900x24' node tests/account.cjs
+      - name: Copy PDF, and paste it in Google Chrome
+        if: ${{ !cancelled() }}
+        run: cd desktop && PROFILE=/home/runner/notebooks-copy xvfb-run -a -s '-screen 0 1360x900x24' node tests/copy.cjs
       - name: A damaged folder list, a page that no longer answers, and a start that fails
         if: ${{ !cancelled() }}
         run: cd desktop && PROFILE=/home/runner/notebooks-startup xvfb-run -a -s '-screen 0 1360x900x24' sh -c 'openbox & sleep 1; exec node tests/startup.cjs'
