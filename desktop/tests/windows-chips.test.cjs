@@ -53,3 +53,7 @@ test('without Windows ML in the package the NPU is left alone, and a PC with no 
  await pc({ways:{cpu,'gpu:0':[WORDS,20],'gpu:1':null}},async(m,check)=>{const c=await check();assert.equal(c.use,true);assert.equal(m.npu,false);assert.equal(m.neuralWays(),'');m.neuralSoon(1);assert.equal(m.neuralTimer,undefined);assert.equal(m.speechOn().neural,undefined);},{neural:true});
  await pc({cards:null,ways:{cpu}},async(m,check)=>{await check();assert.equal(m.neuralWays(),os.totalmem()>=12e9?'processor':'');assert.equal(m.speechOn().neural,undefined);m.speechChip.neural={use:true,on:'processor',ms:100,otherMs:300,makeMs:1,firstMs:1};assert.equal(m.speechOn().neural,'quicker');},{neural:true});
 });
+test('a copy from the Store keeps its models in the folder that Windows deletes with it',()=>{
+ const {storeFolder}=require('../src/windows.cjs');assert.deepEqual(storeFolder('C:\\Program Files\\WindowsApps\\SocietyofMind.SoMNotebooks_1.0.7.0_x64__rg9tp3w77565y\\app\\Notebooks.exe'),['Packages','SocietyofMind.SoMNotebooks_rg9tp3w77565y','LocalCache']);
+ assert.equal(storeFolder('C:\\Users\\Asha\\AppData\\Local\\Programs\\som-notebooks\\Notebooks.exe'),null);
+});

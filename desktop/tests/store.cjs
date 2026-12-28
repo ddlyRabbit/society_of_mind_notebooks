@@ -16,7 +16,7 @@ async function look(){for(let i=0;;i++)try{const b=await chromium.connectOverCDP
  const update=await page.evaluate(()=>Capacitor.Plugins.DesktopUpdateNative.check());J.log('  updates say '+JSON.stringify(update));assert.equal(update.channel,'microsoft-store');
  await J.notebook(page,'Made in the Store’s copy');await J.speechArrives(page);
  // Its models are in the folder Windows deletes with the app, and not in the one of the other copy.
- const own=path.join(process.env.LOCALAPPDATA,'Packages',p.PackageFamilyName,'LocalCache','Local','Society of Mind','Notebooks','meeting-models-v1');J.log('  models: '+(fs.existsSync(own)?fs.readdirSync(own).join(' '):'not in '+own));assert.ok(fs.existsSync(own));
+ const own=path.join(process.env.LOCALAPPDATA,'Packages',p.PackageFamilyName,'LocalCache','meeting-models-v1');J.log('  models: '+(fs.existsSync(own)?fs.readdirSync(own).join(' '):'not in '+own));assert.ok(fs.existsSync(own));
  await b.close().catch(()=>{});stop();await wait(6000);J.log('  still running after closing: '+ps(`(Get-Process Notebooks,som-desktop* -ErrorAction SilentlyContinue).Count`));
  run();({b,page}=await look());await page.locator('#documents').getByText('Made in the Store’s copy').first().waitFor({state:'attached'});await J.speechArrives(page,{minutes:2});screen('store-again');J.log('PASS closed and opened again');
  await b.close().catch(()=>{});stop();await wait(5000);
