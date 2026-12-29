@@ -81,3 +81,4 @@ test('folder catalog immutable sync, account-scoped IDs, non-destructive removal
  assert.equal(folderScope(A),'["google","alpha"]');
  assert.notEqual(await legacyFolderId(A,'Research'),await legacyFolderId(B,'Research'));
 });
+test('the name of the part that every notebook begins with is not something to find',()=>{assert.deepEqual(sectionSearchStrings({id:DEFAULT_SECTION,title:'Handwritten',records:{}}),[]);assert.deepEqual(sectionSearchStrings({id:DEFAULT_SECTION,title:'My diary',records:{}}),['My diary']);});

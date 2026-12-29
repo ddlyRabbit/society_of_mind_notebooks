@@ -1793,7 +1793,7 @@ function updateStorageActionStatus(pending,{insert=false}={}){
  const status=$('dialogBody').querySelector('[data-storage-pending-status]');
  if(status&&syncQueueUI.waiting){const cancel=button('Keep connection',()=>{if(syncQueueUI.cancelWait())cancel.disabled=true;});cancel.dataset.storageCancelWait='true';status.after(cancel);}
 }
-const storageActionUI=new StorageActionUI(pending=>updateStorageActionStatus(pending,{insert:Boolean(pending)}));
+const storageActionUI=new StorageActionUI(pending=>{updateStorageActionStatus(pending,{insert:Boolean(pending)});/* the panel says at once what is happening */if(pending)void renderStorage().catch(report);});
 function storageButton(text,fn,klass=''){const b=button(text,async()=>{if(updateRequired()){blockedEdit();return;}if(storageActionUI.pending){toast('A storage action is already in progress.');return;}return fn();},klass);b.dataset.storageAction='true';b.disabled=Boolean(storageActionUI.pending);return b;}
 async function storageAction(label,operation,after,{onError}={}){
  const owner=dialogRevision;if(!ownsDialog(owner))return;

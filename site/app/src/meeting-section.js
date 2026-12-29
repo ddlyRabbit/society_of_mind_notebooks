@@ -211,7 +211,7 @@ export async function mount(root,ctx){
      // authoritative in-memory Stop result. Preserve only finalized clips.
      await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);
      await refreshRecovery();if(!activeState(get(RECORDINGS,meta.id)?.state))continue;
-     await onState(meta.id,{state:'interrupted',elapsedMs:Math.max(meta.elapsedMs||0,...stored.map(c=>c.startMs+c.durationMs)),reason:meta.engine==='native-file-import'?'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. Everything up to then is saved.'});
+     await onState(meta.id,{state:'interrupted',elapsedMs:Math.max(meta.elapsedMs||0,...stored.map(c=>c.startMs+c.durationMs)),reason:meta.engine==='native-file-import'?'The import did not finish. What was imported is kept.':globalThis.somWeb.CLOSED});
     }catch(e){await refreshRecovery();if(activeState(get(RECORDINGS,meta.id)?.state))report(e);}
    }
   }catch(e){report(e);}finally{recovering=false;}
@@ -305,7 +305,7 @@ export async function mount(root,ctx){
   // Done, or it could not go on: the bar stays as it is until the notes are read again and take its place.
   if(stage<0&&progress){ended=true;return;}ended=false;progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,p.completed/p.total):0,waiting:/^(queued|Checking|Waiting)/i.test(p.stage)};drawProgress();}
  // Kept with recordings by earlier versions.
- const SAID={'Local import did not finish. Completed chunks are retained.':'The import did not finish. What was imported is kept.',globalThis.somWeb.CLOSED:'Notebooks closed while this was being recorded. Everything up to then is saved.'};
+ const SAID={'Local import did not finish. Completed chunks are retained.':'The import did not finish. What was imported is kept.','Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.':'Notebooks closed while this was being recorded. Everything up to then is saved.'};
  const problem=session=>session.processing?.state==='failed'?session.processing.reason||'These notes could not be finished.':'';
  function renderRecorder(){
   const bar=el('div',null,'meeting-bar'),editable=ctx.canWrite(),active=sessionList().find(s=>activeState(s.state)),mine=active?.deviceKey===installation;

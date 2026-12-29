@@ -1,6 +1,6 @@
 // What came up when the app was used for an hour as a person would: a name that search hid, PDFs that don't open, a new
 // notebook out of sight in the list, a page that jumped, and sound that was lost where a recording goes on in its next piece.
-// PART picks one: search, pdf, list, bar or joins. CHROMIUM names the browser.
+// PART picks one: search, pdf, list, bar, signin or joins. CHROMIUM names the browser.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../web'),types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.webmanifest':'application/json','.wasm':'application/wasm','.woff2':'font/woff2'},shots=process.env.SHOTS;
 const server=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/\/$/,'/index.html'));if(!f.startsWith(root)||!fs.existsSync(f)||!fs.statSync(f).isFile()){r.writeHead(404);r.end();return;}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r);});
@@ -22,7 +22,7 @@ const LOCKED=path.join(__dirname,'fixtures/locked.pdf');
    const box=await card.boundingBox(),first=await inside.boundingBox();assert.ok(box.height>20&&box.y+box.height<=first.y+1,'the notebook of that name stands above what is inside others');await t.shot('search0');assert.ok(await card.evaluate(e=>{const r=e.getBoundingClientRect(),o=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return e===o||e.contains(o);}),'and nothing covers it');
    assert.equal(await inside.getByText('Name or folder').count(),0,'it is not said twice');await t.shot('search');await card.click();await p.waitForFunction(()=>document.querySelector('#documents [aria-current=true]')?.innerText.trim()==='Garden');
    await p.locator('#search').fill('greenhouse');await inside.locator('.content-search-result').nth(13).waitFor();assert.ok(!/Nothing found/.test(await p.locator('#library').innerText()),'nothing says that nothing was found');
-   await p.locator('#search').fill('zebra');await p.getByText('Nothing found.').waitFor();assert.equal(await p.getByText('Nothing found.').count(),1);await p.locator('#search').fill('');await p.waitForTimeout(500);assert.ok(await p.locator('#documents').evaluate(e=>e.scrollHeight>e.clientHeight),'the list scrolls by itself again');
+   for(const none of ['zebra','Handwritten']){await p.locator('#search').fill(none);await p.getByText('Nothing found.').waitFor();await p.locator('#search').fill('');await p.getByText('Nothing found.').waitFor({state:'hidden'});}await p.locator('#search').fill('zebra');await p.getByText('Nothing found.').waitFor();assert.equal(await p.getByText('Nothing found.').count(),1);await p.locator('#search').fill('');await p.waitForTimeout(500);assert.ok(await p.locator('#documents').evaluate(e=>e.scrollHeight>e.clientHeight),'the list scrolls by itself again');
    await t.end();console.log('PASS search shows notebooks of that name first, then what is inside');
   },
   pdf:async()=>{
@@ -37,6 +37,12 @@ const LOCKED=path.join(__dirname,'fixtures/locked.pdf');
    const t=await open(),p=t.page;await p.locator('#newNotebook').click();await p.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');for(const width of [1250,1700,900]){await p.setViewportSize({width,height:860});await p.waitForTimeout(250);const at=[];for(const tab of ['draw','insert','page']){const b=p.locator('[data-show='+tab+']');if(!await b.isVisible())continue;await b.click();await p.waitForTimeout(200);at.push(await p.evaluate(()=>{const bar=document.querySelector('.bar'),n=new Set([...bar.querySelectorAll('button,input')].filter(e=>e.offsetWidth).map(e=>{const r=e.getBoundingClientRect();return Math.round((r.top+r.height/2)/20);})).size;return [n,Math.round(bar.getBoundingClientRect().height*2)/2];}));}
     for(const [rows,height] of at)for(const [r,h] of at)if(r===rows)assert.equal(height,h,'at '+width+' wide a tab has another height: '+JSON.stringify(at));}
    await t.end();console.log('PASS the page stays where it is from tab to tab');
+  },
+  signin:async()=>{
+   // A computer's sign-in is a page in the browser. Here nobody answers it.
+   const t=await open(()=>{let no=null;const w={addListener:async()=>({remove(){}}),takeIncomingShare:async()=>({}),getSecret:async()=>({value:null}),setSecret:async()=>({ok:true}),deleteSecret:async()=>({ok:true}),googleStatus:async()=>({signedIn:false}),googleAuthorize:()=>{globalThis.asked=(globalThis.asked||0)+1;return new Promise((_,n)=>{no=n;});},googleCancel:async()=>{no?.(Error('Google sign-in was cancelled.'));return {ok:true};}};globalThis.Capacitor={getPlatform:()=>'linux',isNativePlatform:()=>true,Plugins:{WorkspaceNative:w}};globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google']};}),p=t.page,panel=p.locator('#storagePanel'),go=panel.getByRole('button',{name:'Google Drive'});
+   await p.locator('#accountButton').click();await go.click();await panel.getByText('Finish signing in to Google in your browser.').waitFor({timeout:1500});await t.shot('signin');await panel.getByRole('button',{name:'Cancel'}).click();await p.waitForFunction(()=>document.querySelector('#toast').textContent==='Google sign-in was cancelled.');
+   await go.click();await panel.getByRole('button',{name:'Cancel'}).click();await go.waitFor();assert.equal(await p.evaluate(()=>globalThis.asked),2,'it can be started again at once');await t.end();console.log('PASS a sign-in says what to do at once, and can be cancelled');
   },
   joins:async()=>{
    // The microphone is a sound that is different at every moment, so a recorded piece says where in it it begins and ends.
