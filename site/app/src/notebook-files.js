@@ -5,6 +5,7 @@
 // No device ever changes a file another one may be reading. A new file is written with
 // everything this device has read plus what it adds, Drive confirms its checksum, and only then
 // do the files it replaces go. Two devices saving at once leave two files; the next sync joins them.
+import {watchClosed,isClosed} from './idb.js';
 import {gzip,gunzip} from './ink.js';
 import {sha256} from './library.js';
 // Sending a heavy notebook again for every pause in writing would be slow. Above this size its
@@ -32,8 +33,9 @@ const wait=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>n
 /** What this device has read from Drive or still has to send, kept apart from the notes themselves. */
 class Shelf{
  constructor(name){this.name=name;}
- async run(stores,mode,fn){this.db??=await new Promise((ok,no)=>{const r=indexedDB.open(this.name,1);r.onupgradeneeded=()=>{for(const s of ['index','files','waiting','settled'])r.result.createObjectStore(s);};r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();ok(r.result);};r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('Close other Notebooks windows, then try again.'));});
-  const t=this.db.transaction(stores,mode),done=new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error||Error('Could not save on this device'));}),value=await fn(...stores.map(s=>t.objectStore(s)));await done;return value;}
+ async connect(){return new Promise((ok,no)=>{const r=indexedDB.open(this.name,1);r.onupgradeneeded=()=>{for(const s of ['index','files','waiting','settled'])r.result.createObjectStore(s);};r.onsuccess=()=>ok(watchClosed(r.result,gone=>{if(this.db===gone)this.db=null;}));r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('Close other Notebooks windows, then try again.'));});}
+ async run(stores,mode,fn){this.db??=await this.connect();let t;try{t=this.db.transaction(stores,mode);}catch(e){if(!isClosed(e))throw e;this.db=await this.connect();t=this.db.transaction(stores,mode);}
+  const done=new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error||Error('Could not save on this device'));}),value=await fn(...stores.map(s=>t.objectStore(s)));await done;return value;}
  range(scope){return IDBKeyRange.bound(scope+'|',scope+'|\uffff');}
  keys(store,scope){return this.run([store],'readonly',async s=>(await wait(s.getAllKeys(this.range(scope)))).map(k=>k.slice(scope.length+1)));}
  index(scope,key){return this.run(['index'],'readonly',i=>wait(i.get(scope+'|'+key)));}

@@ -1,4 +1,5 @@
 /* Page-scoped append-only vector ink. No original PDF bytes or cloud credentials. */
+import {watchClosed,isClosed} from './idb.js';
 import {isPencil,graphiteWidth,drawPencil} from './graphite.js';
 const DB='workspace-ink-v1', MAX_BYTES=64*1024*1024, MAX_OPS=100000, MAX_POINTS=250000;
 const utf8=new TextEncoder(), decodeUtf8=new TextDecoder('utf-8',{fatal:true});
@@ -39,20 +40,24 @@ export function materialize(ops){
 }
 export async function sha256(input){const bytes=input instanceof Blob?await input.arrayBuffer():input;return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const request=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
-const transactionDone=t=>new Promise((res,rej)=>{t.oncomplete=()=>res();t.onabort=()=>rej(t.error||Error('Ink transaction aborted'));t.onerror=()=>rej(t.error)});
+// Whoever waits for a request hears of its failure there; the end of the transaction then says it to nobody.
+const transactionDone=t=>{const p=new Promise((res,rej)=>{t.oncomplete=()=>res();t.onabort=t.onerror=()=>rej(t.error||Error('Handwriting could not be read or saved just now'));});p.catch(()=>{});return p;};
 // No finer than a pen writes (0.003 mm on a page), so a page of handwriting stays small.
 const fine=(v,n)=>typeof v==='number'?Math.round(v*n)/n:v;
 export class InkStore{
- static async open(){const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{const db=req.result;const ops=db.createObjectStore('ops',{keyPath:['doc','page','id']});ops.createIndex('byPage',['doc','page']);ops.createIndex('pending','pending');const history=db.createObjectStore('history',{keyPath:['doc','page','key']});history.createIndex('byPage',['doc','page']);};return new InkStore(await request(req))}
- constructor(db){this.db=db;}
+ static async connect(){const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{const db=req.result;const ops=db.createObjectStore('ops',{keyPath:['doc','page','id']});ops.createIndex('byPage',['doc','page']);ops.createIndex('pending','pending');const history=db.createObjectStore('history',{keyPath:['doc','page','key']});history.createIndex('byPage',['doc','page']);};return request(req)}
+ static async open(){return new InkStore(await InkStore.connect())}
+ constructor(db){this.db=watchClosed(db,()=>{});}
  close(){this.db.close()}
- async _records(doc,page){const key=pageKey(doc,page);const tx=this.db.transaction('ops');const done=transactionDone(tx);const rows=await request(tx.objectStore('ops').index('byPage').getAll(key));await done;return rows}
+ /** With a connection that the browser has closed meanwhile, on a new one. */
+ async _begin(stores,mode='readonly'){try{return this.db.transaction(stores,mode);}catch(e){if(!isClosed(e))throw e;this.db=watchClosed(await InkStore.connect(),()=>{});return this.db.transaction(stores,mode);}}
+ async _records(doc,page){const key=pageKey(doc,page);const tx=await this._begin('ops');const done=transactionDone(tx);const rows=await request(tx.objectStore('ops').index('byPage').getAll(key));await done;return rows}
  async getPage(doc,page){return materialize((await this._records(doc,page)).map(x=>x.op))}
  // Page identities only: avoids loading or decoding ink across a notebook at startup.
- async pageIds(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=this.db.transaction('ops'),done=transactionDone(tx),pages=new Set();await new Promise((ok,no)=>{const r=tx.objectStore('ops').index('byPage').openKeyCursor(IDBKeyRange.bound([doc,''],[doc,'\uffff']), 'nextunique');r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}pages.add(c.key[1]);c.continue();};});await done;return [...pages];}
+ async pageIds(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=await this._begin('ops'),done=transactionDone(tx),pages=new Set();await new Promise((ok,no)=>{const r=tx.objectStore('ops').index('byPage').openKeyCursor(IDBKeyRange.bound([doc,''],[doc,'\uffff']), 'nextunique');r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}pages.add(c.key[1]);c.continue();};});await done;return [...pages];}
 
  async _apply(doc,page,make){
- const key=pageKey(doc,page), tx=this.db.transaction(['ops','history'],'readwrite'), done=transactionDone(tx), os=tx.objectStore('ops'), hs=tx.objectStore('history');
+ const key=pageKey(doc,page), tx=await this._begin(['ops','history'],'readwrite'), done=transactionDone(tx), os=tx.objectStore('ops'), hs=tx.objectStore('history');
  try{
  const rows=await request(os.index('byPage').getAll(key)), history=await request(hs.index('byPage').getAll(key));
  const out=make(rows.map(r=>r.op),history);const byId=new Map(rows.map(x=>[x.id,x.op]));
@@ -109,12 +114,12 @@ export class InkStore{
  return {ops:newOps,undone:h.key,remap:new Map(h.after.map((s,i)=>[s.id,added[i].id])),newHistory:{...h,state:'undo',before:selected,after:added.map(o=>({id:o.id})),redoOrder:0},result:true};
  });}
  async pending(doc,page){return (await this._records(doc,page)).filter(x=>x.pending===1).map(x=>x.op)}
- async pendingPages(){const tx=this.db.transaction('ops'), done=transactionDone(tx), result=new Map();await new Promise((resolve,reject)=>{const req=tx.objectStore('ops').index('pending').openKeyCursor(IDBKeyRange.only(1));req.onerror=()=>reject(req.error);req.onsuccess=()=>{const c=req.result;if(!c){resolve();return;}const [doc,page]=c.primaryKey;result.set(JSON.stringify([doc,page]),{doc,page});c.continue()}});await done;return [...result.values()]}
+ async pendingPages(){const tx=await this._begin('ops'), done=transactionDone(tx), result=new Map();await new Promise((resolve,reject)=>{const req=tx.objectStore('ops').index('pending').openKeyCursor(IDBKeyRange.only(1));req.onerror=()=>reject(req.error);req.onsuccess=()=>{const c=req.result;if(!c){resolve();return;}const [doc,page]=c.primaryKey;result.set(JSON.stringify([doc,page]),{doc,page});c.continue()}});await done;return [...result.values()]}
  async getOperations(doc,page){return (await this._records(doc,page)).map(r=>r.op)}
- async markSynced(doc,page,ids){pageKey(doc,page);const idSet=new Set(ids),tx=this.db.transaction('ops','readwrite'),done=transactionDone(tx),store=tx.objectStore('ops');const rows=await request(store.index('byPage').getAll([doc,page]));for(const row of rows){if(idSet.has(row.id)&&row.pending===1){row.pending=0;store.put(row)}}await done}
- async operationIds(doc,page){const tx=this.db.transaction('ops'),finished=transactionDone(tx),keys=await request(tx.objectStore('ops').index('byPage').getAllKeys(pageKey(doc,page)));await finished;return keys.map(k=>k[2]).sort();}
+ async markSynced(doc,page,ids){pageKey(doc,page);const idSet=new Set(ids),tx=await this._begin('ops','readwrite'),done=transactionDone(tx),store=tx.objectStore('ops');const rows=await request(store.index('byPage').getAll([doc,page]));for(const row of rows){if(idSet.has(row.id)&&row.pending===1){row.pending=0;store.put(row)}}await done}
+ async operationIds(doc,page){const tx=await this._begin('ops'),finished=transactionDone(tx),keys=await request(tx.objectStore('ops').index('byPage').getAllKeys(pageKey(doc,page)));await finished;return keys.map(k=>k[2]).sort();}
  // Only a never-published, fresh archive import namespace may be discarded.
- async discardImportStage(doc,pages){if(!/^[-0-9a-f]{36}(?::[a-f0-9]{64})?$/.test(doc)||!Array.isArray(pages)||pages.length>3000)throw Error('Invalid unpublished import stage');const tx=this.db.transaction(['ops','history'],'readwrite'),finished=transactionDone(tx);for(const page of pages)for(const store of ['ops','history']){const os=tx.objectStore(store),ids=await request(os.index('byPage').getAllKeys(pageKey(doc,page)));for(const key of ids)os.delete(key);}await finished;}
+ async discardImportStage(doc,pages){if(!/^[-0-9a-f]{36}(?::[a-f0-9]{64})?$/.test(doc)||!Array.isArray(pages)||pages.length>3000)throw Error('Invalid unpublished import stage');const tx=await this._begin(['ops','history'],'readwrite'),finished=transactionDone(tx);for(const page of pages)for(const store of ['ops','history']){const os=tx.objectStore(store),ids=await request(os.index('byPage').getAllKeys(pageKey(doc,page)));for(const key of ids)os.delete(key);}await finished;}
  async importPageOperations(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>{if(existing.length)throw Error('Archive destination already contains ink');return {ops,remote:false,result:materialize(ops)};});}
  async mergeRemote(doc,page,ops){if(!Array.isArray(ops)||ops.length>MAX_OPS)throw Error('Invalid operation batch');return this._apply(doc,page,existing=>({ops,remote:true,result:materialize([...existing,...ops])}))}
 }

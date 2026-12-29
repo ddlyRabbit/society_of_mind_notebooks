@@ -1,6 +1,7 @@
 // What the web app adds around recording, and what it says instead of using AI.
 // There is no AI here: a meeting is recorded, kept as it goes and copied to the
 // person's own Drive, and an installed app writes the transcript and summary.
+import {watchClosed,isClosed} from './idb.js';
 import {activeCapture} from './meeting-capture.js';
 import {chunkRecord,sha256,scopeHash,RECORDINGS,DELETED} from './meeting-model.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
@@ -32,8 +33,8 @@ export function plain(e){const n=e?.name;return n==='NotAllowedError'?'Allow the
 
 // ---- Every second of sound is written down at once, so a closed tab, a crash or
 // a flat battery costs a second or two and not the piece being recorded.
-let opened;const store=()=>opened??=new Promise((ok,no)=>{const r=indexedDB.open('som-web-recording-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('parts',{keyPath:['id','index','n']});r.result.createObjectStore('sent');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
-const inStore=async(mode,fn,name='parts')=>{const t=(await store()).transaction(name,mode),done=new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error);}),r=fn(t.objectStore(name));await done;return r?.result;};
+let opened;const store=()=>opened??=new Promise((ok,no)=>{const r=indexedDB.open('som-web-recording-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('parts',{keyPath:['id','index','n']});r.result.createObjectStore('sent');};r.onsuccess=()=>ok(watchClosed(r.result,()=>{opened=null;}));r.onerror=()=>{opened=null;no(r.error);};});
+const inStore=async(mode,fn,name='parts')=>{let t;try{t=(await store()).transaction(name,mode);}catch(e){if(!isClosed(e))throw e;opened=null;t=(await store()).transaction(name,mode);}const done=new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error);}),r=fn(t.objectStore(name));await done;return r?.result;};
 const range=(id,index)=>index===undefined?IDBKeyRange.bound([id],[id,[]]):IDBKeyRange.bound([id,index],[id,index,[]]);
 let lastPart=0,count=0;
 /** One second of sound from piece {id,index,startMs,mime,source}. */

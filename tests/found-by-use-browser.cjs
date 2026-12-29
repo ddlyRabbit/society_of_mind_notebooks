@@ -1,6 +1,6 @@
 // What came up when the app was used for an hour as a person would: a name that search hid, PDFs that don't open, a new
 // notebook out of sight in the list, a page that jumped, and sound that was lost where a recording goes on in its next piece.
-// PART picks one: search, pdf, list, bar, signin or joins. CHROMIUM names the browser.
+// PART picks one: search, pdf, list, bar, signin, closed or joins. CHROMIUM names the browser.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../web'),types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.webmanifest':'application/json','.wasm':'application/wasm','.woff2':'font/woff2'},shots=process.env.SHOTS;
 const server=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/\/$/,'/index.html'));if(!f.startsWith(root)||!fs.existsSync(f)||!fs.statSync(f).isFile()){r.writeHead(404);r.end();return;}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r);});
@@ -43,6 +43,14 @@ const LOCKED=path.join(__dirname,'fixtures/locked.pdf');
    const t=await open(()=>{let no=null;const w={addListener:async()=>({remove(){}}),takeIncomingShare:async()=>({}),getSecret:async()=>({value:null}),setSecret:async()=>({ok:true}),deleteSecret:async()=>({ok:true}),googleStatus:async()=>({signedIn:false}),googleAuthorize:()=>{globalThis.asked=(globalThis.asked||0)+1;return new Promise((_,n)=>{no=n;});},googleCancel:async()=>{no?.(Error('Google sign-in was cancelled.'));return {ok:true};}};globalThis.Capacitor={getPlatform:()=>'linux',isNativePlatform:()=>true,Plugins:{WorkspaceNative:w}};globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google']};}),p=t.page,panel=p.locator('#storagePanel'),go=panel.getByRole('button',{name:'Google Drive'});
    await p.locator('#accountButton').click();await go.click();await panel.getByText('Finish signing in to Google in your browser.').waitFor({timeout:1500});await t.shot('signin');await panel.getByRole('button',{name:'Cancel'}).click();await p.waitForFunction(()=>document.querySelector('#toast').textContent==='Google sign-in was cancelled.');
    await go.click();await panel.getByRole('button',{name:'Cancel'}).click();await go.waitFor();assert.equal(await p.evaluate(()=>globalThis.asked),2,'it can be started again at once');await t.end();console.log('PASS a sign-in says what to do at once, and can be cancelled');
+  },
+  closed:async()=>{
+   // The browser closes the databases under the open page. Nobody has to reload it to go on.
+   const t=await open(),p=t.page,cdp=await p.context().newCDPSession(p),shut=async()=>{await cdp.send('Storage.clearDataForOrigin',{origin:new URL(url).origin,storageTypes:'indexeddb'});await p.waitForTimeout(400);},folder=async name=>{await p.locator('.folder-new').click();const f=p.locator('#folderHead input');await p.waitForFunction(()=>/^New folder/.test(document.querySelector('#folderHead input')?.value||''),null,{timeout:4000});await f.fill(name);await f.press('Enter');await p.locator('#folderColumn',{hasText:name}).waitFor({timeout:4000});};
+   await folder('Before');await shut();await folder('Research');await p.locator('#newNotebook').click();await p.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');await shut();
+   await p.locator('#newNotebook').click();await p.waitForFunction(()=>document.querySelectorAll('#documents .document').length===1);await p.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');
+   const b=await p.locator('#inkCanvas').boundingBox();await p.mouse.move(b.x+90,b.y+260);await p.mouse.down();await p.mouse.move(b.x+260,b.y+290,{steps:8});await p.mouse.up();await p.waitForFunction(async()=>{const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),i=await InkStore.open(),[d]=await l.list();try{return d&&(await i.operationIds(d.id,d.pages[0].id)).length===1;}finally{l.db.close();i.close();}});
+   await t.end();console.log('PASS a database that the browser closed is opened again');
   },
   joins:async()=>{
    // The microphone is a sound that is different at every moment, so a recorded piece says where in it it begins and ends.

@@ -1,3 +1,4 @@
+import {watchClosed,isClosed} from './idb.js';
 import {cleanPaper,cleanPageMeta,applyPageMeta,withoutBackground,NOTE_SIZE,DEFAULT_SPACING} from './paper.js';
 import {VerifiedPdfByteSource,validatePdfRangeMeta,abortIfNeeded} from './pdf-byte-source.js';
 import {lockEvent,reduceNotebookLock} from './notebook-lock.js';
@@ -9,7 +10,7 @@ import {folderScope,cleanFolderName,cleanFolderEvent,reduceFolders,mergeFolderEv
 const DB = 'workspace-library-v1';
 const allowedTemplate = new Set(['blank','ruled','grid','dot','cornell','isometric','music','blackboard']);
 const req = r => new Promise((ok, fail) => {r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
-const done = t => new Promise((ok,fail)=>{t.oncomplete=ok;t.onabort=()=>fail(t.error || new Error('Transaction aborted'));t.onerror=()=>fail(t.error);});
+const done = t => {const p=new Promise((ok,fail)=>{t.oncomplete=ok;t.onabort=t.onerror=()=>fail(t.error || new Error('Your notes could not be read or saved just now. Try again.'));});p.catch(()=>{});return p;};
 export const uuid=()=>crypto.randomUUID();
 export const asBytes=value=>value instanceof Uint8Array?value:new Uint8Array(value);
 export async function sha256(bytes){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',asBytes(bytes)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
@@ -148,8 +149,9 @@ async function writeOriginal(store,id,bytes,descriptor=null){
 async function readOriginal(store,id){const meta=await req(store.get(id));if(!meta)return null;if(meta.bytes)return asBytes(meta.bytes);if(!Number.isInteger(meta.count)||meta.count<1||!Number.isInteger(meta.size)||meta.size>MAX_PDF_BYTES)throw new Error('Invalid cached PDF');const out=new Uint8Array(meta.size);let offset=0;for(let i=0;i<meta.count;i++){const row=await req(store.get(partKey(id,i)));if(!row?.bytes)throw new Error('Incomplete cached PDF');const part=asBytes(row.bytes);if(!part.length||offset+part.length>out.length)throw new Error('Corrupt cached PDF');out.set(part,offset);offset+=part.length;}if(offset!==out.length)throw new Error('Incomplete cached PDF');return out;}
 export class Library {
  constructor({name=DB}={}) {this.name=name;this.db=null;}
- async open(){if(this.db)return this;this.db=await new Promise((ok,fail)=>{const r=indexedDB.open(this.name,1);r.onupgradeneeded=()=>{const db=r.result;const ev=db.createObjectStore('events',{keyPath:'id'});ev.createIndex('doc','docId');db.createObjectStore('docs',{keyPath:'id'});db.createObjectStore('bytes',{keyPath:'id'});db.createObjectStore('state')};r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});return this;}
- async _run(stores,mode,f){await this.open();const t=this.db.transaction(stores,mode);const finished=done(t);try{const result=await f(t);await finished;return result;}catch(e){try{t.abort();}catch{}try{await finished;}catch{}throw e;}}
+ async open(){if(this.db)return this;this.opening??=new Promise((ok,fail)=>{const r=indexedDB.open(this.name,1);r.onupgradeneeded=()=>{const db=r.result;const ev=db.createObjectStore('events',{keyPath:'id'});ev.createIndex('doc','docId');db.createObjectStore('docs',{keyPath:'id'});db.createObjectStore('bytes',{keyPath:'id'});db.createObjectStore('state')};r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
+  try{const db=await this.opening;this.db??=watchClosed(db,gone=>{if(this.db===gone)this.db=null;});}finally{this.opening=null;}return this;}
+ async _run(stores,mode,f){await this.open();let t;try{t=this.db.transaction(stores,mode);}catch(e){if(!isClosed(e))throw e;this.db=null;await this.open();t=this.db.transaction(stores,mode);}const finished=done(t);try{const result=await f(t);await finished;return result;}catch(e){try{t.abort();}catch{}try{await finished;}catch{}throw e;}}
  async list({includeDeleted=false,includeTrashed=false}={}){return this._run(['docs'],'readonly',async t=>(await req(t.objectStore('docs').getAll())).filter(x=>includeDeleted||!x.deleted&&(includeTrashed||!x.trashed)).sort((a,b)=>b.updatedAt-a.updatedAt));}
  async get(id){return this._run(['docs'],'readonly',t=>req(t.objectStore('docs').get(id)));}
  async bytes(id){const data=await this._run(['bytes'],'readonly',t=>readOriginal(t.objectStore('bytes'),id));if(!data)return null;const doc=await this.get(id);if(!doc||doc.type!=='pdf'||data.length!==doc.size||await sha256(data)!==doc.contentHash)throw Error('PDF original failed integrity verification. Reimport the verified original.');return data;}
