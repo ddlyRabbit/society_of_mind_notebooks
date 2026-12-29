@@ -3,4 +3,4 @@ export const webCloudConfig=Object.freeze({google:Object.freeze({enabled:true,or
 export const webApps=Object.freeze({"mac":"out","ubuntu":"out","android":"out","ios":"soon","windows":"soon"});
 /** The version of the terms to accept, or nothing while there are none. */
 export const TERMS="2026-12-29";
-export const PRIVACY="2026-12-27";
+export const PRIVACY="2026-12-29";

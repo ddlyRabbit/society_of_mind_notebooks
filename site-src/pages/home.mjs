@@ -1,6 +1,6 @@
 import {sending} from '../send.mjs';
 export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Android, Mac, Ubuntu, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
-export const body=({windows,SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,PLACES,later,anyOut})=>`
+export const body=({windows,SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,PLACES,either,later,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Offline, on your own device.</p>
@@ -52,7 +52,7 @@ ${remarkableReel()}</div></div></section>
 
 <section class="band" id="source"><div class="wrap close"><h2>${facts.prices?'The code is in the open':'Free, with the code in the open'}</h2><p class="lede">${facts.prices?'':'Every feature, sync included. '}Help us improve it, or fork it, change it and run your own.</p><div class="row"><a class="btn" href="${SOURCE}">Source code on GitHub</a><a class="btn line" href="${SOURCE}/blob/main/CONTRIBUTING.md">How to help</a></div><p class="small">The code is free for any noncommercial use, under the <a href="${SOURCE}/blob/main/LICENSE">PolyForm Noncommercial licence</a>.</p></div></section>
 
-${facts.prices?`<section class="band" id="price"><div class="wrap close"><h2>${PLACES?`First ${PLACES} signups: sync free for life`:'Free without sync'}</h2><p class="lede">${PLACES?`Then ${later()}.`:`Sync: ${later()}.`}</p><div class="row"><a class="btn" href="/pricing">See pricing</a></div></div></section>`:''}
+${facts.prices?`<section class="band" id="price"><div class="wrap close"><h2>${either(`First ${PLACES} signups: sync free for life`,'Free without sync')}</h2><p class="lede">${either(`Then ${later()}.`,`All ${PLACES} free sync places are taken.`)}</p><div class="row"><a class="btn" href="/pricing">See pricing</a></div></div></section>`:''}
 
 
 <section class="band tint" id="try"><div class="wrap close"><h2>Try it</h2><p class="lede">Like it? Bring all your Obsidian notes along.</p><div class="row">${facts.web==='open'?'<a class="btn" href="/app/">Open web app</a><a class="btn line" href="/download">Downloads</a>':'<a class="btn" href="/download">Downloads</a>'}</div></div></section>`;

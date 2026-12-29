@@ -1,6 +1,6 @@
 // Builds the static site: node site-src/build.mjs
 // Pages are plain HTML in site-src/pages. Nothing is loaded from another site.
-import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+import {PLACES} from './community/settings.js';import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
 const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -122,13 +122,14 @@ ${body.trim()}
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99',full:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-// The first people to sign up keep sync for free. With 0 in releases.json the pages say that the places are taken.
-const PLACES=facts.freePlaces,WHY='Faster sync is coming. It uses more of the Drive allowance Google gives us.';
-if(facts.prices&&!(Number.isSafeInteger(PLACES)&&PLACES>=0))throw Error('releases.json: freePlaces has to be a number');
+// The first people to sign up keep sync for free. functions/_middleware.js sends the second text once the places are taken.
+const either=(open,full)=>{if(/--/.test(full.replace(/<[^>]*>/g,''))||/<!--/.test(open+full))throw Error('The offer’s texts can’t hold a comment');return `<!--open-->${open}<!--full ${full}-->`;};
+const WHY='Faster sync is coming. It uses more of the Drive allowance Google gives us.';
+if(!(Number.isSafeInteger(PLACES)&&PLACES>0))throw Error('settings.js: PLACES has to be a number');facts.freePlaces=PLACES;
 const later=()=>`${money('month')} a month or ${money('once')} once`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={SOURCE,PLACES,WHY,later,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={SOURCE,either,PLACES,WHY,later,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','how-it-works','privacy','download',...(facts.prices?['pricing']:[]),...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));

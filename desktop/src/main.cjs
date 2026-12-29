@@ -2,7 +2,7 @@
 const {spawn}=require('node:child_process');
 const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard,ClipboardItem}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
-const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{WindowPlace}=require('./window-place.cjs'),{SiteUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
+const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{WindowPlace}=require('./window-place.cjs'),{SiteUpdates}=require('./updates.cjs'),{signupPlaces}=require('./places.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:false,allowServiceWorkers:false,stream:true}}]);
 const root=path.resolve(__dirname,'../../web');
@@ -57,9 +57,11 @@ async function start(){
  workspace.readClipboard=async()=>({text:String(await clipboard.readText()||'').slice(0,200000)});
  workspace.googleAuthorize=a=>drive.googleAuthorize(a);workspace.googleDisconnect=()=>drive.googleDisconnect();workspace.googleCancel=()=>drive.googleCancel();workspace.googleStatus=()=>drive.googleStatus();workspace.googlePhoto=a=>drive.googlePhoto(a);
  workspace.addGoogleClient=async()=>{const r=await dialog.showOpenDialog(win,{title:'Choose the client file from Google Cloud',properties:['openFile'],filters:[{name:'Google client file',extensions:['json']}]});if(r.canceled||!r.filePaths[0])return {ok:false};await drive.importClient(r.filePaths[0]);driveReady=true;return {ok:true};};
+ // Is there a place for one more person who syncs? The answer is yes or no; nothing about this person is sent.
+ workspace.signupPlaces=({add})=>signupPlaces(add===true);
  workspace.openExternalLink=({url})=>openExternal(url);
  workspace.releasePolicyInfo=async()=>({app:'notebooks',platform:({win32:'windows',darwin:'macos'})[process.platform]||'linux',channel:'development',build:1});
- ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleCancel','googleDisconnect','googleStatus','googlePhoto','addGoogleClient','readClipboard'],()=>workspace);
+ ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleCancel','googleDisconnect','googleStatus','googlePhoto','addGoogleClient','readClipboard','signupPlaces'],()=>workspace);
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
  ipc('update',['check','open'],()=>updates);
