@@ -65,6 +65,7 @@ jobs:
       - name: The tablet pencil, pressure and tilt
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/pencil-browser.cjs
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/toolbar-browser.cjs
       - name: Share in the Android app, Export everywhere else
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/share-android-browser.cjs

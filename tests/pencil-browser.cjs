@@ -27,6 +27,21 @@ const shots=process.env.SHOTS,ANDROID='Mozilla/5.0 (Linux; Android 16; SM-X900) 
   await page.locator('.swatch[data-color="#007aff"]').click();assert.equal(await pencil.getAttribute('aria-pressed'),'true');await line(360,.6,45);saved=await strokes();assert.equal(saved[4].tool,'pencil');assert.equal(saved[4].color,'#007aff');
   await page.locator('#pen').click();await line(420,.6,62);saved=await strokes();assert.equal(saved[5].tool,'pen');assert.deepEqual(saved[5].tilt,[null].map(()=>undefined));
   await page.reload();await ready();await page.waitForTimeout(500);let again=await seen();for(let i=0;i<80&&!again.every(v=>v.wide>0);i++){await page.waitForTimeout(100);again=await seen();}for(const [i,v] of [light,hard,shade,press].entries())assert.ok(Math.abs(again[i].wide-v.wide)<=1&&Math.abs(again[i].dark-v.dark)<8,'the same after opening again');
+  // On the page beside the one in use, and from one page to the next, a line looks the same while it is drawn as afterwards:
+  // see-through tools must not be laid over themselves at every step.
+  // A tablet held upright with the list open shows two pages at once.
+  await page.setViewportSize({width:924,height:1480});await page.waitForTimeout(400);await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:700,y:500,pointerType:'pen'});await page.locator('[data-show=draw]').waitFor();if(!await page.evaluate(()=>{const r=document.querySelector('#library').getBoundingClientRect();return r.right>40&&r.left>=0;}))await page.evaluate(()=>document.querySelector('#libraryToggle').click());await page.waitForTimeout(900);const size=page.viewportSize(),lines={};
+  for(const [i,tool] of ['pencil','highlighter','pen'].entries()){
+   await page.evaluate(id=>{const bar=document.querySelector('.bar'),draw=bar.querySelector('[data-show=draw]');if(bar.dataset.active!=='draw')draw.click();document.querySelector('#'+id).click();},tool);await page.waitForTimeout(900);assert.equal(await page.locator('#'+tool).getAttribute('aria-pressed'),'true');
+   const y=await page.evaluate(([w,h])=>{for(let y=h-90;y>200;y-=8){const at=(x,y)=>document.elementFromPoint(w*x,y)?.closest('.continuous-preview'),c=at(.7,y);if(c&&[at(.7,y-90),at(.58,y),at(.88,y)].every(v=>v===c))return y-6;}return 0;},[size.width,size.height]);
+   assert.ok(y,'a page beside the one in use is in sight');
+   const at=y-i*24,send=(type,x,yy,down)=>cdp.send('Input.dispatchMouseEvent',{type,x,y:yy,pointerType:'pen',button:type==='mouseMoved'&&!down?'none':'left',buttons:down?1:0,force:down?.45:0,tiltX:down?48:0,tiltY:0}),X=k=>size.width*(.58+.0036*k),Y=k=>at+4*Math.sin(k/8);
+   const look=async()=>{const shot=await page.screenshot({clip:{x:X(10),y:at-14,width:X(70)-X(10),height:28}});return page.evaluate(async b=>{const m=await createImageBitmap(await (await fetch('data:image/png;base64,'+b)).blob()),c=new OffscreenCanvas(m.width,m.height),x=c.getContext('2d');x.drawImage(m,0,0);const d=x.getImageData(0,0,m.width,m.height).data,a=[];for(let i=0;i<d.length;i+=4)a.push(765-d[i]-d[i+1]-d[i+2]);return {a};},shot.toString('base64'));};
+   const empty=await look();await send('mouseMoved',X(0),Y(0));await send('mousePressed',X(0),Y(0),1);for(let k=1;k<=80;k++)await send('mouseMoved',X(k),Y(k),1);await page.waitForTimeout(120);const live=await look();if(shots)await page.screenshot({path:path.join(shots,'beside-'+tool+'-live.png')});
+   await send('mouseReleased',X(80),Y(80));await page.waitForTimeout(1200);const done=await look();if(shots)await page.screenshot({path:path.join(shots,'beside-'+tool+'.png')});
+   let drawn=0,apart=0;for(let j=0;j<done.a.length;j++){const was=empty.a[j],b=Math.abs(done.a[j]-was),l=Math.abs(live.a[j]-was);drawn+=b;apart+=Math.abs(b-l);}lines[tool]=+(apart/drawn).toFixed(3);assert.ok(drawn>20000,tool+' is there: '+drawn);
+  }
+  assert.ok(Object.values(lines).every(v=>v<.04),'while it is drawn it looks as it does afterwards: '+JSON.stringify(lines));
   assert.deepEqual(errors,[]);console.log('PASS pencil: pressure, tilt, colour, and the same when opened again',JSON.stringify([light,hard,shade,press]));
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

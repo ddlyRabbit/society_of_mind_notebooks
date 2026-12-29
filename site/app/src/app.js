@@ -857,7 +857,7 @@ function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()
 if(d.tool==='lasso'){ctx.save();ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();d.points.forEach((p,i)=>i?ctx.lineTo(p.x*canvas.width,p.y*canvas.height):ctx.moveTo(p.x*canvas.width,p.y*canvas.height));ctx.stroke();ctx.restore();}
 else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.value)*canvas.width/fitSize.w;ctx.save();ctx.strokeStyle='#8b81bc';ctx.lineWidth=2;ctx.beginPath();ctx.arc(last.x*canvas.width,last.y*canvas.height,Math.max(4,r),0,Math.PI*2);ctx.stroke();ctx.restore();}
 else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
-else renderInk(ctx,[d],canvas.width,canvas.height,{live:true});});}
+else{renderInk(ctx,[d],canvas.width,canvas.height,{live:true});for(const run of d.stray?.runs||[])if(run.key===continuous.activeKey)renderInk(ctx,[{...run,tool:d.tool,color:d.color}],canvas.width,canvas.height,{live:true});}});}
 
 function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
@@ -888,10 +888,21 @@ function strayPoint(s,e){
   s.runs.push(run=next);
  }
  run.points.push({x:hit.x,y:hit.y,...nib});
- const target=continuous.views.get(hit.key)?.canvas||(hit.key===continuous.activeKey?canvas:null);if(target)renderInk(target.getContext('2d'),[{...run,tool:s.tool,color:s.color,points:run.points.slice(-2)}],target.width,target.height);
+ s.frame||=requestAnimationFrame(()=>showStray(s));
+}
+// The whole line each time, on the page as it was before it. Laid down piece by piece, a see-through tool gets darker
+// wherever two pieces meet, and the line looks like a string of beads until the pen is lifted.
+function showStray(s){
+ cancelAnimationFrame(s.frame);s.frame=0;
+ for(const run of s.runs){
+  if(run.shown===run.points.length)continue;const target=continuous.views.get(run.key)?.canvas||(run.key===continuous.activeKey?canvas:null);if(!target)continue;run.shown=run.points.length;
+  if(target===canvas&&drawing?.stray===s){preview(drawing);continue;}const x=target.getContext('2d');
+  if(run.target!==target||run.under.width!==target.width||run.under.height!==target.height){run.target=target;run.under=Object.assign(document.createElement('canvas'),{width:target.width,height:target.height});run.under.getContext('2d').drawImage(target,0,0);}
+  x.clearRect(0,0,target.width,target.height);x.drawImage(run.under,0,0);renderInk(x,[{...run,tool:s.tool,color:s.color}],target.width,target.height,{live:true});
+ }
 }
 async function commitStray(s){
- const doc=current;for(const run of s.runs){const saved=await ink.addStroke(inkDocumentId(doc),run.page,{points:run.points,color:s.color,width:run.width,tool:s.tool});notifySectionStroke({doc:inkDocumentId(doc),page:run.page},saved);if(current?.id!==doc.id)return;if(run.page===currentPage()?.id)await reloadInk({slices:s.tool!=='pen'});else if(s.tool!=='pen')continuous.invalidate([run.page]);growNotebook(run.page);}
+ showStray(s);for(const run of s.runs)run.target=run.under=null;const doc=current;for(const run of s.runs){const saved=await ink.addStroke(inkDocumentId(doc),run.page,{points:run.points,color:s.color,width:run.width,tool:s.tool});notifySectionStroke({doc:inkDocumentId(doc),page:run.page},saved);if(current?.id!==doc.id)return;if(run.page===currentPage()?.id)await reloadInk({slices:false});growNotebook(run.page);}
  scheduleSync();
 }
 function previewPointer(id,e,key=null){
@@ -1045,10 +1056,14 @@ $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.ta
 const bar=document.querySelector('.bar'),showTab=name=>{if(!drawAvailable&&name==='draw')name='insert';bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));fitBar();};
 /** In one go, before anything is drawn: opening a tab never shows two rows first. */
 function fitBar(){
- bar.classList.remove('tabbed','tight');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);
- // One row leaves more of the page. When only a little is missing, Ink to text goes without its words.
- const rows=()=>{const all=[...bar.children].filter(e=>e.offsetWidth),top=Math.min(...all.map(e=>e.offsetTop));return all.some(e=>e.offsetTop>top+30);};
- if(bar.classList.contains('tabbed')&&bar.dataset.active==='draw'&&rows()){bar.classList.add('tight');if(rows())bar.classList.remove('tight');}
+ bar.classList.remove('tabbed','tight','snug','below');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);
+ // One row leaves more of the page.
+ const rows=()=>{let n=0,last=-Infinity;for(const y of [...bar.children].filter(e=>e.offsetWidth).map(e=>e.offsetTop).sort((a,b)=>a-b))if(y>last+30){n++;last=y;}return n;};
+ if(!bar.classList.contains('tabbed'))return;
+ // The first that needs the fewest rows: as it is, without the gap after the tabs, and Ink to text without its words.
+ let least=rows();if(least>1){let best=[];for(const way of [['snug'],['tight'],['snug','tight']]){bar.classList.remove('snug','tight');bar.classList.add(...way);const n=rows();if(n<least){least=n;best=way;}}bar.classList.remove('snug','tight');bar.classList.add(...best);}
+ // What belongs together stays together: not half of it squeezed in beside Undo and the rest below.
+ if(least>1){bar.classList.add('below');if(rows()>least)bar.classList.remove('below');}
 }
 for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{const to=b.dataset.show;
  if(android)bar.classList.toggle('tools-folded',bar.dataset.active===to&&!bar.classList.contains('tools-folded'));

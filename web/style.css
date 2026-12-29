@@ -231,7 +231,7 @@ body.drawer-beside #library.open{position:relative;inset:auto;box-shadow:none;he
 
 .link-form{display:grid;grid-template-columns:1fr auto auto;gap:6px}.link-form input,.link-form select{border:1px solid var(--border);background:var(--bg);border-radius:10px;padding:8px 11px;min-width:0;font-size:14px}.link-form select{max-width:140px}.link-form button{min-height:38px;padding:6px 13px}.link-form span{grid-column:1/-1;font-size:13px;color:var(--muted)}.link-form span:empty{display:none}
 .inside-results{border-top:1px solid var(--border);padding-top:6px;margin-top:4px}.inside-results p{margin:2px 6px}.inside-results button{display:grid;width:100%;text-align:left;white-space:normal;border-color:transparent;background:none;padding:6px 8px;min-height:0;font-weight:500;font-size:13px}.inside-results small{color:var(--muted)}
-.bar-tabs{display:none}.bar-tabs button{border-radius:0}.bar.tabbed{flex-wrap:wrap;overflow:visible}.bar.tabbed .bar-tabs{display:flex;order:-1}.bar.tabbed .history{order:-1;margin-left:auto}.bar.tabbed #libraryToggle{order:-2}
+.bar-tabs{display:none}.bar-tabs button{border-radius:0}.bar.tabbed{flex-wrap:wrap;overflow:visible}.bar.tabbed .bar-tabs{display:flex;order:-1}.bar.tabbed .history{order:-1;margin-left:14px}.bar.tabbed.snug .history{margin-left:0}.phone-paper .bar.tabbed .history{margin-left:auto}.bar.tabbed #libraryToggle{order:-2}
 .bar.tabbed [data-tab]{display:none}.bar.tabbed[data-active=draw] [data-tab~=draw],.bar.tabbed[data-active=insert] [data-tab~=insert],.bar.tabbed[data-active=page] [data-tab~=page]{display:flex}.bar [hidden]{display:none!important}
 .bar.tabbed .bar-tabs button{border:0;border-bottom:2px solid transparent;padding:5px 9px}.bar.tabbed .bar-tabs button[aria-pressed=true]{background:none;box-shadow:none;border-bottom-color:var(--accent)}
 .bar.tabbed button{min-width:32px;justify-content:center;align-items:center}.bar.tabbed .swatch{min-width:25px;width:25px}@media(max-width:480px){.bar.tabbed .swatch{min-width:20px;width:20px}.bar.tabbed{gap:2px 0}.bar.tabbed .group:first-of-type button{min-width:32px}}
@@ -505,7 +505,7 @@ dialog.hello::backdrop{background:var(--bg)}
 .stroke-size{position:fixed;z-index:70;display:grid;gap:6px;width:232px;padding:10px 14px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 40px #0003}
 .stroke-size canvas{width:100%;height:84px;border-radius:9px;background:#fffdf8}.stroke-size input{width:100%;min-height:32px;margin:0}
 #strokeSize path{stroke-linecap:round}
-.bar.tight #cleanInk:not(.active)>span{display:none}.bar.tight #cleanInk:not(.active){min-width:32px;padding:5px}
+.bar.tabbed.below::after{content:'';order:-1;flex:0 0 100%;height:0;margin-top:-3px}.bar.tight #cleanInk:not(.active)>span{display:none}.bar.tight #cleanInk:not(.active){min-width:32px;padding:5px}
 .android-notes .bar.tabbed #strokeSize{min-height:34px;height:34px}
 /* The Obsidian import: a vault on the left, the library on the right. Nine seconds a round. */
 .vault-stage{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:26px;width:min(430px,100%);margin:2px auto 14px;--round:9s}
