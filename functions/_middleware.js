@@ -3,10 +3,14 @@
 // here, before the page is sent. The country is read from the request Cloudflare
 // already labels, used once and kept nowhere. Runs only on the addresses listed
 // in site/_routes.json.
+// The offer: a page carries both texts, <!--open-->…<!--full …-->. Once the first
+// 500 have signed up, the second one is sent.
+import {placesOpen} from './api/places.js';
 const RUPEES = {month: '₹49', once: '₹750', full: '₹1,500'};
 export const priced = (html, country) => country === 'IN'
   ? html.replace(/(<span data-price="(month|once|full)">)[^<]*(<\/span>)/g, (_, a, k, z) => a + RUPEES[k] + z) : html;
-export async function onRequest({request, next}) {
+export const offer = (html, open) => html.replace(/<!--open-->([\s\S]*?)<!--full ([\s\S]*?)-->/g, (_, a, b) => open ? a : b);
+export async function onRequest({request, next, env}) {
   if (new URL(request.url).pathname.startsWith('/api/')) return next();
   // Always work from the whole page: a "not changed" answer could bring back a
   // copy that was made for another country.
@@ -18,7 +22,7 @@ export async function onRequest({request, next}) {
   for (const h of ['etag', 'last-modified', 'content-length', 'content-encoding', 'accept-ranges']) out.delete(h);
   out.set('cache-control', 'private, no-cache, no-transform');
   if (request.method === 'HEAD') return new Response(null, {status: 200, headers: out});
-  const html = priced(await page.text(), request.cf?.country);
+  const html = priced(offer(await page.text(), await placesOpen(env)), request.cf?.country);
   // "no-transform" keeps Cloudflare's visitor counter off the page, and its compression too. So we compress.
   if (!/\bgzip\b/.test(request.cf?.clientAcceptEncoding ?? request.headers.get('accept-encoding') ?? '')) return new Response(html, {status: 200, headers: out});
   out.set('content-encoding', 'gzip');

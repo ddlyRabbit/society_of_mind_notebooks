@@ -1,10 +1,15 @@
 // Tests the community's server against a local database: node check.mjs
-import {start, PEOPLE} from './local.mjs'; import {TERMS, PRIVACY} from './settings.js';
+import {start, PEOPLE} from './local.mjs'; import {TERMS, PRIVACY, PLACES} from './settings.js';
 const BOTH = {terms: TERMS, privacy: PRIVACY}; const S = await start(), API = S.url + '/api/community/'; let bad = 0; const ok = (v, t) => { if (!v) bad++; console.log((v ? 'pass ' : 'FAIL ') + t); };
 const user = () => { let cookie = ''; const call = async (method, path, body, headers = {}) => { const r = await fetch(API + path, {method, headers: {...(cookie ? {cookie} : {}), ...(method === 'GET' ? {} : {'content-type': 'application/json', origin: S.url}), ...headers}, ...(method === 'GET' ? {} : {body: typeof body === 'string' ? body : JSON.stringify(body ?? {})})}); const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0]; return {status: r.status, set, headers: r.headers, ...(await r.json().catch(() => ({})))}; }; return {call, get cookie() { return cookie; }, set cookie(v) { cookie = v; }}; };
 const join = async (person, name) => { const u = user(); await u.call('POST', 'session', {credential: S.token(person)}); if (name) await u.call('PUT', 'me', {name, accept: BOTH}); return u; };
 try {
   const first = await Promise.all([1, 2, 3].map(() => fetch(API + 'posts'))); ok(first.every(r => r.status === 200), 'an empty database sets itself up');
+  // The count of sign-ups, in Cloudflare's own kind of database.
+  const places = async (method = 'GET') => (await (await fetch(S.url + '/api/places', {method, ...(method === 'POST' ? {headers: {'content-type': 'application/json'}, body: '{}'} : {})})).json()).open, sum = () => S.sql('SELECT COALESCE(SUM(n), 0) AS n FROM places')[0].n;
+  ok(await places() === true && sum() === 0, 'nobody signed up yet'); await Promise.all([1, 2, 3, 4].map(() => places('POST'))); ok(sum() === 4, 'four people at once are four: ' + sum());
+  S.sql(`INSERT INTO places VALUES ('2026-01-01', ${PLACES - 5})`); ok(await places('POST') === false && sum() === PLACES, 'the last place'); await places('POST'); ok(await places() === false && sum() === PLACES, 'then it is full: ' + sum());
+  ok(/All 500 free sync places are taken/.test(await (await fetch(S.url + '/')).text()), 'and the front page says so'); S.sql('DELETE FROM places');
   const nobody = user(); let r = await nobody.call('GET', 'posts'); ok(r.status === 200 && r.posts.length === 0 && r.headers.get('cache-control') === 'no-store', 'anyone can read');
   ok((await nobody.call('POST', 'posts', {kind: 'issue', title: 'a', body: 'b'})).status === 401, 'writing needs a sign-in');
   // Google's token

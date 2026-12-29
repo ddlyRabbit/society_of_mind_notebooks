@@ -1,11 +1,11 @@
 import {page,list,mail,chat} from './legal.mjs';
 export const meta={title:'Notebooks terms of service',description:'The terms for the Notebooks apps, the web app, sync and the community.'};
-export const body=({SOURCE,legal:l,money,facts})=>page({title:'Terms of service',from:l.from,
+export const body=({SOURCE,legal:l,money,facts,PLACES})=>page({title:'Terms of service',from:l.from,
 short:[
 'Your notes are yours. We never get a copy, so keep your own backups.',
 'You decide what you record, import and post, and you answer for it.',
 'Notebooks and its AI come as they are. Check what the AI writes.',
-facts.prices?'Without sync, Notebooks is free. A perpetual licence keeps sync going under the <a href="#perpetual">conditions in section 9</a>.':'Notebooks is free, sync included. Its code is public, for any noncommercial use.',
+facts.prices?(PLACES?`Notebooks is free without sync. The first ${PLACES} signups get sync free for life,`:'Notebooks is free without sync. A perpetual licence keeps sync going')+' under the <a href="#perpetual">conditions in section 9</a>.':'Notebooks is free, sync included. Its code is public, for any noncommercial use.',
 'If something goes wrong, what we owe you is limited, as far as the law allows. Your legal rights as a consumer stay.'],
 parts:[
 ['who','Who these terms are between',
@@ -29,11 +29,12 @@ parts:[
 'Transcripts, translations, summaries and handwriting to text are made by AI models. They can be wrong, leave things out, mix up speakers or say something nobody said. They are not a verbatim record and not medical, legal, financial or any other professional advice. Compare them with the recording or your handwriting before you rely on them, share them or decide anything with them. What you do with them is your decision and your responsibility.',
 'If you paste a transcript into ChatGPT, Claude or another service, that service’s own terms apply, and what it does with the text is between you and that service.'],
 ...(facts.prices?[['price','Price and payment',
-`Notebooks without sync between devices is free. Sync is free for the first three months. After that it costs ${money('month')} a month, or ${money('once')} once for a perpetual licence. Your price depends on the country you visit from.`,
+'Notebooks without sync is free.'+(PLACES?` The first ${PLACES} signups get sync free for life. You sign up by connecting your Google Drive and accepting these terms. Then signups close until paid sync opens. Our <a href="/pricing">pricing page</a> says when the places are taken. We count roughly: whoever signs up while places are open keeps theirs.`:''),
+`${PLACES?'For everybody else, sync':'Sync'} is free for the first three months. After that it costs ${money('month')} a month, or ${money('once')} once for a perpetual licence. Your price depends on the country you visit from.`,
 'Payments are not open yet. Nobody is charged without agreeing to the price first. Before payments open, this page will say how to pay, what tax is included, and how cancelling and refunds work.',
 'If you don’t pay, or stop, sync stops. The rest of Notebooks keeps working, and your files stay on your device and in your Drive. We may change the monthly price for the time ahead. You will be told before a new price applies to you and can stop before it does.'],
 ['perpetual','What “perpetual licence” means',
-'A perpetual licence is one payment instead of a monthly one. It has no end date, and it lasts for as long as all of these are true:',
+'A perpetual licence is one payment instead of a monthly one.'+(PLACES?` The first ${PLACES} signups get it without paying. That is what “free for life” means.`:'')+' It has no end date, and it lasts for as long as all of these are true:',
 list(['we offer Notebooks,','it stays practically possible for us to support the platform you use. That stops being so if, for example, the maker of a system, a store or a browser restricts, blocks or drops what Notebooks needs, or makes it unreasonably hard or costly, and','Google Drive lets apps from outside Google, like this one, connect to it in the way sync needs.']),
 'If one platform or one part can no longer be supported, the licence goes on for the others. If sync has to end for all of them, the licence ends with it. We’ll say so on this website as early as we reasonably can. What you have installed isn’t switched off by us, and your files stay yours, on your device and in your Drive. Ending for one of these reasons is not a breach by us, and no refund is due for it unless the law gives you one.',
 'The licence is for you alone. It doesn’t promise any single feature, future platform or new product.']]:[['price','Price',

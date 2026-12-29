@@ -25,8 +25,6 @@
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-/
-  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /app/
   Cache-Control: no-transform
 /how-it-works
@@ -47,7 +45,7 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /privacy-policy
   Cache-Control: public, max-age=0, must-revalidate, no-transform
-/community.803dd62fe0.js
+/community.a2c0b64a92.js
   Cache-Control: public, max-age=31536000, immutable
 /community
   Cache-Control: public, max-age=0, must-revalidate, no-transform
