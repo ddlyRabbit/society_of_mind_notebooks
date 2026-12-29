@@ -58,6 +58,8 @@ final class ModelDownloads: NSObject, URLSessionDownloadDelegate {
         }
         monitor.start(queue: queue)
     }
+    /// Nobody waits for it now, but the pieces go on arriving; the next `fetch` finds them.
+    func leave(_ path: String) { queue.async { self.jobs.removeValue(forKey: path)?.done(.cancelled) } }
     func cancel(_ path: String) {
         queue.async {
             let job = self.jobs.removeValue(forKey: path)

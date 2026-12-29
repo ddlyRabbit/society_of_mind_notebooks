@@ -73,7 +73,8 @@ private final class PinnedModelDownload {
         ModelDownloads.shared.fetch(path,from:url,bytes:pack.bytes,progress:progress){failure in
             DispatchQueue.global(qos:.userInitiated).async{self.complete(failure==nil && self.publish(folder.appendingPathComponent(self.pack.file+".partial")))}
         }
-        token.onCancel{ModelDownloads.shared.cancel(path)}
+        // Transcription always comes by itself, so a page that stopped waiting stops nothing.
+        token.onCancel{ModelDownloads.shared.leave(path)}
     }
     private func publish(_ file:URL)->Bool{
         do{
