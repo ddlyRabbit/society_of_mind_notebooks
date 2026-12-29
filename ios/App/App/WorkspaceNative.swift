@@ -10,6 +10,7 @@ import AuthenticationServices
 import GoogleSignIn
 import Darwin
 import CryptoKit
+import AppIntents
 
 private let byteLimit = 30 * 1024 * 1024
 private let transferLimit = 200 * 1024 * 1024
@@ -885,9 +886,25 @@ final class WorkspaceDeviceTools: NSObject, VNDocumentCameraViewControllerDelega
     private var pending:String?
     @discardableResult func receive(_ item:UIApplicationShortcutItem)->Bool{
         guard item.type=="co.societyofmind.notebooks.quick-note" else{return false}
-        pending=UUID().uuidString;NotificationCenter.default.post(name:Self.event,object:nil);return true
+        ask();return true
     }
+    func ask(){pending=UUID().uuidString;NotificationCenter.default.post(name:Self.event,object:nil)}
     func take()->String?{let id=pending;pending=nil;return id}
+}
+
+/// The same quick note from Siri, Spotlight, Shortcuts and the Action button.
+@available(iOS 16.0,*)
+struct QuickNoteIntent:AppIntent {
+    static var title:LocalizedStringResource="New quick note"
+    static var description=IntentDescription("Opens a new note, ready to write.")
+    static var openAppWhenRun=true
+    @MainActor func perform() async throws -> some IntentResult{NativeQuickNoteQueue.shared.ask();return .result()}
+}
+@available(iOS 16.0,*)
+struct NotebooksShortcuts:AppShortcutsProvider {
+    static var appShortcuts:[AppShortcut]{
+        AppShortcut(intent:QuickNoteIntent(),phrases:["New note in \(.applicationName)","Quick note in \(.applicationName)"],shortTitle:"Quick note",systemImageName:"square.and.pencil")
+    }
 }
 
 @MainActor final class NotebooksDeviceBridge:NSObject,WKScriptMessageHandlerWithReply {
