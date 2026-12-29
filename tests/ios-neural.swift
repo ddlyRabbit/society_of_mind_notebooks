@@ -17,13 +17,23 @@ import whisper
     static func same(_ words: String) -> String { words.lowercased().filter { $0.isLetter || $0.isNumber } }
     static func main() throws {
         setbuf(stdout, nil)
-        let model = CommandLine.arguments[1], pcm = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
-        var sound = stride(from: 0, to: pcm.count, by: 2).map { Float(Int16(bitPattern: UInt16(pcm[$0]) | UInt16(pcm[$0 + 1]) << 8)) / 32768 }; sound += [Float](repeating: 0, count: 480000 - sound.count)
-        som_neural_use(nil); let plain = words(model, sound); precondition(!som_neural_loaded())
+        let model = CommandLine.arguments[1]
+        let sounds = try CommandLine.arguments.dropFirst(2).map { path -> (String, [Float]) in
+            let pcm = try Data(contentsOf: URL(fileURLWithPath: path))
+            var sound = stride(from: 0, to: min(pcm.count, 959_999), by: 2).map { Float(Int16(bitPattern: UInt16(pcm[$0]) | UInt16(pcm[$0 + 1]) << 8)) / 32768 }; sound += [Float](repeating: 0, count: 480000 - sound.count)
+            return (URL(fileURLWithPath: path).lastPathComponent, sound)
+        }
+        som_neural_use(nil); let plain = sounds.map { words(model, $0.1) }; precondition(!som_neural_loaded())
         let from = Date(), made = try NeuralSpeech.make(from: URL(fileURLWithPath: model)); print("made in", Date().timeIntervalSince(from), "s")
-        som_neural_use(made); let neural = words(model, sound)
-        print("without:", plain, "\nwith:   ", neural, "\nloaded", som_neural_loaded(), "failed", som_neural_failed())
-        guard som_neural_loaded(), !som_neural_failed(), plain.0.contains("country"), same(plain.0) == same(neural.0) else { print("FAIL other words"); exit(1) }
+        som_neural_use(made); let neural = sounds.map { words(model, $0.1) }
+        guard som_neural_loaded(), !som_neural_failed(), plain[0].0.contains("country") else { print("FAIL it was not used"); exit(1) }
+        var far = 0, letters = 0
+        for (i, sound) in sounds.enumerated() {
+            let one = Array(same(plain[i].0)), two = Array(same(neural[i].0)), apart = one.difference(from: two).count
+            print(sound.0, "| without:", plain[i], "| with:", neural[i], "| letters apart:", apart, "of", one.count); far += apart; letters += one.count
+            if i == 0, apart > 0 { print("FAIL other words"); exit(1) }
+        }
+        guard far * 100 <= letters else { print("FAIL more than 1 letter in 100 is another"); exit(1) }
         print("PASS the same words with the encoder that is made on the device")
     }
 }
