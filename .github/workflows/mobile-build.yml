@@ -258,7 +258,7 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
       - if: steps.native.outputs.cache-hit != 'true'
         run: python3 scripts/build-native.py --private-tester --jobs 4
       - name: Create notes from the phone's meeting

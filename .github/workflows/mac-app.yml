@@ -33,7 +33,7 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: mac-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: mac-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
       - name: Build the speech and notes engines
         if: steps.native.outputs.cache-hit != 'true'
         run: python3 scripts/build-native.py --private-tester --jobs 3

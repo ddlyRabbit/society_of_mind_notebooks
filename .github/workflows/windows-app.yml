@@ -27,7 +27,7 @@ jobs:
         id: native
         with:
           path: desktop/native-win
-          key: windows-native-${{ matrix.arch }}-${{ matrix.engine }}-${{ matrix.engine == 'speech' && hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'android/app/src/main/cpp/speech/speech-engine.*') || hashFiles('desktop/native/**', '!desktop/native/npu/**', '!desktop/native/neural/**', '!desktop/native/speech-worker.cpp', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+          key: windows-native-${{ matrix.arch }}-${{ matrix.engine }}-${{ matrix.engine == 'speech' && hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'android/app/src/main/cpp/speech/speech-engine.*') || hashFiles('desktop/native/**', '!desktop/native/npu/**', '!desktop/native/neural/**', '!desktop/native/speech-worker.cpp', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
       - name: What the graphics engines are built with
         if: steps.native.outputs.cache-hit != 'true'
         run: |
@@ -80,7 +80,7 @@ jobs:
         if: ${{ !inputs.store }}
         with:
           path: desktop/dist/Notebooks-*
-          key: windows-package-${{ hashFiles('desktop/src/**', 'desktop/package*.json', 'desktop/windows.config.cjs', 'desktop/resources/**', 'desktop/notices/**', 'desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*', 'android/app/src/main/speechNotices/**', 'web/**') }}
+          key: windows-package-${{ hashFiles('desktop/src/**', 'desktop/package*.json', 'desktop/windows.config.cjs', 'desktop/resources/**', 'desktop/notices/**', 'desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*', 'android/app/src/main/speechNotices/**', 'web/**') }}
       - uses: actions/download-artifact@v4
         if: steps.made.outputs.cache-hit != 'true'
         with: {pattern: 'engines-*', merge-multiple: true, path: desktop/native-win}
