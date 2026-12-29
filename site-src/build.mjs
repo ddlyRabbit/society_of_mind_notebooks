@@ -124,7 +124,7 @@ ${body.trim()}
 const PRICE={month:'$0.99',once:'$14.99',full:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
 // The first people to sign up keep sync for free. functions/_middleware.js sends the second text once the places are taken.
 const either=(open,full)=>{if(/--/.test(full.replace(/<[^>]*>/g,''))||/<!--/.test(open+full))throw Error('The offer’s texts can’t hold a comment');return `<!--open-->${open}<!--full ${full}-->`;};
-const WHY='Faster sync is coming. It uses more of the Drive allowance Google gives us.';
+const WHY=`Google Drive limits free developer accounts. ${PLACES} keeps us within the limit.`;
 if(!(Number.isSafeInteger(PLACES)&&PLACES>0))throw Error('settings.js: PLACES has to be a number');facts.freePlaces=PLACES;
 const later=()=>`${money('month')} a month or ${money('once')} once`;
 /** A tablet with a phone standing in front of it. */
