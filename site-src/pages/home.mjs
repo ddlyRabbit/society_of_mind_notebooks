@@ -1,5 +1,5 @@
 import {sending} from '../send.mjs';
-export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Android, Mac, Ubuntu, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
+export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Windows, Mac, Ubuntu, Android, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
 export const body=({windows,SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,PLACES,either,later,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
@@ -38,7 +38,7 @@ ${show('film-link','A link to an arXiv paper pasted into the library, saved as a
 </div>
 ${sending({macCopies:facts.macCopies,android:releases.android.state==='out'})}</div></section>
 
-<section class="band" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?(windows('file')?'Windows, ':'')+'Ubuntu, Mac, Android phones and tablets, reMarkable and any browser. iPhone and iPad are coming.':'Ubuntu, reMarkable and any browser. Android phones and tablets, iPhone, iPad and Mac are coming.'}</p></div>
+<section class="band" id="screens"><div class="wrap"><div class="head"><h2>The same notebook on every screen</h2><p class="lede">${facts.android?(windows('file')||windows('exe')?'Windows, ':'')+'Ubuntu, Mac, Android phones and tablets, reMarkable and any browser. iPhone and iPad are coming.':'Ubuntu, reMarkable and any browser. Android phones and tablets, iPhone, iPad and Mac are coming.'}</p></div>
 ${facts.sync?show('film-sync','A line written by hand on a phone appears on a laptop, and a line typed on the laptop appears on the phone',[[films.sync.at[0],'Write on one','Saved there first, even offline.'],[films.sync.at[1],'It goes to your Drive','Not a server of ours.'],[films.sync.at[2],'It’s on the other','Ink, text, PDFs, recordings.']]):''}
 <div class="trio gap2"><figure>${win('desk-notebook','The notebook on an Ubuntu computer','(max-width:760px) 90vw, 700px')}<figcaption><h3>Computer</h3><div class="row">${computer()}${facts.web==='open'?'<a class="btn line" href="/app/">Open web app</a>':''}</div></figcaption></figure>
 <figure>${duo('tablet-notebook-top','phone-notebook-top','The same notebook on an iPad and an iPhone')}<figcaption><h3>iPhone and iPad</h3><div class="row">${store('ios')}</div></figcaption></figure>
