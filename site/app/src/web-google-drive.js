@@ -6,7 +6,7 @@
 import {validatePdf,MAX_PDF_BYTES} from './library.js';
 const SCOPE='https://www.googleapis.com/auth/drive.file', FULL_SCOPE='https://www.googleapis.com/auth/drive';
 const scopeFor=mode=>mode==='selected'?SCOPE:mode==='full'?FULL_SCOPE:null;
-const ABOUT='https://www.googleapis.com/drive/v3/about?fields=user(permissionId,displayName)';
+const ABOUT='https://www.googleapis.com/drive/v3/about?fields=user(permissionId,displayName,emailAddress)';
 const GIS='https://accounts.google.com/gsi/client',GAPI='https://apis.google.com/js/api.js';
 const idPattern=/^[A-Za-z0-9_-]{1,200}$/;
 const accountPattern=/^[A-Za-z0-9_-]{1,200}$/;
@@ -51,7 +51,7 @@ function scriptLoader(doc,url,ready){
  };
 }
 export function createStandaloneGoogleDrive({provider,config,windowObj=globalThis.window,documentObj=globalThis.document,
- origin=windowObj?.location?.origin,fetcher=globalThis.fetch,now=()=>Date.now(),makeId=()=>crypto.randomUUID()}={}){
+ origin=windowObj?.location?.origin,fetcher=globalThis.fetch,now=()=>Date.now(),makeId=()=>crypto.randomUUID(),hint=()=>null,onIdentity=()=>{},onKeep=()=>{},onLost=()=>{},renew=async()=>null,codes=()=>false,trade=async r=>r}={}){
  const cfg=validateWebGoogleConfig(config,origin);
  if(!cfg)return Object.freeze({available:false,pickerAvailable:false});
  if(!provider||typeof provider.configureGoogleSessionRuntime!=='function')throw Error('Invalid private Drive provider');
@@ -74,7 +74,8 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
  }
  const active=(mode=record?.mode??grant?.mode)=>!!grant&&grant.mode===mode&&grant.expiresAt>now();
  function assertMode(mode){if(!scopeFor(mode)||mode==='full'&&!cfg.fullAccessEnabled)throw Error('Whole-drive Google access is not verified or configured for this website. Use limited Drive.file access.');if(record&&record.mode!==mode)throw Error('Disconnect the previous Google connection before changing its access mode.');}
- const invalidate=()=>{grant=null;pendingCreation=null;if(record)record={...record,accessToken:null,expiresAt:0};};
+ const dead=new Set();
+ const invalidate=()=>{if(grant){dead.add(grant.accessToken);onLost(grant.accessToken);}grant=null;pendingCreation=null;if(record)record={...record,accessToken:null,expiresAt:0};};
  function capture(){
   if(!record?.accountId||!record?.folderId)throw errorReconnect();
   return Object.freeze({context,epoch,mode:record.mode,accountId:record.accountId,folderId:record.folderId});
@@ -91,7 +92,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
   if(!r.ok)throw Error('Could not verify the Google Drive account.');
   const u=(await r.json())?.user;
   if(!accountPattern.test(u?.permissionId||''))throw Error('Could not verify the Google Drive account.');
-  return {accountId:u.permissionId,displayName:cleanName(u.displayName)};
+  onIdentity({email:typeof u.emailAddress==='string'?u.emailAddress.slice(0,254):null});return {accountId:u.permissionId,displayName:cleanName(u.displayName)};
  }
  function requestInteractive(mode){
   assertMode(mode);const scope=scopeFor(mode);
@@ -108,13 +109,13 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
    };
    auth={state,cancel:()=>finish(Error('Google authorization cancelled.')),timer:setTimeout(()=>finish(Error('Google authorization timed out. Try again.')),120000)};
    try{
-    const client=windowObj.google.accounts.oauth2.initTokenClient({
+    const coded=mode==='selected'&&codes(),client=windowObj.google.accounts.oauth2[coded?'initCodeClient':'initTokenClient']({...(coded?{ux_mode:'popup',...(hint()?{login_hint:hint()}:{select_account:true})}:{}),
      client_id:cfg.clientId,scope,include_granted_scopes:false,state,
      callback:async response=>{
       if(auth?.state!==state||e!==epoch||started)return;
       started=true;
       try{
-       const candidate=checkGrant(response,state,now(),mode),identity=await identifyToken(candidate.accessToken,controller.signal);
+       const candidate=checkGrant(coded?await trade(response,state):response,state,now(),mode),identity=await identifyToken(candidate.accessToken,controller.signal);
        if(auth?.state!==state||e!==epoch)throw Error('Google connection changed during authorization.');
        if(record&&record.accountId!==identity.accountId)throw Error('Different Google account. Disconnect the previous account before switching.');
        grant={...candidate,...identity,mode};pendingCreation=null;finish(null,grant);
@@ -124,7 +125,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
     });
     // The caller is an explicit button action and GIS has been preloaded.
     // Never try prompt=none/background renewal or persistent refresh credentials.
-    client.requestAccessToken({prompt:mode==='full'?'select_account consent':'select_account',scope,include_granted_scopes:false,state});
+    const known=hint();if(coded)client.requestCode();else client.requestAccessToken({prompt:mode==='full'?'select_account consent':known?'':'select_account',...(known?{login_hint:known}:{}),scope,include_granted_scopes:false,state});
    }catch{finish(Error('Google sign-in could not open. Try again.'));}
   });
  }
@@ -134,6 +135,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
    const mode=Array.isArray(scopes)&&scopes.length===1?(scopes[0]===SCOPE?'selected':scopes[0]===FULL_SCOPE?'full':null):null;
    assertMode(mode);
    if(force||grant&&grant.mode!==mode)invalidate();
+   if(!active(mode)&&!interactive&&mode==='selected'&&record){const v=await renew();if(v&&record?.accountId===v.id&&!active(mode)&&runs(v))hold(v);}
    if(!active(mode)){
     if(!interactive)throw errorReconnect();
     await requestInteractive(mode);
@@ -148,6 +150,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
     (record&&(record.mode!==c.mode||record.accountId!==c.accountId||record.folderId!==c.folderId)))throw Error('Google account or workspace changed.');
    record={provider:'google',mode:c.mode,learnOwner:context,learnEpoch:epoch,accountId:c.accountId,
     displayName:cleanName(c.displayName),folderId:c.folderId,accessToken:grant.accessToken,expiresAt:Math.min(c.expiresAt||0,grant.expiresAt)};
+   onKeep({id:record.accountId,name:record.displayName,folder:record.folderId,token:grant.accessToken,until:grant.expiresAt});
    pendingCreation=null;
   },
   clear:async()=>{
@@ -176,6 +179,15 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
    throw err;
   }finally{connecting=false;}
  }
+ const known=v=>accountPattern.test(v?.id||'')&&idPattern.test(v?.folder||'');
+ const runs=v=>typeof v?.token==='string'&&!!v.token&&v.token.length<=8192&&!dead.has(v.token)&&v.until>now()&&v.until<=now()+3600000;
+ // With expiresAt 0 the provider asks Google whose pass it is before it uses it.
+ const hold=v=>{grant={accessToken:v.token,grantedScopes:[SCOPE],expiresAt:v.until,accountId:record.accountId,displayName:record.displayName,mode:'selected'};record={...record,accessToken:null,expiresAt:0};};
+ function resume(v){if(record||grant||auth||connecting||!known(v))throw Error('Sign in again.');record={provider:'google',mode:'selected',learnOwner:context,learnEpoch:epoch,accountId:v.id,displayName:cleanName(v.name),folderId:v.folder,accessToken:null,expiresAt:0};if(runs(v))hold(v);}
+ /** A newer pass for the same account, from another tab. */
+ const take=v=>{if(!record||record.accountId!==v?.id||active()||auth||connecting||!runs(v))return false;hold(v);return true;};
+ /** Drops a pass that Google no longer accepts, or that is someone else's. */
+ async function verify(){const g=grant;if(!g)return;try{const r=await fetcher(ABOUT,{headers:apiHeaders(g.accessToken),credentials:'omit',redirect:'error',cache:'no-store'});if(!r.ok&&r.status!==401)return;const id=r.ok?(await r.json())?.user?.permissionId:null;if(grant===g&&id!==g.accountId)invalidate();}catch{/* offline: Drive is asked again before anything is sent */}}
  const onlyGoogle=p=>{if(p!=='google'&&p!=='gdrive')throw Error('This browser adapter supports Google Drive only.');};
  async function guardCall(p,fn,options={}){
   onlyGoogle(p);const b=capture();
@@ -264,5 +276,5 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
  }
  function assertSelection(result){const p=proofs.get(result);if(!p)throw Error('Invalid Google Picker selection.');assertBinding(p);return true;}
  return Object.freeze({available:true,pickerAvailable:!!cfg.picker,fullAccessEnabled:cfg.fullAccessEnabled,prepare,connect,adapter,choosePdf,assertSelection,
-  needsAuthorization:()=>!active(),disconnect:()=>adapter.disconnect('google')});
+  known,resume,take,verify,pass:()=>active()?grant.accessToken:null,needsAuthorization:()=>!active(),disconnect:()=>adapter.disconnect('google')});
 }

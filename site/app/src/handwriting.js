@@ -14,7 +14,7 @@ const norm=(value)=>finite(value)&&value>=0&&value<=1;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 /** True in the installed apps, where Gemma 4 can read handwriting if there is room for it. */
 export const readsWithGemma=()=>onPhone()||globalThis.somDesktop?.native===true;
-const onComputer=async()=>(await import('./meeting-native-inference.js')).probeComputerGemma();
+const onComputer=async()=>({available:false});
 /** One open model for many lines, so that it starts only once. The caller stops it. */
 export async function openReader({signal}={}){
   if(onPhone())return new PhoneGemma({signal});

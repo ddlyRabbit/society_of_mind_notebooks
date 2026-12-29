@@ -19,6 +19,12 @@ const server=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent
   // A second notebook outside it.
   await folder('All notes').click();await page.locator('#newNotebook').click();await ready();await page.waitForTimeout(300);await page.locator('#docName').fill('Shopping');await page.locator('#docName').press('Enter');await library();await page.locator('#documents .document',{hasText:'Shopping'}).waitFor();
   await folder('Research').click();assert.equal((await docs()).length,1,'only its own notebook shows in a folder');
+  // A long press (a right-click on a computer) moves a notebook. There is no menu button beside it, and the press opens nothing.
+  await folder('All notes').click();assert.equal(await page.getByRole('button',{name:/^Options for/}).count(),0,'no menu button');
+  const row=page.locator('#documents .document',{hasText:'Shopping'}),menu=page.locator('.context-menu'),openMenu=async()=>{if(name==='computer')await row.click({button:'right'});else{const b=await row.boundingBox(),cdp=await context.newCDPSession(page),touchPoints=[{x:b.x+b.width/3,y:b.y+b.height/2}];await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints});await page.waitForTimeout(750);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}await menu.waitFor();},title=await page.locator('#docName').inputValue();
+  await openMenu();assert.match(await menu.innerText(),/Move to/);await page.waitForTimeout(500);assert(await menu.isVisible(),'it stays after letting go');assert.equal(await page.locator('#docName').inputValue(),title,'and the notebook is not opened');
+  await menu.getByRole('menuitem',{name:/Research/}).click();await page.waitForTimeout(500);await folder('Research').click();assert.equal((await docs()).length,2,'it is in the folder now');
+  await openMenu();assert.match(await menu.innerText(),/✓/,'its folder is marked');await menu.getByRole('menuitem',{name:/No folder/}).click();await page.waitForTimeout(500);assert.equal((await docs()).length,1,'and out of it again');await folder('All notes').click();assert.equal((await docs()).length,2);
   // Search looks across folders.
   await folder('All notes').click();await page.locator('#search').fill('Robotics');await page.waitForTimeout(500);assert.deepEqual((await docs()).map(t=>t.trim()),['Robotics checklist']);await page.locator('#search').fill('');
   // A password shuts the folder, also after a restart, and a wrong one does not open it.

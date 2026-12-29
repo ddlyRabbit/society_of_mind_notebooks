@@ -113,16 +113,20 @@ export async function mount(root,ctx){
   if(disposed||Date.now()<askSound||document.visibilityState==='hidden'||!sound.size)return;askSound=Date.now()+soundWait;soundWait=Math.min(120000,soundWait*2);
   for(const id of sound.keys())if(!syncJobs.has(id))void syncAudio(id);
  }
+ // The web app has a sender of its own, which site-src/app/build.mjs puts in this place.
+ async function moveSound(id,session,audio,cloud){
+  const chunks=sortedRecords(records,CHUNKS,id);if(!audio.binding||!chunks.length)return;
+  // Installed apps bring every sound to the device. The web app sends its own, and fetches a part when it is played.
+  const result=audio.binding.provider==='google'&&ctx.syncDriveAudio?await ctx.syncDriveAudio(id):await cloud.reconcile(id,chunks,{origin:true,fetch:false,onProgress:p=>noteAudio(id,p)});
+  if(disposed||signal?.aborted)return;
+  if(result==='deleted'){sound.delete(id);await purgeNative(audio.scope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});if(!disposed)status.textContent='Audio was removed from another device.';}
+  else if(result==='synced')noteAudio(id,null);
+ }
  async function syncAudio(id){
   if(ctx.embedded===true)return;
   if(syncJobs.has(id))return syncJobs.get(id);
   const task=(async()=>{try{await trackStorage(async()=>{await assert();const session=get(RECORDINGS,id);if(!session?.syncAudio||session.audioOmitted||get(DELETED,id))return;const {audio,cloud}=await audioCloud(id);const audioScope=audio.scope;if(await storage.deleted(audioScope,id))return;
-    const chunks=sortedRecords(records,CHUNKS,id);if(!audio.binding||!chunks.length)return;
-    // Installed apps bring every sound to the device. The web app sends its own, and fetches a part when it is played.
-    const result=audio.binding.provider==='google'&&ctx.syncDriveAudio?await ctx.syncDriveAudio(id):await cloud.reconcile(id,chunks,{origin:true,fetch:false,onProgress:p=>noteAudio(id,p)});
-    if(disposed||signal?.aborted)return;
-    if(result==='deleted'){sound.delete(id);await purgeNative(audioScope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});if(!disposed)status.textContent='Audio was removed from another device.';}
-    else if(result==='synced')noteAudio(id,null);
+    await moveSound(id,session,audio,cloud);
   });}catch(e){if(!disposed)status.textContent='Audio sync incomplete. '+String(e.message||e).slice(0,140);}finally{syncJobs.delete(id);}})();
   syncJobs.set(id,task);return task;
  }
@@ -276,7 +280,7 @@ export async function mount(root,ctx){
  const STAGES=[['Get ready',/^(queued|Checking|Waiting)/i],['Transcribe',/^Transcribing/],['Translate',/^Translating/],['Summarize',/^Writing/]];let progress=null,ahead=0,stopping=null;
  const notesOpen=s=>['queued','running'].includes(s.processing?.state)||s.awaitsNotes===true&&!s.processing&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length;
  /** A meeting that has ended here and still has to get its notes, on a device that can make them. */
- const expected=()=>(aiStatus.available||unsure())&&localSpeechAllowed&&ctx.canWrite()&&sessionList().some(s=>!activeState(s.state)&&(s.processing?.origin??s.deviceKey)===installation&&notesOpen(s)&&!s.audioOmitted&&!get(DELETED,s.id));
+ const expected=()=>!aiStatus.recordsOnly&&(aiStatus.available||unsure())&&localSpeechAllowed&&ctx.canWrite()&&sessionList().some(s=>!activeState(s.state)&&(s.processing?.origin??s.deviceKey)===installation&&notesOpen(s)&&!s.audioOmitted&&!get(DELETED,s.id));
  const waitText=()=>stopping?'Saving the recording…':ahead?ahead===1?'One meeting before this one.':ahead+' meetings before this one.':ai&&aiStatus.available&&!canWriteNotes()&&!unsure()&&!ai.state.speech.ready?speechText(ai.state.speech):'';
  const progressView=el('div',null,'meeting-progress');progressView.setAttribute('role','progressbar');progressView.setAttribute('aria-valuemin','0');progressView.setAttribute('aria-valuemax','100');
  const waitView=el('p','','muted meeting-wait'),stopNotes=button('Stop notes',()=>act(async()=>{
@@ -285,7 +289,7 @@ export async function mount(root,ctx){
   progress=null;recheckMeetingProcessing();
  }));stopNotes.classList.add('meeting-stop-notes');
  function drawProgress(){
-  const progress=currentProgress(),wait=progress?.stage===0?waitText():'';waitView.textContent=wait;waitView.hidden=!wait;
+  const progress=currentProgress(),wait=stopping||progress?.stage===0?waitText():'';waitView.textContent=wait;waitView.hidden=!wait;
   stopNotes.hidden=!progress||progress.download!=null||Boolean(stopping)||!expected();
   if(!progress){progressView.hidden=true;return;}progressView.hidden=false;
   const parts=progress.download!=null?[[progress.label,progress.download]]:STAGES.map(([name],i)=>[name,i<progress.stage?1:i===progress.stage?progress.fraction:0]);
@@ -295,7 +299,7 @@ export async function mount(root,ctx){
   const total=parts.reduce((n,[,v])=>n+v,0)/parts.length;progressView.setAttribute('aria-valuenow',String(Math.round(total*100)));progressView.setAttribute('aria-label',progress.download!=null?progress.label:'Making notes: '+STAGES[progress.stage][0]);
  }
  // What the queue says, and before it has said anything that this meeting is next.
- const currentProgress=()=>progress||(stopping||expected()?{stage:0,fraction:.02}:null);
+ const currentProgress=()=>progress||(stopping&&!aiStatus.recordsOnly&&(aiStatus.available||unsure())&&localSpeechAllowed||expected()?{stage:0,fraction:.02}:null);
  function noteStage(p){ahead=p.stage==='queued'?p.ahead||0:0;const stage=STAGES.findIndex(([,re])=>re.test(p.stage||''));progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,Math.max(.02,p.completed/p.total)):.02};drawProgress();}
  const problem=session=>session.processing?.state==='failed'?session.processing.reason||'These notes could not be finished.':'';
  function renderRecorder(){

@@ -41,7 +41,7 @@ class WebCapture{
   // Hand over to the next recorder first, then finish this one.
   const turn=()=>{if(turning||rec.state!=='recording')return;if(this.elapsed()>=MAX_RECORD_MS){this.endReason=['stopped','Maximum recording duration reached'];rec.stop();return;}
    turning=true;const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(this.closed||this.restartEpoch!==epoch||rec.state!=='recording')return;try{this.begin();handed=true;}catch{/* a browser that allows one recorder at a time: start again after this one */}rec.stop();},e=>{if(this.restartEpoch===epoch&&!this.closed&&rec.state==='recording'){this.endReason=['interrupted',e.message];rec.stop();}});};
-  rec.ondataavailable=event=>{if(!event.data?.size)return;bytesSoFar+=event.data.size;parts.push(event.data);
+  rec.ondataavailable=event=>{if(!event.data?.size)return;bytesSoFar+=event.data.size;parts.push(event.data);globalThis.somWeb?.part({id:this.id,index,startMs:start,mime,...(this.source?{source:this.source}:{})},event.data);
    if(bytesSoFar>MAX_CHUNK_BYTES&&!handed){this.endReason=['interrupted','Browser audio buffering exceeded the safe chunk limit'];if(rec.state!=='inactive')rec.stop();}
    else if(this.elapsed()-start>=CHUNK_MS)turn();};
   rec.onerror=()=>{if(!handed)this.endReason=['interrupted','Browser microphone interrupted'];if(rec.state!=='inactive')rec.stop();else{settle();if(!handed)this.finishStopped();}};
@@ -52,7 +52,7 @@ class WebCapture{
     if(bytes.length>MAX_CHUNK_BYTES||!isAudioBytes(bytes,mime))throw Error('Invalid or oversized local audio chunk');
     let durationMs=Math.max(1,end-start);const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(C){const context=new C();try{const decoded=await context.decodeAudioData(bytes.buffer.slice(0));if(decoded.duration>0)durationMs=Math.round(decoded.duration*1000);}catch{}finally{await context.close().catch(()=>{});}}
     const row=chunkRecord({recordingId:this.id,index,startMs:start,durationMs,mime,size:bytes.length,sha256:await sha256(bytes),...(this.source?{source:this.source}:{})});
-    await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);
+    await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);globalThis.somWeb?.partDone(this.id,index);
    }).catch(error=>{this.reason=error.message||'Audio storage failed';this.state='interrupted';this.closed=true;this.storageFailed=true;this.endReason=['interrupted',this.reason];if(this.rec&&this.rec.state!=='inactive')try{this.rec.stop();}catch{}this.stopTracks();}).then(()=>{if(reason&&!this.storageFailed){this.state=reason[0];this.reason=reason[1];if(reason[0]!=='paused'){this.closed=true;this.stopTracks();}}this.emit();settle();});
   };
   this.emit();timer=setTimeout(turn,Math.min(CHUNK_MS,MAX_RECORD_MS-this.elapsed()));
@@ -95,9 +95,9 @@ class NativeCapture{
 }
 let active=null;
 export function activeCapture(){return active;}
-export async function beginCapture(options){
+export async function beginCapture(options){const hooks=options;
  if(active&&!active.capture.closed){options.preparedOnline?.stop?.();throw Error('A recording is already active. Stop it before starting another.');}
- const {scope,id,consent,docId,sectionId,journal}=options;if(consent!==true)throw Error('Explicit consent is required');
+ const {scope,id,consent,docId,sectionId,journal}=options;let over;globalThis.somWeb?.holdRecording(id,new Promise(r=>over=r));options={...options,onState:s=>{if(!["starting","recording","paused"].includes(s.state))over();return hooks.onState?.(s);},onChunk:c=>hooks.onChunk?.(c)};if(consent!==true)throw Error('Explicit consent is required');
  const capability=captureCapability();if(!capability.available)throw Error('Microphone recording unavailable in this browser');
  let capture;
  try{await options.authorize?.();}catch(e){options.preparedOnline?.stop?.();throw e;}if(capability.native)capture=new NativeCapture(options);

@@ -46,7 +46,6 @@ import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './obj
 import {openPlan,closePlan,emptyAround} from './page-space.js';
 import {keepCaretInView} from './keep-caret.js';
 import {createAgreement,askForAgreement} from './agreement.js';
-import {installSpeechChipTrial} from './speech-chip.js';
 import {watchHands} from './hands.js';
 import {onPhone} from './phone-gemma.js';
 import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
@@ -2149,7 +2148,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});installSpeechChipTrial({busy:()=>Boolean(busy||drawing||window.notebooksMeetingProcessing?.active?.()||activeCapture()&&!activeCapture().capture.closed)});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

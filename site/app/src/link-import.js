@@ -4,13 +4,13 @@ import {MAX_PDF_BYTES,validatePdf,readTransfer,responseFileName} from './library
 import {abortIfNeeded} from './pdf-byte-source.js';
 import {PDFDocument,StandardFonts,rgb,PDFString} from '../vendor/pdf-lib.mjs';
 export const LINK_LIMITS=Object.freeze({htmlBytes:4*1024*1024,textChars:250000,blocks:4000,pages:220,timeoutMs:300000});
-const FALLBACK='Open the page in your browser, use Print > Save as PDF (or Share > Print on mobile), then choose Import PDF here.';
+const FALLBACK='Download it yourself, then press Import PDF.';
 export const fallbackInstructions=FALLBACK;
 const fallback=message=>Error(`${message} ${FALLBACK}`);
 export function checkedLink(raw){
- let u;try{u=new URL(String(raw).trim());}catch{throw Error('Enter a valid public HTTPS link.');}
+ let u;try{u=new URL(String(raw).trim());if(u.protocol==='http:')u=new URL(u.href.replace(/^http:/,'https:'));}catch{throw Error('That isn’t a web address.');}
  const host=u.hostname.toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');
- if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096||host.includes(':')||!host.includes('.')||/^(?:\d+\.){3}\d+$/.test(host)||/(?:^|\.)(?:localhost|local|internal|lan|test|home|onion|invalid)$/.test(host))throw Error('Only public HTTPS links without credentials, IP addresses, private hosts or unusual ports are supported.');
+ if(u.protocol!=='https:'||u.username||u.password||u.port||u.href.length>4096||host.includes(':')||!host.includes('.')||/^(?:\d+\.){3}\d+$/.test(host)||/(?:^|\.)(?:localhost|local|internal|lan|test|home|onion|invalid)$/.test(host))throw Error('Only public web links work.');
  return u;
 }
 const normalized=s=>String(s||'').replace(/\u00ad/g,'').replace(/\s+/gu,' ').trim();
@@ -36,9 +36,9 @@ async function readWeb(u,{signal,onProgress}){
  signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
  const timer=setTimeout(()=>ctl.abort(new DOMException('Link capture timed out','TimeoutError')),LINK_LIMITS.timeoutMs);
  let r,reader;try{
-  try{r=await fetch(u.href,{signal:ctl.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',headers:{Accept:'application/pdf, text/html, application/xhtml+xml'}});}catch(error){if(signal?.aborted)throw error;if(ctl.signal.aborted)throw fallback('Link capture timed out.');let e=fallback('The page does not allow a private cross-origin download here.');e.webBlocked=true;throw e;}
+  try{r=await globalThis.somWeb.link(u.href,ctl.signal);}catch(error){if(signal?.aborted)throw error;if(ctl.signal.aborted)throw fallback('That took too long.');throw error;}
   if(!r.ok)throw fallback(`The source refused the request (${r.status}).`);
-  const mime=r.headers.get('content-type')||'',limit=htmlMime(mime)?LINK_LIMITS.htmlBytes:MAX_PDF_BYTES,total=Number(r.headers.get('content-length'))||0;
+  const mime=r.headers.get('content-type')||'',limit=htmlMime(mime)?LINK_LIMITS.htmlBytes:MAX_PDF_BYTES,total=Number(r.headers.get('x-size'))||0;
   if(!htmlMime(mime)&&!pdfMime(mime)&&!/^(?:application\/octet-stream|binary\/octet-stream)(?:\s*;|$)/i.test(mime)&&mime)throw fallback('Unsupported source format.');
   if(total>limit)throw fallback('The linked file exceeds the local size limit.');
   reader=r.body?.getReader();if(!reader)throw fallback('Bounded streaming is unavailable on this browser.');

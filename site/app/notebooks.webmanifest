@@ -3,7 +3,7 @@
   "short_name":"Notebooks",
   "description":"Handwrite, type and annotate in your own private workspace.",
   "id":"./index.html",
-  "start_url":"./index.html",
+  "start_url":"./",
   "scope":"./",
   "display":"standalone",
   "background_color":"#F1E7DE",
