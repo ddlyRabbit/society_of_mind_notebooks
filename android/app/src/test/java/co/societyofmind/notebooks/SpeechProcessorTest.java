@@ -26,9 +26,11 @@ public class SpeechProcessorTest {
         assertFalse(AndroidSpeechNative.useGpu(50000,0));
     }
     @Test public void aDeviceThatRestartedMeanwhileIsLeftAlone(){
-        assertTrue(AndroidSpeechNative.restarted(41,42));
-        assertFalse("the app was only closed",AndroidSpeechNative.restarted(42,42));
-        assertFalse(AndroidSpeechNative.restarted(-1,42));
+        long at=1_700_000_000_000L,minute=60_000;
+        assertTrue(AndroidSpeechNative.restarted(41,42,at,at+minute));
+        assertFalse("the app was only closed",AndroidSpeechNative.restarted(42,42,at,at-90*minute));
+        assertFalse("closed, and the device restarted in the evening",AndroidSpeechNative.restarted(41,42,at,at+300*minute));
+        assertFalse(AndroidSpeechNative.restarted(-1,42,at,at+minute));
         assertFalse("people restart a device too",AndroidSpeechNative.leave(0));
         assertTrue(AndroidSpeechNative.leave(1));
     }

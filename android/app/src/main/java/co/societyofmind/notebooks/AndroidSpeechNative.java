@@ -279,16 +279,17 @@ public final class AndroidSpeechNative extends Plugin {
     static String engineFor(int sdk){return sdk<29?"":"litert";}
     private static String engineFor(){return engineFor(Build.VERSION.SDK_INT);}
     // A driver that brings the whole device down leaves no answer behind. So a note says that the chip is at work, with the
-    // number of this start of the device. If the number is another one when the note is found, the device was restarted.
+    // number of this start of the device and the time. If the device was started again within minutes of that, the chip may
+    // have brought it down. An app that was only closed leaves a note as well, but then the start comes much later, or not.
     private File atWork(){return new File(dir(),"speech-chip-at-work");}
     private int starts(){return android.provider.Settings.Global.getInt(getContext().getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,0);}
-    private void note()throws Exception{try(FileOutputStream out=new FileOutputStream(atWork())){out.write(String.valueOf(starts()).getBytes(StandardCharsets.US_ASCII));out.getFD().sync();}}
+    private void note()throws Exception{try(FileOutputStream out=new FileOutputStream(atWork())){out.write((starts()+" "+System.currentTimeMillis()).getBytes(StandardCharsets.US_ASCII));out.getFD().sync();}}
     /** True once when the device was restarted while the chip worked. */
     private boolean restarted(){
-        File f=atWork();if(!f.isFile())return false;int then=-1;try(java.util.Scanner in=new java.util.Scanner(f,"US-ASCII")){if(in.hasNextInt())then=in.nextInt();}catch(java.io.IOException ignored){}
-        f.delete();return restarted(then,starts());
+        File f=atWork();if(!f.isFile())return false;int then=-1;long at=0;try(java.util.Scanner in=new java.util.Scanner(f,"US-ASCII")){if(in.hasNextInt())then=in.nextInt();if(in.hasNextLong())at=in.nextLong();}catch(java.io.IOException ignored){}
+        f.delete();return restarted(then,starts(),at,System.currentTimeMillis()-android.os.SystemClock.elapsedRealtime());
     }
-    static boolean restarted(int then,int now){return then>=0&&then!=now;}
+    static boolean restarted(int then,int now,long at,long started){return then>=0&&then!=now&&started-at<5*60_000;}
     /** A trial is not repeated after that. In daily use it is believed the second time, since people restart a device too. */
     static boolean leave(int before){return before+1>=2;}
     private SpeechGpu openGpu(Session s)throws Exception{
@@ -303,7 +304,7 @@ public final class AndroidSpeechNative extends Plugin {
         // The first meeting after a download or an update: twenty seconds to find out, and not an hour on the slower chip.
         if(chip==null&&!probe&&!s.trial&&!chipAsked){chooseChip(s);chip=chip();}
         if(chip==null||!chip.optBoolean("use")||s.gpu==null&&!roomForChip())return null;
-        try{if(s.gpu==null){release(s);if(restarted()){int before=chip.optInt("restarts");chip.put("restarts",before+1);if(leave(before))chip.put("use",false).put("why","restarted");saveChip(chip);if(!chip.optBoolean("use"))return null;}openGpu(s);}byte[] out=probe?s.gpu.probe(pcm):s.gpu.transcribe(pcm);if(out!=null)return out;throw new IllegalStateException("No text");}
+        try{if(s.gpu==null){release(s);if(restarted()){int before=chip.optInt("restarts");chip.put("restarts",before+1);if(leave(before))chip.put("use",false).put("why","restarted");saveChip(chip);if(!chip.optBoolean("use"))return null;}openGpu(s);}note();byte[] out=probe?s.gpu.probe(pcm):s.gpu.transcribe(pcm);if(out!=null)return out;throw new IllegalStateException("No text");}
         catch(Exception e){
             check(s);release(s);gpuRestsUntil=android.os.SystemClock.elapsedRealtime()+60_000;
             // A driver that ended the process twice is not asked again until an update.
