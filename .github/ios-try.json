@@ -1,19 +1,23 @@
 {
- "app": "52521152559",
+ "app": "",
  "parts": [
   {
    "name": "record",
    "device": "iPhone",
    "steps": "seed speech record",
-   "watch": "no",
-   "on": "macos-26"
+   "watch": "no"
   },
   {
-   "name": "record-15",
+   "name": "summary",
    "device": "iPhone",
-   "steps": "seed speech record",
-   "watch": "no",
-   "on": "macos-15"
+   "steps": "seed update kept speech install meeting",
+   "watch": "no"
+  },
+  {
+   "name": "ipad",
+   "device": "iPad Pro",
+   "steps": "seed update kept",
+   "watch": "no"
   }
  ]
 }
