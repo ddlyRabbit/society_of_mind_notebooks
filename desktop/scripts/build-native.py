@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build exact licensed public native engines separately; no model weights.
 
-On Linux both engines are also built for graphics chips (Vulkan). That needs
-glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers
-libvulkan-dev on Ubuntu. The app uses them where they work, else the CPU.
+On Linux and Windows each engine is built for the processors of today as well, see X64, and for graphics
+chips (Vulkan). That needs glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers libvulkan-dev
+on Ubuntu. GLSLC names another shader compiler and VULKAN_HEADERS its headers: the one of Ubuntu 24.04 leaves
+out much, so the released app is built with that of 26.04, see ubuntu-app.yml. The app asks each engine for the
+chips it sees, tries every one after the download, and keeps the quickest that heard the same words.
 On a Mac with Apple silicon each engine is one file, which runs on the processor
 or, when asked, on the graphics chip (Metal). There the speech engine can also run
 its largest part on the Neural Engine, see native/neural.

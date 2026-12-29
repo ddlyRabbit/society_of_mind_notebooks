@@ -84,6 +84,11 @@ async function meanwhile(browser,url){
  await say({recordingId:'other',stage:'queued',ahead:1});assert.equal(await wait.isVisible(),false,'a part of the same meeting that comes later changes nothing');
  await say({recordingId:'x',stage:'idle'});await say({recordingId:'other',stage:'queued',ahead:1});assert.equal(await wait.innerText(),'Waiting for the notes of another meeting to finish.');assert.match(await steps.innerText(),/^Transcribe 0%/);await say({recordingId:'other',stage:'queued',ahead:2});assert.equal(await wait.innerText(),'Waiting for the notes of 2 other meetings to finish.');await shot(page,'waiting');
  await say({recordingId:'other',stage:'Transcribing locally',completed:1,total:4});assert.equal(await wait.isVisible(),false);assert.match(await steps.innerText(),/^Transcribe 25%/);
+ // At the end the bar gives way to the notes. It never goes back to its beginning.
+ await page.evaluate(()=>{const seen=window.barSaid=[],note=()=>{const e=document.querySelector('.meeting-progress');if(e?.offsetWidth)seen.push(e.innerText.replace(/\s+/g,' '));};new MutationObserver(note).observe(document.querySelector('.meeting-card'),{subtree:true,childList:true,characterData:true,attributes:true});});
+ await say({recordingId:'other',stage:'Writing summary',completed:9,total:10});assert.match(await steps.innerText(),/Summarize 90%/);
+ await page.evaluate(async({docId,sectionId})=>{window.barSaid.length=0;const {Library}=await import('./src/library.js'),l=await new Library().open();try{const d=await l.get(docId),s=d.sections.find(s=>s.id===sectionId);for(const [id,r] of Object.entries(s.records.meetingSessions))await l.putSectionRecord(docId,sectionId,'meetingSessions',id,{...r,state:'stopped',processing:{...r.processing,state:'complete'}},{binding:null,lockTokens:[]});}finally{l.db.close();}},at);
+ await say({recordingId:'other',stage:'Complete'});await page.waitForTimeout(1600);const last=await page.evaluate(()=>window.barSaid);assert.ok(!last.some(t=>/Transcribe 0%/.test(t)),'the bar began again at its end: '+last.join(' | '));
  assert.deepEqual(errors,[]);await context.close();console.log('PASS notes go on while something is recorded, and waiting for another meeting is said');
 }
 // A knock on the table is as loud as a recording can be. Converted for the engine it must stay within what that takes.
