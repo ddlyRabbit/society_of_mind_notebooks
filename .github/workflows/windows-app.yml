@@ -49,9 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg && bash tests/make-meeting-audio.sh meeting.wav
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg && bash tests/make-meeting-audio.sh meeting.wav && ffmpeg -v error -i meeting.wav -c:a aac -b:a 48k voice.m4a
       - uses: actions/upload-artifact@v4
-        with: {name: sound, path: meeting.wav}
+        with: {name: sound, path: "meeting.wav\nvoice.m4a"}
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -201,7 +201,7 @@ jobs:
       - name: A recording becomes a transcript and notes
         if: ${{ !cancelled() }}
         timeout-minutes: 60
-        run: node tests/journey.cjs meeting reopen
+        run: node tests/journey.cjs meeting at-rest reopen
       - name: The same without any internet
         if: ${{ !cancelled() }}
         timeout-minutes: 40
@@ -218,6 +218,35 @@ jobs:
         timeout-minutes: 45
         run: cp ../tests/fixtures/web-meetings.json 'D:\web-drive.json' && DRIVE='D:\web-drive.json' node tests/journey.cjs drive web-meetings
       - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-journey-${{ matrix.os }}', path: 'D:\shots'}}
+  # What the tests of the page show in a browser, here in the app itself: every fix that came with the other computers.
+  fixes:
+    needs: [package, sound]
+    strategy: {fail-fast: false, matrix: {os: [windows-2025, windows-11-arm]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    env: {SHOTS: 'D:\shots', VOICE: 'D:\sound\voice.m4a', PROFILE: 'D:\fixes', CHROMIUM: 'C:\Program Files\Google\Chrome\Application\chrome.exe'}
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - *sound
+      - *install
+      - name: Photos, a phone's voice note, Obsidian, the terms, and Windows shutting down
+        timeout-minutes: 15
+        run: |
+          powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+          node tests/fixes.cjs
+      # One after the other: a slow computer with four windows at once is no fair test.
+      - name: What the page does, in the app
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        run: |
+          export PLAYWRIGHT="$(cygpath -w "$PWD/tests/in-app.cjs")" DEVICE=computer; bad=''
+          for t in carry:items carry:bar carry:caption carry:foot carry:meetings extra-space:space extra-space:room extra-space:close extra-space:glide extra-space:sizes extra-space:lines meeting-card:drag meeting-card:grow meeting-card:summary welcome:start welcome:never welcome:again welcome:interrupted welcome:calm welcome:structure find-keys:; do
+            PART="${t#*:}"; [ -z "$PART" ] && unset PART || export PART; node "../tests/${t%%:*}-browser.cjs" || bad="$bad $t"; done
+          [ -z "$bad" ] || { echo "Failed:$bad"; exit 1; }
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-fixes-${{ matrix.os }}', path: 'D:\shots'}}
   # The graphics engine on a chip made of software, then the NPU's program on the processor. Both
   # show that the engine works here and hears the same words.
   chips:
@@ -299,13 +328,13 @@ jobs:
       - {uses: actions/upload-artifact@v4, if: always(), with: {name: store-pictures, path: 'D:\shots'}}
   # The pictures in one place, to look at: https://github.com/ddlyRabbit/society_of_mind_notebooks/tree/windows-shots
   shots:
-    needs: [window, journey, chips, store, pictures]
+    needs: [window, journey, fixes, chips, store, pictures]
     if: always() && github.ref == 'refs/heads/claude/windows-app'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {contents: write}
     steps:
-      - {uses: actions/download-artifact@v4, with: {pattern: '{windows-window-*,windows-journey-*,windows-chips,windows-store-*-shots,store-pictures}', path: all}}
+      - {uses: actions/download-artifact@v4, with: {pattern: '{windows-window-*,windows-journey-*,windows-fixes-*,windows-chips,windows-store-*-shots,store-pictures}', path: all}}
       - run: |
           cd all; find . -type f | head -200; git init -q -b x; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A; git commit -qm "Windows app: pictures of run $GITHUB_RUN_ID"; git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" x:windows-shots

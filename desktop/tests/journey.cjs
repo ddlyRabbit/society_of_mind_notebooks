@@ -51,6 +51,11 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='record'||step==='record-again')await J.meeting(page,async page=>{
      const bar=page.locator('.meeting-bar').first();await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();J.log('  recording');await page.waitForTimeout(1000*Number(process.env.SECONDS||48));await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();
     },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet',notes});
+   // Gemma is in memory only while it works.
+   else if(step==='at-rest'){
+    if(process.platform!=='win32')throw Error('For Windows');const there=()=>require('node:child_process').execFileSync('tasklist.exe',['/fo','csv','/nh'],{encoding:'utf8',windowsHide:true}).split('\n').filter(l=>/som-desktop-text/i.test(l));
+    let left;for(let i=0;i<20;i++){left=there();if(!left.length)break;await page.waitForTimeout(1500);}assert.deepEqual(left,[]);J.log('PASS Gemma has left the memory');
+   }
    else if(step==='reopen'){await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.reopened(page);}
    else throw Error('Unknown step '+step);
   }
