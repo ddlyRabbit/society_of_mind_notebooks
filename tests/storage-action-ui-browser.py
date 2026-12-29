@@ -33,7 +33,7 @@ with sync_playwright() as p:
         def held(label):page.wait_for_function('Boolean(window.releaseAction)');assert page.evaluate('actionCalls.at(-1)')==label;assert page.locator('#cloudOpen').get_attribute('aria-busy')=='true'
         def finished():page.wait_for_function("document.querySelector('#cloudOpen').getAttribute('aria-busy')==='false'")
         open_storage();click(text('Connect with limited access').first);held('connect:google')
-        assert text('Connect with limited access').last.is_disabled();assert text('Allow whole-drive access…').last.is_disabled();page.locator('#dialogBody').get_by_text('Connecting Google Drive in progress. Closing this dialog does not cancel it.',exact=True).wait_for()
+        assert text('Connect with limited access').last.is_disabled();assert text('Allow whole-drive access…').last.is_disabled();page.locator('#dialogBody').get_by_text('Connecting Google Drive…',exact=True).wait_for()
         close_dialog();open_storage();assert text('Refresh connections').is_disabled();assert text('Connect with limited access').count()==0
         close_dialog();click(page.locator('#privacyOpen'));page.get_by_role('heading',name='Privacy & storage',exact=True).wait_for()
         page.evaluate('releaseAction()');finished();assert page.get_by_role('heading',name='Privacy & storage',exact=True).is_visible();assert page.evaluate('actionCalls')==['connect:google']

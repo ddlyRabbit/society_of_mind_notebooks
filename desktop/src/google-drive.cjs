@@ -16,7 +16,7 @@ class SecretStore{
  constructor({dir,safeStorage}){this.dir=dir;this.safe=safeStorage;this.memory=new Map();}
  persistent(){try{return this.safe.isEncryptionAvailable()&&this.safe.getSelectedStorageBackend?.()!=='basic_text';}catch{return false;}}
  file(key){if(typeof key!=='string'||!/^[\w.-]{1,100}$/.test(key))throw Error('Invalid secure storage key');return path.join(this.dir,key+'.bin');}
- async get(key){const f=this.file(key);if(this.memory.has(key))return this.memory.get(key);if(!this.persistent())return null;try{const v=this.safe.decryptString(await fs.readFile(f));this.memory.set(key,v);return v;}catch{return null;}}
+ async get(key){const f=this.file(key);if(this.memory.has(key))return this.memory.get(key);/* Asking the keyring may put a password question on the screen and hold everything up until it is answered. So only when there is something to read. */if(!await fs.access(f).then(()=>true,()=>false)||!this.persistent())return null;try{const v=this.safe.decryptString(await fs.readFile(f));this.memory.set(key,v);return v;}catch{return null;}}
  async set(key,value){const f=this.file(key);if(typeof value!=='string'||value.length>100000)throw Error('Invalid secure value');this.memory.set(key,value);if(!this.persistent())return;await fs.mkdir(this.dir,{recursive:true,mode:0o700});const temp=f+'.'+crypto.randomUUID();await fs.writeFile(temp,this.safe.encryptString(value),{mode:0o600,flag:'wx'});await fs.rename(temp,f);}
  async delete(key){const f=this.file(key);this.memory.delete(key);await fs.rm(f,{force:true});}
 }
@@ -34,6 +34,8 @@ class GoogleDrive{
    try{return this.accept(await this.exchange({...client,grant_type:'refresh_token',refresh_token:refresh}));}catch(e){if(e.code==='invalid_grant')await this.secrets.delete('google-refresh');throw e;}}
   const j=await this.signIn(client),result=this.accept(j);if(typeof j.refresh_token==='string')await this.secrets.set('google-refresh',j.refresh_token);return result;
  }
+ /** The person closed the browser, or changed their mind. */
+ async googleCancel(){this.waiting?.(Error('Google sign-in was cancelled.'));return {ok:true};}
  async signIn(client){
   this.waiting?.(Error('A newer sign-in was started.'));const verifier=url64(crypto.randomBytes(48)),state=url64(crypto.randomBytes(32)),server=http.createServer();
   await new Promise((ok,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',ok);});const redirect='http://127.0.0.1:'+server.address().port;let timer;

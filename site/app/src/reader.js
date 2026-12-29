@@ -33,7 +33,12 @@ async function rangePdf(source,{signal,onProgress=()=>{},onError=()=>{}}={}){
  const cancel=()=>{transport.abort();void task.destroy().catch(()=>{});};
  signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();
  try{const loaded=await task.promise;abortIfNeeded(signal);sourceInfo.set(loaded,source);onProgress({phase:'ready',loaded:1,total:1});return loaded;}
- catch(e){transport.abort();await task.destroy().catch(()=>{});throw rangeFailure||e;}
+ catch(e){transport.abort();await task.destroy().catch(()=>{});throw rangeFailure||pdfProblem(e);}
+}
+/** What a person can do about a PDF that doesn't open. */
+export function pdfProblem(e){
+ if(e?.name==='PasswordException')return Error('This PDF is protected with a password. Save a copy without the password and open that one.');
+ if(e?.name==='InvalidPDFException')return Error('This PDF is damaged and can’t be opened.');return e;
 }
 export async function loadPdf(bytes,options={}){
  abortIfNeeded(options.signal);
@@ -43,7 +48,7 @@ export async function loadPdf(bytes,options={}){
  const task=pdfjs.getDocument({...PDF_OPTIONS,data:new Uint8Array(bytes)}),cancel=()=>void task.destroy().catch(()=>{});
  options.signal?.addEventListener('abort',cancel,{once:true});if(options.signal?.aborted)cancel();
  try{const loaded=await task.promise;abortIfNeeded(options.signal);options.onProgress?.({phase:'ready',loaded:1,total:1});return loaded;}
- catch(e){await task.destroy().catch(()=>{});throw e;}
+ catch(e){await task.destroy().catch(()=>{});throw pdfProblem(e);}
 }
 export async function loadPdfFromLibrary(library,doc,options={}){
  if(!doc||doc.type!=='pdf'||doc.deleted||doc.trashed)throw Error('PDF not available');

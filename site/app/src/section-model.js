@@ -144,8 +144,10 @@ export function meetingNotes(doc,section,{maxPages=6}={}){
 export function sectionForPage(doc,pageId){return sectionsFor(doc).find(s=>s.pageIds.includes(pageId));}
 export function recordCurrent(doc,sectionId,collection,recordId){return sectionsFor(doc).find(s=>s.id===sectionId)?.records?.[collection]?.[recordId]??null;}
 export function recordMatches(actual,expected){return expected===undefined||JSON.stringify(cleanRecord(actual))===JSON.stringify(cleanRecord(expected));}
+/** The part that every notebook begins with has a name of ours, which nobody wrote and nobody looks for. */
+export const ownName=section=>section.id===DEFAULT_SECTION&&section.title==='Handwritten';
 export function sectionSearchStrings(section){
- const out=[section.title];let n=section.title.length;
+ const out=ownName(section)?[]:[section.title];let n=section.title.length;
  const keys=new Set(['title','name','label','text','summary','notes','description','action','owner','deadline','decision','question','speakerLabel','speakerName','speaker','overview','task','assignee','project','details','bullet','takeaway','quote']);
  const scan=(v,key,depth=0)=>{
   if(n>=100000||depth>12||out.length>=1400)return;

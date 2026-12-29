@@ -38,3 +38,7 @@ test('a file address works once, sleep is held off only while there is work, and
  let hidden=0;m.win={isDestroyed:()=>false,setProgressBar(){},isFullScreen:()=>false,hide:()=>hidden++};assert.equal(m.hides(),true);assert.equal(hidden,1);assert.equal(m.free(),false);m.quitting=true;assert.equal(m.hides(),false);assert.equal(hidden,1);
  assert.equal(m.free(),false,'before the page has said anything');m.said={busy:true};assert.equal(m.free(),false);m.said={busy:false};assert.equal(m.free(),true);
 });
+test('Ubuntu says that a new version is out, unless its own updates bring it',async()=>{
+ const {SiteUpdates}=require('../src/updates.cjs'),at=(version,source=false)=>new SiteUpdates({shell:{},version,app:'ubuntu',source,list:async()=>({ubuntu:{version:'1.0.10'}})}).check();
+ assert.deepEqual(await at('1.0.9'),{status:'available',channel:'ubuntu-direct',installedVersion:'1.0.9',version:'1.0.10'});assert.equal((await at('1.0.10')).status,'current');assert.deepEqual(await at('1.0.9',true),{status:'store',channel:'ubuntu-source',installedVersion:'1.0.9'});
+});

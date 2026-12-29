@@ -81,7 +81,7 @@ export class SearchUI{
   const authority=JSON.stringify(rows.map(r=>[r.docId,r.scope]).sort());const hits=await this.client.send('search',{allowed:this.allowed(rows),query,docId:session.scope.value||null,max:100});const resultNodes=[];
   for(const hit of hits){
    if(!this.active(session)||gen!==session.queryGeneration)return;
-   const valid=await this.validHit(session,hit,rows);if(!valid)continue;
+   /* a name stands in the list of notebooks already */if(session.inline&&hit.kind==='title')continue;const valid=await this.validHit(session,hit,rows);if(!valid)continue;
    const {doc,page}=valid,n=page?doc.pages.findIndex(p=>p.id===page.id)+1:null;
    const b=this.button('',async()=>{
     if(!this.active(session))return;const verified=await this.validHit(session,hit,rows);if(!verified||!this.active(session)){session.resultStatus.textContent='This result changed. Search again.';return;}
@@ -93,7 +93,7 @@ export class SearchUI{
   }
   if(!this.active(session)||gen!==session.queryGeneration)return;
   const latest=JSON.stringify((await this.authorized()).map(r=>[r.docId,r.scope]).sort());if(!this.active(session)||gen!==session.queryGeneration)return;if(latest!==authority){session.results.replaceChildren();this.scheduleResults(session,0);return;}
-  session.results.replaceChildren(...resultNodes);session.resultStatus.textContent=resultNodes.length?resultNodes.length+' matching '+(resultNodes.length===1?'result':'results')+(hits.length===100?' · refine your term':''):(session.scanning?'Searching indexed pages…':'No matches in the indexed content.');
+  session.results.replaceChildren(...resultNodes);session.resultStatus.textContent=resultNodes.length?resultNodes.length+' matching '+(resultNodes.length===1?'result':'results')+(hits.length===100?' · refine your term':''):(session.scanning?session.inline?'Looking inside…':'Searching indexed pages…':session.inline?document.querySelector('#documents button.document')?'Nothing more inside your notes.':'Nothing found.':'No matches in the indexed content.');
  }
  scheduleResults(session,delay=150){clearTimeout(session.resultTimer);session.resultTimer=setTimeout(()=>{this.renderResults(session).catch(e=>{if(this.active(session))session.resultStatus.textContent='Search unavailable: '+e.message;});},delay);}
  async scan(session){
