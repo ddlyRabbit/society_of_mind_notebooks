@@ -20,7 +20,23 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='meeting')await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO));
+   else if(step==='meeting-away'){
+    // The person leaves the app while it transcribes and again while it writes the summary. Both go on afterwards.
+    const plain=page.waitForTimeout.bind(page),left=new Set();page.waitForTimeout=async ms=>{
+     await plain(ms);const doing=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' '),now=/Transcribe \d+%/.test(doing)?'the transcript':/Summarize \d+%/.test(doing)?'the summary':'';
+     if(!now||left.has(now))return;left.add(now);await plain(4000);J.log('  leaving during',now);sim('launch',SIM,'com.apple.mobilesafari');await sleep(25000);sim('launch',SIM,APP);J.log('  back');await sleep(3000);};
+    await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO),{name:'Left twice'});page.waitForTimeout=plain;
+    assert.deepEqual([...left],['the transcript','the summary']);J.log('PASS transcript and summary, though the app was left during both');}
    else if(step==='drive-without-ai'){const drive='/tmp/shots/drive.json',Drive=require('./drive-stand-in.cjs');fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),drive);const keep=await Drive.onPhone(page,drive);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO),keep);}
+   // Forty-five seconds from a microphone, twenty of them with another app in front.
+   else if(step==='record'){
+    const name='Spoken here',chunks=()=>page.evaluate(async name=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),r=(await l.list()).find(d=>d.title===name)?.sections.find(s=>s.type==='meeting')?.records;return Object.values(r?.meetingChunks||{}).map(c=>[c.index,c.startMs,c.durationMs]).sort((a,b)=>a[0]-b[0]);},name);
+    sim('privacy',SIM,'grant','microphone',APP);await start();/* iOS closes an app whose permissions change */await J.notebook(page,name);await J.tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first(),press=n=>bar.getByRole('button',{name:n,exact:true}).click();
+    await bar.getByRole('button',{name:'● Record',exact:true}).waitFor({timeout:60000});await press('● Record');await bar.locator('.meeting-live').waitFor({timeout:60000});await sleep(10000);await picture(process.env.SHOTS+'/recording.png');
+    sim('launch',SIM,'com.apple.mobilesafari');await sleep(4000);await picture(process.env.SHOTS+'/recording-away.png');await sleep(16000);sim('launch',SIM,APP);await sleep(15000);await press('Stop');await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor({timeout:30000});
+    let c=await chunks();for(let n=0;n<30&&(c.at(-1)?.[1]??0)+(c.at(-1)?.[2]??0)<40000;n++){await sleep(1000);c=await chunks();}/* they are brought into the notebook after Stop */J.log('  pieces',JSON.stringify(c));assert.ok(c.length>=3&&c.every((x,i)=>!i||Math.abs(x[1]-c[i-1][1]-c[i-1][2])<=1),'a gap between pieces');assert.ok(c.at(-1)[1]+c.at(-1)[2]>40000,'it stopped while away');J.log('PASS a recording without gaps, also while another app was in front');
+    const from=Date.now();for(;;){const m=await J.meetingState(page,name),said=m?.transcript||'';if(m?.sessions.every(x=>x[1]==='complete')&&said){J.log('  transcript:',said);assert.ok(/cafe|bank|oven|printer|mondays/i.test(said),'Other words were heard');break;}if(Date.now()-from>600000)throw Error('No transcript: '+JSON.stringify(m)+await bar.textContent());await sleep(3000);}J.log('PASS what was recorded here was transcribed here');
+   }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
    assert.deepEqual(await page.evaluate(()=>globalThis.journeyErrors||[]),[]);

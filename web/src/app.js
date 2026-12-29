@@ -94,8 +94,9 @@ const $=id=>document.getElementById(id);
 const titleBlock=$('titleBlock'),docName=$('docName');
 
 const native=window.Capacitor?.Plugins?.WorkspaceNative;
-// The phone and tablet layout: the Android app, and any phone's or tablet's browser. An iPad says it is a Mac.
-const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||!window.Capacitor?.isNativePlatform?.()&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&(/Macintosh/.test(navigator.userAgent)||matchMedia('(hover:none) and (pointer:coarse)').matches)));
+// The phone and tablet layout: the Android, iPhone and iPad apps, and any phone's or tablet's browser. An iPad says it is a Mac.
+const phoneApp=window.Capacitor?.isNativePlatform?.()===true&&['android','ios'].includes(window.Capacitor.getPlatform?.());
+const android=!embedded&&(phoneApp||window.Capacitor?.getPlatform?.()==='android'||!window.Capacitor?.isNativePlatform?.()&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&(/Macintosh/.test(navigator.userAgent)||matchMedia('(hover:none) and (pointer:coarse)').matches)));
 const phoneSize=matchMedia('(max-width:600px), (max-height:500px) and (max-width:960px)');
 const phonePaper=()=>android&&phoneSize.matches&&current?.type==='notebook'&&continuous.enabled&&!writingMode;
 let phoneEditor=null,drawAvailable=!android;
@@ -866,7 +867,7 @@ function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()
 if(d.tool==='lasso'){ctx.save();ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();d.points.forEach((p,i)=>i?ctx.lineTo(p.x*canvas.width,p.y*canvas.height):ctx.moveTo(p.x*canvas.width,p.y*canvas.height));ctx.stroke();ctx.restore();}
 else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.value)*canvas.width/fitSize.w;ctx.save();ctx.strokeStyle='#8b81bc';ctx.lineWidth=2;ctx.beginPath();ctx.arc(last.x*canvas.width,last.y*canvas.height,Math.max(4,r),0,Math.PI*2);ctx.stroke();ctx.restore();}
 else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
-else{renderInk(ctx,[d],canvas.width,canvas.height,{live:true});for(const run of d.stray?.runs||[])if(run.key===continuous.activeKey)renderInk(ctx,[{...run,tool:d.tool,color:d.color}],canvas.width,canvas.height,{live:true});}});}
+else{renderInk(ctx,[d.ahead?.length?{...d,points:[...d.points,...d.ahead]}:d],canvas.width,canvas.height,{live:true});for(const run of d.stray?.runs||[])if(run.key===continuous.activeKey)renderInk(ctx,[{...run,tool:d.tool,color:d.color}],canvas.width,canvas.height,{live:true});}});}
 
 function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
@@ -961,7 +962,7 @@ function movePointer(e){
   if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
   panStart.tap=false;panStart.speed.add(e.timeStamp,-e.clientX,-e.clientY);$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
- if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
+ if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(e.nativePencil)drawing.ahead=!drawing.stray&&['pen','highlighter'].includes(drawing.tool)?e.getPredictedEvents().map(point):[];if(drawing.tool!=='eraser')preview(drawing);
 }
 async function finish(e,cancelled=false){
  if(e.pointerType==='touch'){
@@ -1343,8 +1344,8 @@ async function nativeVault(){
 }
 $('importObsidian').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(!await checkNewWorkspace())return;
- // Android's file picker cannot return a folder, so it uses the system folder picker.
- const choose=async()=>{close();if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
+ // A phone's or tablet's file picker cannot return a folder to the page, so it uses the system folder picker.
+ const choose=async()=>{close();if(phoneApp&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
  modal('Bring your Obsidian notes',...vaultGuide({el,icon,browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.()}),actions(button('Cancel',close),button('Choose folder',choose,'primary')));$('dialogBody').querySelector('.primary').focus({preventScroll:true});
 });
 $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$('vaultInput').value='';if(!list.length||vaultJob)return;await runVaultImport(list[0].webkitRelativePath.split('/')[0],list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),read:async()=>f})));});
@@ -1682,7 +1683,7 @@ async function preparePdfExport(doc,{selection,mode,share=false,copy=false,whole
 }
 // In the Android app this is Share: one press, the whole notebook as a PDF that looks like the page, and Android's own
 // menu with every app that takes one.
-const sharesPdf=Boolean(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.presentTransferExport);
+const sharesPdf=Boolean(phoneApp&&native?.presentTransferExport);
 async function sharePdf(){
  if(!current||busy||pendingOpen)return;const doc=current;await objectEditor.commitText();if(current?.id!==doc.id)return;
  await preparePdfExport(current,{selection:await usedPages(current),mode:'flattened',share:true});
@@ -1973,7 +1974,7 @@ let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>nul
 // ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
 // never had. With an account connected that is known only after the first sync, so it waits for one that worked.
 let hello=null,unsure=false,early=false,choosing=false,sawFirstSync=[];
-const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='ios'?'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
+const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
 /** What transcription is about to download by itself. Not waited for long: the notebooks matter more. */
 const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
 async function firstStart(){

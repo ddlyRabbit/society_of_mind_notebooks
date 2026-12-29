@@ -111,7 +111,8 @@
     }else if(!e.pointer||e.pointer.epoch!==batch.epoch||e.pointer.pointerId!==batch.pointerId)return false;
     const samples=batch.samples.filter(s=>s&&[s.x,s.y,s.pressure,s.time,s.altitude,s.azimuth].every(finite)&&s.x>=0&&s.x<=1&&s.y>=0&&s.y<=1&&s.pressure>=0&&s.pressure<=1&&s.time>=0);
     if(samples.length!==batch.samples.length){stop(e);return false;}
-    try{e.callback({...batch,samples});}catch{stop(e);return false;}
+    const predicted=(Array.isArray(batch.predicted)?batch.predicted.slice(0,16):[]).filter(s=>s&&[s.x,s.y,s.pressure,s.time].every(finite)&&s.x>=0&&s.x<=1&&s.y>=0&&s.y<=1&&s.pressure>=0&&s.pressure<=1);
+    try{e.callback({...batch,samples,predicted});}catch{stop(e);return false;}
     if(batch.phase==="end"||batch.phase==="cancel")e.pointer=null;
     return true;
   }

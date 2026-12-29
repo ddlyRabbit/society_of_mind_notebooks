@@ -92,21 +92,31 @@ private final class GemmaSession: @unchecked Sendable {
 private actor GemmaRunner {
     private var engine: Engine?
     private(set) var backend: String?
+    private var plain = false
 
     func open(gpu: Bool) async throws {
         if engine != nil { return }
+        await MeetingInferenceNative.current?.makeRoom()
         guard os_proc_available_memory() == 0 || os_proc_available_memory() >= Gemma.free else { throw GemmaFailure.memory }
         #if !targetEnvironment(simulator)
-        if gpu { do { try await start(gpu: true); return } catch { engine = nil } }
+        if gpu {
+            // The same file holds a small helper that guesses the next words, which Gemma then only checks. The answers
+            // are the same and come sooner, but it takes more memory: for devices with 12 GB or more.
+            if !plain, ProcessInfo.processInfo.physicalMemory >= 11_000_000_000 {
+                do { try await start(gpu: true, ahead: true); return } catch { engine = nil; plain = true }
+            }
+            do { try await start(gpu: true); return } catch { engine = nil }
+        }
         #endif
         try await start(gpu: false)
     }
-    private func start(gpu: Bool) async throws {
+    private func start(gpu: Bool, ahead: Bool = false) async throws {
         let cache = try Gemma.folder().appendingPathComponent("cache", isDirectory: true)
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         let kind: Backend = gpu ? .gpu : .cpu()
         let next = Engine(engineConfig: try EngineConfig(modelPath: Gemma.model().path, backend: kind, visionBackend: kind,
-                                                         maxNumTokens: Gemma.context, cacheDir: cache.path))
+                                                         maxNumTokens: Gemma.context, cacheDir: cache.path,
+                                                         speculativeDecodingConfig: ahead ? SpeculativeDecodingConfig(mode: .adaptive) : nil))
         try await next.initialize()
         engine = next; backend = gpu ? "gpu" : "cpu"
     }
@@ -119,84 +129,55 @@ private actor GemmaRunner {
                                             thinkingConfig: ThinkingConfig(enableThinking: false),
                                             automaticToolCalling: false, enableResponseFormat: true)
         let conversation = try await engine.createConversation(with: config)
-        session.onCancel { try? conversation.cancel() }
         defer { session.onCancel(nil); conversation.close() }
         var parts: [Content] = []; if let png { parts.append(.imageData(png)) }; parts.append(.text(user))
-        let reply = try await conversation.sendMessage(Message(contents: parts), maxOutputTokens: Gemma.answer,
-                                                       thinkingConfig: ThinkingConfig(enableThinking: false),
-                                                       responseFormat: .regex(pattern: regex))
+        // As a stream, because only a stream can be stopped: `cancel` does nothing for a plain request, which would
+        // go on after Stop or after the page gave up, and make the next request wait for it.
+        let stream = conversation.sendMessageStream(Message(contents: parts), maxOutputTokens: Gemma.answer,
+                                                    thinkingConfig: ThinkingConfig(enableThinking: false),
+                                                    responseFormat: .regex(pattern: regex))
+        session.onCancel { try? conversation.cancel() }
+        let leaving = OnScreen.shared.onLeaving { try? conversation.cancel() }; defer { OnScreen.shared.forget(leaving) }
+        var said = ""
+        for try await piece in stream { said += piece.toString }
         try session.check()
-        return reply.contents.toString
+        return said
     }
     func close() { engine = nil; backend = nil }
+    /// Only while the app is on the screen. If it leaves, the model gives its 3 GB back, and `body` is done again later.
+    func onScreen<T>(_ session: GemmaSession, _ body: () async throws -> T) async throws -> T {
+        while true {
+            try await OnScreen.shared.wait(session.check); let gone = OnScreen.shared.left
+            do { let done = try await body(); if OnScreen.shared.left == gone { return done } }
+            catch { if session.cancelled || OnScreen.shared.left == gone { throw error } }
+            close(); try session.check()
+        }
+    }
 }
 
-/// Continues a download that was cut off, because 3.7 GB rarely come in one go.
-private final class GemmaDownload: NSObject, URLSessionDataDelegate {
-    private let session: GemmaSession, progress: (Int64) -> Void
-    private var output: FileHandle?, have: Int64, reported: Int64 = 0, failure: GemmaFailure?
-    private var done: CheckedContinuation<Void, Error>?
-    init(_ session: GemmaSession, progress: @escaping (Int64) -> Void) throws {
-        self.session = session; self.progress = progress
-        let file = try Gemma.partial(); if Gemma.size(file) > Gemma.bytes { try? FileManager.default.removeItem(at: file) }
-        if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
-        have = Gemma.size(file)
-    }
-    private static func allowed(_ url: URL?) -> Bool {
-        guard let url, url.scheme == "https", url.user == nil, url.password == nil, url.port == nil || url.port == 443, let host = url.host?.lowercased() else { return false }
-        return host == "huggingface.co" || host.hasSuffix(".huggingface.co") || host.hasSuffix(".hf.co")
-    }
-    func run() async throws {
+/// 3.7 GB, fetched by the system in pieces and then checked.
+private enum GemmaDownload {
+    static let path = "gemma-v1/" + Gemma.file
+    static func run(_ session: GemmaSession, progress: @escaping (Int64) -> Void) async throws {
         let space = try Gemma.folder().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage ?? 0
-        guard space >= Gemma.bytes - have + 700_000_000 else { throw GemmaFailure.storage }
-        if have < Gemma.bytes {
-            let config = URLSessionConfiguration.ephemeral
-            config.httpShouldSetCookies = false; config.httpCookieStorage = nil; config.urlCredentialStorage = nil; config.urlCache = nil
-            config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 4 * 3600
-            let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1
-            let web = URLSession(configuration: config, delegate: self, delegateQueue: queue)
-            var request = URLRequest(url: Gemma.url); request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-            if have > 0 { request.setValue("bytes=\(have)-", forHTTPHeaderField: "Range") }
-            let task = web.dataTask(with: request)
-            defer { session.onCancel(nil); web.finishTasksAndInvalidate(); try? output?.close() }
-            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
-                done = c; session.onCancel { task.cancel() }; task.resume()
+        guard space >= Gemma.bytes - ModelDownloads.stored(path) + 700_000_000 else { throw GemmaFailure.storage }
+        defer { session.onCancel(nil) }
+        try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+            ModelDownloads.shared.fetch(path, from: Gemma.url, bytes: Gemma.bytes, progress: progress) { failure in
+                switch failure {
+                case nil: c.resume()
+                case .cancelled: c.resume(throwing: GemmaFailure.cancelled)
+                case .connection: c.resume(throwing: GemmaFailure.connection)
+                case .storage: c.resume(throwing: GemmaFailure.storage)
+                }
             }
+            session.onCancel { ModelDownloads.shared.cancel(path) }
         }
         let file = try Gemma.partial()
-        guard Gemma.size(file) == Gemma.bytes else { throw GemmaFailure.connection }
         guard try Gemma.exact(file, session.check) else { try? FileManager.default.removeItem(at: file); throw GemmaFailure.integrity }
         let target = try Gemma.model(); try session.check()
         try? FileManager.default.removeItem(at: Gemma.receipt()); try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: file, to: target); progress(Gemma.bytes)
-    }
-    func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard Self.allowed(request.url), let url = request.url else { failure = .connection; completionHandler(nil); task.cancel(); return }
-        var next = URLRequest(url: url); next.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        if have > 0 { next.setValue("bytes=\(have)-", forHTTPHeaderField: "Range") }
-        completionHandler(next)
-    }
-    func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        do {
-            guard let http = response as? HTTPURLResponse, Self.allowed(http.url), http.statusCode == 200 || http.statusCode == 206 else { throw GemmaFailure.connection }
-            if http.statusCode == 200 { have = 0 }
-            guard http.expectedContentLength < 0 || http.expectedContentLength == Gemma.bytes - have else { throw GemmaFailure.connection }
-            let handle = try FileHandle(forWritingTo: Gemma.partial()); try handle.truncate(atOffset: UInt64(have)); try handle.seek(toOffset: UInt64(have))
-            output = handle; reported = have; completionHandler(.allow)
-        } catch { failure = .connection; completionHandler(.cancel) }
-    }
-    func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard !session.cancelled, have + Int64(data.count) <= Gemma.bytes else { failure = session.cancelled ? .cancelled : .integrity; dataTask.cancel(); return }
-        do { try output?.write(contentsOf: data) } catch { failure = .storage; dataTask.cancel(); return }
-        have += Int64(data.count)
-        if have - reported >= 8 << 20 { reported = have; progress(have) }
-    }
-    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let c = done; done = nil
-        if session.cancelled { c?.resume(throwing: GemmaFailure.cancelled) }
-        else if let failure { c?.resume(throwing: failure) }
-        else if error != nil { c?.resume(throwing: GemmaFailure.connection) }
-        else { c?.resume() }
     }
 }
 
@@ -208,6 +189,7 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
     private var sessions: [String: GemmaSession] = [:], work = 0, lastWork = Date.distantPast, tail: Task<Void, Never>?, memoryWatch: NSObjectProtocol?
 
     public override func load() {
+        ModelDownloads.shared.wake()
         memoryWatch = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [weak self] _ in self?.idle(after: 0) }
         // Earlier test builds kept another notes model; its 1.4 GB are not needed now.
         if let old = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false).appendingPathComponent("local-meeting-models-v1") {
@@ -265,7 +247,7 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         let stopping = Array(sessions.values); sessions.removeAll(); work += 1; let before = tail
         tail = Task.detached(priority: .userInitiated) { [weak self] in
             await before?.value; await self?.runner.close()
-            let had = Self.stored(); if let folder = try? Gemma.folder() { try? FileManager.default.removeItem(at: folder) }
+            ModelDownloads.shared.cancel(GemmaDownload.path); let had = Self.stored(); if let folder = try? Gemma.folder() { try? FileManager.default.removeItem(at: folder) }
             let left = Self.stored(); self?.finished(); call.resolve(["freed": had - left, "left": left])
         }
         lock.unlock(); stopping.forEach { $0.cancel() }
@@ -288,7 +270,7 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         submit(call) { session in
             if let known = Gemma.verifiedBackend() { return self.row(known) }
             if try !Gemma.exact(Gemma.model(), session.check) {
-                try await GemmaDownload(session) { loaded in self.notifyListeners("modelProgress", data: ["session": session.id, "loaded": loaded, "total": Gemma.bytes]) }.run()
+                try await GemmaDownload.run(session) { loaded in self.notifyListeners("modelProgress", data: ["session": session.id, "loaded": loaded, "total": Gemma.bytes]) }
             }
             return self.row(try await self.selfTest(session))
         }
@@ -303,8 +285,10 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         }
         submit(call) { session in
             guard let known = Gemma.verifiedBackend() else { throw GemmaFailure.missing }
-            try await self.runner.open(gpu: known == "gpu"); let start = Date()
-            let text = try await self.runner.answer(system: system, user: user, regex: regex, png: png, session: session)
+            let (text, start) = try await self.runner.onScreen(session) {
+                try await self.runner.open(gpu: known == "gpu"); let start = Date()
+                return (try await self.runner.answer(system: system, user: user, regex: regex, png: png, session: session), start)
+            }
             var r = self.row(await self.runner.backend); r["text"] = text; r["ms"] = Int(Date().timeIntervalSince(start) * 1000); return r
         }
     }
@@ -313,9 +297,12 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         for gpu in [true, false] {
             await runner.close(); try session.check()
             do {
-                try await runner.open(gpu: gpu)
-                let task = try await runner.answer(system: "Answer with one word.", user: "\"Aman will test the tablet by Friday.\"\n\nIn meeting notes, is this a FACT, a TASK still to be done, or an OPEN question?", regex: "FACT|TASK|OPEN", png: nil, session: session)
-                let read = try await runner.answer(system: "You copy handwriting into text. Write exactly the words in the picture, on one line.", user: "Copy the handwriting.", regex: "[^\\x00-\\x1f<>{}\\[\\]\\\\]{1,160}", png: Self.sample(), session: session)
+                let (task, read) = try await runner.onScreen(session) {
+                try await self.runner.open(gpu: gpu)
+                let task = try await self.runner.answer(system: "Answer with one word.", user: "\"Aman will test the tablet by Friday.\"\n\nIn meeting notes, is this a FACT, a TASK still to be done, or an OPEN question?", regex: "FACT|TASK|OPEN", png: nil, session: session)
+                let read = try await self.runner.answer(system: "You copy handwriting into text. Write exactly the words in the picture, on one line.", user: "Copy the handwriting.", regex: "[^\\x00-\\x1f<>{}\\[\\]\\\\]{1,160}", png: Self.sample(), session: session)
+                return (task, read)
+                }
                 guard task.trimmingCharacters(in: .whitespacesAndNewlines) == "TASK", read.lowercased().contains("green"), let backend = await runner.backend else { throw GemmaFailure.test }
                 try JSONSerialization.data(withJSONObject: ["stamp": Gemma.stamp(), "backend": backend], options: .sortedKeys).write(to: Gemma.receipt(), options: .atomic)
                 return backend

@@ -38,12 +38,17 @@ private struct MeetingModelPack {
 private enum LocalInferenceError: Error { case invalid, cancelled, unavailable, integrity, busy, timeout }
 private final class InferenceCancellation {
     private let lock=NSLock(); private var stopped=false; private var cancelTask:(()->Void)?
-    private let deadline: TimeInterval
+    // Time away from the screen does not count: iOS puts the app to sleep there.
+    private let deadline: TimeInterval,away=OnScreen.shared.away
+    /// Set while a chip works that stops when the app leaves the screen: how often it had left before.
+    var visit:Int?
     init(seconds:TimeInterval) { deadline=ProcessInfo.processInfo.systemUptime+seconds }
-    var cancelled: Bool { lock.lock(); defer{lock.unlock()}; return stopped||ProcessInfo.processInfo.systemUptime>=deadline }
+    var interrupted:Bool{cancelled || visit.map{$0 != OnScreen.shared.left} ?? false}
+    var cancelled: Bool { lock.lock(); defer{lock.unlock()}; return stopped||ProcessInfo.processInfo.systemUptime-(OnScreen.shared.away-away)>=deadline }
     func onCancel(_ body:@escaping()->Void) { lock.lock(); if stopped {lock.unlock();body();return}; cancelTask=body;lock.unlock() }
     func stop(){lock.lock();stopped=true;let callback=cancelTask;cancelTask=nil;lock.unlock();callback?()}
     func check()throws { if cancelled {throw LocalInferenceError.cancelled} }
+    func untilOnScreen()throws{OnScreen.shared.wait{self.cancelled};try check()}
 }
 private struct NativeModelStore {
     private static let fm=FileManager.default
@@ -61,52 +66,29 @@ private struct NativeModelStore {
         return count==pack.bytes && hash.finalize().map{String(format:"%02x",$0)}.joined()==pack.hash
     }
 }
-/// Bounded single file download, with HTTPS publisher CDN allowlist and exact
-/// size/hash verification before atomic publication. Never receives audio.
-/// What has arrived is kept, so a lost connection continues where it stopped.
-private final class PinnedModelDownload: NSObject, URLSessionDataDelegate {
+/// One file, fetched by the system in pieces, with exact size and hash checked
+/// before it is used. Never receives audio.
+private final class PinnedModelDownload {
     private let pack:MeetingModelPack, token:InferenceCancellation, progress:(Int64)->Void, complete:(Bool)->Void
-    private var session:URLSession?, finished=false, output:FileHandle?, have:Int64=0, told:Int64=0, failed=false
     init(pack:MeetingModelPack,token:InferenceCancellation,progress:@escaping(Int64)->Void,complete:@escaping(Bool)->Void){self.pack=pack;self.token=token;self.progress=progress;self.complete=complete}
-    private static func allowed(_ url:URL?)->Bool{
-        guard let url,url.scheme=="https",url.user==nil,url.password==nil,url.port==nil||url.port==443,let host=url.host?.lowercased() else{return false}
-        return host=="huggingface.co"||host.hasSuffix(".huggingface.co")||host.hasSuffix(".hf.co")
-    }
-    private func partial()throws->URL{try NativeModelStore.folder().appendingPathComponent(pack.file+".partial")}
-    private func size(_ url:URL)->Int64{((try? FileManager.default.attributesOfItem(atPath:url.path))?[.size] as? NSNumber)?.int64Value ?? 0}
-    private func request(_ url:URL)->URLRequest{var r=URLRequest(url:url);r.httpMethod="GET";r.httpShouldHandleCookies=false;r.setValue("identity",forHTTPHeaderField:"Accept-Encoding");if have>0{r.setValue("bytes=\(have)-",forHTTPHeaderField:"Range")};return r}
+    private var path:String{"local-meeting-models-v1/"+pack.file}
     func start(){
-        guard let url=pack.url,let file=try? partial() else{finish(false);return}
-        have=size(file);if have>pack.bytes{try? FileManager.default.removeItem(at:file);have=0}
-        if !FileManager.default.fileExists(atPath:file.path){FileManager.default.createFile(atPath:file.path,contents:nil)}
-        if have==pack.bytes{publish();return}
-        let config=URLSessionConfiguration.ephemeral;config.httpShouldSetCookies=false;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.urlCache=nil;config.timeoutIntervalForRequest=60;config.timeoutIntervalForResource=4*3600
-        let queue=OperationQueue();queue.maxConcurrentOperationCount=1
-        let s=URLSession(configuration:config,delegate:self,delegateQueue:queue);session=s
-        let task=s.dataTask(with:request(url));token.onCancel{task.cancel()};task.resume()
+        guard let url=pack.url,let folder=try? NativeModelStore.folder() else{complete(false);return}
+        let path=path
+        ModelDownloads.shared.fetch(path,from:url,bytes:pack.bytes,progress:progress){failure in
+            DispatchQueue.global(qos:.userInitiated).async{self.complete(failure==nil && self.publish(folder.appendingPathComponent(self.pack.file+".partial")))}
+        }
+        // Transcription always comes by itself, so a page that stopped waiting stops nothing.
+        token.onCancel{ModelDownloads.shared.leave(path)}
     }
-    private func finish(_ ok:Bool){guard !finished else{return};finished=true;try? output?.close();output=nil;session?.finishTasksAndInvalidate();session=nil;complete(ok)}
-    private func publish(){
-        do{try? output?.close();output=nil;let file=try partial()
-            guard try NativeModelStore.verified(file,pack,token) else{try token.check();try? FileManager.default.removeItem(at:file);finish(false);return}
+    private func publish(_ file:URL)->Bool{
+        do{
+            guard try NativeModelStore.verified(file,pack,token) else{try token.check();try? FileManager.default.removeItem(at:file);return false}
             let destination=try NativeModelStore.path(pack);try token.check()
             if FileManager.default.fileExists(atPath:destination.path){_ = try FileManager.default.replaceItemAt(destination,withItemAt:file)}else{try FileManager.default.moveItem(at:file,to:destination)}
-            progress(pack.bytes);finish(true)
-        }catch{finish(false)}
+            progress(pack.bytes);return true
+        }catch{return false}
     }
-    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest next:URLRequest,completionHandler:@escaping(URLRequest?)->Void){guard let u=next.url,Self.allowed(u),!token.cancelled else{completionHandler(nil);task.cancel();return};completionHandler(request(u))}
-    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
-        do{guard let r=response as? HTTPURLResponse,Self.allowed(r.url),r.statusCode==200||r.statusCode==206 else{throw LocalInferenceError.integrity}
-            if r.statusCode==200{have=0};guard r.expectedContentLength<0||r.expectedContentLength==pack.bytes-have else{throw LocalInferenceError.integrity}
-            let handle=try FileHandle(forWritingTo:partial());try handle.truncate(atOffset:UInt64(have));try handle.seek(toOffset:UInt64(have));output=handle;completionHandler(.allow)
-        }catch{failed=true;completionHandler(.cancel)}
-    }
-    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){
-        guard !token.cancelled,have+Int64(data.count)<=pack.bytes else{failed=true;dataTask.cancel();return}
-        do{try output?.write(contentsOf:data)}catch{failed=true;dataTask.cancel();return}
-        have+=Int64(data.count);if have-told>=1_048_576||have<told{told=have;progress(have)}
-    }
-    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){if error != nil||failed||have != pack.bytes{finish(false)}else{publish()}}
 }
 private final class MeetingSileroVAD {
     // Same 512-sample probabilities and admission thresholds as browser VAD.
@@ -215,6 +197,18 @@ private final class WhisperBackendEvidence {
 }
 private final class MeetingWhisperEngine {
     private var context:OpaquePointer?, modelID:String?, evidence:WhisperBackendEvidence?
+    /// The trial names a Core ML model here, or "" for none. Otherwise it is the one that proved itself.
+    var neural:String?
+    private func neuralModel(_ pack:MeetingModelPack)->String?{
+        guard pack.id==MeetingModelPack.selected.id else{return nil}
+        if let neural{return neural.isEmpty ? nil : neural}
+        if #available(iOS 17.0,macOS 14.0,*){return NeuralSpeech.ready};return nil
+    }
+    /// The Neural Engine gave no answer: from now on this device goes without.
+    private func neuralFailed()->Bool{
+        guard som_neural_failed() else{return false}
+        unload();neural="";if #available(iOS 17.0,macOS 14.0,*){NeuralSpeech.gaveUp()};return true
+    }
     static var metalCapable:Bool {
         #if targetEnvironment(simulator)
         return false // exact simulator tests are native CPU only, never GPU timing
@@ -225,7 +219,8 @@ private final class MeetingWhisperEngine {
     func unload(){if let context{whisper_free(context)};context=nil;modelID=nil;whisper_log_set(nil,nil);evidence=nil}
     deinit{unload()}
     func languageProbe(_ pack:MeetingModelPack,pcm:Data,token:InferenceCancellation)throws->[String:Any]{
-        try token.check();guard pack.id==MeetingModelPack.selected.id,modelID==pack.id,let context,pcm.count==8*16000*4 else{throw LocalInferenceError.invalid}
+        try token.untilOnScreen();let gone=OnScreen.shared.left
+        guard pack.id==MeetingModelPack.selected.id,modelID==pack.id,let context,pcm.count==8*16000*4 else{throw LocalInferenceError.invalid}
         let samples:[Float]=pcm.withUnsafeBytes{raw in (0..<pcm.count/4).map{i in Float(bitPattern:UInt32(littleEndian:raw.loadUnaligned(fromByteOffset:i*4,as:UInt32.self)))}}
         guard samples.allSatisfy({$0.isFinite && abs($0)<=1.001}) else{throw LocalInferenceError.invalid}
         let threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)))
@@ -235,7 +230,8 @@ private final class MeetingWhisperEngine {
         let count=Int(whisper_lang_max_id())+1;guard count>0,count<256 else{throw LocalInferenceError.invalid}
         var probs=[Float](repeating:0,count:count)
         let lang=probs.withUnsafeMutableBufferPointer{whisper_lang_auto_detect(context,0,threads,$0.baseAddress)}
-        try token.check();guard lang>=0,Int(lang)<count,let raw=whisper_lang_str(lang),let code=String(validatingUTF8:raw),code.range(of:"^[a-z]{2,3}$",options:.regularExpression) != nil,probs.allSatisfy({$0.isFinite && (0...1).contains($0)}) else{throw LocalInferenceError.invalid}
+        if OnScreen.shared.left != gone{unload();throw LocalInferenceError.unavailable}
+        try token.check();guard !neuralFailed(),lang>=0,Int(lang)<count,let raw=whisper_lang_str(lang),let code=String(validatingUTF8:raw),code.range(of:"^[a-z]{2,3}$",options:.regularExpression) != nil,probs.allSatisfy({$0.isFinite && (0...1).contains($0)}) else{throw LocalInferenceError.invalid}
         return ["languageCode":code,"languageConfidence":Double(probs[Int(lang)]),"modelId":pack.id]
     }
     func run(_ pack:MeetingModelPack,pcm:Data,language:String,token:InferenceCancellation,allowGPU:Bool=true)throws->[String:Any]{
@@ -248,17 +244,29 @@ private final class MeetingWhisperEngine {
         var uncertain=false,vadProbabilities=[Float]()
         if selected{let vad=try MeetingSileroVAD.classify(samples,model:NativeModelStore.path(MeetingModelPack.vad),token:token);uncertain=vad.uncertain;vadProbabilities=vad.probabilities;if vad.silence{return ["segments":[],"silence":true,"engine":pack.name,"backend":"native-silence-check","modelId":pack.id,"vadVerified":true,"vadProbabilities":vadProbabilities,"qualityAvailable":false]}}
         else if peak<0.015 || rms<0.002{return ["segments":[],"silence":true,"engine":pack.name,"backend":"native-silence-check","modelId":pack.id]}
+        try token.untilOnScreen();let gone=OnScreen.shared.left
         if modelID != pack.id || context==nil{
             unload();let url=try NativeModelStore.path(pack);guard try NativeModelStore.verified(url,pack,token) else{throw LocalInferenceError.integrity};try token.check()
             let proof=WhisperBackendEvidence();evidence=proof;whisper_log_set({_,message,user in guard let message,let user else{return};let state=Unmanaged<WhisperBackendEvidence>.fromOpaque(user).takeUnretainedValue();state.observe(String(cString:message))},Unmanaged.passUnretained(proof).toOpaque())
+            if let model=neuralModel(pack){som_neural_use(model)}else{som_neural_use(nil)}
             var params=whisper_context_default_params();params.use_gpu=allowGPU && Self.metalCapable;params.flash_attn=params.use_gpu
-            guard let created=url.path.withCString({whisper_init_from_file_with_params($0,params)}) else{unload();try token.check();if selected && params.use_gpu{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable};proof.finish();context=created;modelID=pack.id
+            guard let created=url.path.withCString({whisper_init_from_file_with_params($0,params)}) else{unload();try token.check();if OnScreen.shared.left != gone{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};if selected && params.use_gpu{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable};proof.finish();context=created;modelID=pack.id
         }
         try token.check();guard let context else{throw LocalInferenceError.unavailable}
-        var params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);params.n_threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)));params.print_progress=false;params.print_realtime=false;params.print_timestamps=false;params.print_special=false;params.no_context=true;params.translate=false;params.detect_language=false;params.no_timestamps=false;params.single_segment=false;params.suppress_nst=true;params.greedy.best_of=1;params.abort_callback={user in guard let user else{return true};return Unmanaged<InferenceCancellation>.fromOpaque(user).takeUnretainedValue().cancelled};params.abort_callback_user_data=Unmanaged.passUnretained(token).toOpaque()
+        var params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);params.n_threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)));params.print_progress=false;params.print_realtime=false;params.print_timestamps=false;params.print_special=false;params.no_context=true;params.translate=false;params.detect_language=false;params.no_timestamps=false;params.single_segment=false;params.suppress_nst=true;params.greedy.best_of=1;params.abort_callback={user in guard let user else{return true};return Unmanaged<InferenceCancellation>.fromOpaque(user).takeUnretainedValue().interrupted};params.abort_callback_user_data=Unmanaged.passUnretained(token).toOpaque()
         if selected{params.audio_ctx=1500;params.temperature=0;params.temperature_inc=0}
         let decoded=selected && samples.count<480000 ? samples+[Float](repeating:0,count:480000-samples.count):samples
-        evidence?.beginLanguage();let result=language.withCString { code in params.language=code;return decoded.withUnsafeBufferPointer{whisper_full(context,params,$0.baseAddress,Int32($0.count))} };let actualLanguage=evidence?.endLanguage();try token.check();guard result==0 else{let retry=selected && allowGPU && evidence?.metalSelected==true;unload();if retry{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable}
+        // The processor just goes on when the app wakes up. The chips do not, so there the piece is done again.
+        #if targetEnvironment(simulator)
+        let chip=true // so that the way back is tried there too
+        #else
+        let chip=evidence?.metalSelected==true || som_neural_loaded()
+        #endif
+        token.visit=chip ? gone : nil;defer{token.visit=nil}
+        evidence?.beginLanguage();let result=language.withCString { code in params.language=code;return decoded.withUnsafeBufferPointer{whisper_full(context,params,$0.baseAddress,Int32($0.count))} };let actualLanguage=evidence?.endLanguage();try token.check()
+        // The app left the screen meanwhile, so this answer may be half done: once more, with everything as before.
+        if chip,OnScreen.shared.left != gone{unload();return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)}
+        if neuralFailed(){return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};guard result==0 else{let retry=selected && allowGPU && evidence?.metalSelected==true;unload();if retry{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable}
         var segments=[[String:Any]]();let n=whisper_full_n_segments(context);guard n>=0,n<=512 else{throw LocalInferenceError.invalid}
         var validQuality=selected,totalTokens=0,tokenPosterior=0.0,noSpeechWeighted=0.0
         let eot=whisper_token_eot(context)
@@ -521,12 +529,64 @@ private final class MeetingDiarizationEngine {
 public final class MeetingInferenceNative: CAPPlugin, CAPBridgedPlugin {
     public let identifier="MeetingInferenceNative",jsName="MeetingInferenceNative"
     public let pluginMethods:[CAPPluginMethod]=[.init(name:"probe",returnType:CAPPluginReturnPromise),.init(name:"modelStatus",returnType:CAPPluginReturnPromise),.init(name:"installModel",returnType:CAPPluginReturnPromise),.init(name:"transcribePCM",returnType:CAPPluginReturnPromise),.init(name:"probeLanguagePCM",returnType:CAPPluginReturnPromise),.init(name:"cancel",returnType:CAPPluginReturnPromise),.init(name:"releaseEngine",returnType:CAPPluginReturnPromise),.init(name:"diarizationCapability",returnType:CAPPluginReturnPromise),.init(name:"diarizationStatus",returnType:CAPPluginReturnPromise),.init(name:"installDiarization",returnType:CAPPluginReturnPromise),.init(name:"startDiarization",returnType:CAPPluginReturnPromise),.init(name:"stepDiarization",returnType:CAPPluginReturnPromise),.init(name:"releaseDiarization",returnType:CAPPluginReturnPromise)]
+    /// The speech model leaves the memory at once when nothing is being transcribed: Gemma needs the room.
+    static weak var current:MeetingInferenceNative?
+    public override func load(){Self.current=self}
+    func makeRoom()async{await withCheckedContinuation{(done:CheckedContinuation<Void,Never>) in queue.async{if self.idle(){self.engine.unload()};done.resume()}}}
     private let queue=DispatchQueue(label:"som.meeting.inference",qos:.userInitiated),stateLock=NSLock();private var active:[String:InferenceCancellation]=[:];private let engine=MeetingWhisperEngine();private let diarization=MeetingDiarizationEngine()
     private func start(_ call:CAPPluginCall,seconds:TimeInterval=180)throws->(String,InferenceCancellation){guard let id=call.getString("requestId"),UUID(uuidString:id) != nil else{throw LocalInferenceError.invalid};stateLock.lock();defer{stateLock.unlock()};guard active.isEmpty else{throw LocalInferenceError.busy};let token=InferenceCancellation(seconds:seconds);active[id]=token;return(id,token)}
     private func complete(_ id:String,_ token:InferenceCancellation){stateLock.lock();if active[id]===token{active.removeValue(forKey:id)};stateLock.unlock();token.stop()}
+    // The Neural Engine is tried once the speech model is here and nothing else is asked for.
+    private var trying=false
+    private func idle()->Bool{stateLock.lock();defer{stateLock.unlock()};return active.isEmpty}
+    private func speechChip(_ row:[String:Any])->[String:Any]{
+        var row=row;row["chip"]=MeetingWhisperEngine.metalCapable ? "gpu":"cpu"
+        guard #available(iOS 17.0,macOS 14.0,*),NeuralSpeech.exists else{return row}
+        stateLock.lock();let now=trying;stateLock.unlock()
+        if let s=NeuralSpeech.state(){
+            row["neural"]=s.use ? "used" : s.failed ? "failed" : s.same ? "slower" : "other words"
+            row["neuralMs"]=s.ms;row["otherMs"]=s.otherMs;row["neuralFirstMs"]=s.firstMs;row[MeetingWhisperEngine.metalCapable ? "gpuMs":"cpuMs"]=s.otherMs
+        }else{row["neural"]=now ? "trying":"waiting"}
+        return row
+    }
+    private func tryNeural(){
+        guard #available(iOS 17.0,macOS 14.0,*),NeuralSpeech.exists,NeuralSpeech.state()==nil else{return}
+        stateLock.lock();let first = !trying;trying=true;stateLock.unlock();guard first else{return}
+        DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+20){
+            defer{self.stateLock.lock();self.trying=false;self.stateLock.unlock()}
+            let info=ProcessInfo.processInfo
+            guard self.idle(),!info.isLowPowerModeEnabled,info.thermalState == .nominal || info.thermalState == .fair,
+                  let speech=try? NativeModelStore.path(MeetingModelPack.selected),let pcm=try? MeetingSpeechAssets.fixture() else{return}
+            // Left meanwhile: nothing was measured, so it is tried another time.
+            let screen=OnScreen.shared,gone=screen.left;guard screen.here else{return}
+            var found=NeuralSpeech.fresh();let begun=Date()
+            guard let model=try? NeuralSpeech.make(from:speech) else{if screen.left==gone{found.failed=true;NeuralSpeech.keep(found)};return}
+            found.firstMs=Int(Date().timeIntervalSince(begun)*1000)
+            self.queue.sync{
+                self.engine.unload()
+                func hear(_ neural:String)throws->(String,Int){
+                    let engine=MeetingWhisperEngine();engine.neural=neural;defer{engine.unload()};let token=InferenceCancellation(seconds:300)
+                    var words="",best=Int.max
+                    for round in 0..<3{
+                        let from=Date(),answer=try engine.run(MeetingModelPack.selected,pcm:pcm,language:"auto",token:token)
+                        words=(answer["segments"] as? [[String:Any]] ?? []).compactMap{$0["text"] as? String}.joined(separator:" ")
+                        if round>0{best=min(best,Int(Date().timeIntervalSince(from)*1000))}
+                    }
+                    guard engine.neural==neural else{throw LocalInferenceError.unavailable}
+                    return (words.lowercased().filter{$0.isLetter||$0.isNumber},best)
+                }
+                do{
+                    let without=try hear(""),with=try hear(model)
+                    found.same = !with.0.isEmpty && with.0==without.0;found.ms=with.1;found.otherMs=without.1
+                    found.use=found.same && Double(with.1)<Double(without.1)*1.1
+                }catch{found.failed=true}
+            }
+            if screen.left==gone{NeuralSpeech.keep(found)}
+        }
+    }
     private func rejectInference(_ call:CAPPluginCall){call.reject("Local inference unavailable or cancelled. Your recording and notes are retained.")}
     @objc public func probe(_ call:CAPPluginCall){call.resolve(["speechAvailable":!MeetingModelPack.values.filter{MeetingModelPack.named($0.id) != nil}.isEmpty,"packs":MeetingModelPack.values.compactMap{MeetingModelPack.named($0.id)?.id},"metalCapable":MeetingWhisperEngine.metalCapable,"runtime":MeetingModelPack.runtime,"runtimeCandidate":MeetingModelPack.selectedAvailable,"runtimeBuildVerified":MeetingModelPack.selectedAvailable,"vadVerified":false,"vadVersion":"6.2.0","vadModelSHA256":MeetingModelPack.vad.hash])}
-    @objc public func modelStatus(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{let ready=try MeetingSpeechAssets.ready(pack,token);call.resolve(["installed":ready,"verified":ready,"vadVerified":ready && pack.id==MeetingModelPack.selected.id])}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
+    @objc public func modelStatus(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{let ready=try MeetingSpeechAssets.ready(pack,token);call.resolve(self.speechChip(["installed":ready,"verified":ready,"vadVerified":ready && pack.id==MeetingModelPack.selected.id]));if ready && pack.id==MeetingModelPack.selected.id{self.tryNeural()}}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}
     @objc public func installModel(_ call:CAPPluginCall){guard call.getBool("consent")==true,let pack=MeetingModelPack.named(call.getString("pack"))else{rejectInference(call);return};do{let(id,token)=try start(call,seconds:4*3600);queue.async{self.engine.unload();MeetingSpeechAssets.install(pack,token,queue:self.queue,progress:{loaded in self.notifyListeners("modelProgress",data:["requestId":id,"loaded":loaded,"total":pack.totalBytes])},complete:{ok in let accepted=ok && !token.cancelled;self.complete(id,token);if accepted{call.resolve(["installed":true,"verified":true,"vadVerified":pack.id==MeetingModelPack.selected.id])}else{self.rejectInference(call)}})} }catch{rejectInference(call)}}
     @objc public func transcribePCM(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack")),let raw=call.getString("pcmBase64"),raw.utf8.count<=2_560_004,let pcm=Data(base64Encoded:raw),let language=call.getString("language") else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{if pack.id==MeetingModelPack.selected.id{guard try MeetingSpeechAssets.admitted(pack) else{throw LocalInferenceError.integrity}};let response=try self.engine.run(pack,pcm:pcm,language:language,token:token);try token.check();call.resolve(response)}catch{self.engine.unload();self.rejectInference(call)}}}catch{rejectInference(call)}}
     @objc public func probeLanguagePCM(_ call:CAPPluginCall){guard let pack=MeetingModelPack.named(call.getString("pack")),pack.id==MeetingModelPack.selected.id,let raw=call.getString("pcmBase64"),raw.utf8.count<=682668,let pcm=Data(base64Encoded:raw) else{rejectInference(call);return};do{let(id,token)=try start(call);queue.async{defer{self.complete(id,token)};do{guard try MeetingSpeechAssets.admitted(pack) else{throw LocalInferenceError.integrity};let result=try self.engine.languageProbe(pack,pcm:pcm,token:token);try token.check();call.resolve(result)}catch{self.rejectInference(call)}}}catch{rejectInference(call)}}

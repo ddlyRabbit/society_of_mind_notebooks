@@ -5,7 +5,7 @@ import Capacitor
 
 /// Private, explicitly initiated microphone capture on the native app.
 /// AVAudioSession background audio continues only while the user is recording.
-/// Each finalized file is independently playable, with gaps shown in the timeline.
+/// Each finalized file is independently playable, and one begins on the sample after the last.
 @objc(MeetingNative)
 public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MeetingNative"
@@ -23,7 +23,10 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
         guard let scope=call.getString("scope"),let id=call.getString("id"),MeetingRecorder.valid(scope,id) else { throw MeetingRecorder.failure("Invalid private recording identity") }
         return (scope,id)
     }
-    public override func load(){DispatchQueue.main.async{self.activity.clearStale()}}
+    public override func load(){DispatchQueue.main.async{
+        self.activity.clearStale()
+        RecordingControls.act={[weak self] action in guard let self else{return};try self.engine.fromSystem(action);self.activity.refresh()}
+    }}
     @objc public func probe(_ call:CAPPluginCall){DispatchQueue.main.async{call.resolve(["available":true,"background":true,"persistentTimer":self.activity.available ? "system-live-activity":"unavailable"])}}
     @objc public func setFloatingTimer(_ call:CAPPluginCall){DispatchQueue.main.async{guard let enabled=call.getBool("enabled") else{call.reject("Invalid timer preference");return};self.activity.setEnabled(enabled);call.resolve()}}
     @objc public func onlineCapability(_ call:CAPPluginCall){call.resolve(["supported":false,"reason":"iPhone and iPad cannot universally capture private third-party meeting app audio. Import permitted audio or use the microphone where allowed."])}
@@ -40,6 +43,7 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
                         do {
                             guard self.startEpoch == epoch else { call.reject("Private recording authorization changed");return };guard allowed, UIApplication.shared.applicationState == .active else {throw MeetingRecorder.failure("Microphone permission denied or app no longer visible")}
                             try self.engine.start(scope:scope,id:id)
+                            self.engine.changed={[weak self] in DispatchQueue.main.async{self?.activity.refresh()}}
                             self.activity.bind{[weak self] in guard let self else{return nil};return try? self.engine.status(scope:scope,id:id)}
                             call.resolve(["state":"recording"])
                         } catch { self.engine.failedStart(); call.reject(error.localizedDescription) }
@@ -63,7 +67,7 @@ public final class MeetingNative: CAPPlugin, CAPBridgedPlugin {
     @objc public func purge(_ call:CAPPluginCall){DispatchQueue.main.async{do{let(s,i)=try self.identity(call);guard call.getBool("confirmed")==true else{throw MeetingRecorder.failure("Confirm permanent audio removal")};try self.engine.purge(scope:s,id:i);call.resolve()}catch{call.reject("Local audio deletion incomplete; retry")}}}
 }
 
-private final class MeetingRecorder: NSObject, AVAudioRecorderDelegate {
+private final class MeetingRecorder: NSObject {
     static let shared=MeetingRecorder()
     static let limit=8*60*60*1000, maxChunk=2*1024*1024
     static func failure(_ message:String)->NSError{NSError(domain:"SoM.Meeting",code:1,userInfo:[NSLocalizedDescriptionKey:message])}
@@ -72,14 +76,22 @@ private final class MeetingRecorder: NSObject, AVAudioRecorderDelegate {
         id.range(of:"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$",options:.regularExpression) != nil
     }
     var busy=false
-    private var liveScope:String?,liveId:String?,dir:URL?,recorder:AVAudioRecorder?,timer:DispatchSourceTimer?
-    private var state:[String:Any]=[:],base:TimeInterval=0,chunkStart=0,closing=false
+    /// Told when the recording pauses, goes on or ends without the page having asked.
+    var changed:(()->Void)?
+    private var liveScope:String?,liveId:String?,dir:URL?,microphone:AVAudioEngine?,files:GaplessAudioFiles?
+    private var state:[String:Any]=[:],base:TimeInterval=0,closing=false
+    /// Paused by a call or another app, not by the person: it goes on by itself.
+    private var held=false
+    private let audioQueue=DispatchQueue(label:"notebooks.recording",qos:.userInitiated)
+    // Only on audioQueue.
+    private var pieces:[GaplessAudioFiles.Piece]=[],heard:TimeInterval=0
     private let fm=FileManager.default
     private override init(){
         super.init()
         NotificationCenter.default.addObserver(self,selector:#selector(interruption(_:)),name:AVAudioSession.interruptionNotification,object:nil)
-        NotificationCenter.default.addObserver(self,selector:#selector(routeChange(_:)),name:AVAudioSession.routeChangeNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(reset(_:)),name:AVAudioSession.mediaServicesWereResetNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(back(_:)),name:UIApplication.didBecomeActiveNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(rewired(_:)),name:.AVAudioEngineConfigurationChange,object:nil)
     }
     private func directory(_ scope:String,_ id:String)throws->URL{
         guard Self.valid(scope,id) else{throw Self.failure("Invalid audio path")}
@@ -95,20 +107,29 @@ private final class MeetingRecorder: NSObject, AVAudioRecorderDelegate {
     private func load(_ dir:URL)throws->[String:Any]{
         let data=try Data(contentsOf:journal(dir));guard data.count<1024*1024,let j=try JSONSerialization.jsonObject(with:data) as? [String:Any] else{throw Self.failure("Invalid recording journal")};return j
     }
-    private func timeline()->Int{max(0,min(Self.limit,Int((ProcessInfo.processInfo.systemUptime-base)*1000)))}
+    /// Goes on while the device sleeps, as it can during a long pause.
+    private func clock()->TimeInterval{Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW))/1e9}
+    private func timeline()->Int{max(0,min(Self.limit,Int((clock()-base)*1000)))}
     private func ensure(_ s:String,_ i:String)throws{guard liveScope==s,liveId==i,dir != nil else {throw Self.failure("Recording is not active")}}
     func start(scope:String,id:String)throws{
         guard liveId==nil else{throw Self.failure("Another recording is active")}
         let folder=try directory(scope,id);guard !fm.fileExists(atPath:journal(folder).path) else{throw Self.failure("Recording already exists")}
         try fm.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
         var excluded=folder;var vals=URLResourceValues();vals.isExcludedFromBackup=true;try excluded.setResourceValues(vals)
-        liveScope=scope;liveId=id;dir=folder;closing=false;base=ProcessInfo.processInfo.systemUptime
+        liveScope=scope;liveId=id;dir=folder;closing=false;held=false;base=clock()
+        let files=GaplessAudioFiles(folder:folder,position:0,made:0,limit:Int64(Self.limit)*16)
+        files.onPiece={[weak self] piece in self?.pieces.append(piece);DispatchQueue.main.async{self?.collect()}} // on audioQueue
+        self.files=files
         state=["schema":1,"scope":scope,"id":id,"state":"starting","startedAt":Int(Date().timeIntervalSince1970*1000),"elapsedMs":0,"chunks":[[String:Any]]()]
         try save(state,folder);try activateAudio();try begin()
     }
     private func activateAudio()throws{
         let session=AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord,mode:.default,options:[.defaultToSpeaker,.allowBluetooth])
+        var options:AVAudioSession.CategoryOptions=[.defaultToSpeaker,.allowBluetooth]
+        if #available(iOS 26.0,*){options.insert(.bluetoothHighQualityRecording)}
+        try session.setCategory(.playAndRecord,mode:.default,options:options)
+        // A ringing phone is not a reason to stop. Answering it is.
+        try? session.setPrefersNoInterruptionsFromSystemAlerts(true)
         try? session.setPreferredSampleRate(16000);try? session.setPreferredInputNumberOfChannels(1)
         try session.setActive(true)
     }
@@ -116,51 +137,106 @@ private final class MeetingRecorder: NSObject, AVAudioRecorderDelegate {
     func failedStart(){if liveId != nil {finish("interrupted","Microphone start failed")};busy=false}
     private func deactivate(){try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)}
     private func begin()throws{
-        guard let folder=dir,!closing,timeline()<Self.limit else{throw Self.failure("Recording limit reached")}
-        let pending=folder.appendingPathComponent("current.tmp.m4a");try? fm.removeItem(at:pending)
-        let config:[String:Any]=[AVFormatIDKey:Int(kAudioFormatMPEG4AAC),AVSampleRateKey:16000,AVNumberOfChannelsKey:1,AVEncoderBitRateKey:48000,AVEncoderAudioQualityKey:AVAudioQuality.medium.rawValue]
-        let next=try AVAudioRecorder(url:pending,settings:config);next.delegate=self
-        guard next.prepareToRecord(),next.record() else{throw Self.failure("Microphone recording could not start")}
-        recorder=next;chunkStart=timeline();state["state"]="recording";state["elapsedMs"]=chunkStart;try save(state,folder)
-        timer?.cancel();let tick=DispatchSource.makeTimerSource(queue:.main);tick.schedule(deadline: .now() + .milliseconds(min(15000,Self.limit-chunkStart)));tick.setEventHandler{[weak self] in
-            guard let self,!self.closing,self.recorder != nil else{return}
-            do{try self.finishChunk();if self.timeline()>=Self.limit{self.finish("stopped","Maximum recording duration reached")}else{try self.begin()}}
-            catch{self.finish("interrupted","Recording interrupted; completed audio retained")}
-        };timer=tick;tick.resume()
+        guard let folder=dir,let files,!closing,timeline()<Self.limit else{throw Self.failure("Recording limit reached")}
+        let now=Int64(timeline())*16;audioQueue.sync{files.move(to:now)}
+        try listen(files)
+        held=false;state["state"]="recording";state["elapsedMs"]=timeline();state.removeValue(forKey:"reason");try save(state,folder)
     }
+    private func listen(_ files:GaplessAudioFiles)throws{
+        hush()
+        let engine=AVAudioEngine(),input=engine.inputNode,format=input.outputFormat(forBus:0)
+        guard format.sampleRate>0,format.channelCount>0 else{throw Self.failure("Microphone recording could not start")}
+        audioQueue.sync{heard=clock()}
+        input.installTap(onBus:0,bufferSize:4096,format:nil){[weak self] buffer,_ in self?.hear(buffer,files)}
+        engine.prepare()
+        do{try engine.start()}catch{input.removeTap(onBus:0);throw error}
+        microphone=engine
+    }
+    private func hush(){microphone?.inputNode.removeTap(onBus:0);microphone?.stop();microphone=nil}
+    private func hear(_ buffer:AVAudioPCMBuffer,_ files:GaplessAudioFiles){
+        let end:String?=audioQueue.sync{
+            heard=clock()
+            do{try files.append(buffer);return files.position>=Int64(Self.limit)*16 ? "stopped" : nil}catch{return "interrupted"}
+        }
+        if let end{DispatchQueue.main.async{[weak self] in guard let self,self.files===files else{return};self.finish(end,end=="stopped" ? "Maximum recording duration reached" : "Audio encoding interrupted; completed audio retained");self.changed?()}}
+    }
+    /// Stops listening and closes the last file.
     private func finishChunk()throws{
-        timer?.cancel();timer=nil;guard let old=recorder,let folder=dir,let id=liveId else{return};recorder=nil
-        old.delegate=nil;let duration=max(1,min(60000,Int(old.currentTime*1000)));old.stop()
-        let pending=folder.appendingPathComponent("current.tmp.m4a")
+        hush();guard let files else{return}
+        let problem:Error?=audioQueue.sync{do{try files.finish();return nil}catch{return error}}
+        collect();if let problem{throw problem}
+        if let dir{state["elapsedMs"]=timeline();try save(state,dir)}
+    }
+    /// Files that are complete go into the journal, in order.
+    private func collect(){
+        let ready:[GaplessAudioFiles.Piece]=audioQueue.sync{defer{pieces=[]};return pieces}
+        do{for piece in ready{try keep(piece)}}
+        catch{if !closing{finish("interrupted","Recording interrupted; completed audio retained");changed?()}}
+    }
+    private func keep(_ piece:GaplessAudioFiles.Piece)throws{
+        guard let folder=dir,let id=liveId else{return}
         var chunks=state["chunks"] as? [[String:Any]] ?? []
-        guard let attrs=try? fm.attributesOfItem(atPath:pending.path),let size=(attrs[.size] as? NSNumber)?.intValue,size>=16,size<=Self.maxChunk else{try? fm.removeItem(at:pending);state["elapsedMs"]=timeline();try save(state,folder);return}
+        guard let attrs=try? fm.attributesOfItem(atPath:piece.url.path),let size=(attrs[.size] as? NSNumber)?.intValue,size>=16,size<=Self.maxChunk else{try? fm.removeItem(at:piece.url);return}
         let index=chunks.count,final=folder.appendingPathComponent("chunk-\(index).m4a")
-        let descriptor:[String:Any]=["recordingId":id,"index":index,"startMs":chunkStart,"durationMs":duration,"size":size,"mime":"audio/mp4"]
-        state["pendingFinalize"]=descriptor;try save(state,folder)
-        try fm.moveItem(at:pending,to:final)
+        let descriptor:[String:Any]=["recordingId":id,"index":index,"startMs":Int(piece.startFrame/16),"durationMs":max(1,piece.frames/16),"size":size,"mime":"audio/mp4"]
+        state["pendingFinalize"]=descriptor;state["pendingFile"]=piece.url.lastPathComponent;try save(state,folder)
+        try fm.moveItem(at:piece.url,to:final)
         try fm.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:final.path)
-        chunks.append(descriptor);state.removeValue(forKey:"pendingFinalize")
+        chunks.append(descriptor);state.removeValue(forKey:"pendingFinalize");state.removeValue(forKey:"pendingFile")
         state["chunks"]=chunks;state["elapsedMs"]=timeline();try save(state,folder)
     }
-    private func finish(_ result:String,_ why:String){
-        if closing{return};closing=true;timer?.cancel();timer=nil
-        do{try finishChunk();if let dir{state["state"]=result;state["elapsedMs"]=timeline();if !why.isEmpty{state["reason"]=why};try save(state,dir)}}
-        catch{if let dir{state["state"]="interrupted";state["reason"]="Audio finalization interrupted; completed chunks retained";try? save(state,dir)}}
-        recorder?.delegate=nil;recorder?.stop();recorder=nil;deactivate();liveId=nil;liveScope=nil;dir=nil;busy=false;closing=false
+    /// A call, Siri or another app took the microphone.
+    private func hold(){
+        guard liveId != nil,!closing,state["state"] as? String=="recording" else{return}
+        do{try finishChunk()}catch{finish("interrupted","Recording interrupted; completed audio retained");changed?();return}
+        held=true;state["state"]="paused";state["reason"]="Paused while another app uses the microphone";if let dir{try? save(state,dir)}
+        changed?()
     }
-    func pause(_ scope:String,_ id:String)throws{try ensure(scope,id);if recorder != nil{try finishChunk()};state["state"]="paused";state["elapsedMs"]=timeline();try save(state,dir!);deactivate()}
-    func resume(_ scope:String,_ id:String)throws{try ensure(scope,id);guard state["state"] as? String=="paused",UIApplication.shared.applicationState == .active else{throw Self.failure("Resume from the visible recording panel")};do{try activateAudio();try begin()}catch{finish("interrupted","Resume failed; completed chunks retained");throw error}}
+    private func carryOn(){
+        guard held,liveId != nil,!closing else{return}
+        do{try activateAudio();try begin();changed?()}catch{/* Tried again when the app is opened, or on Resume. */}
+    }
+    /// The microphone changed: a headset came or went. The meeting goes on with the one there is now.
+    private func relisten(){
+        guard let files,liveId != nil,!closing,state["state"] as? String=="recording" else{return}
+        do{try finishChunk();try activateAudio();let now=Int64(timeline())*16;audioQueue.sync{files.move(to:now)};try listen(files)}
+        catch{guard !closing,liveId != nil else{return};hold();DispatchQueue.main.asyncAfter(deadline:.now()+1){[weak self] in self?.carryOn()}}
+    }
+    private func finish(_ result:String,_ why:String){
+        if closing{return};closing=true;held=false
+        do{try finishChunk();if let dir{state["state"]=result;state["elapsedMs"]=timeline();if !why.isEmpty{state["reason"]=why}else{state.removeValue(forKey:"reason")};try save(state,dir)}}
+        catch{if let dir{state["state"]="interrupted";state["reason"]="Audio finalization interrupted; completed chunks retained";try? save(state,dir)}}
+        hush();files=nil;deactivate();liveId=nil;liveScope=nil;dir=nil;busy=false;closing=false
+    }
+    func pause(_ scope:String,_ id:String)throws{try ensure(scope,id);held=false;if microphone != nil{try finishChunk()};state["state"]="paused";state.removeValue(forKey:"reason");state["elapsedMs"]=timeline();try save(state,dir!);deactivate()}
+    func resume(_ scope:String,_ id:String)throws{
+        try ensure(scope,id);guard state["state"] as? String=="paused",UIApplication.shared.applicationState == .active else{throw Self.failure("Resume from the visible recording panel")}
+        try goOn()
+    }
+    private func goOn()throws{
+        do{try activateAudio();try begin()}catch{hush();deactivate();throw Self.failure("The microphone is in use. Try again after the call.")}
+    }
+    /// The buttons on the lock screen and in the Dynamic Island.
+    func fromSystem(_ action:String)throws{
+        guard let scope=liveScope,let id=liveId,!closing else{return}
+        switch action{case "pause":if state["state"] as? String=="recording"{try pause(scope,id)};case "resume":if state["state"] as? String=="paused"{try goOn()};case "stop":finish("stopped","");default:return}
+    }
     func stop(_ scope:String,_ id:String)throws{try ensure(scope,id);finish("stopped","")}
     func status(scope:String,id:String)throws->[String:Any]{
         let d=try directory(scope,id)
         guard fm.fileExists(atPath:journal(d).path) else{return ["state":"missing","chunks":[[String:Any]]()]}
-        if liveScope==scope,liveId==id{var copy=state;copy["elapsedMs"]=timeline();let chunks=state["chunks"] as? [[String:Any]] ?? [];copy["recordedMs"]=chunks.reduce(0){$0+($1["durationMs"] as? Int ?? 0)}+Int((recorder?.currentTime ?? 0)*1000);return copy}
+        if liveScope==scope,liveId==id{
+            let (recorded,silent)=audioQueue.sync{(Int((files?.recorded ?? 0)/16),clock()-heard)}
+            // Nothing arrived for a while though the microphone should be on: start it again.
+            if microphone != nil,silent>5{relisten()}
+            var copy=state;copy["elapsedMs"]=timeline();copy["recordedMs"]=recorded;return copy
+        }
         var record=try load(d);guard record["scope"] as? String==scope,record["id"] as? String==id else{throw Self.failure("Recording identity mismatch")}
         if let pending=record["pendingFinalize"] as? [String:Any],var chunks=record["chunks"] as? [[String:Any]],let index=pending["index"] as? Int,index==chunks.count,let size=pending["size"] as? Int {
-            let target=d.appendingPathComponent("chunk-\(index).m4a"),tmp=d.appendingPathComponent("current.tmp.m4a")
+            let target=d.appendingPathComponent("chunk-\(index).m4a"),tmp=d.appendingPathComponent((record["pendingFile"] as? String).flatMap{$0.range(of:"^closed-[0-9]+\\.tmp\\.m4a$",options:.regularExpression)==nil ? nil : $0} ?? "current.tmp.m4a")
             if !fm.fileExists(atPath:target.path),let attrs=try? fm.attributesOfItem(atPath:tmp.path),(attrs[.size] as? NSNumber)?.intValue==size{try? fm.moveItem(at:tmp,to:target)}
             if let attrs=try? fm.attributesOfItem(atPath:target.path),(attrs[.size] as? NSNumber)?.intValue==size{chunks.append(pending);record["chunks"]=chunks;record["elapsedMs"]=(pending["startMs"] as? Int ?? 0)+(pending["durationMs"] as? Int ?? 0)}
-            record.removeValue(forKey:"pendingFinalize");try save(record,d)
+            record.removeValue(forKey:"pendingFinalize");record.removeValue(forKey:"pendingFile");try save(record,d)
         }
         if ["starting","recording","paused"].contains(record["state"] as? String ?? ""){record["state"]="interrupted";record["reason"]="Recording ended before finalization; completed chunks retained";try? fm.removeItem(at:d.appendingPathComponent("current.tmp.m4a"));try save(record,d)}
         return record
@@ -173,10 +249,13 @@ private final class MeetingRecorder: NSObject, AVAudioRecorderDelegate {
     func purge(scope:String,id:String)throws{
         guard !(liveScope==scope&&liveId==id) else{throw Self.failure("Stop recording first")}
         let d=try directory(scope,id);guard fm.fileExists(atPath:journal(d).path) else{return};var m=try status(scope:scope,id:id);m["state"]="deleted";m["chunks"]=[[String:Any]]();try save(m,d)
-        for url in try fm.contentsOfDirectory(at:d,includingPropertiesForKeys:nil){let n=url.lastPathComponent;if n=="current.tmp.m4a"||n.range(of:"^chunk-[0-9]+\\.m4a$",options:.regularExpression) != nil{try fm.removeItem(at:url)}}
+        for url in try fm.contentsOfDirectory(at:d,includingPropertiesForKeys:nil){let n=url.lastPathComponent;if n=="current.tmp.m4a"||n.range(of:"^(chunk-[0-9]+|closed-[0-9]+\\.tmp)\\.m4a$",options:.regularExpression) != nil{try fm.removeItem(at:url)}}
     }
-    @objc private func interruption(_ notice:Notification){DispatchQueue.main.async{[weak self] in guard let self,self.liveId != nil,let raw=notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,AVAudioSession.InterruptionType(rawValue:raw) == .began else{return};self.finish("interrupted","Audio session interrupted. Start a new recording to continue.")}}
-    @objc private func routeChange(_ notice:Notification){DispatchQueue.main.async{[weak self] in guard let self,self.liveId != nil,let raw=notice.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,AVAudioSession.RouteChangeReason(rawValue:raw) == .oldDeviceUnavailable else{return};self.finish("interrupted","Microphone route changed. Start a new recording to continue.")}}
-    @objc private func reset(_ notice:Notification){DispatchQueue.main.async{[weak self] in if let self,self.liveId != nil{self.finish("interrupted","Audio subsystem reset")}}}
-    func audioRecorderEncodeErrorDidOccur(_ recorder:AVAudioRecorder,error:Error?){DispatchQueue.main.async{[weak self] in self?.finish("interrupted","Audio encoding interrupted")}}
+    @objc private func interruption(_ notice:Notification){DispatchQueue.main.async{[weak self] in guard let self,let raw=notice.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,let kind=AVAudioSession.InterruptionType(rawValue:raw) else{return};if kind == .began{self.hold()}else{self.carryOn()}}}
+    @objc private func reset(_ notice:Notification){DispatchQueue.main.async{[weak self] in self?.relisten()}}
+    @objc private func back(_ notice:Notification){DispatchQueue.main.async{[weak self] in self?.carryOn()}}
+    @objc private func rewired(_ notice:Notification){
+        let source=notice.object as AnyObject?
+        DispatchQueue.main.async{[weak self] in guard let self,let engine=self.microphone,source===engine,!engine.isRunning else{return};self.relisten()}
+    }
 }

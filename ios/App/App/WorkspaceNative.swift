@@ -10,6 +10,7 @@ import AuthenticationServices
 import GoogleSignIn
 import Darwin
 import CryptoKit
+import AppIntents
 
 private let byteLimit = 30 * 1024 * 1024
 private let transferLimit = 200 * 1024 * 1024
@@ -27,6 +28,8 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         .init(name: "googleDisconnect", returnType: CAPPluginReturnPromise),
         .init(name: "googleReady", returnType: CAPPluginReturnPromise),
         .init(name: "readClipboard", returnType: CAPPluginReturnPromise),
+        .init(name: "stylusSupport", returnType: CAPPluginReturnPromise),
+        .init(name: "takeIncomingShare", returnType: CAPPluginReturnPromise),
         .init(name: "setSecret", returnType: CAPPluginReturnPromise),
         .init(name: "getSecret", returnType: CAPPluginReturnPromise),
         .init(name: "deleteSecret", returnType: CAPPluginReturnPromise),
@@ -70,6 +73,45 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
     public override func load(){
         NotificationCenter.default.addObserver(self,selector:#selector(invalidatePreparedExports),name:UIApplication.willResignActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(cancelMeetingAudio),name:UIApplication.didEnterBackgroundNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(shareArrived),name:IncomingFiles.arrived,object:nil)
+    }
+    @objc private func shareArrived(){notifyListeners("incomingShare",data:[:])}
+    /// Every iPad here writes with an Apple Pencil; an iPhone never does.
+    @objc func stylusSupport(_ call:CAPPluginCall){
+        DispatchQueue.main.async{call.resolve(["supported":UIDevice.current.userInterfaceIdiom == .pad])}
+    }
+    /// A PDF or picture that another app opened in Notebooks. It waits here until the person says yes on the page.
+    @objc func takeIncomingShare(_ call:CAPPluginCall){
+        fileQueue.async{
+            guard let source=IncomingFiles.shared.next() else{call.resolve([:]);return}
+            defer{IncomingFiles.shared.forget(source)}
+            var token:String?
+            do{
+                let kind=UTType(filenameExtension:source.pathExtension) ?? .data,pdf=kind.conforms(to:.pdf)
+                guard pdf||kind.conforms(to:.image) else{throw StorageError.invalid}
+                let (made,file)=try TransferRegistry.shared.create();token=made
+                var size=0,name=source.lastPathComponent,mime=kind.preferredMIMEType ?? "application/pdf"
+                if pdf{
+                    size=try copyBounded(source,file,max:transferLimit)
+                    let handle=try FileHandle(forReadingFrom:file);defer{try? handle.close()}
+                    guard (try handle.read(upToCount:5))==Data("%PDF-".utf8) else{throw StorageError.invalid}
+                }else if ["image/png","image/jpeg","image/webp","image/gif"].contains(mime){
+                    size=try copyBounded(source,file,max:20*1024*1024)
+                }else{
+                    // A photo from the camera is HEIC, which the page's own picture tools may not read.
+                    let bytes=(try source.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0
+                    guard bytes>0,bytes<=40*1024*1024,let jpeg=UIImage(contentsOfFile:source.path)?.jpegData(compressionQuality:0.9),jpeg.count<=20*1024*1024 else{throw StorageError.oversized}
+                    try jpeg.write(to:file,options:[.completeFileProtectionUntilFirstUserAuthentication]);size=jpeg.count
+                    name=source.deletingPathExtension().lastPathComponent+".jpg";mime="image/jpeg"
+                }
+                guard size>0 else{throw StorageError.invalid}
+                TransferRegistry.shared.complete(made,size)
+                call.resolve(["kind":pdf ? "pdf" : "image","token":made,"size":size,"name":String(name.suffix(180)),"mimeType":mime])
+            }catch{
+                if let token{try? TransferRegistry.shared.release(token)}
+                call.reject("Could not open shared content. Import a local copy instead.")
+            }
+        }
     }
     deinit{NotificationCenter.default.removeObserver(self);audioImport.closeAll()}
     @objc private func invalidatePreparedExports(){
@@ -594,7 +636,7 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         guard let raw = call.getString("url"), let url = URL(string: raw) else { call.reject("Invalid PDF URL"); return }
         DispatchQueue.global(qos: .userInitiated).async {
             guard PDFDownload.valid(url) else { call.reject("Use a direct public HTTPS PDF link"); return }
-            do {let download = try PDFDownload(limit: limit, call: call); download.start(url)} catch {call.reject("Could not prepare PDF transfer")}
+            do {let download = try PDFDownload(limit: limit, htmlLimit: call.getBool("allowHtml") == true ? min(4*1024*1024, max(1024, call.getInt("maxHtmlBytes") ?? 4*1024*1024)) : nil, call: call); download.start(url)} catch {call.reject("Could not prepare PDF transfer")}
         }
     }
 }
@@ -636,8 +678,30 @@ private final class TransferRegistry {
         if FileManager.default.fileExists(atPath:file.path){try FileManager.default.removeItem(at:file)}
     }
 }
+/// A PDF or picture another app handed over with "Open in" or "Copy to". The system leaves its own copy in the Inbox.
+final class IncomingFiles {
+    static let shared=IncomingFiles(),arrived=Notification.Name("notebooks.incoming-file")
+    private let lock=NSLock()
+    private var waiting:[URL]=[]
+    func receive(_ url:URL){
+        guard url.isFileURL else{return}
+        lock.lock();var dropped:[URL]=[]
+        while waiting.count>=4{dropped.append(waiting.removeFirst())}
+        waiting.append(url);lock.unlock()
+        dropped.forEach(forget)
+        NotificationCenter.default.post(name:Self.arrived,object:nil)
+    }
+    func next()->URL?{lock.lock();defer{lock.unlock()};return waiting.isEmpty ? nil : waiting.removeFirst()}
+    /// Only the system's copy inside this app is removed, never the person's own file.
+    func forget(_ url:URL){
+        let inbox=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("Inbox").resolvingSymlinksInPath().path+"/"
+        if url.resolvingSymlinksInPath().path.hasPrefix(inbox){try? FileManager.default.removeItem(at:url)}
+    }
+}
 private final class PDFDownload: NSObject, URLSessionDataDelegate {
-    private let limit: Int
+    private var limit: Int
+    private let htmlLimit: Int?
+    private var html: String?
     private let call: CAPPluginCall
     private var session: URLSession?
     private var transferred = 0
@@ -648,8 +712,8 @@ private final class PDFDownload: NSObject, URLSessionDataDelegate {
     private var failed = false
     private var finalURL: URL?
     private var finalDisposition: String?
-    init(limit: Int, call: CAPPluginCall)throws{
-        self.limit=limit;self.call=call
+    init(limit: Int, htmlLimit: Int? = nil, call: CAPPluginCall)throws{
+        self.limit=limit;self.htmlLimit=htmlLimit;self.call=call
         let (token,file)=try TransferRegistry.shared.create()
         self.token=token;self.file=file;self.output=try FileHandle(forWritingTo:file)
     }
@@ -687,7 +751,7 @@ private final class PDFDownload: NSObject, URLSessionDataDelegate {
         let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1
         let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
         self.session = session
-        var req = URLRequest(url: url); req.setValue("application/pdf", forHTTPHeaderField: "Accept")
+        var req = URLRequest(url: url); req.setValue(htmlLimit == nil ? "application/pdf" : "application/pdf, text/html, application/xhtml+xml", forHTTPHeaderField: "Accept")
         session.dataTask(with: req).resume()
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -698,6 +762,12 @@ private final class PDFDownload: NSObject, URLSessionDataDelegate {
         completionHandler(request)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        let mime = (response.mimeType ?? "").lowercased()
+        if let small = htmlLimit, mime == "text/html" || mime == "application/xhtml+xml" {
+            limit = small
+            let whole = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? mime
+            html = whole.count <= 512 ? whole : mime
+        }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, response.expectedContentLength <= Int64(limit) else { failed = true; completionHandler(.cancel); return }
         finalURL = response.url; finalDisposition = http.value(forHTTPHeaderField: "Content-Disposition"); completionHandler(.allow)
     }
@@ -705,18 +775,29 @@ private final class PDFDownload: NSObject, URLSessionDataDelegate {
         guard transferred+data.count<=limit else {failed=true;dataTask.cancel();return}
         do {try output.write(contentsOf:data);transferred+=data.count} catch {failed=true;dataTask.cancel()}
     }
+    /// The name was checked before the request; this checks the address that really answered.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        for part in metrics.transactionMetrics where !part.isProxyConnection {
+            if let address = part.remoteAddress, !Self.reachable(address) { failed = true }
+        }
+    }
+    private static func reachable(_ address: String) -> Bool {
+        let host = String(address.split(separator: "%").first ?? "")
+        return valid(URL(string: "https://" + (host.contains(":") ? "[" + host + "]" : host)) ?? URL(fileURLWithPath: "/"))
+    }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         defer { self.session?.finishTasksAndInvalidate(); self.session = nil }
         try? output.close()
         let input=try? FileHandle(forReadingFrom:file)
         let header=try? input?.read(upToCount:5)
         try? input?.close()
-        guard !failed,error==nil,header==Data("%PDF-".utf8) else {try? TransferRegistry.shared.release(token);call.reject("PDF download failed. Use a direct public HTTPS link, up to 200 MiB.");return}
+        let pdf=header==Data("%PDF-".utf8)
+        guard !failed,error==nil,transferred>0,pdf||html != nil else {try? TransferRegistry.shared.release(token);call.reject("PDF download failed. Use a direct public HTTPS link, up to 200 MiB.");return}
         var name = (finalURL?.lastPathComponent ?? "document").replacingOccurrences(of: "[^a-zA-Z0-9._-]", with: "_", options: .regularExpression)
         if name.isEmpty || name.count > 95 { name = "document" }
         if !name.lowercased().hasSuffix(".pdf") { name += ".pdf" }
         TransferRegistry.shared.complete(token,transferred)
-        var result: [String: Any] = ["token":token,"size":transferred,"name":name,"mimeType":"application/pdf"]
+        var result: [String: Any] = ["token":token,"size":transferred,"name":name,"mimeType":pdf ? "application/pdf" : (html ?? "text/html")]
         if let disposition=finalDisposition,disposition.count<=4096 {result["contentDisposition"]=disposition}
         call.resolve(result)
     }
@@ -805,9 +886,25 @@ final class WorkspaceDeviceTools: NSObject, VNDocumentCameraViewControllerDelega
     private var pending:String?
     @discardableResult func receive(_ item:UIApplicationShortcutItem)->Bool{
         guard item.type=="co.societyofmind.notebooks.quick-note" else{return false}
-        pending=UUID().uuidString;NotificationCenter.default.post(name:Self.event,object:nil);return true
+        ask();return true
     }
+    func ask(){pending=UUID().uuidString;NotificationCenter.default.post(name:Self.event,object:nil)}
     func take()->String?{let id=pending;pending=nil;return id}
+}
+
+/// The same quick note from Siri, Spotlight, Shortcuts and the Action button.
+@available(iOS 16.0,*)
+struct QuickNoteIntent:AppIntent {
+    static var title:LocalizedStringResource="New quick note"
+    static var description=IntentDescription("Opens a new note, ready to write.")
+    static var openAppWhenRun=true
+    @MainActor func perform() async throws -> some IntentResult{NativeQuickNoteQueue.shared.ask();return .result()}
+}
+@available(iOS 16.0,*)
+struct NotebooksShortcuts:AppShortcutsProvider {
+    static var appShortcuts:[AppShortcut]{
+        AppShortcut(intent:QuickNoteIntent(),phrases:["New note in \(.applicationName)","Quick note in \(.applicationName)"],shortTitle:"Quick note",systemImageName:"square.and.pencil")
+    }
 }
 
 @MainActor final class NotebooksDeviceBridge:NSObject,WKScriptMessageHandlerWithReply {

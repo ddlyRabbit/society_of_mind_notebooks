@@ -12,13 +12,17 @@ speech=re.sub(r'^private (struct|enum|final class) ',r'\1 ',speech,flags=re.M)
 (out/'GeneratedInference.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+speech)
 record=(app/'MeetingNative.swift').read_text().split('private final class MeetingRecorder:')[1]
 record='import Foundation\nimport AVFoundation\nimport AppKit\nfinal class MeetingRecorder:'+record
-record=re.sub(r'^        NotificationCenter.default.addObserver.*AVAudioSession.*\n','',record,flags=re.M)
+record=re.sub(r'^        NotificationCenter.default.addObserver.*(?:AVAudioSession|UIApplication).*\n','',record,flags=re.M)
 record=re.sub(r'    private func activateAudio\(\)throws\{.*?\n    \}', '    private func activateAudio()throws{}',record,flags=re.S)
 record=re.sub(r'    private func deactivate\(\)\{[^\n]*\}', '    private func deactivate(){}',record)
 record=record.replace('UIApplication.shared.applicationState == .active','NSApp.isActive').replace(',options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]',',options:.atomic').replace('FileProtectionType.completeUntilFirstUserAuthentication','0o700').replace('.protectionKey:0o700','.posixPermissions:0o700')
 record=record.replace('try fm.setAttributes([.posixPermissions:0o700],ofItemAtPath:final.path)','try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:final.path)')
-record=re.sub(r'^    @objc private func (interruption|routeChange|reset)\(.*\n','',record,flags=re.M)
+record=re.sub(r'^    @objc private func (interruption|reset|back)\(.*\n','',record,flags=re.M)
 assert not any(x in record for x in ('UIKit','AVAudioSession','UIApplication','FileProtectionType','completeFileProtection'))
+(out/'GeneratedDownloads.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'ModelDownloads.swift').read_text())
+(out/'GeneratedOnScreen.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'OnScreen.swift').read_text())
+(out/'GeneratedNeuralSpeech.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'NeuralSpeech.swift').read_text())
+(out/'GeneratedGapless.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'GaplessAudio.swift').read_text())
 (out/'GeneratedCapture.swift').write_text('// Generated Mac port of iOS finalized chunk journal.\n'+record)
 # Same shared-account proof exchange and StoreKit receipt/lease gates as iOS,
 # using a separate desktop callback and bundle; never expose unless registered.

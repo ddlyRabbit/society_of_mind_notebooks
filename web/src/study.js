@@ -168,12 +168,12 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
  return {showSources:run(showSources),showAdd:run(showAdd),showOrganize:run(showOrganize)};
 }
 
-// Compose a preview for a user-initiated Android OS share. The source remains
+// Compose a preview for a user-initiated share from another app. The source remains
 // staged in a private temporary file until the user explicitly confirms.
 // The host handles the actual PDF/image import and releases the transfer by
 // using the existing readTransfer utility.
 export async function installIncomingShares({native,dialog,modal,close,report,getCurrent,onText,onPdf,onImage}){
- if(globalThis.Capacitor?.getPlatform?.()!=='android')return;
+ if(!['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())||!native?.takeIncomingShare)return;
  let reading=false,active=false,processing=false;
  const make=(name,text)=>{const n=document.createElement(name);n.textContent=text;return n;};
  const release=async share=>{if(share.token)await native.releaseTransfer({token:share.token}).catch(()=>{});};

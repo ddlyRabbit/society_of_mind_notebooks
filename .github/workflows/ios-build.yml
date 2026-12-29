@@ -31,8 +31,15 @@ jobs:
           path: |
             ios/App/NativeWhisper-SPM/whisper.xcframework
             ios/App/NativeWhisper-SPM/.source-receipt
-          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh') }}
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
       - run: bash scripts/prepare-native-whisper-ios.sh
+      - name: No sound is lost between two pieces of a recording
+        run: swiftc -parse-as-library ios/App/App/GaplessAudio.swift tests/ios-gapless.swift -o /tmp/gapless && /tmp/gapless
+      - name: The AI waits while the app is away
+        run: swiftc -parse-as-library ios/App/App/OnScreen.swift tests/ios-on-screen.swift -o /tmp/on-screen && /tmp/on-screen
+      - name: The Neural Engine's half of transcription writes the same words
+        timeout-minutes: 12
+        run: bash tests/ios-neural.sh
       - run: npx cap sync ios
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build
       - name: Both engines are in the app
@@ -49,6 +56,9 @@ jobs:
           path: /tmp/notebooks-ios-device/Build/Products/Release-iphoneos/App.app/
       # Last, because it adds a test hook to the source.
       - run: bash tests/ios-journey.sh
+      - name: A microphone that hears a meeting
+        continue-on-error: true
+        run: bash tests/ios-microphone.sh
       - name: Notes on an iPhone survive an update
         timeout-minutes: 12
         run: |
@@ -72,8 +82,12 @@ jobs:
       - name: A recording becomes a transcript and notes
         if: ${{ !cancelled() }}
         run: |
-          brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          [ -f /tmp/meeting.wav ] || { brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav; }
           AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen local-ai-off restart reopen drive-without-ai
+      - name: A recording goes on behind another app, without gaps, and becomes a transcript
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: node tests/ios-journey.cjs record
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: {name: ios-journey, path: /tmp/shots}
