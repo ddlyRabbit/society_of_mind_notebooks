@@ -33,6 +33,8 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /download
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/source-code
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /remarkable
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /android
