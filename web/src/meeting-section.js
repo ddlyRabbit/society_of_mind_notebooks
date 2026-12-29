@@ -215,7 +215,7 @@ export async function mount(root,ctx){
      // authoritative in-memory Stop result. Preserve only finalized clips.
      const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);
      await refreshRecovery();if(!activeState(get(RECORDINGS,meta.id)?.state))continue;
-     await onState(meta.id,{state:'interrupted',elapsedMs:Math.max(meta.elapsedMs||0,...stored.map(c=>c.startMs+c.durationMs)),reason:meta.engine==='native-file-import'?'Local import did not finish. Completed chunks are retained.':'Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.'});
+     await onState(meta.id,{state:'interrupted',elapsedMs:Math.max(meta.elapsedMs||0,...stored.map(c=>c.startMs+c.durationMs)),reason:meta.engine==='native-file-import'?'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. Everything up to then is saved.'});
     }catch(e){await refreshRecovery();if(activeState(get(RECORDINGS,meta.id)?.state))report(e);}
    }
   }catch(e){report(e);}finally{recovering=false;}
@@ -278,7 +278,7 @@ export async function mount(root,ctx){
  }
  // Three stages, one line, there from the moment someone presses Stop: until there is something to count it stands at 0%,
  // and the line below says what it waits for, if it is anything. The fill eases between updates so it never jumps.
- const STAGES=[['Transcribe',/^(queued|Checking|Waiting|Transcribing)/i],['Translate',/^Translating/],['Summarize',/^Writing/]];let progress=null,ahead=0,stopping=null;
+ const STAGES=[['Transcribe',/^(queued|Checking|Waiting|Transcribing)/i],['Translate',/^Translating/],['Summarize',/^Writing/]];let progress=null,ahead=0,stopping=null,ended=false;
  const notesOpen=s=>['queued','running'].includes(s.processing?.state)||s.awaitsNotes===true&&!s.processing&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length;
  /** A meeting that has ended here and still has to get its notes, on a device that can make them. */
  const expected=()=>!aiStatus.recordsOnly&&(aiStatus.available||unsure())&&localSpeechAllowed&&ctx.canWrite()&&sessionList().some(s=>!activeState(s.state)&&(s.processing?.origin??s.deviceKey)===installation&&notesOpen(s)&&!s.audioOmitted&&!get(DELETED,s.id));
@@ -305,7 +305,11 @@ export async function mount(root,ctx){
  let working=null;
  function noteStage(p){
   // Two recordings of this meeting: what is being done counts, not the one that comes after it.
-  if(p.stage==='queued'&&working&&working!==p.recordingId)return;working=/^(Checking|Waiting|Transcribing|Translating|Writing)/.test(p.stage||'')?p.recordingId:null;ahead=p.stage==='queued'?p.ahead||0:0;const stage=STAGES.findIndex(([,re])=>re.test(p.stage||''));progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,p.completed/p.total):0,waiting:/^(queued|Checking|Waiting)/i.test(p.stage)};drawProgress();}
+  if(p.stage==='queued'&&working&&working!==p.recordingId)return;working=/^(Checking|Waiting|Transcribing|Translating|Writing)/.test(p.stage||'')?p.recordingId:null;ahead=p.stage==='queued'?p.ahead||0:0;const stage=STAGES.findIndex(([,re])=>re.test(p.stage||''));
+  // Done, or it could not go on: the bar stays as it is until the notes are read again and take its place.
+  if(stage<0&&progress){ended=true;return;}ended=false;progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,p.completed/p.total):0,waiting:/^(queued|Checking|Waiting)/i.test(p.stage)};drawProgress();}
+ // Kept with recordings by earlier versions.
+ const SAID={'Local import did not finish. Completed chunks are retained.':'The import did not finish. What was imported is kept.','Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.':'Notebooks closed while this was being recorded. Everything up to then is saved.'};
  const problem=session=>session.processing?.state==='failed'?session.processing.reason||'These notes could not be finished.':'';
  function renderRecorder(){
   const bar=el('div',null,'meeting-bar'),editable=ctx.canWrite(),active=sessionList().find(s=>activeState(s.state)),mine=active?.deviceKey===installation;
@@ -372,7 +376,7 @@ export async function mount(root,ctx){
   if(audio.length){const text=soundText(),note=el('span',text,'muted meeting-notice meeting-audio');note.hidden=!text;row.append(note);}
   if(parts.some(s=>['queued','running'].includes(s.processing?.state)&&s.processing.origin!==installation))row.append(el('span','Notes are being made on your other device.','muted meeting-notice'));
   if(parts.some(fromWeb)&&!expected()&&(arriving||parts.some(s=>s.awaitsNotes))||arriving)row.append(el('span',arriving||(canWriteNotes()?'Notes start in a moment.':'Notes follow once transcription is ready here'+(parts.some(s=>s.syncAudio)?', or on another of your devices.':'.')),'muted meeting-notice meeting-arriving'));
-  for(const s of parts)if(problem(s)||s.reason)row.append(el('span',problem(s)||s.reason,'muted meeting-notice meeting-problem'));
+  for(const s of parts)if(problem(s)||s.reason)row.append(el('span',problem(s)||SAID[s.reason]||s.reason,'muted meeting-notice meeting-problem'));
   return row;
  }
  // The whole transcript, with times that run on across every part.
@@ -467,11 +471,11 @@ export async function mount(root,ctx){
   [...body.querySelectorAll(':scope > details')].forEach((d,i)=>{if(open[i]!=null)d.open=open[i];});
  }
  let processingRefresh=null,lastStep='';
- const reload=()=>{if(!processingRefresh)processingRefresh=setTimeout(()=>{processingRefresh=null;void (async()=>{try{await assert();await ctx.refresh?.();await assert();records=structuredClone(ctx.records||records);render();}catch(e){report(e);}})();},900);};
+ const reload=(wait=900)=>{if(!wait){clearTimeout(processingRefresh);processingRefresh=null;}if(!processingRefresh)processingRefresh=setTimeout(()=>{processingRefresh=null;void (async()=>{try{await assert();await ctx.refresh?.();await assert();records=structuredClone(ctx.records||records);if(ended){progress=null;ended=false;}render();}catch(e){if(ended){progress=null;ended=false;}report(e);}})();},wait);};
  const processingEvent=event=>{const p=event.detail;if(disposed||p?.docId!==ctx.doc.id||p?.sectionId!==ctx.section.id)return;
   noteStage(p);if(/attention/.test(p.stage||''))status.textContent=p.stage;
   // The bar moves by itself. The card is read again only when something new may be on it.
-  const step=p.stage+'|'+p.completed+'|'+p.recordingId;if(step!==lastStep){lastStep=step;reload();}
+  const step=p.stage+'|'+p.completed+'|'+p.recordingId;if(step!==lastStep){lastStep=step;reload(ended?0:900);}
  };
  window.addEventListener('som-meeting-processing',processingEvent);const stopChanges=ctx.subscribeChanges?.(()=>{records=structuredClone(ctx.records||records);header.sync();render();});
  render();void recover();scheduleAutomatic();timer=setInterval(()=>{void recover();scheduleAutomatic();catchUp();lookForSound();},1800);

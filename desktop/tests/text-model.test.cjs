@@ -73,7 +73,7 @@ async function withSpeech(gpu,cpu,run){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-speech-test-'));try{
   const put=(name,code)=>fs.writeFile(path.join(dir,name),'#!'+process.execPath+'\n'+code,{mode:0o700});
   await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');await put('som-desktop-text-avx2','');await put('som-desktop-speech-avx2',cpu);if(gpu)await put('som-desktop-speech-vulkan',listed(gpu));
-  const {MODELS}=require('../src/model-runtime.cjs');const m=new LocalModels({dir,binDir:dir,fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices')});
+  const {MODELS}=require('../src/model-runtime.cjs');const m=new LocalModels({dir,binDir:dir,fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices'),/* one chip, as on a Mac; several are in windows-chips.test.cjs */each:false});
   // The model files are stand-ins too, so only their check is skipped here.
   m.fingerprint=async()=>'stamp';for(const k of ['speech','vad'])await fs.writeFile(path.join(dir,MODELS[k].name),'x');
   const check=async()=>{const samples=[Buffer.alloc(120320),Buffer.alloc(512000)];const quiet=await m.speechRun(samples[0]);const at=performance.now();await m.speechRun(samples[1],true);await m.chooseChip(samples,quiet,performance.now()-at,new AbortController().signal);return m.speechChip;};

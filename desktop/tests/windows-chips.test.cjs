@@ -1,6 +1,6 @@
 'use strict';
-// A PC may have two graphics chips from any makers and an NPU. Stand-ins for the engines on Linux: they
-// list the chips, and answer for each as told. "each" is what makes the app work as it does on Windows.
+// A PC with Windows or Ubuntu may have two graphics chips from any makers, and one with Windows an NPU. Stand-ins for the
+// engines on Linux: they list the chips, and answer for each as told. "each" is what both do and a Mac doesn't.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {LocalModels,MODELS}=require('../src/model-runtime.cjs'),linux={skip:process.platform!=='linux'};
 const SHARED={index:0,name:'Intel(R) Arc(TM) 140V GPU',shared:true,free:8e9,total:16e9},CARD={index:1,name:'NVIDIA GeForce RTX 4060 Laptop GPU',shared:false,free:7e9,total:8e9},WORDS='The meeting is tomorrow.';
@@ -23,6 +23,14 @@ async function pc({cards=[SHARED,CARD],ways={},writes={},arm=''},run,more={}){
  }finally{m?.shutdown();await fs.rm(dir,{recursive:true,force:true});}
 }
 const cpu=[WORDS,500];
+test('Ubuntu compares every chip as Windows does, and uses the newest engine that the processor manages',linux,async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-variants-'));try{
+  const has=async(probe,variants)=>{for(const n of await fs.readdir(dir))await fs.rm(path.join(dir,n));const put=(n,t)=>fs.writeFile(path.join(dir,n),'#!'+process.execPath+'\n'+t,{mode:0o700});await put('som-cpu-probe','console.log(JSON.stringify('+JSON.stringify(probe)+'))');for(const v of variants)for(const e of ['speech','text'])await put('som-desktop-'+e+'-'+v,'');
+   const m=new LocalModels({dir,binDir:dir,fixtures:dir,gemma:true});await m.capability();assert.equal(m.each,true);return path.basename(m.executable('speech'))+' '+path.basename(m.executable('text'));},all=['portable','avx2','avxvnni','avx512'],named=v=>'som-desktop-speech-'+v+' som-desktop-text-'+v;
+  assert.equal(await has({avx2:true,avxvnni:true,avx512:true},all),named('avx512'));assert.equal(await has({avx2:true,avxvnni:true,avx512:false},all),named('avxvnni'));assert.equal(await has({avx2:true},all),named('avx2'));assert.equal(await has({avx2:false},all),named('portable'));
+  assert.equal(await has({avx2:true,avx512:true},['portable','avx2']),named('avx2'),'an engine that is not here is not asked for');
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
 test('the graphics chip of a Snapdragon PC runs Gemma but does not transcribe, even where it would be quicker',linux,async()=>{
  const ADRENO={index:0,name:'Qualcomm(R) Adreno(TM) X1-85 GPU',shared:true,free:8e9,total:16e9};
  await pc({arm:'i8mm',cards:[ADRENO],ways:{cpu,'gpu:0':[WORDS,20]}},async(m,check,hear)=>{assert.equal(m.speechGPU,null);assert.deepEqual(m.cards.speech,[]);assert.match(m.gpuPath,/som-desktop-text-opencl/);assert.equal(m.cards.text.length,1);assert.equal((await check()).use,false);assert.equal((await hear()).backend,'native-cpu');});

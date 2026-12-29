@@ -23,6 +23,9 @@ test('a Mac hears about a new version and gets it from the website',async()=>{
  const calls=[];const client=createUpdateClient({getPlatform:()=>'macos',Plugins:{DesktopUpdateNative:{check:async()=>({channel:'mac-direct',status:'available',version:'1.0.8'}),open:async()=>{calls.push('open');return {channel:'mac-direct',status:'storeOpened'};}}}});
  const s=await client.check();assert.ok(isUpdateAvailable(s));assert.match(updateMessage(s),/from the website/);assert.deepEqual(updateActions(s),['store']);assert.match(updateMessage(await client.store()),/browser/);assert.deepEqual(calls,['open']);assert.equal(client.install,undefined);assert.equal(client.watch,true);
  assert.deepEqual(updateActions({channel:'mac-direct',status:'current'}),[]);
+ // Ubuntu too, unless the site was added there as a source of software.
+ const u={channel:'ubuntu-direct',status:'available',version:'1.0.10'};assert.match(updateMessage(u),/from the website and open it/);assert.deepEqual(updateActions(u),['store']);
+ const own={channel:'ubuntu-source',status:'store'};assert.ok(!isUpdateAvailable(own));assert.match(updateMessage(own),/Ubuntu keeps this app up to date/);assert.deepEqual(updateActions(own),[]);
 });
 test('direct update separates check, verified download, permission and installation',async()=>{
  const calls=[];

@@ -2,7 +2,7 @@
 const {spawn}=require('node:child_process');
 const electron=require('electron'),{app,BrowserWindow,protocol,session,ipcMain,dialog,shell,safeStorage,Menu,clipboard,ClipboardItem}=electron;
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),{Readable}=require('node:stream');
-const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{DesktopUpdates,SiteUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
+const {Workspace}=require('./workspace.cjs'),{CopiedFile}=require('./copied-file.cjs'),{LocalModels}=require('./model-runtime.cjs'),{WindowPlace}=require('./window-place.cjs'),{SiteUpdates}=require('./updates.cjs'),{WebCapture}=require('./web-capture.cjs'),{GoogleDrive,SecretStore}=require('./google-drive.cjs');
 const SCHEME='som-app',ORIGIN='som-app://notebooks',URL=ORIGIN+'/index.html';
 protocol.registerSchemesAsPrivileged([{scheme:SCHEME,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:false,allowServiceWorkers:false,stream:true}}]);
 const root=path.resolve(__dirname,'../../web');
@@ -47,7 +47,7 @@ async function start(){
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
  models=new LocalModels({dir:windows?.models||path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{memory:Number(process.env.SOM_TEST_MEMORY),processorToo:process.env.SOM_TEST_GEMMA_PROCESSOR==='1'}:{}),...(profileArg&&process.env.SOM_TEST_NEURAL==='1'?{neural:true,neuralAnyway:true,quiet:3000}:{}),emit:e=>{mac?.progress(e);if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
  if(mac)mac.models=models;void models.retire();
- updates=mac||windows?new SiteUpdates({shell,version:app.getVersion(),app:mac?'mac':'windows',store:process.windowsStore===true}):new DesktopUpdates({dir:path.join(dir,'updates'),shell,dialog,window:()=>win,version:app.getVersion()});
+ updates=new SiteUpdates({shell,version:app.getVersion(),app:mac?'mac':windows?'windows':'ubuntu',store:process.windowsStore===true,source:!mac&&!windows&&fss.existsSync('/etc/apt/sources.list.d/notebooks.sources')});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
  // The client file can ship inside the app, or be added once by the user.
  const secrets=new SecretStore({dir:path.join(dir,'secrets'),safeStorage});drive=new GoogleDrive({secrets,openExternal,clientFiles:[path.join(dir,'google-client.json'),...(app.isPackaged?[path.join(process.resourcesPath,'google-client.json')]:[path.resolve(__dirname,'../google-client.json')])]});driveReady=await drive.configured();
@@ -55,16 +55,17 @@ async function start(){
  workspace.getSecret=async({key})=>({value:await secrets.get(key)});workspace.setSecret=async({key,value})=>{await secrets.set(key,value);return {ok:true};};workspace.deleteSecret=async({key})=>{await secrets.delete(key);return {ok:true};};
  // Text only, and only when the person clicks Paste summary in this window.
  workspace.readClipboard=async()=>({text:String(await clipboard.readText()||'').slice(0,200000)});
- workspace.googleAuthorize=a=>drive.googleAuthorize(a);workspace.googleDisconnect=()=>drive.googleDisconnect();workspace.googleStatus=()=>drive.googleStatus();workspace.googlePhoto=a=>drive.googlePhoto(a);
+ workspace.googleAuthorize=a=>drive.googleAuthorize(a);workspace.googleDisconnect=()=>drive.googleDisconnect();workspace.googleCancel=()=>drive.googleCancel();workspace.googleStatus=()=>drive.googleStatus();workspace.googlePhoto=a=>drive.googlePhoto(a);
  workspace.addGoogleClient=async()=>{const r=await dialog.showOpenDialog(win,{title:'Choose the client file from Google Cloud',properties:['openFile'],filters:[{name:'Google client file',extensions:['json']}]});if(r.canceled||!r.filePaths[0])return {ok:false};await drive.importClient(r.filePaths[0]);driveReady=true;return {ok:true};};
  workspace.openExternalLink=({url})=>openExternal(url);
  workspace.releasePolicyInfo=async()=>({app:'notebooks',platform:({win32:'windows',darwin:'macos'})[process.platform]||'linux',channel:'development',build:1});
- ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleDisconnect','googleStatus','googlePhoto','addGoogleClient','readClipboard'],()=>workspace);
+ ipc('workspace',['pickFolder','listFolder','readFolder','writeFolder','openFolderFile','createTransfer','readChunk','writeChunk','commitFolderFile','releaseTransfer','resolveFolderIdentity','deletePrivateAudioSession','prepareTransferExport','presentTransferExport','discardTransferExport','beginBulkExport','appendBulkExport','finishBulkExport','presentBulkExport','abortBulkExport','openExternalLink','releasePolicyInfo','getSecret','setSecret','deleteSecret','googleAuthorize','googleCancel','googleDisconnect','googleStatus','googlePhoto','addGoogleClient','readClipboard'],()=>workspace);
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
- ipc('update',mac||windows?['check','open']:['check','download','install'],()=>updates);
- win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...mac?.options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
- mac?.attach(win);if(windows)windows.win=win;
+ ipc('update',['check','open'],()=>updates);
+ const place=mac?null:new WindowPlace({screen:electron.screen,dir});
+ win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...(mac||place).options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
+ (mac||place).attach(win);if(windows)windows.win=win;
  win.webContents.on('will-navigate',(e,url)=>{if(!trusted(url)){e.preventDefault();if(/^https?:/.test(url))void openExternal(url).catch(()=>{});}});
  win.webContents.on('will-redirect',(e,url)=>{if(!trusted(url))e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:/.test(url))void openExternal(url).catch(()=>{});return {action:'deny'};});

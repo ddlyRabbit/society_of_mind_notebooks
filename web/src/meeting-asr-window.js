@@ -3,12 +3,13 @@
 import {audioSource,chunkId,transcriptSegment,normalizeText} from './meeting-model.js';
 import {decodeMono} from './meeting-asr.js';
 import {splitSpeechUtterances} from './meeting-language.js';
-export const MAX_ASR_WINDOW_MS=30000,ROLLOVER_TOLERANCE_MS=120;
+// Two pieces may share a moment: a recorder goes on until the next one has started.
+export const MAX_ASR_WINDOW_MS=30000,ROLLOVER_TOLERANCE_MS=120,SHARED_LIMIT_MS=1000;
 const end=c=>c.startMs+c.durationMs,source=c=>audioSource(c.source);
 const fingerprint=clips=>JSON.stringify(clips.map(c=>[c.index,c.startMs,c.durationMs,source(c),c.sha256??null]));
 const fail=()=>new DOMException('Local meeting processing cancelled','AbortError');
 const checkSignal=signal=>{if(signal?.aborted)throw fail();};
-const compatible=(a,b)=>source(a)===source(b)&&Math.abs(b.startMs-end(a))<=ROLLOVER_TOLERANCE_MS&&end(b)-a.startMs<=MAX_ASR_WINDOW_MS;
+const compatible=(a,b)=>source(a)===source(b)&&b.startMs-end(a)<=ROLLOVER_TOLERANCE_MS&&end(a)-b.startMs<=SHARED_LIMIT_MS&&end(b)-a.startMs<=MAX_ASR_WINDOW_MS;
 function windowOf(clips){if(!clips.length||clips.length>2||clips.some(c=>c.durationMs<1||c.durationMs>MAX_ASR_WINDOW_MS)||clips.length===2&&!compatible(...clips))throw Error('Unsupported or changed recording-window layout; existing transcript retained');return {clips,startMs:clips[0].startMs,endMs:Math.max(...clips.map(end)),source:source(clips[0]),fingerprint:fingerprint(clips)};}
 export function meetingWindowPlans(recordingId,chunks,states={},transcript={}){
  const byIndex=new Map(chunks.map(c=>[c.index,c])),reserved=new Set(),plans=[];

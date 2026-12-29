@@ -3,7 +3,7 @@
 export function createUpdateClient(cap=globalThis.Capacitor) {
  const platform=cap?.getPlatform?.()||'web';
  const desktop=['windows','linux','macos'].includes(platform)?cap?.Plugins?.DesktopUpdateNative:null;
- // On a Mac and on Windows the check only says what is out; the website has the file.
+ // On a computer the check only says what is out; the website has the file.
  if(desktop?.open)return {platform,watch:true,check:()=>desktop.check(),store:()=>desktop.open()};
  if(desktop)return {platform,check:()=>desktop.check(),download:()=>desktop.download(),install:()=>desktop.install()};
  const android=platform==='android'?cap?.Plugins?.UpdateNative:null;
@@ -17,7 +17,7 @@ export function createUpdateClient(cap=globalThis.Capacitor) {
  };
  return {platform:'web',check:async()=>({channel:'web',status:'web'})};
 }
-const fromSite=s=>['mac-direct','windows-direct'].includes(s?.channel);
+const fromSite=s=>['mac-direct','windows-direct','ubuntu-direct'].includes(s?.channel);
 export const isUpdateAvailable = state => ['available','ready','permissionRequired'].includes(state?.status);
 export function updateMessage(s) {
  switch(s?.status) {
@@ -25,12 +25,12 @@ export function updateMessage(s) {
   case 'unconfigured':return s.channel==='appstore'?'App Store listing not registered yet.':'Direct updates are unavailable for this installation.';
   case 'current':return 'You are up to date.';
   case 'noRelease':return 'No stable Android release has been published yet.';
-  case 'available':return s.channel==='mac-direct'?'A new version is out. Get it from the website and put it in Applications again. Your notes stay.':s.channel==='windows-direct'?'A new version is out. Get it from the website and open it. Your notes stay.':s.channel==='play'?'An update is available through Google Play.':'A new release is available to download. Its installer will be verified before installation.';
+  case 'available':return s.channel==='mac-direct'?'A new version is out. Get it from the website and put it in Applications again. Your notes stay.':['windows-direct','ubuntu-direct'].includes(s.channel)?'A new version is out. Get it from the website and open it. Your notes stay.':s.channel==='play'?'An update is available through Google Play.':'A new release is available to download. Its installer will be verified before installation.';
   case 'ready':return 'The downloaded installer matches this app and its verified release. Install when ready.';
   case 'permissionRequired':return 'Android needs permission to install updates from Notebooks. Return here after allowing it, then tap Install update again.';
   case 'installerOpened':return 'Confirm the update in the system installer. You can cancel and keep using Notebooks.';
   case 'storeOpened':return fromSite(s)?'The download page is open in your browser.':'The store will handle availability, download and installation.';
-  case 'store':return s.channel==='microsoft-store'?'The Microsoft Store keeps this app up to date.':s.channel==='appstore'?'Check the App Store for updates.':s.channel==='mac-direct'?'Check the verified Notebooks download page for a new macOS release.':'Check Google Play for updates. Availability depends on your account and release track.';
+  case 'store':return s.channel==='microsoft-store'?'The Microsoft Store keeps this app up to date.':s.channel==='ubuntu-source'?'Ubuntu keeps this app up to date with your other software.':s.channel==='appstore'?'Check the App Store for updates.':s.channel==='mac-direct'?'Check the verified Notebooks download page for a new macOS release.':'Check Google Play for updates. Availability depends on your account and release track.';
   default:return 'Check for updates to see the available release.';
  }
 }
@@ -40,7 +40,7 @@ export function updateActions(state) {
   case 'unconfigured':return [];
   case 'available':return fromSite(state)?['store']:state.channel==='direct'?['download']:['install','store'];
   case 'ready':case 'permissionRequired':case 'installerOpened':return state.channel==='direct'?['install']:['store'];
-  case 'store':case 'storeOpened':return state.channel==='microsoft-store'?[]:['store'];
+  case 'store':case 'storeOpened':return ['microsoft-store','ubuntu-source'].includes(state.channel)?[]:['store'];
   case 'current':return state.channel==='play'?['store']:[];
   default:return [];
  }

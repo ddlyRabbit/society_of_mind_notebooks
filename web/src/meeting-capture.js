@@ -27,6 +27,9 @@ export async function nativeCommand(scope,id,method){const b=nativeBridge();if(!
 export async function purgeNative(scope,id){const native=nativeBridge();if(native)await native.purge({...args(scope,id),confirmed:true});}
 function recorderSettings(){const choices=['audio/mp4;codecs=mp4a.40.2','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'];const mimeType=choices.find(x=>MediaRecorder.isTypeSupported?.(x));if(!mimeType)throw Error('No supported local recording format');return {mimeType,audioBitsPerSecond:48000};}
 function monotonic(){return performance.now();}
+// A piece is a little shorter than CHUNK_MS, so that two of them with what they share fit into the 30 seconds that are
+// heard in one go. A recorder drops its last unfinished bit of up to 60 ms, so it goes on for a moment beside the next one.
+const PIECE_MS=CHUNK_MS-250,SHARED_MS=110;
 class WebCapture{
  constructor({stream,scope,id,store,onChunk,onState,authorize,source,base,indexStart=0,indexStride=1,keepTracksOnPause=false}){this.authorize=authorize;this.stream=stream;this.scope=scope;this.id=id;this.store=store;this.onChunk=onChunk;this.onState=onState;this.base=base??monotonic();this.startedAt=Date.now();this.state='starting';this.rec=null;this.index=indexStart;this.indexStride=indexStride;this.source=source;this.keepTracksOnPause=keepTracksOnPause;this.reason='';this.pending=Promise.resolve();this.parts=[];this.bytes=0;this.timer=null;this.endReason=null;this.closed=false;this.restartEpoch=0;for(const t of stream.getAudioTracks())t.addEventListener('ended',()=>this.stop('interrupted',(this.source==='remote'?'Shared audio access ended':'Microphone access ended')).catch(()=>{}),{once:true});}
  elapsed(){return Math.max(0,Math.min(MAX_RECORD_MS,Math.round(monotonic()-this.base)));}
@@ -40,10 +43,10 @@ class WebCapture{
   rec.start(1000);this.pending=new Promise(ok=>settle=ok);this.index+=this.indexStride;this.rec=rec;this.mime=mime;this.chunkStart=start;this.state='recording';this.endReason=null;
   // Hand over to the next recorder first, then finish this one.
   const turn=()=>{if(turning||rec.state!=='recording')return;if(this.elapsed()>=MAX_RECORD_MS){this.endReason=['stopped','Maximum recording duration reached'];rec.stop();return;}
-   turning=true;const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(this.closed||this.restartEpoch!==epoch||rec.state!=='recording')return;try{this.begin();handed=true;}catch{/* a browser that allows one recorder at a time: start again after this one */}rec.stop();},e=>{if(this.restartEpoch===epoch&&!this.closed&&rec.state==='recording'){this.endReason=['interrupted',e.message];rec.stop();}});};
+   turning=true;const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(this.closed||this.restartEpoch!==epoch||rec.state!=='recording')return;try{this.begin();handed=true;}catch{/* a browser that allows one recorder at a time: start again after this one */}if(handed)setTimeout(()=>{if(rec.state!=='inactive')rec.stop();},SHARED_MS);else rec.stop();},e=>{if(this.restartEpoch===epoch&&!this.closed&&rec.state==='recording'){this.endReason=['interrupted',e.message];rec.stop();}});};
   rec.ondataavailable=event=>{if(!event.data?.size)return;bytesSoFar+=event.data.size;parts.push(event.data);
    if(bytesSoFar>MAX_CHUNK_BYTES&&!handed){this.endReason=['interrupted','Browser audio buffering exceeded the safe chunk limit'];if(rec.state!=='inactive')rec.stop();}
-   else if(this.elapsed()-start>=CHUNK_MS)turn();};
+   else if(this.elapsed()-start>=PIECE_MS)turn();};
   rec.onerror=()=>{if(!handed)this.endReason=['interrupted','Browser microphone interrupted'];if(rec.state!=='inactive')rec.stop();else{settle();if(!handed)this.finishStopped();}};
   rec.onstop=()=>{clearTimeout(timer);const end=this.elapsed(),reason=handed?null:this.endReason;if(this.rec===rec)this.rec=null;
    if(!handed&&!reason&&!this.closed){const epoch=this.restartEpoch;void Promise.resolve().then(()=>this.authorize?.()).then(()=>{if(!this.closed&&this.restartEpoch===epoch&&this.state==='recording')this.begin();}).catch(e=>{if(this.restartEpoch===epoch&&!this.closed){this.closed=true;this.state='interrupted';this.reason=e.message;this.stopTracks();this.emit();}});}
@@ -55,7 +58,7 @@ class WebCapture{
     await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);
    }).catch(error=>{this.reason=error.message||'Audio storage failed';this.state='interrupted';this.closed=true;this.storageFailed=true;this.endReason=['interrupted',this.reason];if(this.rec&&this.rec.state!=='inactive')try{this.rec.stop();}catch{}this.stopTracks();}).then(()=>{if(reason&&!this.storageFailed){this.state=reason[0];this.reason=reason[1];if(reason[0]!=='paused'){this.closed=true;this.stopTracks();}}this.emit();settle();});
   };
-  this.emit();timer=setTimeout(turn,Math.min(CHUNK_MS,MAX_RECORD_MS-this.elapsed()));
+  this.emit();timer=setTimeout(turn,Math.min(PIECE_MS,MAX_RECORD_MS-this.elapsed()));
  }
  stopTracks(){for(const t of this.stream.getTracks())t.stop();}
  finishStopped(){this.closed=true;this.state='interrupted';this.reason=this.endReason?.[1]||'Microphone capture ended';this.stopTracks();this.emit();}
