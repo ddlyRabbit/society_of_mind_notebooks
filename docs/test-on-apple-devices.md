@@ -33,14 +33,19 @@ Device Management**, tap your Apple Account, then **Trust**.
    Getting transcription ready, then Transcription is ready, with nothing pressed (575 MB).
 2. **Handwriting:** write two or three lines, then **Draw**, **Ink to text**. The first time it
    asks to download Gemma 4 (3.7 GB, needs a device with 8 GB of memory).
-3. **A meeting:** **Insert**, **Add meeting**, Record for two minutes, lock the device for part
-   of it, then Stop. A transcript should appear, then a summary.
-4. **Which chip:** under Local AI open **How fast it runs here** and take a screenshot. It says
-   which chip did each job, and how fast.
-5. **Google Drive:** press Google Drive in the list of notebooks and sign in. It should say
+3. **A meeting:** **Text**, **Add meeting**, Record for two minutes, lock the device for part of it and
+   press Pause and Resume on the lock screen, then Stop. A transcript should appear, then a summary.
+   A phone call during a recording should only pause it.
+4. **Which chip:** stay in the app for five minutes after transcription is ready, then open **How fast it
+   runs here** under Local AI and take a screenshot. It says which chip did each job, and how fast, and
+   whether the Neural Engine is used.
+5. **Downloads:** lock the device while Gemma 4 downloads. It should go on.
+6. **iPad:** write fast with the Pencil, shade with the pencil tool held flat, and with a keyboard hold Command.
+7. **Files:** in Files or Mail, share a PDF and choose Notebooks Test.
+8. **Google Drive:** press Google Drive in the list of notebooks and sign in. It should say
    Synced, and the same notebooks should open on your other devices.
-6. **No internet:** in Airplane Mode, close and open the app, and do 2 again.
-7. **Local AI off and on:** the models go and transcription stays.
+9. **No internet:** in Airplane Mode, close and open the app, and do 2 again.
+10. **Local AI off and on:** the models go and transcription stays.
 
 On an iPhone or iPad with less than 8 GB, step 2 shows a message instead, and the
 summary is made by copying the transcript into ChatGPT or Claude.
