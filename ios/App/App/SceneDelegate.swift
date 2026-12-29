@@ -47,6 +47,16 @@ private final class PageEdges: NSObject, WKScriptMessageHandler {
     """
 }
 
+/// The small tap under the finger when something is picked up. Web pages have it on Android and not on an iPhone.
+private final class PageTouch: NSObject, WKScriptMessageHandler {
+    private let generator = UIImpactFeedbackGenerator(style: .medium)
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "capacitor", message.frameInfo.securityOrigin.host == "localhost" else { return }
+        generator.impactOccurred(); generator.prepare()
+    }
+    static let script = "if(!navigator.vibrate)navigator.vibrate=()=>{window.webkit.messageHandlers.notebooksTouch.postMessage(1);return true;};"
+}
+
 class NotebooksBridgeViewController: CAPBridgeViewController {
     private lazy var edges = PageEdges { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
     private let pencil = NotebooksPencilBridge()
@@ -108,6 +118,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
             ])
             // Notes live in the page's own database. This asks WebKit never to clear it when the device is short of space.
             webView.configuration.userContentController.addUserScript(WKUserScript(source: "navigator.storage?.persist?.().catch(()=>{});", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            webView.configuration.userContentController.add(PageTouch(), name: "notebooksTouch")
+            webView.configuration.userContentController.addUserScript(WKUserScript(source: PageTouch.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             webView.configuration.userContentController.add(edges, name: "notebooksEdges")
             webView.configuration.userContentController.addUserScript(WKUserScript(source: PageEdges.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             pencil.install(in: webView.configuration.userContentController)

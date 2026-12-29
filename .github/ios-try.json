@@ -3,17 +3,17 @@
  "parts": [
   {
    "device": "iPhone",
-   "steps": "speech install meeting",
    "watch": "yes",
    "name": "summary",
-   "on": "macos-26"
+   "on": "macos-26",
+   "steps": "speech install meeting"
   },
   {
    "device": "iPhone",
-   "steps": "speech install meeting",
    "watch": "yes",
-   "name": "summary-15",
-   "on": "macos-15"
+   "name": "away",
+   "on": "macos-15",
+   "steps": "speech install meeting-away"
   }
  ]
 }

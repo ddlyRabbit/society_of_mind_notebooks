@@ -137,12 +137,22 @@ private actor GemmaRunner {
                                                     thinkingConfig: ThinkingConfig(enableThinking: false),
                                                     responseFormat: .regex(pattern: regex))
         session.onCancel { try? conversation.cancel() }
+        let leaving = OnScreen.shared.onLeaving { try? conversation.cancel() }; defer { OnScreen.shared.forget(leaving) }
         var said = ""
         for try await piece in stream { said += piece.toString }
         try session.check()
         return said
     }
     func close() { engine = nil; backend = nil }
+    /// Only while the app is on the screen. If it leaves, the model gives its 3 GB back, and `body` is done again later.
+    func onScreen<T>(_ session: GemmaSession, _ body: () async throws -> T) async throws -> T {
+        while true {
+            try await OnScreen.shared.wait(session.check); let gone = OnScreen.shared.left
+            do { let done = try await body(); if OnScreen.shared.left == gone { return done } }
+            catch { if session.cancelled || OnScreen.shared.left == gone { throw error } }
+            close(); try session.check()
+        }
+    }
 }
 
 /// 3.7 GB, fetched by the system in pieces and then checked.
@@ -275,8 +285,10 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         }
         submit(call) { session in
             guard let known = Gemma.verifiedBackend() else { throw GemmaFailure.missing }
-            try await self.runner.open(gpu: known == "gpu"); let start = Date()
-            let text = try await self.runner.answer(system: system, user: user, regex: regex, png: png, session: session)
+            let (text, start) = try await self.runner.onScreen(session) {
+                try await self.runner.open(gpu: known == "gpu"); let start = Date()
+                return (try await self.runner.answer(system: system, user: user, regex: regex, png: png, session: session), start)
+            }
             var r = self.row(await self.runner.backend); r["text"] = text; r["ms"] = Int(Date().timeIntervalSince(start) * 1000); return r
         }
     }
@@ -285,9 +297,12 @@ public final class GemmaNative: CAPPlugin, CAPBridgedPlugin {
         for gpu in [true, false] {
             await runner.close(); try session.check()
             do {
-                try await runner.open(gpu: gpu)
-                let task = try await runner.answer(system: "Answer with one word.", user: "\"Aman will test the tablet by Friday.\"\n\nIn meeting notes, is this a FACT, a TASK still to be done, or an OPEN question?", regex: "FACT|TASK|OPEN", png: nil, session: session)
-                let read = try await runner.answer(system: "You copy handwriting into text. Write exactly the words in the picture, on one line.", user: "Copy the handwriting.", regex: "[^\\x00-\\x1f<>{}\\[\\]\\\\]{1,160}", png: Self.sample(), session: session)
+                let (task, read) = try await runner.onScreen(session) {
+                try await self.runner.open(gpu: gpu)
+                let task = try await self.runner.answer(system: "Answer with one word.", user: "\"Aman will test the tablet by Friday.\"\n\nIn meeting notes, is this a FACT, a TASK still to be done, or an OPEN question?", regex: "FACT|TASK|OPEN", png: nil, session: session)
+                let read = try await self.runner.answer(system: "You copy handwriting into text. Write exactly the words in the picture, on one line.", user: "Copy the handwriting.", regex: "[^\\x00-\\x1f<>{}\\[\\]\\\\]{1,160}", png: Self.sample(), session: session)
+                return (task, read)
+                }
                 guard task.trimmingCharacters(in: .whitespacesAndNewlines) == "TASK", read.lowercased().contains("green"), let backend = await runner.backend else { throw GemmaFailure.test }
                 try JSONSerialization.data(withJSONObject: ["stamp": Gemma.stamp(), "backend": backend], options: .sortedKeys).write(to: Gemma.receipt(), options: .atomic)
                 return backend

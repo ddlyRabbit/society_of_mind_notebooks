@@ -4,6 +4,7 @@ import {noteSpeechChip,noteTextBackend} from './speed-log.js';
 import {TEXT_MODEL,TEXT_MODELS,isTextModel} from './text-models.js';
 import {readingRequest,readingText} from './phone-gemma.js';
 import {suggestSpeakers} from './meeting-model.js';
+import {patience} from './patience.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
 import {applySustainedSwitch} from './meeting-sustained-switch.js';
 // Independent native Apple qualification; no activation from another backend.
@@ -32,8 +33,8 @@ export class NativeSpeech {
  letGo(){return this.api.releaseEngine?.();}
  call(method,args={},timeout=180000,progress){clearTimeout(this.resting);if(this.closed||this.signal?.aborted)return Promise.reject(cancelled());if(this.pending)return Promise.reject(Error('Native engine busy'));
   const id=uuid();return new Promise((resolve,reject)=>{const task={id,resolve,reject,listener:null,timer:null,completed:false};this.pending=task;
-   const finish=(error,value)=>{if(task.completed)return;task.completed=true;clearTimeout(task.timer);task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;this.rest();if(error)reject(error);else resolve(value);};task.finish=finish;
-   task.timer=setTimeout(()=>{this.api.cancel({requestId:id}).catch(()=>{});finish(Error('Native local processing timed out. Recording retained.'));},timeout);
+   const finish=(error,value)=>{if(task.completed)return;task.completed=true;task.timer?.();task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;this.rest();if(error)reject(error);else resolve(value);};task.finish=finish;
+   task.timer=patience(timeout,()=>{this.api.cancel({requestId:id}).catch(()=>{});finish(Error('Native local processing timed out. Recording retained.'));});
    void (async()=>{try{if(progress&&this.api.addListener){const listener=await this.api.addListener('modelProgress',e=>{if(!task.completed&&e?.requestId===id&&Number.isSafeInteger(e.loaded)&&Number.isSafeInteger(e.total)&&e.total>0&&e.loaded>=0&&e.loaded<=e.total)progress({loaded:e.loaded,total:e.total});});if(task.completed){await listener?.remove?.();return;}task.listener=listener;}
     if(task.completed||this.closed)return;const result=await this.api[method]({requestId:id,...args});if(this.closed||this.signal?.aborted)throw cancelled();finish(null,result);
    }catch(e){finish(e);}})();

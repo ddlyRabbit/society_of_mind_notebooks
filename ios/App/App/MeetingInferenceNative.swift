@@ -38,12 +38,19 @@ private struct MeetingModelPack {
 private enum LocalInferenceError: Error { case invalid, cancelled, unavailable, integrity, busy, timeout }
 private final class InferenceCancellation {
     private let lock=NSLock(); private var stopped=false; private var cancelTask:(()->Void)?
-    private let deadline: TimeInterval
+    private var deadline: TimeInterval
     init(seconds:TimeInterval) { deadline=ProcessInfo.processInfo.systemUptime+seconds }
     var cancelled: Bool { lock.lock(); defer{lock.unlock()}; return stopped||ProcessInfo.processInfo.systemUptime>=deadline }
     func onCancel(_ body:@escaping()->Void) { lock.lock(); if stopped {lock.unlock();body();return}; cancelTask=body;lock.unlock() }
     func stop(){lock.lock();stopped=true;let callback=cancelTask;cancelTask=nil;lock.unlock();callback?()}
     func check()throws { if cancelled {throw LocalInferenceError.cancelled} }
+    /// Waits until the app is on the screen. That time does not count towards the limit.
+    func untilOnScreen()throws{
+        try check();guard !OnScreen.shared.here else{return}
+        lock.lock();let rest=deadline-ProcessInfo.processInfo.systemUptime;deadline = .infinity;lock.unlock()
+        OnScreen.shared.wait{self.cancelled}
+        lock.lock();deadline=ProcessInfo.processInfo.systemUptime+rest;lock.unlock();try check()
+    }
 }
 private struct NativeModelStore {
     private static let fm=FileManager.default
@@ -214,7 +221,8 @@ private final class MeetingWhisperEngine {
     func unload(){if let context{whisper_free(context)};context=nil;modelID=nil;whisper_log_set(nil,nil);evidence=nil}
     deinit{unload()}
     func languageProbe(_ pack:MeetingModelPack,pcm:Data,token:InferenceCancellation)throws->[String:Any]{
-        try token.check();guard pack.id==MeetingModelPack.selected.id,modelID==pack.id,let context,pcm.count==8*16000*4 else{throw LocalInferenceError.invalid}
+        try token.untilOnScreen();let gone=OnScreen.shared.left
+        guard pack.id==MeetingModelPack.selected.id,modelID==pack.id,let context,pcm.count==8*16000*4 else{throw LocalInferenceError.invalid}
         let samples:[Float]=pcm.withUnsafeBytes{raw in (0..<pcm.count/4).map{i in Float(bitPattern:UInt32(littleEndian:raw.loadUnaligned(fromByteOffset:i*4,as:UInt32.self)))}}
         guard samples.allSatisfy({$0.isFinite && abs($0)<=1.001}) else{throw LocalInferenceError.invalid}
         let threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)))
@@ -224,6 +232,7 @@ private final class MeetingWhisperEngine {
         let count=Int(whisper_lang_max_id())+1;guard count>0,count<256 else{throw LocalInferenceError.invalid}
         var probs=[Float](repeating:0,count:count)
         let lang=probs.withUnsafeMutableBufferPointer{whisper_lang_auto_detect(context,0,threads,$0.baseAddress)}
+        if OnScreen.shared.left != gone{unload();throw LocalInferenceError.unavailable}
         try token.check();guard !neuralFailed(),lang>=0,Int(lang)<count,let raw=whisper_lang_str(lang),let code=String(validatingUTF8:raw),code.range(of:"^[a-z]{2,3}$",options:.regularExpression) != nil,probs.allSatisfy({$0.isFinite && (0...1).contains($0)}) else{throw LocalInferenceError.invalid}
         return ["languageCode":code,"languageConfidence":Double(probs[Int(lang)]),"modelId":pack.id]
     }
@@ -237,18 +246,22 @@ private final class MeetingWhisperEngine {
         var uncertain=false,vadProbabilities=[Float]()
         if selected{let vad=try MeetingSileroVAD.classify(samples,model:NativeModelStore.path(MeetingModelPack.vad),token:token);uncertain=vad.uncertain;vadProbabilities=vad.probabilities;if vad.silence{return ["segments":[],"silence":true,"engine":pack.name,"backend":"native-silence-check","modelId":pack.id,"vadVerified":true,"vadProbabilities":vadProbabilities,"qualityAvailable":false]}}
         else if peak<0.015 || rms<0.002{return ["segments":[],"silence":true,"engine":pack.name,"backend":"native-silence-check","modelId":pack.id]}
+        try token.untilOnScreen();let gone=OnScreen.shared.left
         if modelID != pack.id || context==nil{
             unload();let url=try NativeModelStore.path(pack);guard try NativeModelStore.verified(url,pack,token) else{throw LocalInferenceError.integrity};try token.check()
             let proof=WhisperBackendEvidence();evidence=proof;whisper_log_set({_,message,user in guard let message,let user else{return};let state=Unmanaged<WhisperBackendEvidence>.fromOpaque(user).takeUnretainedValue();state.observe(String(cString:message))},Unmanaged.passUnretained(proof).toOpaque())
             if let model=neuralModel(pack){som_neural_use(model)}else{som_neural_use(nil)}
             var params=whisper_context_default_params();params.use_gpu=allowGPU && Self.metalCapable;params.flash_attn=params.use_gpu
-            guard let created=url.path.withCString({whisper_init_from_file_with_params($0,params)}) else{unload();try token.check();if selected && params.use_gpu{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable};proof.finish();context=created;modelID=pack.id
+            guard let created=url.path.withCString({whisper_init_from_file_with_params($0,params)}) else{unload();try token.check();if OnScreen.shared.left != gone{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};if selected && params.use_gpu{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable};proof.finish();context=created;modelID=pack.id
         }
         try token.check();guard let context else{throw LocalInferenceError.unavailable}
-        var params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);params.n_threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)));params.print_progress=false;params.print_realtime=false;params.print_timestamps=false;params.print_special=false;params.no_context=true;params.translate=false;params.detect_language=false;params.no_timestamps=false;params.single_segment=false;params.suppress_nst=true;params.greedy.best_of=1;params.abort_callback={user in guard let user else{return true};return Unmanaged<InferenceCancellation>.fromOpaque(user).takeUnretainedValue().cancelled};params.abort_callback_user_data=Unmanaged.passUnretained(token).toOpaque()
+        var params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);params.n_threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)));params.print_progress=false;params.print_realtime=false;params.print_timestamps=false;params.print_special=false;params.no_context=true;params.translate=false;params.detect_language=false;params.no_timestamps=false;params.single_segment=false;params.suppress_nst=true;params.greedy.best_of=1;params.abort_callback={user in guard let user else{return true};return Unmanaged<InferenceCancellation>.fromOpaque(user).takeUnretainedValue().cancelled || !OnScreen.shared.here};params.abort_callback_user_data=Unmanaged.passUnretained(token).toOpaque()
         if selected{params.audio_ctx=1500;params.temperature=0;params.temperature_inc=0}
         let decoded=selected && samples.count<480000 ? samples+[Float](repeating:0,count:480000-samples.count):samples
-        evidence?.beginLanguage();let result=language.withCString { code in params.language=code;return decoded.withUnsafeBufferPointer{whisper_full(context,params,$0.baseAddress,Int32($0.count))} };let actualLanguage=evidence?.endLanguage();try token.check();if neuralFailed(){return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};guard result==0 else{let retry=selected && allowGPU && evidence?.metalSelected==true;unload();if retry{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable}
+        evidence?.beginLanguage();let result=language.withCString { code in params.language=code;return decoded.withUnsafeBufferPointer{whisper_full(context,params,$0.baseAddress,Int32($0.count))} };let actualLanguage=evidence?.endLanguage();try token.check()
+        // The app left the screen meanwhile, so this answer may be half done: once more, with everything as before.
+        if OnScreen.shared.left != gone{unload();return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)}
+        if neuralFailed(){return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};guard result==0 else{let retry=selected && allowGPU && evidence?.metalSelected==true;unload();if retry{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable}
         var segments=[[String:Any]]();let n=whisper_full_n_segments(context);guard n>=0,n<=512 else{throw LocalInferenceError.invalid}
         var validQuality=selected,totalTokens=0,tokenPosterior=0.0,noSpeechWeighted=0.0
         let eot=whisper_token_eot(context)
@@ -539,8 +552,10 @@ public final class MeetingInferenceNative: CAPPlugin, CAPBridgedPlugin {
             let info=ProcessInfo.processInfo
             guard self.idle(),!info.isLowPowerModeEnabled,info.thermalState == .nominal || info.thermalState == .fair,
                   let speech=try? NativeModelStore.path(MeetingModelPack.selected),let pcm=try? MeetingSpeechAssets.fixture() else{return}
+            // Left meanwhile: nothing was measured, so it is tried another time.
+            let screen=OnScreen.shared,gone=screen.left;guard screen.here else{return}
             var found=NeuralSpeech.fresh();let begun=Date()
-            guard let model=try? NeuralSpeech.make(from:speech) else{found.failed=true;NeuralSpeech.keep(found);return}
+            guard let model=try? NeuralSpeech.make(from:speech) else{if screen.left==gone{found.failed=true;NeuralSpeech.keep(found)};return}
             found.firstMs=Int(Date().timeIntervalSince(begun)*1000)
             self.queue.sync{
                 self.engine.unload()
@@ -561,7 +576,7 @@ public final class MeetingInferenceNative: CAPPlugin, CAPBridgedPlugin {
                     found.use=found.same && Double(with.1)<Double(without.1)*1.1
                 }catch{found.failed=true}
             }
-            NeuralSpeech.keep(found)
+            if screen.left==gone{NeuralSpeech.keep(found)}
         }
     }
     private func rejectInference(_ call:CAPPluginCall){call.reject("Local inference unavailable or cancelled. Your recording and notes are retained.")}

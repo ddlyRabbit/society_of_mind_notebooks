@@ -5,6 +5,7 @@ import {noteTextBackend} from './speed-log.js';
 import {tooSmall} from './text-models.js';
 import {stayAwake} from './stay-awake.js';
 import {grammarRegex} from './grammar-regex.js';
+import {patience} from './patience.js';
 export const PHONE_MODEL=Object.freeze({id:'gemma-4-e4b',name:'Gemma 4 E4B',bytes:3659530240});
 const KEYS=['overview','decisions','actions','questions'],SOURCES=['transcript','typed-note','handwritten-note'],BACKENDS=['gpu','cpu'];
 export const onPhone=(cap=globalThis.Capacitor)=>cap?.isNativePlatform?.()===true&&['android','ios'].includes(cap.getPlatform?.());
@@ -56,8 +57,8 @@ export class PhoneGemma {
   if(this.pending)return Promise.reject(Error('Gemma 4 is busy'));
   return new Promise((resolve,reject)=>{
    const task={done:false,timer:null,listener:null};this.pending=task;
-   task.finish=(e,v)=>{if(task.done)return;task.done=true;clearTimeout(task.timer);void task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;if(e)reject(e);else resolve(v);};
-   task.timer=setTimeout(()=>this.stop(Error('Gemma 4 took too long. Your notes are kept.')),timeout);
+   task.finish=(e,v)=>{if(task.done)return;task.done=true;task.timer?.();void task.listener?.remove?.().catch(()=>{});if(this.pending===task)this.pending=null;if(e)reject(e);else resolve(v);};
+   task.timer=patience(timeout,()=>this.stop(Error('Gemma 4 took too long. Your notes are kept.')));
    void(async()=>{try{
     if(progress){const listener=await this.api.addListener('modelProgress',p=>{if(!task.done&&p?.session===this.session&&p.total===PHONE_MODEL.bytes&&Number.isSafeInteger(p.loaded)&&p.loaded>=0&&p.loaded<=p.total)progress({loaded:p.loaded,total:p.total});});if(task.done){await listener?.remove?.();return;}task.listener=listener;}
     if(this.closed||task.done)return;task.finish(null,await this.api[method]({session:this.session,modelId:PHONE_MODEL.id,...args}));

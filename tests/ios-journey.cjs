@@ -20,6 +20,13 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='meeting')await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO));
+   else if(step==='meeting-away'){
+    // The person leaves the app while it transcribes and again while it writes the summary. Both go on afterwards.
+    const plain=page.waitForTimeout.bind(page),left=new Set();page.waitForTimeout=async ms=>{
+     await plain(ms);const doing=(await page.evaluate(()=>document.querySelector('.meeting-bar')?.textContent||'')).replace(/\s+/g,' '),now=/Transcribe \d+%/.test(doing)?'the transcript':/Summarize \d+%/.test(doing)?'the summary':'';
+     if(!now||left.has(now))return;left.add(now);await plain(4000);J.log('  leaving during',now);sim('launch',SIM,'com.apple.mobilesafari');await sleep(25000);sim('launch',SIM,APP);J.log('  back');await sleep(3000);};
+    await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO),{name:'Left twice'});page.waitForTimeout=plain;
+    assert.deepEqual([...left],['the transcript','the summary']);J.log('PASS transcript and summary, though the app was left during both');}
    else if(step==='drive-without-ai'){const drive='/tmp/shots/drive.json',Drive=require('./drive-stand-in.cjs');fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),drive);const keep=await Drive.onPhone(page,drive);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO),keep);}
    // Forty-five seconds from a microphone, twenty of them with another app in front.
    else if(step==='record'){

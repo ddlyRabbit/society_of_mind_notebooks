@@ -20,6 +20,7 @@ record=record.replace('try fm.setAttributes([.posixPermissions:0o700],ofItemAtPa
 record=re.sub(r'^    @objc private func (interruption|reset|back)\(.*\n','',record,flags=re.M)
 assert not any(x in record for x in ('UIKit','AVAudioSession','UIApplication','FileProtectionType','completeFileProtection'))
 (out/'GeneratedDownloads.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'ModelDownloads.swift').read_text())
+(out/'GeneratedOnScreen.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'OnScreen.swift').read_text())
 (out/'GeneratedNeuralSpeech.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'NeuralSpeech.swift').read_text())
 (out/'GeneratedGapless.swift').write_text('// Generated from iOS reviewed source; do not edit.\n'+(app/'GaplessAudio.swift').read_text())
 (out/'GeneratedCapture.swift').write_text('// Generated Mac port of iOS finalized chunk journal.\n'+record)
