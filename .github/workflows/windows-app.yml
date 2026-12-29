@@ -12,6 +12,11 @@ on:
         description: From main, the package to send to the Microsoft Store, with Google Drive sign-in in it
         type: boolean
         default: false
+      publish:
+        description: From main, with store on, put the installer on GitHub, where the website links to it
+        type: boolean
+        default: false
+      notes: {description: 'What changed, for the release page', required: false, type: string, default: ''}
 permissions:
   contents: read
 jobs:
@@ -338,3 +343,23 @@ jobs:
       - run: |
           cd all; find . -type f | head -200; git init -q -b x; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A; git commit -qm "Windows app: pictures of run $GITHUB_RUN_ID"; git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" x:windows-shots
+  # The installer that passed all of it. Windows warns about it, because it has no signature.
+  publish:
+    if: inputs.publish && inputs.store && github.ref == 'refs/heads/main'
+    needs: [package, window, fixes, journey, store, chips]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write, actions: write}
+    env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: windows-installer, path: new}
+      - run: |
+          set -euo pipefail
+          cd new; exe="$(ls Notebooks-*-windows.exe)"; version="${exe#Notebooks-}"; version="${version%-windows.exe}"; tag="notebooks-windows-$version"; sha256sum "$exe" > SHA256SUMS
+          printf '%s\n' "$NOTES" > ../notes.md
+          gh release create "$tag" "$exe" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Windows $version" --notes-file ../notes.md --draft --latest=false
+          mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$exe" "../back/$exe"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+      - name: Put it at the address the website links to
+        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

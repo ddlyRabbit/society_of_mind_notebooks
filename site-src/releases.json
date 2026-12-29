@@ -27,8 +27,10 @@
     "signed": false
   },
   "windows": {
-    "_": "From the Microsoft Store: file is Microsoft's own small installer for our app there, and store is its page. state: out once Microsoft has approved the app and both addresses give it. docs/windows-release.md has the steps.",
+    "_": "inStore: false as long as the Microsoft Store doesn't show the app: people get our own installer, exe, and Windows warns them. true once both Microsoft addresses work: file is Microsoft's own small installer for our app there, and store is its page. docs/windows-release.md has the steps.",
     "state": "out",
+    "inStore": false,
+    "exe": "https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/Notebooks-windows.exe",
     "file": "https://get.microsoft.com/installer/download/9MX6KWND8Z6D",
     "store": "https://apps.microsoft.com/detail/9MX6KWND8Z6D"
   },
