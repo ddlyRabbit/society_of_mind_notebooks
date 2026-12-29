@@ -3,7 +3,7 @@
 name: iPhone app, tried on its branch
 on:
   push:
-    branches: [claude/iphone-app]
+    branches: [claude/iphone-try]
     paths-ignore: ['tests/ios-neural.*', '.github/workflows/neural-try.yml', 'docs/**']
 permissions:
   contents: write
