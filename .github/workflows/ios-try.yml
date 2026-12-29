@@ -4,6 +4,7 @@ name: iPhone app, tried on its branch
 on:
   push:
     branches: [claude/iphone-app]
+    paths-ignore: ['tests/ios-neural.*', '.github/workflows/neural-try.yml', 'docs/**']
 permissions:
   contents: write
 jobs:
@@ -39,21 +40,6 @@ jobs:
       - run: tar -C /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator -czf /tmp/app.tgz App.app
       - uses: actions/upload-artifact@v4
         with: {name: ios-sim-app, path: /tmp/app.tgz, retention-days: 3}
-  neural:
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: x=/Applications/Xcode_26.3.app; [ ! -d $x ] || sudo xcode-select -s $x/Contents/Developer; xcodebuild -version
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            ios/App/NativeWhisper-SPM/whisper.xcframework
-            ios/App/NativeWhisper-SPM/.source-receipt
-          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
-      - run: bash scripts/prepare-native-whisper-ios.sh
-      - run: bash tests/ios-neural.sh
   run:
     needs: build
     if: needs.build.outputs.parts != '[]'
