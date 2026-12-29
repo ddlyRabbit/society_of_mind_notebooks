@@ -6,21 +6,21 @@
    "device": "iPhone",
    "steps": "seed speech record",
    "watch": "no",
-   "on": "macos-15"
+   "on": "macos-26"
   },
   {
    "name": "summary",
    "device": "iPhone",
    "steps": "seed update kept speech install meeting",
    "watch": "no",
-   "on": "macos-15"
+   "on": "macos-26"
   },
   {
    "name": "ipad",
    "device": "iPad Pro",
    "steps": "seed update kept",
    "watch": "no",
-   "on": "macos-15"
+   "on": "macos-26"
   }
  ]
 }
