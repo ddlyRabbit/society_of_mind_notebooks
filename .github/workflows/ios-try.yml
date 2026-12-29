@@ -67,18 +67,20 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v4
         with: {name: ios-sim-app, path: /tmp, run-id: "${{ needs.plan.outputs.app || github.run_id }}", github-token: "${{ github.token }}"}
-      - run: |
-          out=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator; mkdir -p "$out" /tmp/shots; tar -C "$out" -xzf /tmp/app.tgz
-          sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "${{ matrix.part.device }}")"
-          echo "SIM=$sim" >> "$GITHUB_ENV"; xcrun simctl boot "$sim"; xcrun simctl bootstatus "$sim" -b > /dev/null; xcrun simctl install "$sim" "$out/App.app"; xcrun simctl list devices booted
-      - if: contains(matrix.part.steps, 'meeting')
-        run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+      # Before the Simulator starts: it does not find a microphone that comes later.
       - if: contains(matrix.part.steps, 'record')
         name: A microphone that hears the meeting
         run: |
           brew install espeak-ng ffmpeg blackhole-2ch switchaudio-osx > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
           sudo killall coreaudiod; sleep 3; SwitchAudioSource -a; SwitchAudioSource -t output -s 'BlackHole 2ch'; SwitchAudioSource -t input -s 'BlackHole 2ch'
           (while true; do afplay /tmp/meeting.wav; done) > /dev/null 2>&1 &
+          sleep 3; ffmpeg -hide_banner -loglevel error -f avfoundation -i ':0' -t 4 -y /tmp/heard.wav; ffmpeg -hide_banner -i /tmp/heard.wav -af volumedetect -f null - 2>&1 | grep volume || true
+      - run: |
+          out=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator; mkdir -p "$out" /tmp/shots; tar -C "$out" -xzf /tmp/app.tgz
+          sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "${{ matrix.part.device }}")"
+          echo "SIM=$sim" >> "$GITHUB_ENV"; xcrun simctl boot "$sim"; xcrun simctl bootstatus "$sim" -b > /dev/null; xcrun simctl install "$sim" "$out/App.app"; xcrun simctl list devices booted
+      - if: contains(matrix.part.steps, 'meeting')
+        run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
       - name: The steps
         run: |
           if [[ "${{ matrix.part.watch }}" == yes ]]; then bash tests/ios-watch.sh & fi
