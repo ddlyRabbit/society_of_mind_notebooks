@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build exact licensed public native engines separately; no model weights.
 
-On Linux both engines are also built for graphics chips (Vulkan). That needs
-glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers
-libvulkan-dev on Ubuntu. The app uses them where they work, else the CPU.
+On Linux and Windows each engine is built for the processors of today as well, see X64, and for graphics
+chips (Vulkan). That needs glslc, the SPIR-V headers and the Vulkan headers: glslc spirv-headers libvulkan-dev
+on Ubuntu. GLSLC names another shader compiler and VULKAN_HEADERS its headers: the one of Ubuntu 24.04 leaves
+out much, so the released app is built with that of 26.04, see ubuntu-app.yml. The app asks each engine for the
+chips it sees, tries every one after the download, and keeps the quickest that heard the same words.
 On a Mac with Apple silicon each engine is one file, which runs on the processor
 or, when asked, on the graphics chip (Metal). There the speech engine can also run
 its largest part on the Neural Engine, see native/neural.
@@ -39,7 +41,10 @@ def visual_studio(arch):
  if (clang/'clang.exe').is_file():os.environ['PATH']=str(clang)+os.pathsep+os.environ['PATH']
  print(subprocess.check_output(['clang','--version'],text=True).splitlines()[0],flush=True)
 # On Windows: the engines for each chip, and what each may expect of it.
-WINDOWS={'x64':('portable','avx2','vulkan'),'arm64':('portable','dotprod','i8mm','opencl')}
+# Beyond AVX2, and what ggml calls it: Intel from Alder Lake, Intel from Ice Lake and AMD from Zen 4. The graphics engines
+# leave little to the processor and keep to AVX2.
+X64={'avx2':(),'avxvnni':('AVX_VNNI',),'avx512':('AVX512','AVX512_VBMI','AVX512_VNNI'),'vulkan':()}
+WINDOWS={'x64':('portable',*X64),'arm64':('portable','dotprod','i8mm','opencl')}
 ARM={'portable':'armv8-a','dotprod':'armv8.2-a+dotprod+fp16','i8mm':'armv8.2-a+dotprod+fp16+i8mm','opencl':'armv8.2-a+dotprod+fp16'}
 def windows_flags(arch,variant):
  triple={'x64':'x86_64','arm64':'aarch64'}[arch]+'-pc-windows-msvc';vcpkg=Path(os.environ.get('VCPKG_INSTALLATION_ROOT','C:/vcpkg'))/'installed'
@@ -52,6 +57,11 @@ def windows_flags(arch,variant):
  if variant=='opencl':
   x=vcpkg/'arm64-windows-static';flags+=['-DOpenCL_INCLUDE_DIR='+(x/'include').as_posix(),'-DOpenCL_LIBRARY='+(x/'lib/OpenCL.lib').as_posix(),'-DSOM_DESKTOP_OPENCL=ON']
  return flags
+def shaders():
+ """On Linux: another shader compiler and its headers than the system's, from GLSLC and VULKAN_HEADERS. Ubuntu 24.04's own knows
+ neither whole-number dot products, which chips from Intel and AMD need to be quick, nor NVIDIA's newer way with matrices."""
+ glslc,headers=os.environ.get('GLSLC'),os.environ.get('VULKAN_HEADERS')
+ return [*(['-DVulkan_GLSLC_EXECUTABLE='+glslc] if glslc else []),*(['-DVulkan_INCLUDE_DIR='+headers] if headers else [])]
 def source(engine):
  name,rev,digest=SOURCES[engine];archive=BUILD/(name+'-'+rev+'.tar.gz');dest=BUILD/(name+'-'+rev)
  if not archive.exists():
@@ -113,11 +123,12 @@ def main():
    shutil.copyfile(NATIVE/'neural'/'whisper-encoder.mm',src/'src'/'coreml'/'whisper-encoder.mm');(OUT/'neural').mkdir(exist_ok=True)
    for part in ('encoder.mlmodel','encoder.map'):shutil.copyfile(NATIVE/'neural'/part,OUT/'neural'/part)
   if windows and engine=='speech':headers=npu_parts(arch,args.windows_ml)
-  for variant in WINDOWS[arch] if windows else ('metal',) if mac else ('portable','avx2',*(('vulkan',) if platform.system()=='Linux' else ())):
+  for variant in WINDOWS[arch] if windows else ('metal',) if mac else ('portable',*X64):
    if args.only not in (None,engine,engine+'-'+variant):continue
    build=BUILD/(engine+'-'+variant)
-   flags=['-DSOM_DESKTOP_OPTIMIZED='+('ON' if variant in ('avx2','vulkan') else 'OFF'),'-DSOM_DESKTOP_VULKAN='+('ON' if variant=='vulkan' else 'OFF')]
-   if variant in ('avx2','vulkan'):flags+=['-DGGML_AVX=ON','-DGGML_AVX2=ON','-DGGML_FMA=ON','-DGGML_F16C=ON','-DGGML_BMI2=ON','-DGGML_AVX512=OFF','-DGGML_AVX_VNNI=OFF']
+   flags=['-DSOM_DESKTOP_OPTIMIZED='+('ON' if variant in X64 else 'OFF'),'-DSOM_DESKTOP_VULKAN='+('ON' if variant=='vulkan' else 'OFF')]
+   if variant in X64:flags+=[f'-DGGML_{x}=ON' for x in ('AVX','AVX2','FMA','F16C','BMI2')]+[f'-DGGML_{x}='+('ON' if x in X64[variant] else 'OFF') for x in ('AVX_VNNI','AVX512','AVX512_VBMI','AVX512_VNNI','AVX512_BF16')]
+   if variant=='vulkan' and not windows:flags+=shaders()
    if windows:flags+=windows_flags(arch,variant)+(['-DORT_INCLUDE='+headers.as_posix()] if engine=='speech' else [])
    run(['cmake','-S',NATIVE,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DSOM_ENGINE='+engine,'-D'+('WHISPER_SOURCE' if engine=='speech' else 'LLAMA_SOURCE')+'='+str(src),*flags])
    target='som-desktop-'+engine

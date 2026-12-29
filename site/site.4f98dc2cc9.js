@@ -121,7 +121,12 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 }
 {const b=$('#menu'),n=$('.top nav');b.onclick=()=>{const on=n.classList.toggle('open');b.setAttribute('aria-expanded',String(on));b.textContent=on?'Close':'Menu';};n.addEventListener('click',e=>{if(e.target.closest('a')&&n.classList.contains('open'))b.click();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&n.classList.contains('open')){b.click();b.focus();}});}
 { // Version, size and checksum of the newest downloads. Without an answer the page simply leaves them out.
- const at=$$('[data-newest],[data-sum]');
- if(at.length)fetch('/api/versions').then(r=>r.ok?r.json():{}).then(all=>{for(const n of at){const [app,name]=(n.dataset.newest||n.dataset.sum).split(' '),v=all[app],f=v?.files?.[name];if(!f)continue;
-  if(n.dataset.newest)n.textContent='Version '+v.version+', '+Math.round(f.size/1e6)+' MB';else $('code',n).textContent=(app==='mac'?'shasum -a 256 ':'sha256sum ')+name+'\n'+f.sha256;n.hidden=false;}}).catch(()=>{});
+ const at=$$('[data-newest],[data-sum]'),FIXED='/releases/download/notebooks-downloads/',links=$$('a[href*="'+FIXED+'"]');
+ // GitHub may hand out the last version under a fixed address for a while. Under the version's own address it can't.
+ const OWN={android:['notebooks-android-V','Notebooks-V.apk'],ubuntu:['notebooks-ubuntu-V','Notebooks-V-ubuntu-amd64.deb'],mac:['notebooks-mac-V','Notebooks-V-mac-apple-silicon.dmg'],remarkable:['remarkable-vV','']};
+ const own=(app,v,name)=>OWN[app].map(x=>(x||name).replace('V',v));
+ if(at.length||links.length)fetch('/api/versions').then(r=>r.ok?r.json():{}).then(all=>{
+  for(const a of links){const name=a.href.split(FIXED)[1],app=Object.keys(OWN).find(k=>all[k]?.files?.[name]);if(app)a.href=a.href.split(FIXED)[0]+'/releases/download/'+own(app,all[app].version,name).join('/');}
+  for(const n of at){const [app,name]=(n.dataset.newest||n.dataset.sum).split(' '),v=all[app],f=v?.files?.[name];if(!f)continue;
+  if(n.dataset.newest)n.textContent='Version '+v.version+', '+Math.round(f.size/1e6)+' MB';else $('code',n).textContent=(app==='mac'?'shasum -a 256 ':'sha256sum ')+own(app,v.version,name)[1]+'\n'+f.sha256;n.hidden=false;}}).catch(()=>{});
 }

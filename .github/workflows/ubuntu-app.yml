@@ -46,12 +46,19 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: ubuntu-native-shaders2604-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
       - name: Build the speech and notes engines
         if: steps.native.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev
-          python3 scripts/build-native.py --private-tester --jobs 4
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends spirv-headers libvulkan-dev
+          # The shader compiler of a newer Ubuntu, with its own libraries beside it. The one of 24.04 leaves out what makes
+          # chips from AMD and Intel quick, and the newer way of NVIDIA's. The engines still ask for no newer system.
+          sc="$RUNNER_TEMP/shaders"; mkdir -p "$sc/lib" "$sc/include"
+          docker run --rm -v "$sc:/out" ubuntu:26.04 sh -ec 'apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends glslc libvulkan-dev spirv-headers >/dev/null; cp /usr/bin/glslc /out/; ldd /usr/bin/glslc | grep -o "/[^ ]*" | xargs -I{} cp -L {} /out/lib/; cp -r /usr/include/vulkan /usr/include/vk_video /usr/include/spirv /out/include/; chmod -R a+rX /out'
+          printf '#!/bin/sh\nexec "%s/lib/ld-linux-x86-64.so.2" --library-path "%s/lib" "%s/glslc" "$@"\n' "$sc" "$sc" "$sc" > "$RUNNER_TEMP/glslc"; chmod +x "$RUNNER_TEMP/glslc"; "$RUNNER_TEMP/glslc" --version | head -1
+          GLSLC="$RUNNER_TEMP/glslc" VULKAN_HEADERS="$sc/include" python3 scripts/build-native.py --private-tester --jobs 4 | tee "$RUNNER_TEMP/build.txt"
+          # Both engines know all of it.
+          for x in GL_KHR_cooperative_matrix GL_NV_cooperative_matrix2 GL_EXT_integer_dot_product GL_EXT_bfloat16; do [ "$(grep -c "$x supported by glslc" "$RUNNER_TEMP/build.txt")" -ge 2 ] || { echo "The shader compiler lacks $x"; exit 1; }; done
       # Google's sign-in file for installed apps. It is kept out of the public code.
       - name: Add Google Drive sign-in, when it is set up
         if: inputs.publish && github.ref == 'refs/heads/main'
@@ -65,7 +72,7 @@ jobs:
           set -euo pipefail
           deb="$(ls dist/Notebooks-*-ubuntu-amd64.deb)"; dpkg-deb -I "$deb"
           names="$(dpkg-deb -c "$deb" | awk '{print $6}')"
-          for f in som-desktop-speech-avx2 som-desktop-text-avx2 som-desktop-speech-vulkan som-desktop-text-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
+          for f in som-desktop-speech-avx2 som-desktop-text-avx2 som-desktop-speech-avxvnni som-desktop-text-avxvnni som-desktop-speech-avx512 som-desktop-text-avx512 som-desktop-speech-vulkan som-desktop-text-vulkan LICENSE-llama.cpp.txt GEMMA-4-NOTICE.txt; do grep -q "/$f$" <<< "$names"; done
           ! grep -E '\.(gguf|ggml|onnx|pem|p12|jks|keystore|env)$' <<< "$names"
           if [ -f google-client.json ]; then grep -q '/google-client\.json$' <<< "$names"; else ! grep 'google-client\.json' <<< "$names"; fi
           dpkg-deb -x "$deb" /tmp/unpacked
@@ -99,7 +106,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: ubuntu-native-shaders2604-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
           fail-on-cache-miss: true
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools espeak-ng ffmpeg && vulkaninfo --summary | grep -E 'deviceName|deviceType'
       - run: bash tests/make-meeting-audio.sh "$RUNNER_TEMP/meeting.wav" && cd desktop && node tests/graphics.cjs "$RUNNER_TEMP/meeting.wav"

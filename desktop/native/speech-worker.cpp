@@ -9,13 +9,13 @@
 #endif
 // som-desktop-speech <model> <voice detector> <threads> [gpu|gpu-fast]. With gpu it answers
 // only from a graphics chip, and exits with 7 when none can load the model. gpu:1 is the second
-// one that --cards lists; only the app for Windows names one. gpu-fast also
+// one that --cards lists; the apps for Windows and Ubuntu name one. gpu-fast also
 // asks for the chip's quicker attention, which the app tries on a Mac before it is used.
 // On a Mac a Core ML model may follow gpu or gpu-fast: the encoder then runs on the Neural Engine.
 // On Windows it is a folder made by prepare, and an NPU. cpu in their place leaves the rest to the processor.
 // som-desktop-speech prepare <model> <parts> <folder> makes that model, and exits with 8 where
 // there is no Neural Engine or NPU.
-int som_wanted_chip=-1; // Read by the engine on Windows, see CMakeLists.txt.
+int som_wanted_chip=-1; // Read by the engine on Windows and Linux, see CMakeLists.txt.
 int main(int argc,char**argv){
 #ifdef SOM_SPEECH_NEURAL
  if(argc==5&&std::strcmp(argv[1],"prepare")==0){try{return neural_prepare(argv[2],argv[3],argv[4])?0:8;}catch(const std::exception& e){std::fprintf(stderr,"%s\n",e.what());return 9;}}

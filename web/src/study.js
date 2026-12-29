@@ -1,3 +1,4 @@
+import {ownName} from './section-model.js';
 import {stripInline} from './text-blocks.js';
 // User-authored study references. These contain only metadata and locally
 // provided text; opening a reference is an explicit user action, not a fetch.
@@ -77,7 +78,7 @@ export function reduceStudy(events){
 }
 export function matchesStudy(doc,query){
  const tokens=String(query||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
- const s=doc.study||{},terms=[doc.title,s.folder,...(doc.sections||[]).map(s=>s.title),...(s.tags||[]),...(s.references||[]).flatMap(r=>[r.title,r.excerpt,r.url]),...(doc.objects||[]).filter(o=>o.kind==='text').map(o=>stripInline(o.text))].join(' ').toLowerCase();
+ const s=doc.study||{},terms=[doc.title,s.folder,...(doc.sections||[]).filter(s=>!ownName(s)).map(s=>s.title),...(s.tags||[]),...(s.references||[]).flatMap(r=>[r.title,r.excerpt,r.url]),...(doc.objects||[]).filter(o=>o.kind==='text').map(o=>stripInline(o.text))].join(' ').toLowerCase();
  return tokens.every(t=>terms.includes(t));
 }
 export function sortStudy(a,b){return Number(Boolean(b.study?.pinned))-Number(Boolean(a.study?.pinned))||b.updatedAt-a.updatedAt||String(a.id).localeCompare(String(b.id));}

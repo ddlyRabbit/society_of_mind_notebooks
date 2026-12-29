@@ -3,6 +3,7 @@
 // people expect around them on a Mac: one surface with the window's buttons in it, a menu bar,
 // Dock, files opened from Finder, and a window that can be closed while the app goes on.
 const path=require('node:path'),fs=require('node:fs/promises'),fss=require('node:fs'),crypto=require('node:crypto');
+const {placed}=require('./window-place.cjs');
 const LIGHTS={x:16,y:14},SITE='https://notebooks.societyofmind.co',MAX_PDF=200*1024*1024;
 // Room for the window's three buttons: above the library, or before the tools when it is closed.
 const CSS=`
@@ -52,11 +53,6 @@ function page(){
   pinch.by=between(pinch.by*Math.exp(-e.deltaY*(Math.abs(e.deltaY)<50?.01:.002)),.5/pinch.zoom,4/pinch.zoom);pinch.sheet.style.transform='scale('+pinch.by+')';clearTimeout(pinch.timer);pinch.timer=setTimeout(rest,140);
  },{capture:true,passive:false});
  new MutationObserver(tell).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','hidden','class']});setInterval(tell,2000);tell();
-}
-/** The window where it was left, if that place is still on a screen. */
-function placed(saved,areas){
- const ok=saved&&['x','y','width','height'].every(k=>Number.isSafeInteger(saved[k]))&&saved.width>=320&&saved.height>=480;if(!ok)return null;
- const seen=areas.some(a=>saved.x+saved.width>a.x+80&&saved.x<a.x+a.width-80&&saved.y>=a.y-4&&saved.y<a.y+a.height-60);return seen?{x:saved.x,y:saved.y,width:saved.width,height:saved.height}:null;
 }
 /** The menu bar holds the app's own menu and no other. macOS wants that one. Everything else is a button
  * in the page, and its shortcut works from an item that isn't shown: on a Mac also Copy and Paste need one.

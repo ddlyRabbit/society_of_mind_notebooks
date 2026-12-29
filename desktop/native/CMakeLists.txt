@@ -61,7 +61,7 @@ if(SOM_ENGINE STREQUAL "speech")
  endif()
  add_subdirectory("${WHISPER_SOURCE}" whisper EXCLUDE_FROM_ALL)
  set(SPEECH_ENGINE ${CMAKE_CURRENT_SOURCE_DIR}/../../android/app/src/main/cpp/speech/speech-engine.cpp)
- if(WIN32)
+ if(NOT APPLE)
   # The engine is shared with the phones and picks a graphics chip by itself. A PC may have two,
   # and the app tries each, so here the worker can name one.
   file(READ ${SPEECH_ENGINE} engine)

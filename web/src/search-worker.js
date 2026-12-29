@@ -1,12 +1,13 @@
+import {watchClosed,isClosed} from './idb.js';
 import {toSearchRow,matchRow,SEARCH_SCHEMA} from './search-index.js';
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
 const done=t=>new Promise((ok,no)=>{t.oncomplete=ok;t.onabort=()=>no(t.error||Error('Search index transaction aborted'));t.onerror=()=>no(t.error);});
 let opening;
 function db(){
- if(!opening)opening=new Promise((ok,no)=>{const r=indexedDB.open('workspace-private-search-v1',1);r.onupgradeneeded=()=>{const s=r.result.createObjectStore('pages',{keyPath:'key'});s.createIndex('byScope','scope');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+ if(!opening)opening=new Promise((ok,no)=>{const r=indexedDB.open('workspace-private-search-v1',1);r.onupgradeneeded=()=>{const s=r.result.createObjectStore('pages',{keyPath:'key'});s.createIndex('byScope','scope');};r.onsuccess=()=>ok(watchClosed(r.result,()=>{opening=null;}));r.onerror=()=>{opening=null;no(r.error);};});
  return opening;
 }
-async function transaction(mode,fn){const d=await db(),t=d.transaction('pages',mode),finish=done(t);try{const result=await fn(t.objectStore('pages'));await finish;return result;}catch(e){try{t.abort()}catch{}await finish.catch(()=>{});throw e;}}
+async function transaction(mode,fn){let t;try{t=(await db()).transaction('pages',mode);}catch(e){if(!isClosed(e))throw e;opening=null;t=(await db()).transaction('pages',mode);}const finish=done(t);try{const result=await fn(t.objectStore('pages'));await finish;return result;}catch(e){try{t.abort()}catch{}await finish.catch(()=>{});throw e;}}
 function cursor(source,range,visit){return new Promise((ok,no)=>{const r=source.openCursor(range);r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}try{if(visit(c)===false){ok();return;}c.continue();}catch(e){no(e);}};});}
 function permit(allowed,row){const keys=allowed.get(row.scope+'\0'+row.docId);return keys?.has(row.pageId);}
 const allowMap=rows=>new Map(rows.map(x=>[x.scope+'\0'+x.docId,new Set(['',...x.pages])]));

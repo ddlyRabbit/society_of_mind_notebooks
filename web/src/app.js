@@ -758,13 +758,20 @@ const nameOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 function sortDocs(list){const {by,desc}=sorting,k=by==='created'?'createdAt':'updatedAt';return [...list].sort((a,b)=>(by==='name'?nameOrder.compare(a.title,b.title):(a[k]||0)-(b[k]||0))*(desc?-1:1)||nameOrder.compare(a.title,b.title));}
 function showSort(){for(const b of document.querySelectorAll('[data-sort]')){const on=b.dataset.sort===sorting.by,name={name:'Name',created:'Created',modified:'Modified'}[b.dataset.sort];b.setAttribute('aria-pressed',String(on));b.textContent=name+(on?sorting.desc?' ↓':' ↑':'');b.title=on?'Reverse the order':'Sort by '+(b.dataset.sort==='name'?'name':'date '+b.dataset.sort);}}
 for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{const by=b.dataset.sort;sorting={by,desc:sorting.by===by?!sorting.desc:by!=='name'};try{localStorage.setItem(SORT_KEY,JSON.stringify(sorting));}catch{}renderLibrary();};
+/** What was just made or brought in is in sight in the list. */
+function showCurrentInList(){
+ const list=$('documents'),card=list.querySelector('[aria-current=true]');if(!card)return;const a=list.getBoundingClientRect(),b=card.getBoundingClientRect();
+ if(b.top<a.top)list.scrollTop-=a.top-b.top+6;else if(b.bottom>a.bottom)list.scrollTop+=b.bottom-a.bottom+6;
+}
 function renderLibrary(){
  renderFolders();showSort();showExportSize();
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
- const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
+ const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();list.parentElement.classList.toggle('searching',Boolean(q));
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it, or hold it for the folders';if(canDelete())holdForMenu(b,at=>{if(!b.dataset.dragged)moveMenu(doc,at);});}b.onclick=safe(async()=>{if(b.dataset.dragged||b.dataset.held)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
  row.append(x);}list.append(row);};
- for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
+ // Found by its name, folder or headings here. Words inside a notebook are found below, with their page.
+ const named=d=>q&&d.title.toLowerCase().includes(q)?0:1;
+ for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,...(q.length>1?{objects:[]}:{}),study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder))).sort((a,b)=>named(a)-named(b))){
   card(doc,doc.title,()=>openDoc(doc.id));
  }
  if(!openFolder||q)for(const c of privateCourses){
@@ -773,7 +780,7 @@ function renderLibrary(){
   if(!rows.length)continue;list.append(el('h3',c.courseTitle,{class:'course-section-title'}));
   for(const {a,doc} of rows)card(doc,doc.lockMasked?'Locked notebook':a.title,()=>openPrivatePdf({courseHash:c.courseHash,assetId:a.id}));
  }
- if(!list.querySelector('button.document'))list.append(el('p',q?'Nothing found.':openFolder?'Drag notebooks here from All notes, or create one.':'No notebooks yet.',{class:'muted'}));
+ if(!list.querySelector('button.document')&&q.length<2)list.append(el('p',q?'Nothing found.':openFolder?'Drag notebooks here from All notes, or create one.':'No notebooks yet.',{class:'muted'}));
 }
 $('search').oninput=renderLibrary;let inside=0;$('search').addEventListener('input',()=>{clearTimeout(inside);inside=setTimeout(()=>{if($('search').value.trim().length>1)void safe(()=>searchUI.openInline($('search'),$('insideResults')))();else{searchUI?.close();$('insideResults').hidden=true;}},350);});$('folderFilter').onchange=renderLibrary;
 // The drawer floats over the page, or is pinned beside it on wide screens.
@@ -1241,7 +1248,7 @@ async function newNotebook(){
   }
   await fileIntoOpenFolder(d.id);
  }
- close();await openDoc(d.id);docName.focus();docName.select();scheduleSync(true);
+ close();await openDoc(d.id);showCurrentInList();docName.focus();docName.select();scheduleSync(true);
 }
 $('newNotebook').onclick=safe(newNotebook);$('welcomeCreate').onclick=safe(newNotebook);
 docName.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.target.blur();}};docName.onfocus=()=>{void objectEditor.commitText();};
@@ -1299,7 +1306,7 @@ async function importBytes(name,bytes,options={}){
  // atomic commit; a committed private copy is never left with absent pages.
  const updated=options.destination?.binding?d:await library.update(d.id,{pages:Array.from({length:count},(_,i)=>({id:'pdf-'+(i+1),template:null}))});abortIfNeeded(signal);
  await options.destination?.check();
- if(options.quiet)return updated;if(options.folder===undefined)await fileIntoOpenFolder(updated.id);else if(options.folder){await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(updated.id,options.folder);}if(options.open!==false)await openDoc(updated.id);return updated;
+ if(options.quiet)return updated;if(options.folder===undefined)await fileIntoOpenFolder(updated.id);else if(options.folder){await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(updated.id,options.folder);}if(options.open!==false){await openDoc(updated.id);showCurrentInList();}return updated;
 }
 async function selectedCloudAccount(provider,accountId){
  return Boolean(accountId&&(await cloud.listConnections()).some(c=>c.provider===provider&&c.accountId===accountId));
@@ -1718,7 +1725,7 @@ async function exportLibrary(){
  }catch(e){exportJob=null;exportStatus(signal.aborted?'Export stopped.':e?.name==='TooLargeError'?e.message+' Export notebooks one at a time instead.':String(e?.message||'The export failed.').replace(/^Error invoking remote method '[^']*': (?:Error: )?/,''));}
 }
 $('exportAll').onclick=()=>void exportLibrary();
-const reliability=createReliabilityUI({hiddenDoc:d=>inLockedFolder(d),library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent:async()=>{await clearCourseView();await pdf?.destroy();pdf=null;$('library').classList.add('open');},openDoc,getCurrent:()=>current,scheduleSync,refreshCurrent:refreshCurrentFromSync,canRead:id=>notebookLock.canRead(id),unlock:id=>notebookLock.unlock(id),assertDocAccess:async doc=>{if(isCoursePdf(doc))await privatePdfs.assertAccess(doc);else if(doc.course&&!doc.trashed)await courses.assertAccess(doc);}});
+const reliability=createReliabilityUI({restored:async id=>{const doc=await library.get(id);if(!doc||isCoursePdf(doc))return;const a=await reliability.authority(doc),to=await folderUI.bringBack(doc,a.local?null:a);if(to?.lock)folderLocks.opened(to.id,to.lock);/* a password still shuts it when Notebooks closes */toast(to?'Restored to '+to.name+'.':'Restored.');},hiddenDoc:d=>inLockedFolder(d),library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent:async()=>{await clearCourseView();await pdf?.destroy();pdf=null;$('library').classList.add('open');},openDoc,getCurrent:()=>current,scheduleSync,refreshCurrent:refreshCurrentFromSync,canRead:id=>notebookLock.canRead(id),unlock:id=>notebookLock.unlock(id),assertDocAccess:async doc=>{if(isCoursePdf(doc))await privatePdfs.assertAccess(doc);else if(doc.course&&!doc.trashed)await courses.assertAccess(doc);}});
 const notebookLock=new NotebookLock({library,owner:async doc=>sha256(new TextEncoder().encode(JSON.stringify(await reliability.authority(doc)))),folderLocked:inLockedFolder,onRelock:id=>{cancelMeetingTemplate();maskedLockedIds.add(id);searchUI?.lockChanged(id);if(current?.id===id){void clearCourseView();}invalidateMeeting('relock',id);docs=docs.map(d=>d.id===id?lockedSummary(d):d);renderLibrary();void refreshLibrary();},onUnlock:id=>{maskedLockedIds.delete(id);void refreshLibrary();if(!embedded)void scanMeetingProcessing();}});
 courses.canReadLocked=id=>notebookLock.canRead(id);
 if(!embedded){window.addEventListener('online',()=>void scanMeetingProcessing());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void scanMeetingProcessing();});}
@@ -1768,10 +1775,13 @@ async function docActions(){
 $('docActions').onclick=safe(docActions);
 function providerName(p){return p==='google'?'Google Drive':p==='onedrive'||p==='microsoft'?'OneDrive':p==='native'?'Selected folder':p;}
 const syncQueueUI=new StorageSyncQueueUI(()=>syncSchedule.halt('Sync paused'));
+/** On a computer the sign-in is a page in the browser, which someone may simply close. */
+const signingInOutside=pending=>pending?.label==='Connecting '+providerName('google')&&globalThis.somDesktop?.native===true&&Boolean(native?.googleCancel);
 function storagePendingText(pending){
  if(!pending)return 'Storage action finished. Refresh connections to continue.';
  if(syncQueueUI.waiting)return pending.label+' — finishing active app sync before disconnect. New sync requests are paused. Choose Keep connection to cancel the wait.';
- return pending.label+' in progress. Closing this dialog does not cancel it.'+(pending.label.startsWith('Disconnecting ')?' New sync requests are paused. Already-dispatched provider requests cannot be reversed.':'');
+ if(signingInOutside(pending))return 'Finish signing in to Google in your browser.';
+ return pending.label+'…'+(pending.label.startsWith('Disconnecting ')?' New sync requests are paused. Already-dispatched provider requests cannot be reversed.':'');
 }
 function updateStorageActionStatus(pending,{insert=false}={}){
  const entry=$('cloudOpen');entry.setAttribute('aria-busy',String(Boolean(pending)));entry.title=pending?storagePendingText(pending):'Storage connections';
@@ -1784,7 +1794,7 @@ function updateStorageActionStatus(pending,{insert=false}={}){
  const status=$('dialogBody').querySelector('[data-storage-pending-status]');
  if(status&&syncQueueUI.waiting){const cancel=button('Keep connection',()=>{if(syncQueueUI.cancelWait())cancel.disabled=true;});cancel.dataset.storageCancelWait='true';status.after(cancel);}
 }
-const storageActionUI=new StorageActionUI(pending=>updateStorageActionStatus(pending,{insert:Boolean(pending)}));
+const storageActionUI=new StorageActionUI(pending=>{updateStorageActionStatus(pending,{insert:Boolean(pending)});/* the panel says at once what is happening */if(pending)void renderStorage().catch(report);});
 function storageButton(text,fn,klass=''){const b=button(text,async()=>{if(updateRequired()){blockedEdit();return;}if(storageActionUI.pending){toast('A storage action is already in progress.');return;}return fn();},klass);b.dataset.storageAction='true';b.disabled=Boolean(storageActionUI.pending);return b;}
 async function storageAction(label,operation,after,{onError}={}){
  const owner=dialogRevision;if(!ownsDialog(owner))return;
@@ -1921,7 +1931,7 @@ async function renderStorage(){
  // The drawer must still open when the device's secure storage cannot be read.
  const active=await activeStorage().catch(()=>null);if(mine!==storageRender)return;showPerson(active);
  const busyNow=Boolean(storageActionUI.pending),add=(label,fn)=>{const b=button(label,async()=>{if(updateRequired()){blockedEdit();return;}await fn();});b.disabled=busyNow;host.append(b);return b;};host.replaceChildren();
- if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));return;}
+ if(busyNow){host.append(el('p',storagePendingText(storageActionUI.pending)));if(signingInOutside(storageActionUI.pending))host.append(button('Cancel',()=>native.googleCancel()));return;}
  if(active){
   host.append(el('p','Saved in '+active.name));const runtime=active.provider==='google'?webDrive:active.provider==='microsoft'?webOneDrive:null;
   const again=()=>add('Sign in again',()=>storageActionUI.run('Connecting '+active.name,()=>cloud.connect(active.provider,'selected',{})).finally(()=>{scheduleSync(true);return renderStorage();}));

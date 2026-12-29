@@ -47,7 +47,7 @@ const EDITS={
   ["'Audio sync incomplete. '+String(e.message||e).slice(0,140)","'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.'"],
   ["disposed||busy||get(DELETED,meta.id)||meta.deviceKey!==installation","disposed||busy||await globalThis.somWeb.recordingElsewhere(meta.id)||get(DELETED,meta.id)||meta.deviceKey!==installation"],
   ["const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);","await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);"],
-  ["'Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.'","globalThis.somWeb.CLOSED"]],
+  ["'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. Everything up to then is saved.'}","'The import did not finish. What was imported is kept.':globalThis.somWeb.CLOSED}"]],
  'src/meeting-capture.js':[
   // Every second is drafted (web-record.js) in case the tab closes.
   ["bytesSoFar+=event.data.size;parts.push(event.data);","bytesSoFar+=event.data.size;parts.push(event.data);globalThis.somWeb?.part({id:this.id,index,startMs:start,mime,...(this.source?{source:this.source}:{})},event.data);"],
@@ -111,6 +111,8 @@ const EDITS={
 };
 for(const f of fs.readdirSync(path.join(here,'without-ai')))fs.copyFileSync(path.join(here,'without-ai',f),path.join(out,'src/'+f));
 for(const [f,p] of Object.entries(EDITS))edit(f,p);
+// An edit may match once and still land in the wrong place.
+for(const f of Object.keys(EDITS).filter(f=>f.endsWith('.js')))try{execFileSync(process.execPath,['--input-type=module','--check','-'],{input:read(f),stdio:['pipe','ignore','pipe']});}catch(e){throw Error(f+' is broken by an edit: '+String(e.stderr).slice(0,500));}
 // One mark everywhere: the web app wears the site's own icon.
 for(const [a,b] of [['icon.png','notebooks-192.png'],['icon-512.png','notebooks-512.png']])fs.copyFileSync(path.join(root,'site',a),path.join(out,b));
 fs.copyFileSync(path.join(here,'gate.css'),path.join(out,'gate.css'));fs.copyFileSync(path.join(here,'gate.js'),path.join(out,'src/web-gate.js'));for(const f of ['web-record.js'])fs.copyFileSync(path.join(here,f),path.join(out,'src',f));

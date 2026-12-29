@@ -26,10 +26,12 @@ test('requests are rewritten for the model that answers them',()=>{
 });
 // Stand-ins for the engines: the first line decides what each one does.
 const answer=text=>'let b=Buffer.alloc(0);process.stdin.on("data",x=>{b=Buffer.concat([b,x]);if(b.length>=8&&b.length>=8+b.readUInt32LE(0)+b.readUInt32LE(4)){b=Buffer.alloc(0);const t=Buffer.from('+JSON.stringify(text)+'),n=Buffer.alloc(4);n.writeUInt32LE(t.length);process.stdout.write(Buffer.concat([n,t]));}});';
+// A graphics engine is first asked which chips there are.
+const listed=code=>`if(process.argv[2]==="--cards"){console.log(JSON.stringify([{index:0,name:"Test card",shared:false,free:8e9,total:8e9}]));process.exit(0);}`+code;
 async function withEngines(gpu,cpu,run){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-text-test-'));try{
   const put=(name,code)=>fs.writeFile(path.join(dir,name),'#!'+process.execPath+'\n'+code,{mode:0o700});
-  await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');await put('som-desktop-speech-avx2','');await put('som-desktop-text-avx2',cpu);if(gpu)await put('som-desktop-text-vulkan',gpu);
+  await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');await put('som-desktop-speech-avx2','');await put('som-desktop-text-avx2',cpu);if(gpu)await put('som-desktop-text-vulkan',listed(gpu));
   const m=new LocalModels({dir,binDir:dir,fixtures:dir,gemma:true});await m.capability();try{await run(m,textInput({prompt:chat('A','B'),grammar:'g'}));}finally{m.shutdown();}
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 }
@@ -70,8 +72,8 @@ const hears=(backend,words,ms,more='')=>`let b=Buffer.alloc(0);const reply=o=>{c
 async function withSpeech(gpu,cpu,run){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-speech-test-'));try{
   const put=(name,code)=>fs.writeFile(path.join(dir,name),'#!'+process.execPath+'\n'+code,{mode:0o700});
-  await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');await put('som-desktop-text-avx2','');await put('som-desktop-speech-avx2',cpu);if(gpu)await put('som-desktop-speech-vulkan',gpu);
-  const {MODELS}=require('../src/model-runtime.cjs');const m=new LocalModels({dir,binDir:dir,fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices')});
+  await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');await put('som-desktop-text-avx2','');await put('som-desktop-speech-avx2',cpu);if(gpu)await put('som-desktop-speech-vulkan',listed(gpu));
+  const {MODELS}=require('../src/model-runtime.cjs');const m=new LocalModels({dir,binDir:dir,fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices'),/* one chip, as on a Mac; several are in windows-chips.test.cjs */each:false});
   // The model files are stand-ins too, so only their check is skipped here.
   m.fingerprint=async()=>'stamp';for(const k of ['speech','vad'])await fs.writeFile(path.join(dir,MODELS[k].name),'x');
   const check=async()=>{const samples=[Buffer.alloc(120320),Buffer.alloc(512000)];const quiet=await m.speechRun(samples[0]);const at=performance.now();await m.speechRun(samples[1],true);await m.chooseChip(samples,quiet,performance.now()-at,new AbortController().signal);return m.speechChip;};

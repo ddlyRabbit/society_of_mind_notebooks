@@ -91,5 +91,11 @@ export function createFolderUI({library,sync,cloud,embedded,modal,close,el,butto
   }
   return {changed:results.some(r=>r.uploaded||r.downloaded),error:results.find(r=>r.error)?.error||null};
  }
- return {folders:items,clear,refreshFolders,listOptions,folderFor,matches,label,lookup,folderSelect,assignImported,showFolderManager,moveDocuments,syncCatalog,materialize};
+ /** A notebook back from Trash whose folder was deleted with it: it gets a folder of that name, the same one for all of them. */
+ async function bringBack(doc,binding){
+  const all=reduceFolders(await library.folderEvents(binding)),old=all.find(f=>f.id===doc.folderId&&f.deleted&&f.name);if(!old)return null;
+  const made=all.find(f=>f.created&&!f.deleted&&f.name===old.name)||await library.changeFolder(binding,'create',{name:old.name});if(old.lock&&!made.lock)await library.changeFolder(binding,'lock',{id:made.id,lock:old.lock});
+  await library.setDocumentFolder(doc.id,made.id,{binding,lockTokens:doc.lockTokens||[]});return {id:made.id,name:made.name,lock:made.lock||old.lock||null};
+ }
+ return {bringBack,folders:items,clear,refreshFolders,listOptions,folderFor,matches,label,lookup,folderSelect,assignImported,showFolderManager,moveDocuments,syncCatalog,materialize};
 }

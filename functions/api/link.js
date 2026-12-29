@@ -8,7 +8,18 @@ import {CLIENT_ID} from '../../site-src/community/settings.js';
 const MAX = 100 * 1024 * 1024, HOPS = 5, LIMITS = [[600, 20], [86400, 150]];
 class Refusal extends Error { constructor(status, message) { super(message); this.status = status; } }
 const refuse = (status, message) => { throw new Refusal(status, message); };
-const BY_HAND = ' Download it yourself, then press Import PDF.';
+const BY_HAND = ' Open the link in your browser and save the PDF, then press Import PDF.';
+/** Why a site gave no file, in words that help. */
+const noFile = (status, host) => [401, 403, 406, 451].includes(status) ? host + ' doesn’t let apps fetch this file.' + BY_HAND : [404, 410].includes(status) ? 'There is no file at that address. Check the link.' : status === 429 || status >= 500 ? host + ' is busy or not working just now. Try again later.' : host + ' didn’t give the file (' + status + ').' + BY_HAND;
+/** The file itself, where people copy the address of the page around it. */
+export function fileOf(u) {
+  let m; if (/^(www\.)?arxiv\.org$/.test(u.hostname) && u.pathname.startsWith('/abs/')) return u.origin + u.pathname.replace('/abs/', '/pdf/');
+  if (u.hostname === 'github.com' && (m = /^\/([^/]+\/[^/]+)\/blob\/(.+\.pdf)$/i.exec(u.pathname))) return 'https://github.com/' + m[1] + '/raw/' + m[2];
+  if (/^(www\.)?dropbox\.com$/.test(u.hostname) && /\.pdf$/i.test(u.pathname)) { const d = new URL(u); d.searchParams.set('dl', '1'); return d.href; }
+  if (u.hostname === 'drive.google.com' && (m = /^\/file\/d\/([\w-]{10,100})(\/|$)/.exec(u.pathname))) return 'https://drive.google.com/uc?export=download&id=' + m[1];
+  if (u.hostname === 'openreview.net' && u.pathname === '/forum' && u.searchParams.get('id')) return 'https://openreview.net/pdf?id=' + encodeURIComponent(u.searchParams.get('id'));
+  return u.href;
+}
 
 /** Addresses that belong to a home, an office or a machine, and never to the public web. */
 export function privateAddress(ip) {
@@ -56,18 +67,19 @@ export async function onRequest({request, env = {}}) {
     if (!/^application\/json\b/.test(request.headers.get('content-type') || '')) refuse(415, 'Send JSON.');
     const raw = await request.text(); if (raw.length > 12000) refuse(413, 'That link is too long.'); let q; try { q = JSON.parse(raw); } catch { refuse(400, 'Send JSON.'); }
     let u = checked(q?.url); const id = await person(go, q.pass); await often(id);
-    // The page about a paper on arXiv leads to its PDF.
-    if (/^(www\.)?arxiv\.org$/.test(u.hostname) && u.pathname.startsWith('/abs/')) u = checked(u.origin + u.pathname.replace('/abs/', '/pdf/'));
+    u = checked(fileOf(u));
     let r; for (let hop = 0; ; hop++) {
       await publicHost(go, u.hostname);
-      try { r = await go(u.href, {redirect: 'manual', headers: {accept: 'application/pdf', 'user-agent': 'Mozilla/5.0 (compatible; NotebooksLinkImport; +https://notebooks.societyofmind.co)'}, signal: AbortSignal.timeout(120000)}); } catch { refuse(502, 'That site didn’t answer.' + BY_HAND); }
-      if (![301, 302, 303, 307, 308].includes(r.status)) break; await r.body?.cancel(); const to = r.headers.get('location'); if (!to || hop >= HOPS) refuse(502, 'That link goes round in circles.'); let next; try { next = new URL(to, u).href; } catch { refuse(502, 'That link is broken.'); } u = checked(next);
+      try { r = await go(u.href, {redirect: 'manual', headers: {accept: 'application/pdf', 'user-agent': 'Mozilla/5.0 (compatible; NotebooksLinkImport; +https://notebooks.societyofmind.co)'}, signal: AbortSignal.timeout(120000)}); } catch { refuse(502, u.hostname + ' didn’t answer.' + BY_HAND); }
+      if (![301, 302, 303, 307, 308].includes(r.status)) break; await r.body?.cancel(); const to = r.headers.get('location'); if (!to || hop >= HOPS) refuse(502, 'That link goes round in circles.'); let next; try { next = new URL(to, u); } catch { refuse(502, 'That link is broken.'); }
+      // Some sites still pass through an old http address on the way. We only ever ask for the safe one.
+      if (next.protocol === 'http:' && !next.port) next.protocol = 'https:'; u = checked(fileOf(checked(next.href)));
     }
-    if (!r.ok) { await r.body?.cancel(); refuse(502, 'That site said no (' + r.status + ').' + BY_HAND); }
+    if (!r.ok) { await r.body?.cancel(); refuse(502, noFile(r.status, u.hostname)); }
     const size = Number(r.headers.get('content-length')) || 0, coded = r.headers.get('content-encoding'), known = size && !coded; if (size > MAX) { await r.body?.cancel(); refuse(413, 'That PDF is over 100 MB.' + BY_HAND); }
     // It is a PDF only if it starts like one, whatever the site calls it.
     const from = r.body.getReader(); let head = new Uint8Array(0); while (head.length < 1024) { const {done, value} = await from.read(); if (done) break; const both = new Uint8Array(head.length + value.length); both.set(head); both.set(value, head.length); head = both; }
-    if (!/%PDF-[12]\.\d/.test(new TextDecoder('latin1').decode(head.subarray(0, 1024)))) { await from.cancel(); refuse(415, 'That link isn’t a PDF. The installed app can save web pages.'); }
+    if (!/%PDF-[12]\.\d/.test(new TextDecoder('latin1').decode(head.subarray(0, 1024)))) { await from.cancel(); refuse(415, 'That link leads to a web page, not to a PDF. Copy the link of the PDF itself, or save the page with the installed app.'); }
     let sent = head.length; const body = new ReadableStream({start(c) { c.enqueue(head); }, async pull(c) { const {done, value} = await from.read(); if (done) { c.close(); return; } sent += value.length; if (sent > MAX) { await from.cancel(); c.error(Error('too large')); return; } c.enqueue(value); }, cancel: x => from.cancel(x)});
     return new Response(body, {headers: {'content-type': 'application/pdf', 'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(title(r, u)), ...(known ? {'x-size': String(size)} : {}), 'cache-control': 'no-store, no-transform', 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'"}});
   } catch (e) { return e instanceof Refusal ? say(e.status, e.message) : say(500, 'That didn’t work. Try again.'); }
