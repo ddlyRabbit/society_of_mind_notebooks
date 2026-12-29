@@ -1,22 +1,19 @@
 # Publishing the Windows app
 
-People get it from the Microsoft Store, in two ways the website offers: Microsoft's own small installer,
-which fetches the app from the Store, and the app's Store page. The Store signs the app, so Windows
-shows no warning, and it keeps the app up to date. The Store page and the product ID are in
-`site-src/releases.json`, under `windows`.
+Until the Microsoft Store shows the app, people get our own installer from the website. It has no signature, so
+Windows warns them, and a PC with Smart App Control on refuses it. Once the Store has the app, the website offers
+Microsoft's small installer and the app's Store page instead. The Store signs the app, so there is no warning, and
+keeps it up to date. All addresses are in `site-src/releases.json`, under `windows`.
 
 1. Put the new version in `desktop/package.json`.
-2. Run **Windows app** from `main` with *store* on. It builds the app for Intel, AMD and Snapdragon PCs, adds the
+2. Run **Windows app** from `main` with *store* and *publish* on. After all tests the installer goes on GitHub. It builds the app for Intel, AMD and Snapdragon PCs, adds the
    Google sign-in file and tests all of it. The file for the Store is `Notebooks-<version>-store.msixbundle`,
    in the run's download `windows-store`.
 3. In Partner Center open **SoM Notebooks**, start a submission and upload that file under Packages. The texts
    and pictures are in `docs/microsoft-store/`. The age rating questions, the prices and the submission itself
    are the owner's.
-4. When Microsoft has approved the first version, set `windows.state` in `site-src/releases.json` to `out`.
-
-`windows-installer` in the same run is an ordinary installer for trying a version before the Store has it.
-It has no signature, so Windows asks before it opens, and a PC with Smart App Control on refuses it. It is
-not on the website.
+4. When both Microsoft addresses open the app, set `windows.inStore` in `site-src/releases.json` to `true`. Approved
+   and visible in the Store are two steps, and up to a day can lie between them.
 
 ## What is different on Windows
 
