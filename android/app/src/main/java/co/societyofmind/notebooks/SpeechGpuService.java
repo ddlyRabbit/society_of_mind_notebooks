@@ -57,7 +57,7 @@ public final class SpeechGpuService extends Service {
             return true;
         }
     };
-    private void answer(int code,Parcel in,Parcel out){
+    private void answer(int code,Parcel in,Parcel out)throws java.io.IOException{
         if(code==CANCEL){synchronized(lock){if(engine!=0)cancelEngine(engine);}return;}
         if(code==FEED){
             byte[] piece=in.createByteArray();
