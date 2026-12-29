@@ -107,6 +107,11 @@ public final class AndroidSpeechNative extends Plugin {
         ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();am.getMemoryInfo(info);
         if(info.lowMemory||info.availMem<1536L*1024*1024)throw NativeModelPolicy.failure("memory");
     }
+    /** Opening the model for the graphics chip takes 2.5 GB for a moment. With less to spare the processor does it. */
+    private boolean roomForChip(){
+        ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();((ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
+        return !info.lowMemory&&info.availMem>=3L*1024*1024*1024;
+    }
     private File dir(){return new File(getContext().getNoBackupFilesDir(),"native-speech-models-v1");}
     private File model(){return new File(dir(),MODEL_FILE);}
     private File vad(){return new File(dir(),VAD_FILE);}
@@ -297,7 +302,7 @@ public final class AndroidSpeechNative extends Plugin {
         if(android.os.SystemClock.elapsedRealtime()<gpuRestsUntil)return null;JSONObject chip=chip();
         // The first meeting after a download or an update: twenty seconds to find out, and not an hour on the slower chip.
         if(chip==null&&!probe&&!s.trial&&!chipAsked){chooseChip(s);chip=chip();}
-        if(chip==null||!chip.optBoolean("use"))return null;
+        if(chip==null||!chip.optBoolean("use")||s.gpu==null&&!roomForChip())return null;
         try{if(s.gpu==null){release(s);if(restarted()){int before=chip.optInt("restarts");chip.put("restarts",before+1);if(leave(before))chip.put("use",false).put("why","restarted");saveChip(chip);if(!chip.optBoolean("use"))return null;}openGpu(s);}byte[] out=probe?s.gpu.probe(pcm):s.gpu.transcribe(pcm);if(out!=null)return out;throw new IllegalStateException("No text");}
         catch(Exception e){
             check(s);release(s);gpuRestsUntil=android.os.SystemClock.elapsedRealtime()+60_000;
@@ -315,8 +320,9 @@ public final class AndroidSpeechNative extends Plugin {
     static final long QUICK=8000;
     private volatile boolean chipAsked;
     private void chooseChip(Session s)throws Exception{
+        if(!roomForChip()){android.util.Log.i("NotebooksSpeech","chip later: not enough memory");return;}
         byte[] spoken=readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA),eight=readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA);
-        chipAsked=false;boolean before=restarted();chipFile().delete();if(engineFor().isEmpty()||!fast()){chipAsked=true;return;}memoryCheck();String stage=s.stage;
+        chipAsked=false;boolean before=restarted();chipFile().delete();if(engineFor().isEmpty()||!fast()){chipAsked=true;return;}String stage=s.stage;
         s.stage="fixture-chip";s.trial=true;long cpuMs=0,gpuMs=0,openMs=0;boolean right=false;String name="",why=before?"restarted":"",step="";SpeechGpu tried=null;
         // A chip that takes this long is of no use, so it is not waited for.
         java.util.Timer limit=new java.util.Timer(true);final boolean[] late={false};

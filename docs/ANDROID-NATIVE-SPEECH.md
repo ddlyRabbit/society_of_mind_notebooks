@@ -57,34 +57,26 @@ not physical ARM throughput. The optional build has a native 16 KB page
 alignment linker flag and NDK r28; actual final APK alignment and installation
 must still be checked by the native build gate.
 
-## Experimental GPU path and evidence standard
+## The graphics chip
 
-The same tested C++ engine can request upstream whisper.cpp's Vulkan backend
-when compiled with `SOM_SPEECH_VULKAN=ON`. Android requires host shader
-compiler `glslc`, Vulkan C++ headers (including `vulkan.hpp`), compatible
-SPIRV-Headers CMake package, NDK Vulkan loader plus a compatible device Vulkan
-driver. Use an official compatible Vulkan SDK; do not point Android linker at
-a desktop loader. It is deliberately off in the normal UI. Example *development*
-build flag:
+The largest part of the speech model, its encoder, runs on the graphics chip through Google's LiteRT, the library that
+the app carries for its summaries (`speech-encoder.cpp`). whisper.cpp does the rest on the processor, and calls the
+encoder where it would call Core ML on a Mac. Build it with `-PsomNativeSpeech=gpu`.
 
-```sh
-./gradlew :app:assembleDebug -PsomNativeSpeech=vulkan \
-  -PsomSpeechVulkanHeaders=/path/to/VulkanSDK/include \
-  -PsomSpeechVulkanGlslc=/path/to/VulkanSDK/bin/glslc \
-  -PsomSpeechSpirvConfig=/path/to/SPIRV-Headers/share/cmake/SPIRV-Headers
-```
+- **No second download.** The app has the encoder as a program without its weights (`speech-encoder.head`) and a list of
+  where they go (`speech-encoder.map`). The phone copies them once from the speech model that it has (`encoder-file.cpp`),
+  which takes 665 MB of storage. `scripts/make-speech-encoder.py` writes both files.
+- **The screen comes first.** Low priority and few steps at a time. Without that a chip at work freezes the device.
+- **It is tried once** for each engine, with the two recordings in the app: right words, and quick. It works in a process
+  of its own, so a driver that fails does not close the app. If the device restarted while the chip was tried, it is left
+  alone from then on; in daily use, after the second time. With less than 3 GB of memory free the processor is used.
 
-The runtime denies experimental requests on uncompiled and non-ARM64/generic
-devices and checks an actual registered GPU device. Recoverable GPU
-initialization/computation failures use native CPU; a driver process crash
-requires a CPU-only candidate. Even a successful request is labeled
-`vulkan-requested-unverified`, not confirmed GPU acceleration. Before
-default-on or a GPU marketing claim, compile the exact Vulkan build and
-demonstrate real device operator placement and output parity, including
-thermal/battery and lossless retained-recording behavior. No device/driver
-name or software emulator is acceleration proof. A separate CPU build is the
-safe fallback for incompatible Vulkan drivers. The GPU build is not yet
-compiled or verified here.
+Measured on 29 December 2026 on a Galaxy Tab S8 Ultra (Snapdragon 8 Gen 1, "Light" performance profile), for a piece of up
+to 30 seconds: 5.3 s, and 49 to 53 s on the processor. Opening took 4.5 to 11 s. On a computer, 40 clips of FLEURS in English,
+Hindi, Spanish, German and Japanese gave the same words as whisper.cpp in 39; 4.8 mistakes for each 100 words, and 4.6.
+
+What was tried before and is gone: whisper.cpp with Vulkan, whose driver crashes on Qualcomm's chips, and with OpenCL, which
+heard the right words there but took 51 to 60 s and froze the screen.
 
 ## Qualcomm HTP/NPU route: currently gated by runtime license, not included
 
