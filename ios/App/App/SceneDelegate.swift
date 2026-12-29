@@ -3,7 +3,52 @@ import Capacitor
 import WebKit
 import GoogleSignIn
 
+/// The page sits between the status bar and the home indicator. These strips
+/// take the page's own colour where they touch it, so no band shows around it.
+private final class PageEdges: NSObject, WKScriptMessageHandler {
+    let top = UIView(), bottom = UIView()
+    private(set) var darkTop: Bool?
+    private let changed: () -> Void
+    init(changed: @escaping () -> Void) { self.changed = changed }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "capacitor", message.frameInfo.securityOrigin.host == "localhost",
+              let values = message.body as? [Double], values.count == 6, values.allSatisfy({ $0 >= 0 && $0 <= 255 }) else { return }
+        func colour(_ at: Int) -> UIColor { UIColor(red: values[at] / 255, green: values[at + 1] / 255, blue: values[at + 2] / 255, alpha: 1) }
+        top.backgroundColor = colour(0)
+        bottom.backgroundColor = colour(3)
+        darkTop = values[0] * 0.299 + values[1] * 0.587 + values[2] * 0.114 < 128
+        changed()
+    }
+    static let script = """
+    (()=>{
+     const port=window.webkit?.messageHandlers?.notebooksEdges;if(!port)return;
+     const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ink=canvas.getContext('2d',{willReadFrequently:true});
+     const sample=y=>{
+      const x=innerWidth/2,layers=[];
+      for(const node of document.elementsFromPoint(x,y)){
+       const box=node.getBoundingClientRect(),outside=node.localName==='dialog'&&(y<box.top||y>box.bottom||x<box.left||x>box.right);
+       layers.push(getComputedStyle(node,outside?'::backdrop':null).backgroundColor);
+      }
+      ink.fillStyle='#fff';ink.fillRect(0,0,1,1);
+      for(const colour of layers.reverse()){ink.fillStyle='#0000';ink.fillStyle=colour;ink.fillRect(0,0,1,1);}
+      return [...ink.getImageData(0,0,1,1).data].slice(0,3);
+     };
+     let last='',waiting=0;
+     const look=()=>{waiting=0;const now=[...sample(1),...sample(innerHeight-2)];if(now.join()!==last){last=now.join();port.postMessage(now);}};
+     const soon=()=>{if(!waiting)waiting=requestAnimationFrame(look);};
+     const settle=()=>{soon();setTimeout(soon,120);setTimeout(soon,450);};
+     for(const name of ['click','keyup','transitionend','animationend','close','scrollend'])document.addEventListener(name,settle,true);
+     addEventListener('resize',settle);document.addEventListener('visibilitychange',settle);
+     matchMedia('(prefers-color-scheme: dark)').addEventListener('change',settle);
+     new MutationObserver(soon).observe(document.body,{childList:true,attributes:true});
+     new MutationObserver(soon).observe(document.documentElement,{attributes:true});
+     settle();setTimeout(soon,1500);
+    })();
+    """
+}
+
 class NotebooksBridgeViewController: CAPBridgeViewController {
+    private lazy var edges = PageEdges { [weak self] in self?.setNeedsStatusBarAppearanceUpdate() }
     private let pencil = NotebooksPencilBridge()
     private let membership=MembershipNative(bundle:"co.societyofmind.notebooks",origin:"capacitor://localhost",trusted:{ frame in
         frame.isMainFrame && frame.securityOrigin.protocol=="capacitor" && frame.securityOrigin.host=="localhost" && frame.request.url?.scheme=="capacitor" && frame.request.url?.host=="localhost"
@@ -23,7 +68,7 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
     // So that menu commands find this screen when nothing on the page has the keyboard.
     override var canBecomeFirstResponder: Bool { true }
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
+        edges.darkTop ?? (traitCollection.userInterfaceStyle == .dark) ? .lightContent : .darkContent
     }
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
@@ -45,7 +90,17 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
             webView.translatesAutoresizingMaskIntoConstraints = false
             webView.scrollView.contentInsetAdjustmentBehavior = .never
             safeRoot.addSubview(webView)
+            for edge in [edges.top, edges.bottom] {
+                edge.translatesAutoresizingMaskIntoConstraints = false
+                safeRoot.addSubview(edge)
+                edge.leadingAnchor.constraint(equalTo: safeRoot.leadingAnchor).isActive = true
+                edge.trailingAnchor.constraint(equalTo: safeRoot.trailingAnchor).isActive = true
+            }
             NSLayoutConstraint.activate([
+                edges.top.topAnchor.constraint(equalTo: safeRoot.topAnchor),
+                edges.top.bottomAnchor.constraint(equalTo: webView.topAnchor),
+                edges.bottom.topAnchor.constraint(equalTo: webView.bottomAnchor),
+                edges.bottom.bottomAnchor.constraint(equalTo: safeRoot.bottomAnchor),
                 webView.topAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.topAnchor),
                 webView.bottomAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.bottomAnchor),
                 webView.leadingAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.leadingAnchor),
@@ -53,6 +108,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
             ])
             // Notes live in the page's own database. This asks WebKit never to clear it when the device is short of space.
             webView.configuration.userContentController.addUserScript(WKUserScript(source: "navigator.storage?.persist?.().catch(()=>{});", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            webView.configuration.userContentController.add(edges, name: "notebooksEdges")
+            webView.configuration.userContentController.addUserScript(WKUserScript(source: PageEdges.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             pencil.install(in: webView.configuration.userContentController)
             pencil.attach(webView: webView)
             membership.install(in: webView.configuration.userContentController)
