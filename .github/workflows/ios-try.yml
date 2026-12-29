@@ -7,16 +7,25 @@ on:
     paths-ignore: ['tests/ios-neural.*', '.github/workflows/neural-try.yml', 'docs/**']
 permissions:
   contents: write
+  actions: read
 jobs:
-  build:
-    runs-on: macos-26
-    timeout-minutes: 60
+  # "app" names a run whose app is used again, when only the steps changed.
+  plan:
+    runs-on: ubuntu-latest
     outputs:
-      parts: ${{ steps.parts.outputs.parts }}
+      parts: ${{ steps.plan.outputs.parts }}
+      app: ${{ steps.plan.outputs.app }}
     steps:
       - uses: actions/checkout@v4
-      - id: parts
-        run: echo "parts=$(python3 -c 'import json;print(json.dumps(json.load(open(".github/ios-try.json"))))')" >> "$GITHUB_OUTPUT"
+      - id: plan
+        run: python3 -c 'import json;p=json.load(open(".github/ios-try.json"));print("parts="+json.dumps(p["parts"]));print("app="+p["app"])' >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: needs.plan.outputs.app == ''
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
       - run: x=/Applications/Xcode_26.3.app; [ ! -d $x ] || sudo xcode-select -s $x/Contents/Developer; xcodebuild -version
       - uses: actions/setup-node@v4
         with: {node-version: 22, cache: npm}
@@ -41,12 +50,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: ios-sim-app, path: /tmp/app.tgz, retention-days: 3}
   run:
-    needs: build
-    if: needs.build.outputs.parts != '[]'
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.outputs.parts != '[]' && needs.build.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.build.outputs.parts) }}
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     name: ${{ matrix.part.name }}
     runs-on: macos-26
     timeout-minutes: 90
@@ -57,7 +66,7 @@ jobs:
         with: {node-version: 22, cache: npm}
       - run: npm ci
       - uses: actions/download-artifact@v4
-        with: {name: ios-sim-app, path: /tmp}
+        with: {name: ios-sim-app, path: /tmp, run-id: "${{ needs.plan.outputs.app || github.run_id }}", github-token: "${{ github.token }}"}
       - run: |
           out=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator; mkdir -p "$out" /tmp/shots; tar -C "$out" -xzf /tmp/app.tgz
           sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "${{ matrix.part.device }}")"

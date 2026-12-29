@@ -1,4 +1,11 @@
-[
- {"name": "iphone", "device": "iPhone", "steps": "seed", "watch": "no"},
- {"name": "summary", "device": "iPhone", "steps": "seed speech install meeting", "watch": "yes"}
-]
+{
+ "app": "52521152559",
+ "parts": [
+  {
+   "name": "record",
+   "device": "iPhone",
+   "steps": "seed record",
+   "watch": "no"
+  }
+ ]
+}
