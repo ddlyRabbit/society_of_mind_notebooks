@@ -155,8 +155,9 @@ with sync_playwright() as p:
         page=phone(net='none');says(page,'downloads when you are online');page.evaluate("()=>{localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');page.context.close()
     if PART=='cut':
         # 7. Cut off half way: it says so without an error window and carries on later.
-        page=phone(step='60');says(page,'Getting transcription ready');page.wait_for_function("()=>/ready · [1-9]/.test(document.querySelector('#localAIPanel').textContent)");page.evaluate("()=>localStorage.setItem('phone.net','none')");says(page,'downloads when you are online')
-        page.evaluate("()=>{localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');assert not page.errors,page.errors
+        # Slow enough at first to be seen on a busy computer.
+        page=phone(step='400');says(page,'Getting transcription ready');page.wait_for_function("()=>/ready · [1-9]/.test(document.querySelector('#localAIPanel').textContent)");page.evaluate("()=>localStorage.setItem('phone.net','none')");says(page,'downloads when you are online')
+        page.evaluate("()=>{localStorage.setItem('phone.step','60');localStorage.setItem('phone.net','wifi');dispatchEvent(new Event('online'))}");says(page,'Transcription is ready');assert not page.errors,page.errors
         # 8. Off during the Gemma download stops it.
         open_accounts(page);panel(page).get_by_role('button',name='Download · 3.7 GB').click();says(page,'Downloading Gemma 4');panel(page).get_by_role('switch').click()
         says(page,'Off. Meetings still record');page.wait_for_timeout(1500);assert disk(page)==['speech'],disk(page)

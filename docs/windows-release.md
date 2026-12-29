@@ -25,7 +25,9 @@ The screens are Ubuntu's, unchanged. `desktop/src/windows.cjs` has what is aroun
 - **Notes** are in `.societyofmind\notebooks` in the person's folder. The Store's copy and one from the installer
   use the same notes, and only one of them is open at a time. Removing the app leaves them there.
 - **Models** are in the app's own folder and go with the app.
-- **Graphics chips**: Vulkan for NVIDIA, AMD and Intel, OpenCL for Snapdragon. Every chip of the PC is tried after the
+- **Graphics chips**: Vulkan for NVIDIA, AMD and Intel, OpenCL for Snapdragon, there for Gemma only: the speech engine's
+  OpenCL crashed and then froze the screen on an Android tablet with Qualcomm's chip. Try it on a real PC before it is
+  switched on, see `speechGPU` in `desktop/src/model-runtime.cjs`. Every chip of the PC is tried after the
   download. Transcription uses the quickest that heard the same words. Gemma uses a card that answers
   right, or a chip that shares the processor's memory when that is quicker than the processor.
 - **NPUs**: the largest part of transcription, on Windows 11 24H2 or later. `desktop/native/npu` has it. It is

@@ -11,10 +11,10 @@ const told=process.argv[5]||'cpu',npu=process.argv[6],w=npu?ways.npu:ways[told];
 let b=Buffer.alloc(0);process.stdin.on('data',x=>{b=Buffer.concat([b,x]);if(b.length<8||b.length<8+b.readUInt32LE(4))return;const probe=b.readUInt32LE(0)===1;b=Buffer.alloc(0);setTimeout(()=>{const t=Buffer.from(JSON.stringify(probe?{languageCode:'en',languageConfidence:.99,probeSamples:128000}:{backend,chip:(cards[told.split(':')[1]]||{}).name||'',silence:false,qualityAvailable:true,segments:[{text:words}]})),n=Buffer.alloc(4);n.writeUInt32LE(t.length);process.stdout.write(Buffer.concat([n,t]));},probe?ms:5);});`;
 const text=(cards,ways)=>`const cards=${JSON.stringify(cards)},ways=${JSON.stringify(ways)};if(process.argv[2]==='--cards'){console.log(JSON.stringify(cards));process.exit(0);}
 const told=process.argv.slice(3).find(a=>a.startsWith('gpu'))||'cpu',w=ways[told];if(!w)process.exit(7);let b=Buffer.alloc(0);process.stdin.on('data',x=>{b=Buffer.concat([b,x]);if(b.length<8||b.length<8+b.readUInt32LE(0)+b.readUInt32LE(4))return;b=Buffer.alloc(0);setTimeout(()=>{const t=Buffer.from(JSON.stringify(w[0]?{overview:['d1'],decisions:['d1'],actions:['a1'],questions:['q1']}:{overview:[],decisions:[],actions:[],questions:[]})),n=Buffer.alloc(4);n.writeUInt32LE(t.length);process.stdout.write(Buffer.concat([n,t]));},w[1]);});`;
-async function pc({cards=[SHARED,CARD],ways={},writes={}},run,more={}){
+async function pc({cards=[SHARED,CARD],ways={},writes={},arm=''},run,more={}){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'som-windows-'));let m;try{
   const put=(name,code)=>fs.writeFile(path.join(dir,name),'#!'+process.execPath+'\n'+code,{mode:0o700});
-  await put('som-cpu-probe','console.log(JSON.stringify({avx2:true}))');for(const v of ['avx2',...(cards?['vulkan']:[])]){await put('som-desktop-speech-'+v,speech(cards||[],ways));await put('som-desktop-text-'+v,text(cards||[],writes));}
+  await put('som-cpu-probe','console.log(JSON.stringify('+JSON.stringify(arm?{arm}:{avx2:true})+'))');for(const v of [arm||'avx2',...(cards?[arm?'opencl':'vulkan']:[])]){await put('som-desktop-speech-'+v,speech(cards||[],ways));await put('som-desktop-text-'+v,text(cards||[],writes));}
   for(const x of Object.values(MODELS))await fs.writeFile(path.join(dir,x.name),'x');
   m=new LocalModels({dir,binDir:dir,fixtures:path.resolve(__dirname,'../../android/app/src/main/speechNotices'),gemma:true,each:true,neural:false,quiet:50,...more});m.fingerprint=async()=>'stamp';m.ready=async()=>true;m.eyesHere=async()=>false;
   assert.equal(await m.capability(),true);const samples=[Buffer.alloc(120320),Buffer.alloc(512000)],hear=()=>m.speechRun(samples[0]);
@@ -23,6 +23,10 @@ async function pc({cards=[SHARED,CARD],ways={},writes={}},run,more={}){
  }finally{m?.shutdown();await fs.rm(dir,{recursive:true,force:true});}
 }
 const cpu=[WORDS,500];
+test('the graphics chip of a Snapdragon PC runs Gemma but does not transcribe, even where it would be quicker',linux,async()=>{
+ const ADRENO={index:0,name:'Qualcomm(R) Adreno(TM) X1-85 GPU',shared:true,free:8e9,total:16e9};
+ await pc({arm:'i8mm',cards:[ADRENO],ways:{cpu,'gpu:0':[WORDS,20]}},async(m,check,hear)=>{assert.equal(m.speechGPU,null);assert.deepEqual(m.cards.speech,[]);assert.match(m.gpuPath,/som-desktop-text-opencl/);assert.equal(m.cards.text.length,1);assert.equal((await check()).use,false);assert.equal((await hear()).backend,'native-cpu');});
+});
 test('every graphics chip is tried for transcription, and the quickest that heard the same words is used',linux,async()=>{
  await pc({ways:{cpu,'gpu:0':[WORDS,150],'gpu:1':[WORDS,60],'gpu-fast:1':[WORDS,20]}},async(m,check,hear)=>{const c=await check();assert.deepEqual([c.use,c.card,c.fast,c.name],[true,1,true,CARD.name]);assert.equal((await hear()).backend,'native-gpu');assert.deepEqual(m.workers.get('speech').p.spawnargs.slice(4),['gpu-fast:1']);assert.equal((await m.readChip()).card,1);
   // Another card in the PC: what was found no longer counts.
