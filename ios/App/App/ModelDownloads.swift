@@ -86,7 +86,7 @@ final class ModelDownloads: NSObject, URLSessionDownloadDelegate {
         session.getAllTasks { tasks in self.queue.async {
             guard self.jobs[path] === job else { return }
             var taken = Self.kept(path).map(\.0)
-            for task in tasks where task.state == .running || task.state == .suspended { if let (other, range) = Self.place(task), other == path { taken.append(range) } }
+            for task in tasks where task.state != .canceling { if let (other, range) = Self.place(task), other == path { taken.append(range) } }
             taken.sort { $0.lowerBound < $1.lowerBound }
             var at = Self.size(file)
             while at < job.bytes {
