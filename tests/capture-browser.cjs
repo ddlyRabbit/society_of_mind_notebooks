@@ -58,7 +58,7 @@ function android(){
   },
   paper:async()=>{
    const dark=async t=>t.page.evaluate(async()=>{const {drawPaper}=await import('./src/paper.js'),out={};for(const kind of ['ruled','grid','dot']){const c=document.createElement('canvas');c.width=900;c.height=1273;const x=c.getContext('2d');drawPaper(x,900,1273,kind);const p=x.getImageData(0,0,900,1273).data;let low=255;for(let i=0;i<p.length;i+=4)low=Math.min(low,p[i]);out[kind]=low;out.paper=p[0];}return out;});
-   const a=await open(phone,true),b=await open(computer,false),there=await dark(a),here=await dark(b);for(const k of ['ruled','grid','dot'])assert.ok(there[k]<here[k]-18&&there[k]>here[k]-32,k+' is darker, but not by much: '+JSON.stringify([there,here]));assert.equal(there.paper,here.paper,'the paper itself keeps its colour');await a.shot('paper');await a.end();await b.end();console.log('PASS lines, squares and dots are darker on Android');
+   const a=await open(phone,true),b=await open(computer,false),there=await dark(a),here=await dark(b);for(const k of ['ruled','grid','dot'])assert.ok(there[k]<here[k]-18&&there[k]>here[k]-(k==='grid'?42:32)/* its lines cross */,k+' is darker, but not by much: '+JSON.stringify([there,here]));assert.equal(there.paper,here.paper,'the paper itself keeps its colour');await a.shot('paper');await a.end();await b.end();console.log('PASS lines, squares and dots are darker on Android');
   }
  };
  try{const failed=[];await Promise.all((process.env.PART||Object.keys(parts).join()).split(',').map(p=>parts[p]().catch(e=>failed.push(p+': '+e.message))));if(failed.length)throw Error(failed.join('\n'));}finally{await browser.close();server.close();}
