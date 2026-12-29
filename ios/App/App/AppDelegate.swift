@@ -11,6 +11,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
 
+    override func buildMenu(with builder: UIMenuBuilder) { super.buildMenu(with: builder); NotebooksMenu.build(builder) }
+
     /// Pieces of an AI model arrived while the app was away.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
         if identifier == ModelDownloads.identifier { ModelDownloads.shared.wake(completionHandler) } else { completionHandler() }

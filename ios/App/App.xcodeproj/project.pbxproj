@@ -29,6 +29,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
         C1AA00000000000000000003 /* MeetingLiveAttributes.swift in App Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000001; };
+        C1AA0000000000000000002B /* NotebooksMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA0000000000000000002A; };
         C1AA00000000000000000025 /* NeuralSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000024; };
         C1AA00000000000000000027 /* speech.program in Resources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000026; };
         C1AA00000000000000000029 /* speech.map in Resources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000028; };
@@ -62,6 +63,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
         C1AA00000000000000000001 /* MeetingLiveAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLiveAttributes.swift; sourceTree = "<group>"; };
+        C1AA0000000000000000002A /* NotebooksMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebooksMenu.swift; sourceTree = "<group>"; };
         C1AA00000000000000000024 /* NeuralSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralSpeech.swift; sourceTree = "<group>"; };
         C1AA00000000000000000026 /* speech.program */ = {isa = PBXFileReference; lastKnownFileType = file; name = speech.program; path = ../neural/speech.program; sourceTree = SOURCE_ROOT; };
         C1AA00000000000000000028 /* speech.map */ = {isa = PBXFileReference; lastKnownFileType = text; name = speech.map; path = ../neural/speech.map; sourceTree = SOURCE_ROOT; };
@@ -127,6 +129,7 @@
                 C1AA00000000000000000020 /* GaplessAudio.swift */,
                 C1AA00000000000000000022 /* ModelDownloads.swift */,
                 C1AA00000000000000000024 /* NeuralSpeech.swift */,
+                C1AA0000000000000000002A /* NotebooksMenu.swift */,
                 C1AA00000000000000000026 /* speech.program */,
                 C1AA00000000000000000028 /* speech.map */,
                 FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */,
@@ -254,6 +257,7 @@
                 C1AA00000000000000000021 /* GaplessAudio.swift in Sources */,
                 C1AA00000000000000000023 /* ModelDownloads.swift in Sources */,
                 C1AA00000000000000000025 /* NeuralSpeech.swift in Sources */,
+                C1AA0000000000000000002B /* NotebooksMenu.swift in Sources */,
                 FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */,
                 DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */,
                 CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */,

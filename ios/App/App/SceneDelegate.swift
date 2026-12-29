@@ -19,6 +19,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
             ? UIColor(red: 28.0/255.0, green: 30.0/255.0, blue: 38.0/255.0, alpha: 1)
             : UIColor(red: 255.0/255.0, green: 242.0/255.0, blue: 228.0/255.0, alpha: 1)
     }
+    // So that menu commands find this screen when nothing on the page has the keyboard.
+    override var canBecomeFirstResponder: Bool { true }
     override var preferredStatusBarStyle: UIStatusBarStyle {
         traitCollection.userInterfaceStyle == .dark ? .lightContent : .darkContent
     }
