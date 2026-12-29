@@ -42,7 +42,7 @@ test('conservative VAD suppresses only zero primary and maximum below .2',async(
  await assert.rejects(bad.transcribe(pack,new Uint8Array([1])),/Unverified/);bad.stop();
 });
 test('bounded PCM conversion and cancellation of pending native call',async()=>{
- assert.throws(()=>encodeSpeechPCM(new Float32Array([NaN])));assert.equal(atob(encodeSpeechPCM(new Float32Array([1,-1]))).length,4);
+ assert.throws(()=>encodeSpeechPCM(new Float32Array([NaN])));assert.equal(atob(encodeSpeechPCM(new Float32Array([1,-1]))).length,4);assert.equal(encodeSpeechPCM(new Float32Array([1.4,-3])),encodeSpeechPCM(new Float32Array([1,-1])),'a loud knock is limited, not refused');
  let complete;const ctl=new AbortController();const {cap,calls}=fake({transcribe:()=>new Promise(resolve=>complete=resolve)});
  const e=new NativeAndroidSpeech({cap,signal:ctl.signal,decodeMono:async()=>new Float32Array(16000)});const p=e.transcribe(pack,new Uint8Array([1]));
  while(!complete)await new Promise(r=>setTimeout(r,0));ctl.abort();await assert.rejects(p,/cancelled/);complete(voice);await Promise.resolve();assert.equal(calls.filter(x=>x[0]==='close').length,1);

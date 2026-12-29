@@ -231,7 +231,7 @@ body.drawer-beside #library.open{position:relative;inset:auto;box-shadow:none;he
 
 .link-form{display:grid;grid-template-columns:1fr auto auto;gap:6px}.link-form input,.link-form select{border:1px solid var(--border);background:var(--bg);border-radius:10px;padding:8px 11px;min-width:0;font-size:14px}.link-form select{max-width:140px}.link-form button{min-height:38px;padding:6px 13px}.link-form span{grid-column:1/-1;font-size:13px;color:var(--muted)}.link-form span:empty{display:none}
 .inside-results{border-top:1px solid var(--border);padding-top:6px;margin-top:4px}.inside-results p{margin:2px 6px}.inside-results button{display:grid;width:100%;text-align:left;white-space:normal;border-color:transparent;background:none;padding:6px 8px;min-height:0;font-weight:500;font-size:13px}.inside-results small{color:var(--muted)}
-.bar-tabs{display:none}.bar-tabs button{border-radius:0}.bar.tabbed{flex-wrap:wrap;overflow:visible}.bar.tabbed .bar-tabs{display:flex;order:-1}.bar.tabbed .history{order:-1;margin-left:auto}.bar.tabbed #libraryToggle{order:-2}
+.bar-tabs{display:none}.bar-tabs button{border-radius:0}.bar.tabbed{flex-wrap:wrap;overflow:visible}.bar.tabbed .bar-tabs{display:flex;order:-1}.bar.tabbed .history{order:-1;margin-left:14px}.bar.tabbed.snug .history{margin-left:0}.phone-paper .bar.tabbed .history{margin-left:auto}.bar.tabbed #libraryToggle{order:-2}
 .bar.tabbed [data-tab]{display:none}.bar.tabbed[data-active=draw] [data-tab~=draw],.bar.tabbed[data-active=insert] [data-tab~=insert],.bar.tabbed[data-active=page] [data-tab~=page]{display:flex}.bar [hidden]{display:none!important}
 .bar.tabbed .bar-tabs button{border:0;border-bottom:2px solid transparent;padding:5px 9px}.bar.tabbed .bar-tabs button[aria-pressed=true]{background:none;box-shadow:none;border-bottom-color:var(--accent)}
 .bar.tabbed button{min-width:32px;justify-content:center;align-items:center}.bar.tabbed .swatch{min-width:25px;width:25px}@media(max-width:480px){.bar.tabbed .swatch{min-width:20px;width:20px}.bar.tabbed{gap:2px 0}.bar.tabbed .group:first-of-type button{min-width:32px}}
@@ -345,8 +345,6 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
  .android-notes .bar.tabbed .style-row #addMeeting{min-height:40px}
 }
 
-.android-notes .note-actions{display:flex;align-items:end;gap:10px}
-.android-notes .note-actions label{min-width:0;flex:1}
 .android-notes .document-row>.icon{min-height:44px;min-width:40px}
 .android-notes .document-row .doc-icon{background:var(--soft);color:var(--accent);height:36px;flex-basis:36px;border-radius:11px}.android-notes .document-row .doc-icon.pdf{background:none}
 .android-notes .document-row+.document-row{border-top:1px solid color-mix(in srgb,var(--border) 50%,transparent)}
@@ -497,7 +495,7 @@ dialog.hello::backdrop{background:var(--bg)}
 @media(max-width:600px){.hello-second{align-content:start;gap:14px;padding:22px 14px 18px}.hello-grid{gap:10px}.hello-card{grid-template-columns:minmax(0,1fr);gap:8px;padding:13px;border-radius:15px}.hello-drawn{width:46px;height:46px}.hello-name strong{font-size:16.5px}.hello-name span{font-size:13px}.hello-shelf{margin-top:2px;padding-top:9px;font-size:12.5px;gap:4px}.hello-glyph{width:14px;height:14px}}
 @media(max-height:560px) and (min-aspect-ratio:1/1){.hello-first{padding:16px 26px;gap:30px}.hello-page{width:min(100%,82dvh);max-height:82dvh}}
 @media(prefers-reduced-motion:reduce){.hello-card,.hello-pen{transition:none}}
-.context-menu{position:fixed;z-index:80;display:grid;min-width:210px;max-width:calc(100vw - 12px);padding:5px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 40px #0003;user-select:none;-webkit-user-select:none}
+.context-menu{position:fixed;z-index:80;display:grid;max-height:calc(100dvh - 12px);overflow-y:auto;overscroll-behavior:contain;min-width:210px;max-width:calc(100vw - 12px);padding:5px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 40px #0003;user-select:none;-webkit-user-select:none}
 .context-menu p{margin:0;padding:6px 11px 4px;color:var(--muted);font-size:13px}
 .context-menu button{min-height:38px;padding:5px 11px;border:0;border-radius:7px;background:none;color:inherit;text-align:left;font-size:15px;font-weight:500;white-space:nowrap}
 .context-menu button:focus-visible{background:var(--soft);outline:0}@media(hover:hover){.context-menu button:hover{background:var(--soft)}}
@@ -507,7 +505,7 @@ dialog.hello::backdrop{background:var(--bg)}
 .stroke-size{position:fixed;z-index:70;display:grid;gap:6px;width:232px;padding:10px 14px 14px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:14px;box-shadow:0 14px 40px #0003}
 .stroke-size canvas{width:100%;height:84px;border-radius:9px;background:#fffdf8}.stroke-size input{width:100%;min-height:32px;margin:0}
 #strokeSize path{stroke-linecap:round}
-.bar.tight #cleanInk:not(.active)>span{display:none}.bar.tight #cleanInk:not(.active){min-width:32px;padding:5px}
+.size-steps{display:inline-flex;align-items:center;gap:1px}.bar.tabbed.flow[data-active=draw] .group[data-tab=draw],.bar.tabbed.flow[data-active=insert] :is(.group[data-tab=insert],.text-size),.bar.tabbed.flow[data-active=page] .group[data-tab=page]{display:contents}.bar.tabbed.flow .style-row #addMeeting{margin-left:0}.bar.tabbed.tight .font-button{width:80px;padding-left:6px}.bar.tabbed.tight #addMeeting{padding:5px 3px}.bar.tabbed.slim[data-active=insert] [data-tab=insert] button:not(.font-button,#addMeeting){min-width:27px;padding:5px 2px}.bar.tabbed.slim[data-active=page] button[data-tab=page],.bar.tabbed.slim[data-active=page] [data-tab=page] button{min-width:27px;padding:5px 3px}.bar.tabbed.slim #lineSpacing{width:46px}.bar.tabbed.slim[data-active=page] .bar-tabs button{padding:5px}.bar.tabbed.slim .font-button{width:72px;padding-right:15px}.bar.tabbed.slim{column-gap:0}.bar.tabbed.slim .size-steps{gap:0}.bar.tabbed.slim .history{gap:0}.bar.tabbed.slim #libraryToggle,.bar.tabbed.slim .history button{min-width:30px}.bar.tabbed.slim :is(.bar-tabs button,#addMeeting,#insertText,#heading1,#heading2,#heading3){font-size:12.5px;letter-spacing:-.01em}.bar.tabbed.slim .text-size input{width:26px}.bar.tabbed.tight[data-active=insert] .bar-tabs button{padding:5px}.bar.tight #cleanInk:not(.active)>span{display:none}.bar.tight #cleanInk:not(.active){min-width:32px;padding:5px}
 .android-notes .bar.tabbed #strokeSize{min-height:34px;height:34px}
 /* The Obsidian import: a vault on the left, the library on the right. Nine seconds a round. */
 .vault-stage{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:26px;width:min(430px,100%);margin:2px auto 14px;--round:9s}

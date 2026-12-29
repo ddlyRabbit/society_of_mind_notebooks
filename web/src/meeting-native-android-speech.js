@@ -36,7 +36,7 @@ export async function androidNnapiCapabilities(cap=globalThis.Capacitor){
 export function encodeSpeechPCM(samples){
  if(!(samples instanceof Float32Array)||samples.length===0||samples.length>480000)throw Error('Invalid native speech clip');
  let pcm=new Uint8Array(samples.length*2),view=new DataView(pcm.buffer);
- for(let i=0;i<samples.length;i++){const v=samples[i];if(!Number.isFinite(v)||v<-1.01||v>1.01)throw Error('Invalid native speech sample');view.setInt16(i*2,Math.round(Math.max(-1,Math.min(32767/32768,v))*32768),true);}
+ for(let i=0;i<samples.length;i++){const v=samples[i];if(!Number.isFinite(v))throw Error('Invalid native speech sample');view.setInt16(i*2,Math.round(Math.max(-1,Math.min(32767/32768,v))*32768),true);}
  let text='';for(let i=0;i<pcm.length;i+=8192)text+=String.fromCharCode(...pcm.subarray(i,i+8192));return btoa(text);
 }
 // Existing recordings normally have 15s chunks. Legacy larger clips use
@@ -69,6 +69,23 @@ function validateResult(r,duration){
 }
 // The phone has one speech engine. Asking it whether it is installed while it transcribes another meeting
 // gets no answer, and between two clips the question would make it load again. An engine at work is an answer.
+// Which chip is quicker is tried when nothing else needs the engine. A meeting that does ends the trial, and is not kept
+// waiting for it: transcription works without the answer, and the trial is made again later.
+let trial=null;
+async function endTrial(){const t=trial;if(!t)return;t.engine.stop();await t.ended;}
+/** Try both chips once, when quiet(). needed(): something else wants the engine now. True when there is an answer. */
+export async function trySpeechChip({cap,quiet=()=>true,needed=()=>false}={}){
+ const plugin=nativePlugin(cap);if(!plugin||typeof plugin.tryChip!=='function'||trial||atWork(null)||!quiet())return false;
+ const engine=new NativeAndroidSpeech({cap,decodeMono:()=>{throw Error('Only a trial');}}),mine=trial={engine,ended:null};let over;mine.ended=new Promise(r=>over=r);
+ try{
+  const row=await engine.request('status',ANDROID_NATIVE_SPEECH_PACK,{});if(!readiness(row).installed)return false;noteSpeechChip(row);if(row.chipOpen!==true)return true;if(!quiet())return false;
+  // Whoever asks meanwhile whether transcription is ready hears yes, without disturbing it.
+  engine.installed=true;engine.switchVerified=row.sustainedSwitchVerified===true;engine.known=readiness(row);
+  let answer=null,settled=false;const done=Promise.resolve(plugin.tryChip({session:engine.session,pack:ANDROID_NATIVE_SPEECH_PACK})).then(r=>{answer=r;},()=>{}).finally(()=>{settled=true;});
+  while(!settled){await Promise.race([done,later(400)]);if(!settled&&!engine.closed&&needed())engine.stop();}
+  await done;if(!answer)return false;noteSpeechChip(answer);return true;
+ }catch{return false;}finally{engine.stop();if(trial===mine)trial=null;over();}
+}
 const engines=new Set(),atWork=me=>[...engines].find(e=>e!==me&&e.plugin===me.plugin&&e.installed&&!e.closed),later=ms=>new Promise(r=>setTimeout(r,ms));
 export class NativeAndroidSpeech{
  constructor({signal,decodeMono,cap}={}){
@@ -94,7 +111,7 @@ export class NativeAndroidSpeech{
   }
   const status=this.known=readiness(row);noteSpeechChip(row);this.installed=status.installed;this.switchVerified=status.sustainedSwitchVerified;return status;}
  async install(pack,progress){
-  this.assertPack(pack);this.assert();let listener;
+  this.assertPack(pack);this.assert();await endTrial();let listener;
   try{listener=await this.plugin.addListener('modelProgress',p=>{if(!this.closed&&p?.session===this.session&&p.total===ANDROID_NATIVE_SPEECH_BYTES&&Number.isSafeInteger(p.loaded)&&p.loaded>=0&&p.loaded<=p.total)progress?.({loaded:p.loaded,total:p.total});});
    this.assert();const row=await this.request('install',pack,{confirmed:true},3600000),status=this.known=readiness(row);noteSpeechChip(row);
    if(!status.installed)throw Error('Exact speech/VAD runtime self-test did not pass');this.installed=true;this.switchVerified=status.sustainedSwitchVerified;return status;
@@ -103,7 +120,7 @@ export class NativeAndroidSpeech{
  async transcribe(pack,bytes,language,speakerOptions){
   this.assertPack(pack);this.assert();
   if(!this.installed&&!(await this.status(pack)).installed)throw Error('Download and verify the selected speech/VAD pack first');
-  const samples=await this.decodeMono(bytes);this.assert();
+  const samples=await this.decodeMono(bytes);await endTrial();this.assert();
   if(!(samples instanceof Float32Array)||!samples.length||samples.length>16000*301)throw Error('Invalid bounded speech recording');
   let all=[],silence=true,backend='native-cpu';
   const decodeWindow=async part=>{this.assert();const r=await this.request('transcribe',pack,{pcm16:encodeSpeechPCM(part),language:'auto'});const v=validateResult(r,part.length/16000);backend=v.backend;return v;};

@@ -56,7 +56,10 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
     if(process.platform!=='win32')throw Error('For Windows');const there=()=>require('node:child_process').execFileSync('tasklist.exe',['/fo','csv','/nh'],{encoding:'utf8',windowsHide:true}).split('\n').filter(l=>/som-desktop-text/i.test(l));
     let left;for(let i=0;i<20;i++){left=there();if(!left.length)break;await page.waitForTimeout(1500);}assert.deepEqual(left,[]);J.log('PASS Gemma has left the memory');
    }
-   else if(step==='reopen'){await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.reopened(page);}
+   else if(step==='reopen'){
+    // Only once the app is open, as for a person: nothing in it reloads the page in the first moments. A reload over the
+    // debugging port at that point freezes or ends Electron, in the released versions as well.
+    await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await page.waitForTimeout(1500);await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.reopened(page);}
    else throw Error('Unknown step '+step);
   }
   assert.deepEqual(errors,[]);

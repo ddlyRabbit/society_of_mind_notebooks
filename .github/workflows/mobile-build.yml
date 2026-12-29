@@ -44,6 +44,9 @@ jobs:
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/web-meetings-ui.cjs
+      - name: An hour of sound reaches another device
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/sound-travels-ui.cjs
       - name: Nothing is synced before the terms are answered
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/terms-first-browser.cjs
@@ -62,6 +65,8 @@ jobs:
       - name: The tablet pencil, pressure and tilt
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/pencil-browser.cjs
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/toolbar-browser.cjs
+          WIDE=1 CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/toolbar-browser.cjs
       - name: Share in the Android app, Export everywhere else
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/share-android-browser.cjs
@@ -110,13 +115,13 @@ jobs:
       # built here; Gemma's engine is a published library. Models are never built in.
       - name: Prepare the on-device speech engine
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev ninja-build
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
           bash scripts/prepare-android-speech.sh
       - name: Build and test every Android variant
         working-directory: android
         run: >-
           ./gradlew assembleDebug testDebugUnitTest lintDebug assembleSideload lintSideload bundleRelease assembleRelease
-          -PsomNativeSpeech=vulkan -PsomSpeechGpuAbis=x86_64 -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
+          -PsomNativeSpeech=gpu -PsomSpeechGpuAbis=x86_64 -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
       - name: Every lint error, not only the first
         if: failure()
         run: |
@@ -256,7 +261,7 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
       - if: steps.native.outputs.cache-hit != 'true'
         run: python3 scripts/build-native.py --private-tester --jobs 4
       - name: Create notes from the phone's meeting

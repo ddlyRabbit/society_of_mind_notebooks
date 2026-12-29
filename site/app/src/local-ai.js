@@ -92,7 +92,8 @@ export async function localAI(){
 /** What is happening with transcription, in words. */
 export function speechText(s){
  if(!s.known)return s.progress?'Getting transcription ready…':'Checking transcription…';if(!s.possible)return s.reason;if(s.ready)return 'Transcription is ready.';
- if(s.progress)return 'Getting transcription ready · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%';
+ // All of it is here: what still takes a moment is trying it out on this device.
+ if(s.progress)return s.progress.loaded>=s.progress.total?'Trying transcription out on this device…':'Getting transcription ready · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%';
  if(s.waiting==='wifi')return 'Transcription downloads on Wi-Fi ('+sizeText(s.bytes)+').';if(s.waiting==='offline')return 'Transcription downloads when you are online ('+sizeText(s.bytes)+').';
  if(s.problem)return 'The transcription download stopped. It tries again by itself.';return 'Getting transcription ready…';
 }
@@ -103,7 +104,7 @@ export function mountLocalAIPanel(host,ai,ui){
  // Both can be undone, so neither asks first. A connection that costs money waits for the button.
  const turnedOff=async()=>{try{const r=await ai.turnOff();toast('Local AI is off.'+(r?.freed>MB?' '+sizeText(r.freed)+' freed.':''));}catch(e){toast(e.message);}};
  const turnedOn=async()=>{await ai.turnOn();if(!(await ai.network()).metered)void quiet(ai.download());};
- let opened=false;
+ let opened=false,making=0;
  function draw(){
   const s=ai.state,speech=s.speech,label=el('strong','Local AI on this device'),row=el('div',undefined,{class:'local-ai-row'}),lines=[];
   if(s.possible){const box=el('input',undefined,{type:'checkbox',role:'switch','aria-label':'Local AI on this device'});box.checked=s.on;box.disabled=s.removing||!ai.checked;box.onchange=()=>{const on=box.checked;box.checked=s.on;void (on?turnedOn:turnedOff)();};const wrap=el('label',undefined,{class:'switch'});wrap.append(label,box);row.append(wrap);}else row.append(label);
@@ -117,8 +118,11 @@ export function mountLocalAIPanel(host,ai,ui){
   else line('Summaries and handwriting to text. ',button('Download · '+sizeText(s.remaining||s.bytes),()=>quiet(ai.download()),'primary'));
   if(s.problem)line(s.problem+' ',...(!s.on?[button('Delete again',async()=>{try{await ai.turnOff();}catch(e){toast(e.message);}},'link')]:[]));
   if(ai.checked)line(speechText(speech)+' ',...(speechCanStart(speech)?[button(speech.waiting?'Download now':'Try now',()=>{void ai.speech({now:true});},'link')]:[]));
+  if(making)line('Making notes'+(making>1?' for '+making+' meetings':'')+'. ',button('Stop',()=>quiet((async()=>{await globalThis.notebooksMeetingProcessing?.stopAll?.();toast('Stopped. The recording and what was written are kept.');})()),'link'));
   const speed=speedLines();if(ai.checked&&speed.length){const more=el('details',undefined,{class:'muted small'});more.open=opened;more.ontoggle=()=>{opened=more.open;};more.append(el('summary','How fast it runs here'),...speed.map(x=>el('p',x)));lines.push(more);}
   host.replaceChildren(row,...lines);
  }
+ // Notes that are being made here, also for a meeting that is not open.
+ globalThis.addEventListener?.('som-meeting-processing',e=>{const n=(e.detail?.active?1:0)+(e.detail?.queued||0);if(n!==making){making=n;draw();}});
  draw();return ai.onChange(draw);
 }

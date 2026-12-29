@@ -11,7 +11,8 @@ async function windowOfTheApp(args,options){
  const page=await app.firstWindow(),context=app.context();await page.waitForSelector('#newNotebook',{state:'attached',timeout:60000});
  const size=async({width,height})=>{await app.evaluate(({BrowserWindow},[w,h])=>BrowserWindow.getAllWindows()[0].setContentSize(w,h),[width,height]);await page.waitForFunction(([w,h])=>Math.abs(innerWidth-w)<=1&&Math.abs(innerHeight-h)<=1,[width,height],{timeout:8000}).catch(async()=>{throw Error('The window is '+JSON.stringify(await page.evaluate(()=>[innerWidth,innerHeight]))+' and not '+[width,height]);});};
  if(options.viewport)await size(options.viewport);if(options.reducedMotion||options.colorScheme)await page.emulateMedia({reducedMotion:options.reducedMotion,colorScheme:options.colorScheme});
- page.goto=()=>page.reload({timeout:60000});page.setViewportSize=size;
+ // Not in the first moments of the app: see "reopen" in journey.cjs.
+ await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick,null,{timeout:60000});await page.waitForTimeout(1500);page.goto=()=>page.reload({timeout:60000});page.setViewportSize=size;
  return {app,addInitScript:(...a)=>context.addInitScript(...a),newPage:async()=>page,newCDPSession:p=>context.newCDPSession(p),pages:()=>[page],close:async()=>{await app.evaluate(({app})=>{app.__closing=true;app.quit();}).catch(()=>{});await app.close().catch(()=>{});}};
 }
 const chromium={launch:async(options={})=>{

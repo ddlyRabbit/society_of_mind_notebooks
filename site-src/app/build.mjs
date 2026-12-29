@@ -15,6 +15,8 @@ const read=f=>fs.readFileSync(path.join(out,f),'utf8'),write=(f,s)=>fs.writeFile
 const edit=(f,pairs)=>{let s=read(f);for(const [a,b] of pairs){if(a instanceof RegExp){a.lastIndex=0;if(!a.test(s))throw Error(f+' changed, look at this edit again: '+a);a.lastIndex=0;s=s.replace(a,b);continue;}if(s.split(a).length!==2)throw Error(f+' changed, look at this edit again: '+a.slice(0,90));s=s.replace(a,()=>b);}write(f,s);};
 const EDITS={
  'src/app.js':[
+  // No engine here, so no graphics chip to try.
+  ["import {installSpeechChipTrial} from './speech-chip.js';\n",""],[/installSpeechChipTrial\(\{busy:.*?\}\);scheduleSync\(\);/s,"scheduleSync();"],
   ["async function autoCleanup(){\n","async function autoCleanup(){\n if(currentPage())toast(globalThis.somWeb.noInkText);return;\n"],
   // The welcome is the same as in the apps; the tour does not start by itself.
   ["if(!embedded&&!tour.open&&!tour.seen()&&current","if(false&&current"],
@@ -38,10 +40,10 @@ const EDITS={
   ["sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.'","''"],
   // A meeting that never got the microphone has nothing to resume and nothing saved.
   ['const more=finished().length>0;','const more=finished().some(s=>s.elapsedMs>0);'],
-  ["button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}));","button('Stop',()=>act(()=>control('stop')),{disabled:busy,primary:true}),globalThis.somWeb.meter());"],
+  ["if(!disposed)render();});},{disabled:busy,primary:true}));","if(!disposed)render();});},{disabled:busy,primary:true}),globalThis.somWeb.meter());"],
   // One sender (web-record.js) copies each finished piece to Drive as it is made.
   ["if(!journal)return onChunk(rec);await journal.putChunk(rec);","if(!journal)return onChunk(rec);await journal.putChunk(rec);if(get(RECORDINGS,id)?.syncAudio)void syncAudio(id);"],
-  [/for\(const chunk of chunks\)\{if\(disposed\|\|signal\?\.aborted\)return;await assert\(\);await audioContext\(id\);const bytes=.*?return;\}\}\n.*?status\.textContent='Audio saved in your selected private cloud\.';/s,"const got=await globalThis.somWeb.sentSoFar(audioScope,id);if(!disposed)status.textContent=!got.ms?'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.':got.left?'Saved in your Google Drive up to '+fmt(got.ms)+'.':'Saved in your Google Drive.';"],
+  [/async function moveSound\(id,session,audio,cloud\)\{\n.*?\n \}\n/s,"async function moveSound(id,session,audio,cloud){\n  if(await cloud.checkDeleted(id)){await purgeNative(audio.scope,id);if(!get(DELETED,id)&&ctx.canWrite())await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});return;}\n  if(!(await storage.have(audio.scope,id)).size)return;const got=await globalThis.somWeb.sentSoFar(audio.scope,id);if(!disposed)status.textContent=!got.ms?'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.':got.left?'Saved in your Google Drive up to '+fmt(got.ms)+'.':'Saved in your Google Drive.';\n }\n"],
   ["'Audio sync incomplete. '+String(e.message||e).slice(0,140)","'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.'"],
   ["disposed||busy||get(DELETED,meta.id)||meta.deviceKey!==installation","disposed||busy||await globalThis.somWeb.recordingElsewhere(meta.id)||get(DELETED,meta.id)||meta.deviceKey!==installation"],
   ["const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);","await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);"],

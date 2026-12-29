@@ -11,10 +11,13 @@ export class LocalSpeech{
  resetSpeakers(){return this.call('resetSpeakers');}
  stop(error=Error('Local speech processing cancelled')){if(this.closed)return;this.closed=true;this.worker.terminate();this.signal?.removeEventListener('abort',this.abort);if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(error);this.pending=null;}}
 }
+// A loud knock on the table sits at the top of the scale, and converting it can carry it a little beyond. The engines take
+// nothing beyond, and one knock is no reason to refuse a whole meeting.
+export function withinLimits(samples){for(let i=0;i<samples.length;i++){const v=samples[i];if(v>1)samples[i]=1;else if(v<-1)samples[i]=-1;}return samples;}
 export async function decodeMono(value){
  const Ctx=globalThis.AudioContext||globalThis.webkitAudioContext,Off=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;if(!Ctx||!Off)throw Error('This browser cannot decode local audio for recognition');
  const raw=value instanceof Uint8Array?value:new Uint8Array(value),ctx=new Ctx();
  try{const source=await ctx.decodeAudioData(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));if(!source.duration||source.duration>301)throw Error('Audio clip exceeds recognition limit');
-  const off=new Off(1,Math.max(1,Math.ceil(source.duration*16000)),16000),node=off.createBufferSource();node.buffer=source;node.connect(off.destination);node.start();const result=await off.startRendering();return new Float32Array(result.getChannelData(0));
+  const off=new Off(1,Math.max(1,Math.ceil(source.duration*16000)),16000),node=off.createBufferSource();node.buffer=source;node.connect(off.destination);node.start();const result=await off.startRendering();return withinLimits(new Float32Array(result.getChannelData(0)));
  }finally{await ctx.close().catch(()=>{});}
 }

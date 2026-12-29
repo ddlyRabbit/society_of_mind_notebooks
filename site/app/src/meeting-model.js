@@ -1,5 +1,8 @@
 // Meeting metadata is private notebook metadata. Audio bytes never enter records.
 export const RECORDINGS='meetingSessions', CHUNKS='meetingChunks', TRANSCRIPT='meetingTranscript', SUMMARY='meetingSummary', INK='meetingInk', SETTINGS='meetingSettings', TRANSCRIPT_STATE='meetingTranscriptState', DELETED='meetingAudioDeletion';
+// Stopped by the person. The state is one that every version knows: no notes, and Create notes makes them after all.
+export const NOTES_STOPPED='You stopped these notes.';
+export const withoutNotes=(s,origin='')=>({...s,processing:{pack:'',language:'auto',includeNotes:true,origin,...s.processing,state:'failed',reason:NOTES_STOPPED}});
 export const CHUNK_MS=15000, MAX_CHUNK_BYTES=2*1024*1024, MAX_RECORD_MS=8*60*60*1000, MAX_SEGMENTS=4000;
 export const AUDIO_MIMES=['audio/mp4','audio/webm','audio/ogg','audio/wav'];
 export const AUDIO_SOURCES=['microphone','remote','eligible-app-playback','imported-recording'];

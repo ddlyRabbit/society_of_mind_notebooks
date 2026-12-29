@@ -1,6 +1,9 @@
 #include "speech-engine.h"
 #include "whisper.h"
 #include "ggml-backend.h"
+#ifdef SOM_SPEECH_LITERT
+#include "speech-encoder.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -74,7 +77,7 @@ TokenQuality confidence(whisper_context* c,int segment){
 }
 }
 bool gpu_compiled(){
-#if defined(SOM_SPEECH_VULKAN)||defined(SOM_SPEECH_METAL)
+#if defined(SOM_SPEECH_VULKAN)||defined(SOM_SPEECH_METAL)||defined(SOM_SPEECH_LITERT)
  return true;
 #else
  return false;
@@ -108,6 +111,11 @@ Engine::Engine(const std::string& path,const std::string& vadPath,int threads,bo
 }
 void Engine::load_model(){
  if(context_)return;if(cancelled())throw std::runtime_error("Native speech cancelled");
+#ifdef SOM_SPEECH_LITERT
+ // The largest part is on the graphics chip through LiteRT, or this library is of no use: the app has another for that.
+ auto plain=whisper_context_default_params();plain.use_gpu=false;context_=whisper_init_from_file_with_params(model_path_.c_str(),plain);
+ if(context_&&!encoder_loaded()){whisper_free(context_);context_=nullptr;throw std::runtime_error(encoder_problem());}
+#else
  if(gpu_){const int chip=graphics_chip(gpu_name_);if(chip<0)gpu_=false;else graphics_index_=chip;}
  auto cfg=whisper_context_default_params();cfg.use_gpu=gpu_;cfg.gpu_device=graphics_index_;
 #ifdef SOM_SPEECH_WEB_FLASH_ATTN
@@ -120,6 +128,7 @@ void Engine::load_model(){
 #endif
  context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);
  if(!context_&&gpu_){gpu_=false;cfg.use_gpu=false;context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);}
+#endif
  if(!context_)throw std::runtime_error("Selected native speech model could not load");
  if(whisper_model_n_audio_layer(context_)!=32||whisper_model_n_text_layer(context_)!=4||whisper_model_n_mels(context_)!=128){whisper_free(context_);context_=nullptr;throw std::runtime_error("Unsupported selected speech architecture");}
 }

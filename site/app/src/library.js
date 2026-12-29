@@ -374,6 +374,18 @@ export class Library {
    return [{kind:'patch',payload:{sectionV1:o}}];
   });
  }
+ /** Several records of one section, all or none, for the price of one: rows of {collection, id, value, expected}. */
+ async putSectionRecords(id,sectionId,rows,authority){
+  const operations=rows.map(r=>cleanSectionOperation({v:1,op:'record',id:sectionId,collection:r.collection,recordId:r.id,value:r.value}));
+  return this._sectionMutation(id,authority,doc=>{
+   if(!sectionsFor(doc).some(s=>s.id===sectionId&&s.pageIds.length))throw Error('Section no longer available');
+   for(const r of rows){
+    if(doc.sectionRecordTombstones?.includes(JSON.stringify([sectionId,r.collection,r.id])))throw Error('Record was deleted. Use a fresh identity.');
+    if(!recordMatches(recordCurrent(doc,sectionId,r.collection,r.id),r.expected))throw Error('Record changed elsewhere. Reopen or retry.');
+   }
+   return operations.map(o=>({kind:'patch',payload:{sectionV1:o}}));
+  });
+ }
  async deleteSectionRecord(id,sectionId,collection,recordId,authority,expected=undefined){
   const o=cleanSectionOperation({v:1,op:'delete-record',id:sectionId,collection,recordId});
   return this._sectionMutation(id,authority,doc=>{

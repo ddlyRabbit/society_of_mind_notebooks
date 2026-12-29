@@ -46,7 +46,7 @@ jobs:
         id: native
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
       - name: Build the speech and notes engines
         if: steps.native.outputs.cache-hit != 'true'
         run: |
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: desktop/native-bin
-          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
+          key: ubuntu-native-${{ hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'scripts/whisper-one-listen.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*') }}
           fail-on-cache-miss: true
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools espeak-ng ffmpeg && vulkaninfo --summary | grep -E 'deviceName|deviceType'
       - run: bash tests/make-meeting-audio.sh "$RUNNER_TEMP/meeting.wav" && cd desktop && node tests/graphics.cjs "$RUNNER_TEMP/meeting.wav"

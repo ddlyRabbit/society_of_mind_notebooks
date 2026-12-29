@@ -1,4 +1,8 @@
 #include "speech-engine.h"
+#ifdef SOM_SPEECH_LITERT
+#include "encoder-file.h"
+#include "speech-encoder.h"
+#endif
 #include <jni.h>
 #include <stdexcept>
 #include <vector>
@@ -20,7 +24,11 @@ std::string str(JNIEnv* env,jstring s){
   if(!raw)throw std::runtime_error("Cannot read native speech argument");
   std::string value(raw);env->ReleaseStringUTFChars(s,raw);return value;
 }
-void reject(JNIEnv* env){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),"Native speech operation failed or cancelled");}
+// What went wrong is one of the engine's own short sentences, never anything that was said.
+void reject(JNIEnv* env){
+  std::string why;try{throw;}catch(const std::exception& e){why=e.what();}catch(...){}
+  if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),why.empty()||why.size()>160?"Native speech operation failed or cancelled":why.c_str());
+}
 Engine* ptr(jlong x){if(!x)throw std::invalid_argument("Native speech session closed");return reinterpret_cast<Engine*>(x);}
 }
 extern "C" JNIEXPORT jboolean JNICALL SOM_JNI(gpuCompiled)(JNIEnv*,jclass){return som_speech::gpu_compiled();}
@@ -58,3 +66,10 @@ extern "C" JNIEXPORT jbyteArray JNICALL SOM_JNI(probeEngine)(JNIEnv* env,jclass,
 }
 extern "C" JNIEXPORT void JNICALL SOM_JNI(cancelEngine)(JNIEnv*,jclass,jlong handle){if(handle)reinterpret_cast<Engine*>(handle)->cancel();}
 extern "C" JNIEXPORT void JNICALL SOM_JNI(closeEngine)(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<Engine*>(handle);}
+#ifdef SOM_SPEECH_LITERT
+namespace {std::string text(JNIEnv* env,jbyteArray b){if(!b)throw std::invalid_argument("Missing native speech argument");std::string s(env->GetArrayLength(b),0);env->GetByteArrayRegion(b,0,static_cast<jsize>(s.size()),reinterpret_cast<jbyte*>(&s[0]));if(env->ExceptionCheck())throw std::runtime_error("Cannot read native speech argument");return s;}}
+extern "C" JNIEXPORT void JNICALL SOM_JNI(makeEncoder)(JNIEnv* env,jclass,jstring model,jbyteArray head,jbyteArray map,jstring out){
+ try{som_speech::write_encoder(str(env,model),text(env,head),text(env,map),str(env,out),[]{return false;});}catch(...){reject(env);}
+}
+extern "C" JNIEXPORT void JNICALL SOM_JNI(useEncoder)(JNIEnv* env,jclass,jstring program){try{som_speech::use_encoder(str(env,program));}catch(...){reject(env);}}
+#endif
