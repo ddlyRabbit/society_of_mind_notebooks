@@ -33,3 +33,8 @@ test('native host only registers trusted app main frame and requires acknowledge
  assert.equal(f.host.receive(second),true);assert.equal(f.host.receive({...second,phase:'end'}),true);
  f.setEnabled(false);f.host.refresh();await f.flush();assert.equal(f.posts.at(-1).regions.length,0);assert.equal(f.host.isCaptureEnabled(f.canvas),false);
 });
+test('what the pencil is about to draw reaches the page beside the samples, and nothing malformed does',async()=>{
+ const f=fixture();f.register();await f.flush();const {session,regions:[{id,epoch}]}=f.posts.at(-1),batch={session,regionId:id,epoch,pointerId:-1001,samples:[sample]};
+ assert.equal(f.host.receive({...batch,phase:'begin'}),true);assert.equal(f.host.receive({...batch,phase:'move',samples:[{...sample,time:11}],predicted:[{...sample,x:.25,time:19},{...sample,x:4},null]}),true);
+ assert.deepEqual(JSON.parse(JSON.stringify(f.batches.at(-1).predicted)).map(p=>p.x),[.25]);
+});

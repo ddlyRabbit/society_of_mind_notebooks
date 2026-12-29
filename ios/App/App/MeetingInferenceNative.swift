@@ -61,52 +61,28 @@ private struct NativeModelStore {
         return count==pack.bytes && hash.finalize().map{String(format:"%02x",$0)}.joined()==pack.hash
     }
 }
-/// Bounded single file download, with HTTPS publisher CDN allowlist and exact
-/// size/hash verification before atomic publication. Never receives audio.
-/// What has arrived is kept, so a lost connection continues where it stopped.
-private final class PinnedModelDownload: NSObject, URLSessionDataDelegate {
+/// One file, fetched by the system in pieces, with exact size and hash checked
+/// before it is used. Never receives audio.
+private final class PinnedModelDownload {
     private let pack:MeetingModelPack, token:InferenceCancellation, progress:(Int64)->Void, complete:(Bool)->Void
-    private var session:URLSession?, finished=false, output:FileHandle?, have:Int64=0, told:Int64=0, failed=false
     init(pack:MeetingModelPack,token:InferenceCancellation,progress:@escaping(Int64)->Void,complete:@escaping(Bool)->Void){self.pack=pack;self.token=token;self.progress=progress;self.complete=complete}
-    private static func allowed(_ url:URL?)->Bool{
-        guard let url,url.scheme=="https",url.user==nil,url.password==nil,url.port==nil||url.port==443,let host=url.host?.lowercased() else{return false}
-        return host=="huggingface.co"||host.hasSuffix(".huggingface.co")||host.hasSuffix(".hf.co")
-    }
-    private func partial()throws->URL{try NativeModelStore.folder().appendingPathComponent(pack.file+".partial")}
-    private func size(_ url:URL)->Int64{((try? FileManager.default.attributesOfItem(atPath:url.path))?[.size] as? NSNumber)?.int64Value ?? 0}
-    private func request(_ url:URL)->URLRequest{var r=URLRequest(url:url);r.httpMethod="GET";r.httpShouldHandleCookies=false;r.setValue("identity",forHTTPHeaderField:"Accept-Encoding");if have>0{r.setValue("bytes=\(have)-",forHTTPHeaderField:"Range")};return r}
+    private var path:String{"local-meeting-models-v1/"+pack.file}
     func start(){
-        guard let url=pack.url,let file=try? partial() else{finish(false);return}
-        have=size(file);if have>pack.bytes{try? FileManager.default.removeItem(at:file);have=0}
-        if !FileManager.default.fileExists(atPath:file.path){FileManager.default.createFile(atPath:file.path,contents:nil)}
-        if have==pack.bytes{publish();return}
-        let config=URLSessionConfiguration.ephemeral;config.httpShouldSetCookies=false;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.urlCache=nil;config.timeoutIntervalForRequest=60;config.timeoutIntervalForResource=4*3600
-        let queue=OperationQueue();queue.maxConcurrentOperationCount=1
-        let s=URLSession(configuration:config,delegate:self,delegateQueue:queue);session=s
-        let task=s.dataTask(with:request(url));token.onCancel{task.cancel()};task.resume()
+        guard let url=pack.url,let folder=try? NativeModelStore.folder() else{complete(false);return}
+        let path=path
+        ModelDownloads.shared.fetch(path,from:url,bytes:pack.bytes,progress:progress){failure in
+            DispatchQueue.global(qos:.userInitiated).async{self.complete(failure==nil && self.publish(folder.appendingPathComponent(self.pack.file+".partial")))}
+        }
+        token.onCancel{ModelDownloads.shared.cancel(path)}
     }
-    private func finish(_ ok:Bool){guard !finished else{return};finished=true;try? output?.close();output=nil;session?.finishTasksAndInvalidate();session=nil;complete(ok)}
-    private func publish(){
-        do{try? output?.close();output=nil;let file=try partial()
-            guard try NativeModelStore.verified(file,pack,token) else{try token.check();try? FileManager.default.removeItem(at:file);finish(false);return}
+    private func publish(_ file:URL)->Bool{
+        do{
+            guard try NativeModelStore.verified(file,pack,token) else{try token.check();try? FileManager.default.removeItem(at:file);return false}
             let destination=try NativeModelStore.path(pack);try token.check()
             if FileManager.default.fileExists(atPath:destination.path){_ = try FileManager.default.replaceItemAt(destination,withItemAt:file)}else{try FileManager.default.moveItem(at:file,to:destination)}
-            progress(pack.bytes);finish(true)
-        }catch{finish(false)}
+            progress(pack.bytes);return true
+        }catch{return false}
     }
-    func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest next:URLRequest,completionHandler:@escaping(URLRequest?)->Void){guard let u=next.url,Self.allowed(u),!token.cancelled else{completionHandler(nil);task.cancel();return};completionHandler(request(u))}
-    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
-        do{guard let r=response as? HTTPURLResponse,Self.allowed(r.url),r.statusCode==200||r.statusCode==206 else{throw LocalInferenceError.integrity}
-            if r.statusCode==200{have=0};guard r.expectedContentLength<0||r.expectedContentLength==pack.bytes-have else{throw LocalInferenceError.integrity}
-            let handle=try FileHandle(forWritingTo:partial());try handle.truncate(atOffset:UInt64(have));try handle.seek(toOffset:UInt64(have));output=handle;completionHandler(.allow)
-        }catch{failed=true;completionHandler(.cancel)}
-    }
-    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){
-        guard !token.cancelled,have+Int64(data.count)<=pack.bytes else{failed=true;dataTask.cancel();return}
-        do{try output?.write(contentsOf:data)}catch{failed=true;dataTask.cancel();return}
-        have+=Int64(data.count);if have-told>=1_048_576||have<told{told=have;progress(have)}
-    }
-    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){if error != nil||failed||have != pack.bytes{finish(false)}else{publish()}}
 }
 private final class MeetingSileroVAD {
     // Same 512-sample probabilities and admission thresholds as browser VAD.

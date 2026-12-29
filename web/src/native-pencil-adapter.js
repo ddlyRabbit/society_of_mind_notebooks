@@ -8,10 +8,10 @@ const finite=n=>typeof n==='number'&&Number.isFinite(n);
 export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel,action,host=trustedHost(),report=()=>{}}={}){
  let gesture=null,disposed=false;
  const validSample=p=>p&&[p.x,p.y,p.pressure,p.time].every(finite)&&[p.x,p.y,p.pressure].every(v=>v>=0&&v<=1);
- function event(sample,g,type='pointermove',batch=[sample]){
+ function event(sample,g,type='pointermove',batch=[sample],ahead=[]){
   const rect=canvas.getBoundingClientRect();
-  const toEvent=p=>({clientX:rect.left+p.x*rect.width,clientY:rect.top+p.y*rect.height,pressure:p.pressure,pointerType:'pen',pointerId:g.id,button:0,type,nativePencil:true,preventDefault(){}});
-  return {...toEvent(sample),getCoalescedEvents:()=>batch.map(toEvent)};
+  const toEvent=p=>({clientX:rect.left+p.x*rect.width,clientY:rect.top+p.y*rect.height,pressure:p.pressure,pointerType:'pen',pointerId:g.id,button:0,type,nativePencil:true,...(finite(p.altitude)?{altitudeAngle:p.altitude}:{}),...(finite(p.azimuth)?{azimuthAngle:p.azimuth}:{}),preventDefault(){}});
+  return {...toEvent(sample),getCoalescedEvents:()=>batch.map(toEvent),getPredictedEvents:()=>ahead.map(toEvent)};
  }
  function abort(){if(gesture){const g=gesture;gesture=null;cancel?.(g.id);}}
  const captureEnabled=()=>{try{return !disposed&&active()&&host?.isCaptureEnabled?.(canvas)===true;}catch{return false;}};
@@ -34,7 +34,8 @@ export function installPencilAdapter(canvas,{key,active,begin,move,finish,cancel
   if(!g||g.regionId!==regionId||g.epoch!==epoch||g.pointerId!==pointerId)return;
   if(g.key!==current){abort();return;}
   if(samples[0].time<g.lastTime)return;g.lastTime=samples.at(-1).time;g.lastSample=samples.at(-1);
-  if(phase==='move'){move(event(samples.at(-1),g,'pointermove',samples));return;}
+  // Where the pen is about to be. Drawn until the next sample arrives, never kept.
+  if(phase==='move'){move(event(samples.at(-1),g,'pointermove',samples,(Array.isArray(message.predicted)?message.predicted:[]).filter(validSample).slice(0,16)));return;}
   if(phase==='end'){
    gesture=null;
    if(samples.length>1)move(event(samples.at(-2),g,'pointermove',samples.slice(0,-1)));

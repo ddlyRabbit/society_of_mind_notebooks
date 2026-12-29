@@ -122,7 +122,11 @@ final class NotebooksPencilBridge: NSObject, WKScriptMessageHandlerWithReply, UI
         guard let webView,trusted(webView.url) else { return }
         if pendingBatches.count>=128 { pendingBatches.removeAll();capture?.cancelActive();return }
         var tagged=batch; tagged["session"]=session
-        pendingBatches.append(tagged)
+        // While the page is busy, moves gather in one batch instead of standing in line.
+        if draining,tagged["phase"] as? String=="move",let last=pendingBatches.last,last["phase"] as? String=="move",
+           last["pointerId"] as? Int==tagged["pointerId"] as? Int,let before=last["samples"] as? [[String:Any]],let more=tagged["samples"] as? [[String:Any]],before.count+more.count<=256 {
+            tagged["samples"]=before+more;pendingBatches[pendingBatches.count-1]=tagged
+        } else { pendingBatches.append(tagged) }
         if draining { return }
         draining=true
         Task { @MainActor [weak self] in
@@ -170,20 +174,21 @@ final class NativePencilCapture: UIGestureRecognizer {
         let p=touch.location(in:view)
         return CGPoint(x:p.x*viewport.width/view.bounds.width,y:p.y*viewport.height/view.bounds.height)
     }
-    private func sample(_ touch:UITouch,region:PencilRegion) -> [String:Any]? {
+    private func sample(_ touch:UITouch,region:PencilRegion,predicted:Bool=false) -> [String:Any]? {
         guard let p=point(touch),let view else{return nil}
         let n=region.normalized(p)
         let time=touch.timestamp*1000
         guard time.isFinite,time>=lastTime else{return nil}
-        lastTime=time
+        if !predicted{lastTime=time}
         let force = touch.maximumPossibleForce>0 ? Double(touch.force/touch.maximumPossibleForce) : 0.5
         return ["x":n.x,"y":n.y,"pressure":max(0,min(1,force)),"time":time,
                 "altitude":Double(touch.altitudeAngle),"azimuth":Double(touch.azimuthAngle(in:view))]
     }
-    private func send(_ phase:String,_ touches:[UITouch]=[]) {
+    private func send(_ phase:String,_ touches:[UITouch]=[],predicted:[UITouch]=[]) {
         guard let region=active else{return}
         let samples=touches.prefix(256).compactMap { sample($0,region:region) }
-        output?(["phase":phase,"regionId":region.id,"epoch":region.epoch,"pointerId":pointerId,"samples":samples])
+        let ahead=predicted.prefix(8).compactMap { sample($0,region:region,predicted:true) }
+        output?(["phase":phase,"regionId":region.id,"epoch":region.epoch,"pointerId":pointerId,"samples":samples,"predicted":ahead])
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent) {
         guard active==nil,let touch=touches.first(where:{$0.type == .pencil}),let p=point(touch),
@@ -196,7 +201,7 @@ final class NativePencilCapture: UIGestureRecognizer {
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent) {
         guard let tracked,touches.contains(tracked),active != nil else{return}
         state = .changed
-        send("move",event.coalescedTouches(for:tracked) ?? [tracked])
+        send("move",event.coalescedTouches(for:tracked) ?? [tracked],predicted:event.predictedTouches(for:tracked) ?? [])
     }
     override func touchesEnded(_ touches:Set<UITouch>,with event:UIEvent) {
         guard let tracked,touches.contains(tracked),active != nil else{return}
