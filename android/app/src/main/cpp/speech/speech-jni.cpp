@@ -20,7 +20,11 @@ std::string str(JNIEnv* env,jstring s){
   if(!raw)throw std::runtime_error("Cannot read native speech argument");
   std::string value(raw);env->ReleaseStringUTFChars(s,raw);return value;
 }
-void reject(JNIEnv* env){if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),"Native speech operation failed or cancelled");}
+// What went wrong is one of the engine's own short sentences, never anything that was said.
+void reject(JNIEnv* env){
+  std::string why;try{throw;}catch(const std::exception& e){why=e.what();}catch(...){}
+  if(!env->ExceptionCheck())env->ThrowNew(env->FindClass("java/lang/IllegalStateException"),why.empty()||why.size()>160?"Native speech operation failed or cancelled":why.c_str());
+}
 Engine* ptr(jlong x){if(!x)throw std::invalid_argument("Native speech session closed");return reinterpret_cast<Engine*>(x);}
 }
 extern "C" JNIEXPORT jboolean JNICALL SOM_JNI(gpuCompiled)(JNIEnv*,jclass){return som_speech::gpu_compiled();}

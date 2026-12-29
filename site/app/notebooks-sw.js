@@ -4,7 +4,7 @@ importScripts('./notebooks-sw-assets.js');
 const base=new URL(self.registration.scope),prefix='som-notebooks-shell-'+encodeURIComponent(base.pathname)+'-';
 const cacheName=prefix+SHELL_VERSION,heldName='som-notebooks-held-'+encodeURIComponent(base.pathname),heldKey=new URL('held',base).href;
 const shellPaths=new Set(SHELL_FILES.map(p=>new URL(p,base).href));
-const entry=new URL('./',base).href;
+const entry=new URL('index.html',base).href;
 const lazyPaths=new Set(LAZY_SHELL_FILES.map(p=>new URL(p,base).href));
 async function fresh(url){
   const response=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-cache'});

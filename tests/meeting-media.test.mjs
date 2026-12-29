@@ -36,6 +36,28 @@ test('two-device private audio convergence, permanent scoped tombstone and stale
  assert.equal(await bb.reconcile(id,[rec,next]),'deleted');assert.equal(await aa.storage.deleted(scope,id),true);assert.equal(await bb.upload(id,rec,bytes),false);assert.equal(await b.read(scope,id,0),null);
  assert.ok(files.has(deletionPath(scope,id))&&!files.has(audioPath(scope,id,0)));assert.ok(files.has('p/other/original.pdf')&&files.has(audioPath(scope,id2,0)));
 });
+test('an hour of audio costs one look at the list and one request a piece, several at a time',async()=>{
+ const scope=await scopeHash(authority),owner=async()=>({...authority,scope}),files=new Map(),N=240,recs=await Promise.all(Array.from({length:N},(_,i)=>fixture(i)));let calls={list:0,up:0,down:0},now=0,most=0,cut=null;
+ const slow=async f=>{most=Math.max(most,++now);await new Promise(r=>setTimeout(r,1));try{return await f();}finally{now--;}};
+ const remote={listPrivate:async(p,path)=>{calls.list++;return [...files].filter(([k])=>k.startsWith(path)).map(([path,x])=>({path,hash:x.hash,id:'f'+path}));},
+  uploadPrivate:async(p,path,b,options)=>slow(async()=>{calls.up++;if(!path.endsWith('deleted.json'))assert.equal(options.knownAbsent,true);if(cut&&calls.up===cut)files.set(deletionPath(scope,id),{hash:await sha256(deletionBytes(scope,id)),bytes:deletionBytes(scope,id)});files.set(path,{hash:await sha256(b),bytes:new Uint8Array(b)});return {path,hash:await sha256(b)};}),
+  readPrivate:async(p,path,options)=>slow(async()=>{calls.down++;if(path.endsWith('.bin'))assert.equal(options.entry.path,path);return files.get(path)?.bytes??null;}),
+  deletePrivateAudioSession:async()=>{for(const k of [...files.keys()])if(k.endsWith('.bin'))files.delete(k);}};
+ const device=()=>{const storage=new MeetingStorage(new IDBFactory());return {storage,cloud:new MeetingCloud({cloud:remote,authority:owner,scope,storage})};},phone=device(),tablet=device(),seen=[];for(const r of recs)await phone.storage.put(scope,id,r,bytes);
+ // Nothing is there yet: the tablet says how much is missing and does not give up.
+ assert.equal(await tablet.cloud.reconcile(id,recs,{onProgress:p=>seen.push(p.done+'/'+p.total)}),'pending');assert.equal(seen.at(-1),'0/240');
+ calls={list:0,up:0,down:0};assert.equal(await phone.cloud.reconcile(id,recs,{origin:true}),'synced');assert.equal(calls.up,N);assert.ok(calls.list<=3,'looked at the list '+calls.list+' times');assert.equal(calls.down,0);assert.ok(most>1&&most<=4,'at a time: '+most);
+ // Half of it is on the tablet already; only the rest is fetched, and it counts up to the whole.
+ for(const r of recs.slice(0,N/2))await tablet.storage.put(scope,id,r,bytes);seen.length=0;calls={list:0,up:0,down:0};assert.equal(await tablet.cloud.reconcile(id,recs,{onProgress:p=>seen.push(p.done)}),'synced');assert.equal(calls.down,N/2);assert.ok(calls.list<=3);assert.equal(seen.at(-1),N);assert.equal((await tablet.storage.have(scope,id)).size,N);
+ // Listening on a third device: a piece is one request, the list is not asked again each time.
+ const third=device();calls={list:0,up:0,down:0};for(const r of recs.slice(0,20))assert.deepEqual(await third.cloud.read(id,r),bytes);assert.equal(calls.down,20);assert.ok(calls.list<=1);
+ // One piece that Drive lost: the rest arrives, and it says so.
+ files.delete(audioPath(scope,id,7));const fourth=device();assert.equal(await fourth.cloud.reconcile(id,recs),'pending');assert.equal((await fourth.storage.have(scope,id)).size,N-1);
+ // The web app sends without fetching anything.
+ files.clear();const web=device();for(const r of recs.slice(0,3))await web.storage.put(scope,id,r,bytes);calls={list:0,up:0,down:0};assert.equal(await web.cloud.reconcile(id,recs.slice(0,3),{origin:true,fetch:false}),'synced');assert.deepEqual([calls.up,calls.down],[3,0]);
+ // Deleted for good on another device while it is being sent: nothing of it stays.
+ files.clear();calls={list:0,up:0,down:0};cut=30;assert.equal(await phone.cloud.reconcile(id,recs,{origin:true}),'deleted');cut=null;assert.equal([...files.keys()].filter(k=>k.endsWith('.bin')).length,0);assert.equal(await phone.storage.deleted(scope,id),true);
+});
 test('provider deletion checks exact private root, immutable tombstone, owner, complete metadata, and every duplicate target only',async()=>{
  configureCloudForTests({});const scope=await scopeHash(authority);const expected=deletionBytes(scope,id);const digest=await sha256(expected),recHash=await sha256(bytes),targetName=physicalName(audioPath(scope,id,0),recHash),tombstoneName=physicalName(deletionPath(scope,id),digest),otherName=physicalName(audioPath(scope,id2,0),recHash);
  const conn={provider:'google',mode:'selected',accountId:'account1',folderId:'folder',accessToken:'mock-token',expiresAt:Date.now()+100000};

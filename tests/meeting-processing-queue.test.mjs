@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createMeetingProcessingQueue} from '../web/src/meeting-processing-queue.js';
 import {SUMMARY_SCHEMA} from '../web/src/meeting-compose.js';
-import {RECORDINGS,CHUNKS,TRANSCRIPT,TRANSCRIPT_STATE,SUMMARY,scopeHash,chunkId,sha256} from '../web/src/meeting-model.js';
+import {RECORDINGS,CHUNKS,TRANSCRIPT,TRANSCRIPT_STATE,SUMMARY,NOTES_STOPPED,withoutNotes,scopeHash,chunkId,sha256} from '../web/src/meeting-model.js';
 const id='session1',pack='multilingual-small',origin='installation1',authority={docId:'doc1',sectionId:'section1',binding:null};
 const newRecords=()=>({[RECORDINGS]:{[id]:{recordingId:id,state:'stopped',processing:{state:'queued',pack,origin},syncAudio:false}},[CHUNKS]:{[chunkId(id,0)]:{recordingId:id,index:0,startMs:0,durationMs:1000},[chunkId(id,1)]:{recordingId:id,index:1,startMs:1000,durationMs:1000}}});
 const DRAFT='Key points:\n- The report is due on Friday.\nAction items:\n- Send the report by Friday (Alice).\nOpen questions and blockers:\n- None\n';
@@ -56,4 +56,17 @@ test('generated notes carry a title, introduced participants and separate speake
  const hint=s.records[SUMMARY][id].suggestions;
  assert.ok(hint.title);assert.deepEqual(hint.participants,['Nina']);
  assert.deepEqual(Object.values(s.records.meetingText).map(row=>row.speakerLabel),['Speaker 1','Speaker 2']);
+});
+test('notes can be stopped while they are made and while they wait, keep what is there, and go on later',async()=>{
+ const s=setup({hold:true});await s.manager.enqueue(s.journal);while(!s.stats().transcribed)await new Promise(r=>setTimeout(r,5));
+ assert.equal(s.manager.waiting(),1);assert.equal(await s.manager.stopAll(),1);await s.manager.idle();
+ const p=s.records[RECORDINGS][id].processing;assert.deepEqual([p.state,p.reason,p.origin],['failed',NOTES_STOPPED,origin]);assert.equal(s.stats().stops>0,true,'the engine is let go');assert.equal(Object.keys(s.records[SUMMARY]||{}).length,0);assert.equal(s.manager.waiting(),0);
+ // Stopped before its turn: nothing is transcribed, and it does not say that something went wrong.
+ const w=setup();w.records[RECORDINGS][id]=withoutNotes(w.records[RECORDINGS][id],origin);assert.equal(await w.manager.enqueue(w.journal),false);assert.equal(w.stats().transcribed,0);
+ // Create notes puts it back in the queue.
+ s.release();s.records[RECORDINGS][id].processing={state:'queued',pack,origin};await s.manager.enqueue({...s.journal});await s.manager.idle();assert.equal(s.records[RECORDINGS][id].processing.state,'complete');
+});
+test('a meeting that waits says how many come before it',async()=>{
+ const s=setup({hold:true});await s.manager.enqueue(s.journal);while(!s.stats().transcribed)await new Promise(r=>setTimeout(r,5));
+ assert.equal(s.events.at(-1).ahead,0);assert.ok(s.events.every(e=>Number.isInteger(e.ahead)));s.release();await s.manager.idle();
 });

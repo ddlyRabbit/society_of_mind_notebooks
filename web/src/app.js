@@ -46,6 +46,8 @@ import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './obj
 import {openPlan,closePlan,emptyAround} from './page-space.js';
 import {keepCaretInView} from './keep-caret.js';
 import {createAgreement,askForAgreement} from './agreement.js';
+import {installSpeechChipTrial} from './speech-chip.js';
+import {watchHands} from './hands.js';
 import {onPhone} from './phone-gemma.js';
 import {recognitionStatus,openReader,installRecognitionModel,recognizeHandwriting,ensureHandwritingFont,prepareRecognition} from './handwriting.js';
 import {buildPageCleanup,projectPageCleanup,planTextRegions} from './page-cleanup.js';
@@ -247,7 +249,9 @@ async function makeProcessingJournal(docId,sectionId,recordingId,{grant=null}={}
  if(identity!==membershipScope()||!grant?.writable||!grant.stillCurrent())throw Error('Recording account or entitlement changed');
  const check=async()=>{if(meetingUpdateRequired()||controller.signal.aborted||identity!==membershipScope()||!grant.stillCurrent()||!grant.writable)throw Error('Processing authority changed');const doc=await library.get(docId);if(!doc||doc.deleted||doc.trashed||!await notebookLock.canRead(docId))throw Error('Recording notebook unavailable');const scope=await reliability.authority(doc),now=scope.local?null:scope,section=sectionsFor(doc).find(s=>s.id===sectionId);if(controller.signal.aborted||identity!==membershipScope()||!grant.stillCurrent()||folderScope(now)!==folderScope(binding)||JSON.stringify(doc.lockTokens||[])!==JSON.stringify(lockTokens)||!section?.records?.meetingSessions?.[recordingId]||section.records?.meetingAudioDeletion?.[recordingId]||!section.pageIds.length)throw Error('Recording account, section or lock changed');return {doc,section,binding:now,lockTokens};};
  const journal={docId,sectionId,recordingId,binding,cloud,signal:controller.signal,dispose(){controller.abort();if(processingJournals.get(key)===journal)processingJournals.delete(key);},authorize:async()=>{const a=await check();return {docId,sectionId,binding:a.binding,lockTokens:a.lockTokens};},getRecords:async()=>{const records=(await check()).section.records||{},own={};for(const [collection,values] of Object.entries(records))own[collection]=Object.fromEntries(Object.entries(values).filter(([id,v])=>v?.recordingId===recordingId));return structuredClone(own);},
-  putRecord:async(collection,id,value,expected)=>{if(!['meetingSessions','meetingTranscript','meetingTranscriptState','meetingText','meetingSummary'].includes(collection)||value?.recordingId!==recordingId||(['meetingSessions','meetingSummary'].includes(collection)&&id!==recordingId))throw Error('Invalid detached processing record');const a=await check(),existing=recordCurrent(a.doc,sectionId,collection,id);if(existing&&existing.recordingId!==recordingId)throw Error('Recording record belongs to another session');const updated=await library.putSectionRecord(docId,sectionId,collection,id,value,a,expected===undefined?existing:expected);await check();scheduleSync();void refreshLibrary();return structuredClone(recordCurrent(updated,sectionId,collection,id));},
+  putRecord:async(collection,id,value,expected)=>{if(!['meetingSessions','meetingTranscript','meetingTranscriptState','meetingText','meetingSummary'].includes(collection)||value?.recordingId!==recordingId||(['meetingSessions','meetingSummary'].includes(collection)&&id!==recordingId))throw Error('Invalid detached processing record');const a=await check(),existing=recordCurrent(a.doc,sectionId,collection,id);if(existing&&existing.recordingId!==recordingId)throw Error('Recording record belongs to another session');const updated=await library.putSectionRecord(docId,sectionId,collection,id,value,a,expected===undefined?existing:expected);await check();scheduleSync();refreshSoon();return structuredClone(recordCurrent(updated,sectionId,collection,id));},
+  /** Rows of one kind of work at once: see putWhole in the queue. */
+  putRecords:async rows=>{for(const r of rows)if(!['meetingTranscript','meetingTranscriptState'].includes(r.collection)||r.value?.recordingId!==recordingId)throw Error('Invalid detached processing record');const a=await check();await library.putSectionRecords(docId,sectionId,rows,a);await check();scheduleSync();refreshSoon();},
   // The other parts of this meeting, so a summary covers the whole of it.
   getOtherParts:async()=>{const r=(await check()).section.records||{};return {sessions:Object.values(r.meetingSessions||{}).filter(x=>x.recordingId!==recordingId).map(x=>({id:x.recordingId,startedAt:x.startedAt,elapsedMs:x.elapsedMs})),blocks:Object.values(r.meetingText||{}).filter(t=>t.recordingId!==recordingId).map(t=>({recordingId:t.recordingId,startMs:t.startMs,text:t.text})),info:meetingInfo(r),summary:latestSummary(r)};},
   getAudioContext:async()=>{const a=await check(),workspaceId=a.section.records?.meetingSessions?.[recordingId]?.audioWorkspaceId;if(!workspaceId)return null;const context=await createNativeMeetingAudioContext({library,docId,sectionId,authorize:check,create:false});if(context?.workspaceId!==workspaceId)throw Error('Original portable audio workspace unavailable');return context;},
@@ -395,18 +399,20 @@ async function mountSectionPanel(doc,section){
  const check=async({write=false}={})=>{if(!owns())throw Error('This notebook was closed.');const now=await sectionAuthority(doc.id,section.id,{write});if(folderScope(now.binding)!==folderScope(initial.binding)||JSON.stringify(now.lockTokens)!==JSON.stringify(initial.lockTokens)||!owns())throw Error('Storage or lock changed. Reopen this notebook.');return now;};
  const records=structuredClone(section.records||{}),subscribe=(list,fn)=>{if(typeof fn!=='function')throw Error('Invalid section listener');list.add(fn);return ()=>list.delete(fn);};
  session.setRecords=next=>{session.revision++;for(const k of Object.keys(records))delete records[k];Object.assign(records,structuredClone(next));};
- function commit(updated){
+ function commit(updated,{own=true}={}){
   if(!owns())return;
   const live=sectionsFor(updated).find(s=>s.id===section.id);if(!live)return;
-  const selected=currentPage()?.id;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));session.signature=sectionSignature(live);
-  session.setRecords(live.records||{});updateContents();scheduleSync();void refreshLibrary();
+  const selected=currentPage()?.id,signature=sectionSignature(live),news=signature!==session.signature;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));session.signature=signature;
+  if(own||news){session.setRecords(live.records||{});updateContents();}
+  // Only looking whether something was written is no change, and costs nothing more.
+  if(own){scheduleSync();refreshSoon();}
  }
  const ctx={doc,section,records,signal:controller.signal,library,cloud,notify:toast,report,embedded,allowRecording:!embedded,allowLocalSpeech:!embedded,isUpdateRequired:meetingUpdateRequired,syncDriveAudio:globalThis.somWeb?null:id=>syncDriveRecording(doc.id,section.id,id),trackStorageSync:operation=>{if(updateRequired())throw Error('Update required before syncing.');releasePolicy.assertNew();return syncQueueUI.track(operation);},
   canWrite:()=>owns()&&current?.id===doc.id&&canEditWorkspace(),
   authorize:async(options={})=>{const a=await check(options);return {docId:doc.id,sectionId:section.id,binding:a.binding,lockTokens:a.lockTokens};},
   putRecord:async(collection,id,value,expected)=>{const a=await check({write:true});const updated=await library.putSectionRecord(doc.id,section.id,collection,id,value,a,expected);commit(updated);return structuredClone(recordCurrent(updated,section.id,collection,id));},
   deleteRecord:async(collection,id,expected)=>{const a=await check({write:true});const updated=await library.deleteSectionRecord(doc.id,section.id,collection,id,a,expected);commit(updated);return true;},
-  refresh:async()=>{const a=await check();commit(a.doc);},
+  refresh:async()=>{const a=await check();commit(a.doc,{own:false});},
   // Counts up each time records above are brought up to date, whoever wrote them.
   recordsRevision:()=>session.revision,
   getSummaryNoteEvidence:({recordingId}={})=>collectSectionNoteEvidence({docId:doc.id,sectionId:section.id,recordingId,authorize:()=>check(),readInk:(d,id)=>ink.getPage(inkDocumentId(d),id),signal:controller.signal,language:cleanupLanguage,allowLocalOCR:!embedded}),
@@ -493,6 +499,7 @@ let letHold=()=>{};
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
 const letGo=(speed,at,owner=current?.id)=>glide.start(speed.at(at),{while:()=>current?.id===owner&&!pendingOpen});
 const continuous=new ContinuousPages({area:$('pageArea'),frame:$('pageFrame'),onSelect:id=>jumpToPageId(id),canSelect:()=>!glide.moving&&!fingerPan&&!draggingBlock&&!spacing&&!phoneEditor?.blocking()&&!viewRefreshBlocked()&&!busy&&!$('dialog').open&&!objectEditor.dialog.open,hasActiveInput:()=>Boolean(stray||objectEditor.editing||drawing||activePointer!==null||inputFinishing||objectEditor.drag||pinch),readInk:(doc,page)=>ink.getPage(inkDocumentId(doc),page.id),readAsset:(doc,o)=>library.asset(doc.id,o.assetHash),report,onPointer:previewPointer,onLayout:()=>findBar?.layout(),frameReady:()=>pencilReady});
+watchHands($('pageArea'));
 const noteJumps=scrollJumps($('pageArea'),{
  canShow:()=>!!current&&!pendingOpen&&!draggingBlock&&!spacing&&!objectEditor.editing&&!objectEditor.drag&&!drawing&&!pinch,
  otherPages:end=>!continuous.enabled&&pageIndex!==(end?current.pages.length-1:0),
@@ -594,6 +601,8 @@ $('recordAudio').onclick=safe(()=>{selectTool('objects');return objectEditor.rec
 
 const folderLocks=new FolderLocks(),inLockedFolder=doc=>folderLocks.locked(doc?.folderId);
 async function readFolderLocks(){const scopes=[null];for(const c of await cloud.listConnections().catch(()=>[]))if(['google','microsoft'].includes(c.provider)&&c.accountId)scopes.push({provider:c.provider,accountId:c.accountId});folderLocks.update((await Promise.all(scopes.map(async b=>reduceFolders(await library.folderEvents(b))))).flat());}
+// The list after small changes that follow one another, such as notes that are being written.
+let refreshTimer=0;const refreshSoon=()=>{refreshTimer||=setTimeout(()=>{refreshTimer=0;void refreshLibrary().catch(report);},2000);};
 async function refreshLibrary(){
  const generation=++libraryGeneration;await readFolderLocks();const all=await library.list(),allowed=new Set((await (embedded?courses.listDrive():courses.list())).map(d=>d.id)),catalog=await privatePdfs.visibleCatalog();
  const pdfIds=new Set(catalog.flatMap(c=>c.assets.map(a=>a.docId)));
@@ -660,11 +669,11 @@ function androidLibrary(){
  library.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dialog').open){switchView(false);setup.focus();}});
 }
 if(android)androidLibrary();
-// Hold a folder, or right-click it, for a small menu there.
-function holdFolder(row,id){
+// Hold a folder or a notebook, or right-click it, for a small menu there.
+function holdForMenu(row,open){
  let timer=0,x=0,y=0,touch=false;const stop=()=>{clearTimeout(timer);timer=0;},ask=at=>{stop();if(row.dataset.held)return;
   // Letting go of a held folder must not open it as well.
-  if(touch){row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);}void safe(folderMenu)(id,at);};
+  if(touch){row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);}void safe(open)(at);};
  row.addEventListener('contextmenu',e=>{e.preventDefault();const r=row.getBoundingClientRect();ask(e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:{x:r.left+20,y:r.bottom});});
  row.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';if(!touch)return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(()=>ask({x,y}),550);});
  row.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});for(const name of ['pointerup','pointercancel','pointerleave'])row.addEventListener(name,stop);
@@ -674,6 +683,11 @@ async function folderMenu(id,at){
  const folder=folderList().find(f=>f.id===id);if(!folder||folderLocks.locked(id)||!canDelete()||embedded)return;
  const template=templateOf(id,await library.list({includeDeleted:true,includeTrashed:true})),copy=from=>safe(()=>duplicateStructure(folder,from))();
  openContextMenu(at,'Duplicate structure',[...(template?[['Copy original template',()=>copy(template)]]:[]),['Copy current template',()=>copy('')],['Delete folder',()=>safe(removeFolder)(folder),'danger']]);
+}
+/** Where this notebook or PDF is filed: every folder that is open, and none. */
+function moveMenu(doc,at){
+ const now=folderOf(doc)||'',folders=folderList().filter(f=>!folderLocks.locked(f.id));
+ openContextMenu(at,'Move to',[['','No folder'],...folders.map(f=>[f.id,f.name])].map(([id,name])=>[(id===now?'✓ ':'')+name,()=>safe(async()=>{if(id===now)return;await moveToFolder(doc.id,id);toast(id?'Moved to '+name+'.':'Taken out of its folder.');})()]));
 }
 /** A folder is only deleted after a question, and what is in it goes to Trash with it. */
 function removeFolder(folder){
@@ -696,7 +710,7 @@ async function duplicateStructure(folder,original=''){
 }
 function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
- const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdFolder(b,id);b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
+ const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdForMenu(b,at=>folderMenu(id,at));b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
  const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn');column.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));if(canDelete())column.append(button('+ New folder',createFolder,'folder-new'));
  if(android)$('folderPicker').querySelector('span').textContent=column.querySelector('[aria-selected=true] span').textContent;
  const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
@@ -747,16 +761,7 @@ function renderLibrary(){
  renderFolders();showSort();showExportSize();
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
  const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();
- const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it';}b.onclick=safe(async()=>{if(b.dataset.dragged)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
- // On a phone or tablet a notebook is filed from its options; on a computer it is dragged.
- if(android&&!doc.course){
-  const more=button('',()=>{
-   const choices=el('div',undefined,{class:'note-actions'}),folders=folderList().filter(f=>!folderLocks.locked(f.id));
-   const target=select([['','No folder'],...folders.map(f=>[f.id,f.name])]);target.value=folderOf(doc)||'';
-   choices.append(field('Folder',target),button('Move',async()=>{await moveToFolder(doc.id,target.value);close();}));
-   modal(title,choices,actions(button('Done',close,'primary')));
-  },'icon');more.append(icon('more'));more.setAttribute('aria-label','Options for '+title);row.append(more);
- }
+ const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it, or hold it for the folders';if(canDelete())holdForMenu(b,at=>{if(!b.dataset.dragged)moveMenu(doc,at);});}b.onclick=safe(async()=>{if(b.dataset.dragged||b.dataset.held)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
  row.append(x);}list.append(row);};
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder)))){
   card(doc,doc.title,()=>openDoc(doc.id));
@@ -1805,11 +1810,19 @@ async function syncDriveRecording(docId,sectionId,id){
   };
   const {records,session}=await authorize(),chunks=meetingRecords(records,MEETING_CHUNKS,id);
   const transport=new MeetingCloud({cloud,storage:audioStore,scope,authority:authorize});
-  const result=await transport.reconcile(id,chunks,{origin:session.deviceKey===localStorage.getItem('som-meeting-device')});
+  // An open meeting shows how far its sound is, whoever began the transfer.
+  const onProgress=p=>window.dispatchEvent(new CustomEvent('som-meeting-audio',{detail:{docId,sectionId,recordingId:id,...p}}));
+  const result=await transport.reconcile(id,chunks,{origin:session.deviceKey===localStorage.getItem('som-meeting-device'),onProgress});
   if(result==='synced')driveComplete.set(key,chunks.length);
   return result;
  }).finally(()=>driveTransfers.delete(key));
  driveTransfers.set(key,task);return task;
+}
+// Sound is large and notes are small: it travels beside the sync of the notes, which never waits for it.
+let recordingsJob=null,recordingsAgain=false,recordingsTries=0;
+function recordingsBeside(){
+ if(recordingsJob){recordingsAgain=true;return recordingsJob;}
+ return recordingsJob=syncDriveRecordings().then(()=>{recordingsTries=0;},error=>{console.error(error);if(recordingsTries<6)setTimeout(()=>void recordingsBeside(),15000*2**recordingsTries++);}).finally(()=>{recordingsJob=null;if(recordingsAgain){recordingsAgain=false;void recordingsBeside();}});
 }
 async function syncDriveRecordings(){
  if(globalThis.somWeb||embedded||syncStop())return;
@@ -2070,14 +2083,14 @@ async function syncAllStorage(){
   const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(error||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
  });
  if(!error&&results.length)await afterFirstSync().catch(report);
- if(!error&&results.length)try{await syncDriveRecordings();}catch(error){return {error};}
+ if(!error&&results.length)void recordingsBeside();
  if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
  return {error};
 }
 async function runSync(provider,expectedAccountId=null){
  const stop=syncStop();if(stop){syncSchedule.say(stop);return false;}syncSchedule.say(SYNCING);
  const {error}=await syncSchedule.run(async()=>{let result;try{result=await syncQueueUI.track(async()=>{const result=await sync.sync(provider,expectedAccountId),folders=await folderUI.syncCatalog(provider,expectedAccountId);if(folders.error)throw folders.error;return result;});}catch(error){await afterSync(error);return {error};}
-  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')await syncDriveRecordings();return {};});
+  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')void recordingsBeside();return {};});
  if(error)throw error;return true;
 }
 function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
@@ -2135,7 +2148,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});installSpeechChipTrial({busy:()=>Boolean(busy||drawing||window.notebooksMeetingProcessing?.active?.()||activeCapture()&&!activeCapture().capture.closed)});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}
