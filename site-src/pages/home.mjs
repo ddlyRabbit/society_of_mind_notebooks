@@ -3,7 +3,7 @@ export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting note
 export const body=({windows,SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,PLACES,either,later,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
-<p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Offline, on your own device.</p>
+<p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Synced through your own Google Drive.</p>
 <div class="row"><a class="btn" href="#inside">See what it does</a><a class="btn line" href="/download">${releases.android.state==='out'?'Download':anyOut?'Download for Ubuntu':'Ubuntu and Android'}</a>${facts.web==='open'?'<a class="btn line" href="/app/">Open web app</a>':''}</div></div>
 <div class="art"></div></div>
 <div class="pens" role="group" aria-label="Try the pen on this page"><button type="button" data-pen="pen" data-c="ink" class="dot c-ink" aria-label="Dark pen" hidden></button><button type="button" data-pen="pen" data-c="plum" class="dot c-plum" aria-label="Purple pen" hidden></button><button type="button" data-pen="marker" data-c="mark" class="dot c-mark" aria-label="Yellow marker" hidden></button><button type="button" data-pen="undo" hidden>Undo</button><button type="button" data-pen="clear" hidden>Clear</button><button type="button" id="write" aria-pressed="false">Pick up the pen</button></div>
