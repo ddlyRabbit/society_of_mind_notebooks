@@ -129,14 +129,18 @@ private actor GemmaRunner {
                                             thinkingConfig: ThinkingConfig(enableThinking: false),
                                             automaticToolCalling: false, enableResponseFormat: true)
         let conversation = try await engine.createConversation(with: config)
-        session.onCancel { try? conversation.cancel() }
         defer { session.onCancel(nil); conversation.close() }
         var parts: [Content] = []; if let png { parts.append(.imageData(png)) }; parts.append(.text(user))
-        let reply = try await conversation.sendMessage(Message(contents: parts), maxOutputTokens: Gemma.answer,
-                                                       thinkingConfig: ThinkingConfig(enableThinking: false),
-                                                       responseFormat: .regex(pattern: regex))
+        // As a stream, because only a stream can be stopped: `cancel` does nothing for a plain request, which would
+        // go on after Stop or after the page gave up, and make the next request wait for it.
+        let stream = conversation.sendMessageStream(Message(contents: parts), maxOutputTokens: Gemma.answer,
+                                                    thinkingConfig: ThinkingConfig(enableThinking: false),
+                                                    responseFormat: .regex(pattern: regex))
+        session.onCancel { try? conversation.cancel() }
+        var said = ""
+        for try await piece in stream { said += piece.toString }
         try session.check()
-        return reply.contents.toString
+        return said
     }
     func close() { engine = nil; backend = nil }
 }
