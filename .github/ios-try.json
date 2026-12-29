@@ -5,7 +5,15 @@
    "name": "record",
    "device": "iPhone",
    "steps": "seed speech record",
-   "watch": "no"
+   "watch": "no",
+   "on": "macos-26"
+  },
+  {
+   "name": "record-15",
+   "device": "iPhone",
+   "steps": "seed speech record",
+   "watch": "no",
+   "on": "macos-15"
   }
  ]
 }
