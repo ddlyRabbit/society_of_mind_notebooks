@@ -92,21 +92,31 @@ private final class GemmaSession: @unchecked Sendable {
 private actor GemmaRunner {
     private var engine: Engine?
     private(set) var backend: String?
+    private var plain = false
 
     func open(gpu: Bool) async throws {
         if engine != nil { return }
+        await MeetingInferenceNative.current?.makeRoom()
         guard os_proc_available_memory() == 0 || os_proc_available_memory() >= Gemma.free else { throw GemmaFailure.memory }
         #if !targetEnvironment(simulator)
-        if gpu { do { try await start(gpu: true); return } catch { engine = nil } }
+        if gpu {
+            // The same file holds a small helper that guesses the next words, which Gemma then only checks. The answers
+            // are the same and come sooner, but it takes more memory: for devices with 12 GB or more.
+            if !plain, ProcessInfo.processInfo.physicalMemory >= 11_000_000_000 {
+                do { try await start(gpu: true, ahead: true); return } catch { engine = nil; plain = true }
+            }
+            do { try await start(gpu: true); return } catch { engine = nil }
+        }
         #endif
         try await start(gpu: false)
     }
-    private func start(gpu: Bool) async throws {
+    private func start(gpu: Bool, ahead: Bool = false) async throws {
         let cache = try Gemma.folder().appendingPathComponent("cache", isDirectory: true)
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         let kind: Backend = gpu ? .gpu : .cpu()
         let next = Engine(engineConfig: try EngineConfig(modelPath: Gemma.model().path, backend: kind, visionBackend: kind,
-                                                         maxNumTokens: Gemma.context, cacheDir: cache.path))
+                                                         maxNumTokens: Gemma.context, cacheDir: cache.path,
+                                                         speculativeDecodingConfig: ahead ? SpeculativeDecodingConfig(mode: .adaptive) : nil))
         try await next.initialize()
         engine = next; backend = gpu ? "gpu" : "cpu"
     }
