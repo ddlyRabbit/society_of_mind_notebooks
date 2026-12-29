@@ -33,7 +33,9 @@ const ours=u=>{if(u&&!/^https:\/\/(github\.com\/ddlyRabbit\/|apps\.apple\.com\/|
 const get=(label,url,cls='btn',data='')=>url?`<a class="${cls}" href="${esc(url)}"${data}>${label}</a>`:`<span class="${cls} soon"${data}>${label}</span>`;
 const auto=(list,cls='btn')=>get(...list[0].slice(1),cls,` data-os="${esc(JSON.stringify(Object.fromEntries(list.map(([os,...x])=>[os,x]))))}"`);
 const link=k=>ready(releases[k])?ours(releases[k].url):'';
-const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')&&'/download#mac'],['windows','Download for Windows','']]);
+/** Microsoft's installer for our app, and its page in the Microsoft Store. */
+const windows=k=>{const r=releases.windows;if(!/^https:\/\/get\.microsoft\.com\/installer\/download\/([A-Z0-9]{12})$/.test(r.file)||r.store!=='https://apps.microsoft.com/detail/'+r.file.slice(-12))throw Error('Not our app in the Microsoft Store');return r.state==='out'?r[k]:'';};
+const computer=()=>auto([['linux','Download for Ubuntu',link('ubuntu')],['mac','Download for Mac',link('mac')&&'/download#mac'],['windows','Download for Windows',windows('file')]]);
 const store=k=>k==='ios'?get('App Store',link('ios'),'btn line'):get(/github/.test(link('android'))?'Download .apk':'Google Play',link('android'),'btn line');
 const usb=()=>{const r=releases.remarkable,on=r.state==='out',l=[['linux','Ubuntu','linux'],['mac','Mac','macArm'],['macIntel','Intel Mac','macIntel'],['windows','Windows','windows']].map(([os,n,k])=>{if(on&&!newest(r[k]||''))throw Error('No fixed reMarkable installer for '+n);return [os,n,on?ours(r[k]):''];});return auto(l.map(([os,n,u])=>[os,'Installer for '+n,u]))+(on?`<p class="small others">Other computer? ${l.map(([,n,u])=>`<a href="${esc(u)}">${n}</a>`).join(' ')}</p>`:'');};
 const check=key=>{const r=releases[key];if(!ready(r)||!newest(r.url))return '';return `<details class="check" data-sum="${key} ${esc(r.file)}" hidden><summary>Check the file</summary><pre tabindex="0"><code>${key==='mac'?'shasum -a 256':'sha256sum'} ${esc(r.file)}</code></pre></details>`;};
@@ -124,7 +126,7 @@ const PRICE={month:'$0.99',once:'$14.99',full:'$29.99'},money=k=>`<span data-pri
 const was=()=>`<s class="was"><span class="sr">Full price </span>${money('full')}</s>`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={SOURCE,was,remarkableReel,faq,source,duo,computer,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={SOURCE,was,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','how-it-works','privacy','download',...(facts.prices?['pricing']:[]),...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));

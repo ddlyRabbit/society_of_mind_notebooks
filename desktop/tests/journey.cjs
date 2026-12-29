@@ -7,10 +7,10 @@ const notes=(Number(process.env.SOM_TEST_MEMORY)||require('node:os').totalmem())
 const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=process.argv.slice(2),memo=path.join(profile,'journey-seed.json');
 (async()=>{
  fs.mkdirSync(profile,{recursive:true});
- // The stand-in microphone reads its file inside the audio service, which macOS shuts off from files.
+ // The stand-in microphone reads its file inside the audio service, which macOS and Windows shut off from files.
  // DRIVE names a file with the contents of a stand-in Google Drive; no real account is used.
  const drive=process.env.DRIVE,emptyDrive=drive&&!fs.existsSync(drive);if(drive)fs.writeFileSync(path.join(profile,'google-client.json'),JSON.stringify({installed:{client_id:'stand-in-for-tests.apps.googleusercontent.com',client_secret:'stand-in-for-tests'}}));
- const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`,...(process.platform==='darwin'?['--disable-features=AudioServiceSandbox']:[])]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
+ const exe=process.env.SOM_DESKTOP_EXECUTABLE,args=[`--som-private-test-profile=${profile}`,...(/record/.test(steps.join())?['--use-fake-device-for-media-stream',`--use-file-for-fake-audio-capture=${process.env.AUDIO}%noloop`,...(process.platform!=='linux'?['--disable-features=AudioServiceSandbox']:[])]:[]),...(process.env.SOM_DESKTOP_HEADLESS==='1'?['--ozone-platform=headless']:[])];
  const app=await electron.launch({chromiumSandbox:true,timeout:100000,args:exe?args:[path.resolve(__dirname,'..'),...args],...(exe?{executablePath:exe}:{})});
  let failed,keepDrive;try{
   const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});
@@ -31,8 +31,9 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
     J.log('  tried:',JSON.stringify(n));assert.equal(n.same,true);assert.equal(n.use,true);await page.reload();await J.speechArrives(page);J.log('PASS the Neural Engine’s model was made here and heard the same words');
    }
    else if(step==='meeting-neural'){
-    let seen=false;const look=setInterval(()=>{try{seen=seen||/speech-metal.*encoder\.mlmodelc/.test(require('node:child_process').execFileSync('/bin/ps',['-axww','-o','args='],{encoding:'utf8'}));}catch{}},1000);
-    try{await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{name:'Harbor cafe, Neural Engine',notes});}finally{clearInterval(look);}assert.equal(seen,true);J.log('PASS transcribed that way');
+    let seen=false;const {execFileSync,spawn}=require('node:child_process'),win=process.platform==='win32',look=win?null:setInterval(()=>{try{seen=seen||/speech-metal.*encoder\.mlmodelc/.test(execFileSync('/bin/ps',['-axww','-o','args='],{encoding:'utf8'}));}catch{}},1000);
+    const list=win&&spawn('powershell.exe',['-NoProfile','-Command',"while(1){(Get-CimInstance Win32_Process -Filter \"Name like 'som-desktop-speech%'\").CommandLine;Start-Sleep 1}"],{stdio:['ignore','pipe','ignore'],windowsHide:true});if(list)list.stdout.on('data',x=>{seen=seen||/meeting-models-v1\\neural"?\s*$/m.test(String(x));});
+    try{await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{name:'Harbor cafe, Neural Engine',notes});}finally{clearInterval(look);if(list)list.kill();}assert.equal(seen,true);J.log('PASS transcribed that way');
    }
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const left=fs.readdirSync(path.join(profile,'meeting-models-v1'));J.log('  on the disk:',left.join(' '));assert.ok(!left.some(f=>/gguf|trocr|handwriting|gemma|qwen/i.test(f)));assert.ok(left.some(f=>/whisper/.test(f)));});
    else if(step==='local-ai-on')await J.localAIOn(page);
@@ -50,6 +51,11 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='record'||step==='record-again')await J.meeting(page,async page=>{
      const bar=page.locator('.meeting-bar').first();await bar.getByRole('button',{name:/^● /}).first().click();await bar.locator('.meeting-live').waitFor();J.log('  recording');await page.waitForTimeout(1000*Number(process.env.SECONDS||48));await J.shot(page,step);await bar.getByRole('button',{name:'Stop'}).click();
     },{name:step==='record'?'Harbor cafe, recorded':'Harbor cafe, recorded without internet',notes});
+   // Gemma is in memory only while it works.
+   else if(step==='at-rest'){
+    if(process.platform!=='win32')throw Error('For Windows');const there=()=>require('node:child_process').execFileSync('tasklist.exe',['/fo','csv','/nh'],{encoding:'utf8',windowsHide:true}).split('\n').filter(l=>/som-desktop-text/i.test(l));
+    let left;for(let i=0;i<20;i++){left=there();if(!left.length)break;await page.waitForTimeout(1500);}assert.deepEqual(left,[]);J.log('PASS Gemma has left the memory');
+   }
    else if(step==='reopen'){await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await J.reopened(page);}
    else throw Error('Unknown step '+step);
   }

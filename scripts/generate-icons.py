@@ -44,6 +44,14 @@ def main():
     rounded=masked(artwork(1.2,VIOLET,True),'square');save(rounded,'desktop/src/icon.png',512,rgb=False)
     # A Mac wants the same shape with room around it.
     mac=Image.new('RGBA',(N,N),(0,0,0,0));small=rounded.resize((824,824),Image.Resampling.LANCZOS);mac.paste(small,(100,100),small);save(mac,'desktop/resources/icon-mac.png',N,rgb=False)
+    # The Microsoft Store and the Start menu of a copy from there. Only the shape itself on the taskbar.
+    tile='desktop/resources/appx/'
+    for name,size in (('StoreLogo',50),('Square44x44Logo',44),('Square150x150Logo',150),('SmallTile',71),('LargeTile',310)):
+        for scale in (100,200):save(square,f'{tile}{name}.scale-{scale}.png',size*scale//100)
+    for size in (16,24,32,48,256):
+        for form in ('unplated','lightunplated'):save(rounded,f'{tile}Square44x44Logo.targetsize-{size}_altform-{form}.png',size,rgb=False)
+    for scale in (100,200):
+        wide=Image.new('RGB',(310*scale//100,150*scale//100),VIOLET);small=square.resize((wide.height,)*2,Image.Resampling.LANCZOS).convert('RGB');wide.paste(small,((wide.width-wide.height)//2,0));wide.save(ROOT/f'{tile}Wide310x150Logo.scale-{scale}.png',optimize=True)
     res='android/app/src/main/res/'
     for density,f in (('mdpi',1),('hdpi',1.5),('xhdpi',2),('xxhdpi',3),('xxxhdpi',4)):
         to=f'{res}mipmap-{density}/ic_launcher'

@@ -17,6 +17,11 @@ SOM_QWEN_API int32_t som_qwen_select(const char *model, const char *prompt, cons
 #ifndef __APPLE__
 // The memory of the largest separate graphics card in bytes, and its name. 0 when there is none.
 SOM_QWEN_API uint64_t som_qwen_card(char *name, size_t capacity);
+// One graphics chip by its place among them, also one that shares the processor's memory. -1, as at
+// the start, is the largest separate card. A chip with less room holds a part of the model.
+SOM_QWEN_API void som_qwen_use_card(int32_t index);
+#else
+static inline void som_qwen_use_card(int32_t index) { (void)index; }
 #endif
 #ifdef SOM_QWEN_PICTURES
 // The same model and its picture part answer about one PNG or JPEG of at most 4 MB.

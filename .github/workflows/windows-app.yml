@@ -1,0 +1,340 @@
+name: Windows app
+# Builds the engines and one installer for every PC with Windows 10 or 11, installs it as a person
+# would and runs a day in it with the real models. GitHub's Windows computers have no graphics chip
+# and no NPU, so a chip made of software stands in: it shows that an engine works and gives the same
+# words. Only a real PC shows how fast it is.
+on:
+  push:
+    branches: [claude/windows-app]
+  workflow_dispatch:
+    inputs:
+      store:
+        description: From main, the package to send to the Microsoft Store, with Google Drive sign-in in it
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  engines:
+    strategy: {fail-fast: false, matrix: {arch: [x64, arm64], engine: [speech, text]}}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/cache@v4
+        id: native
+        with:
+          path: desktop/native-win
+          key: windows-native-${{ matrix.arch }}-${{ matrix.engine }}-${{ matrix.engine == 'speech' && hashFiles('desktop/native/**', 'desktop/scripts/build-native.py', 'android/app/src/main/cpp/speech/speech-engine.*') || hashFiles('desktop/native/**', '!desktop/native/npu/**', '!desktop/native/neural/**', '!desktop/native/speech-worker.cpp', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h') }}
+      - name: What the graphics engines are built with
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          if [ ${{ matrix.arch }} = x64 ]; then
+            /c/msys64/usr/bin/bash.exe -lc 'pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-shaderc'
+            echo 'GLSLC=C:\msys64\ucrt64\bin\glslc.exe' >> "$GITHUB_ENV"
+            vcpkg install vulkan-headers:x64-windows vulkan-loader:x64-windows spirv-headers:x64-windows
+          else vcpkg install opencl:arm64-windows-static; fi
+      - name: Build the engine
+        if: steps.native.outputs.cache-hit != 'true'
+        run: python desktop/scripts/build-native.py --private-tester --jobs 4 --arch ${{ matrix.arch }} --only ${{ matrix.engine }}
+      - run: ls -l desktop/native-win/${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'engines-${{ matrix.arch }}-${{ matrix.engine }}', path: desktop/native-win, if-no-files-found: error}
+  # An invented meeting, spoken by a computer voice.
+  sound:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg && bash tests/make-meeting-audio.sh meeting.wav && ffmpeg -v error -i meeting.wav -c:a aac -b:a 48k voice.m4a
+      - uses: actions/upload-artifact@v4
+        with: {name: sound, path: "meeting.wav\nvoice.m4a"}
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts --no-audit --no-fund && node scripts/pwa-shell-assets.mjs --check && node --test tests/*.test.mjs && python3 tests/newest-downloads.py
+  package:
+    needs: engines
+    runs-on: windows-2025
+    timeout-minutes: 45
+    environment: ${{ inputs.store && github.ref == 'refs/heads/main' && 'notebooks-android-direct-release' || '' }}
+    defaults: {run: {shell: bash, working-directory: desktop}}
+    env: {CSC_IDENTITY_AUTO_DISCOVERY: 'false'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: desktop/package-lock.json}
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js && npm test
+      # Only tests changed: the package of the last run is this one.
+      - uses: actions/cache@v4
+        id: made
+        if: ${{ !inputs.store }}
+        with:
+          path: desktop/dist/Notebooks-*
+          key: windows-package-${{ hashFiles('desktop/src/**', 'desktop/package*.json', 'desktop/windows.config.cjs', 'desktop/resources/**', 'desktop/notices/**', 'desktop/native/**', 'desktop/scripts/build-native.py', 'native/qwen-apple/*.cpp', 'native/qwen-apple/*.h', 'android/app/src/main/cpp/speech/speech-engine.*', 'android/app/src/main/speechNotices/**', 'web/**') }}
+      - uses: actions/download-artifact@v4
+        if: steps.made.outputs.cache-hit != 'true'
+        with: {pattern: 'engines-*', merge-multiple: true, path: desktop/native-win}
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: ls -l native-win/x64 native-win/arm64 native-win/x64/neural
+      # Google's sign-in file for installed apps. It is kept out of the public code.
+      - name: Add Google Drive sign-in
+        if: inputs.store && github.ref == 'refs/heads/main'
+        env: {CLIENT: '${{ secrets.GOOGLE_DESKTOP_CLIENT_JSON }}'}
+        run: |
+          [ -n "$CLIENT" ] || { echo '::error::GOOGLE_DESKTOP_CLIENT_JSON is not set'; exit 1; }
+          printf '%s' "$CLIENT" > google-client.json; node -e "const {cleanClient}=require('./src/google-drive.cjs');cleanClient(require('fs').readFileSync('google-client.json','utf8'))"
+      - name: One installer for every PC
+        if: steps.made.outputs.cache-hit != 'true'
+        run: npm run pack:win
+      - name: A package for each processor for the Microsoft Store
+        if: steps.made.outputs.cache-hit != 'true'
+        # In one file, which is what Partner Center gets.
+        run: |
+          set -euo pipefail; npm run pack:store; version="$(node -p "require('./package.json').version")"; mkdir -p dist/both; for a in x64 arm64; do cp "dist/Notebooks-$version-store-$a.appx" "dist/both/Notebooks-$a.msix"; done
+          kit="$(ls -d '/c/Program Files (x86)/Windows Kits/10/bin/'10.*/x64 | sort -V | tail -1)"; MSYS2_ARG_CONV_EXCL='*' "$kit/makeappx.exe" bundle /o /d dist/both /bv "$version.0" /p "dist/Notebooks-$version-store.msixbundle"; rm -r dist/both
+      - name: Check them
+        run: |
+          set -euo pipefail; ls -l dist
+          exe="$(ls dist/Notebooks-*-windows.exe)"; mkdir -p "$RUNNER_TEMP/in"
+          for arch in x64 arm64; do
+            out="$RUNNER_TEMP/in/$arch"; 7z x -y -o"$out" "dist/Notebooks-$(node -p "require('./package.json').version")-store-$arch.appx" > /dev/null
+            r="$out/app/resources"; [ -d "$r" ] || r="$(dirname "$(find "$out" -name app.asar | head -1)")"
+            for f in som-cpu-probe.exe som-desktop-speech-portable.exe som-desktop-text-portable.exe neural/onnxruntime.dll neural/encoder-16.onnx neural/encoder.map llama.cpp-LICENSE.txt whisper.cpp-LICENSE.txt; do [ -f "$r/native-bin/$f" ] || { echo "missing $arch $f"; exit 1; }; done
+            graphics=$([ $arch = x64 ] && echo vulkan || echo opencl); [ -f "$r/native-bin/som-desktop-text-$graphics.exe" ]; [ -f "$r/native-bin/som-desktop-speech-$graphics.exe" ]
+            # No keys and no models. Google's sign-in file only when this is the package for the Store.
+            [ "$(find "$out" -name google-client.json | wc -l)" = "$([ -f google-client.json ] && echo 1 || echo 0)" ]
+            [ -z "$(find "$out" -name '*.gguf' -o -name '*.ggml' -o -name '*.pem' -o -name '*.p12')" ]
+            if grep -rIlE 'PRIVATE KEY-----|gh[ps]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|hf_[A-Za-z0-9]{30}' "$r"; then exit 1; fi
+            cat "$out/AppxManifest.xml"; du -sh "$out"
+          done
+          (cd dist && sha256sum Notebooks-*.exe Notebooks-*.msixbundle | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with: {name: windows-installer, compression-level: 0, if-no-files-found: error, path: 'desktop/dist/Notebooks-*-windows.exe'}
+      - uses: actions/upload-artifact@v4
+        with: {name: windows-store, compression-level: 0, if-no-files-found: error, path: "desktop/dist/Notebooks-*.msixbundle\ndesktop/dist/SHA256SUMS"}
+  # The app as a person has it, without the models.
+  window:
+    needs: package
+    strategy: {fail-fast: false, matrix: {os: [windows-2025, windows-11-arm]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env: &where {PROFILE: 'D:\Übung नोट\profile', SHOTS: 'D:\shots', AUDIO: 'D:\sound\meeting.wav'}
+    defaults: &shell {run: {shell: bash, working-directory: desktop}}
+    steps:
+      - &checkout {uses: actions/checkout@v4, with: {persist-credentials: false}}
+      - &node {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - &installer {uses: actions/download-artifact@v4, with: {name: windows-installer, path: new}}
+      - &install
+        name: Install
+        run: |
+          set -euo pipefail; mkdir -p "$SHOTS"; exe="$(ls ../new/*.exe)"; "$exe" //S
+          app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; for i in $(seq 60); do [ -f "$app" ] && break; sleep 2; done; sleep 8; ls -l "$LOCALAPPDATA/Programs/som-notebooks" | head -40
+          powershell -NoProfile -Command "Get-CimInstance Win32_OperatingSystem | % { \$_.Caption, \$_.BuildNumber, [math]::Round(\$_.TotalVisibleMemorySize/1MB) }; Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"
+          "$LOCALAPPDATA/Programs/som-notebooks/resources/native-bin/som-cpu-probe.exe"
+          echo "SOM_DESKTOP_EXECUTABLE=$app" >> "$GITHUB_ENV"; npm ci --no-audit --no-fund --ignore-scripts
+      - name: Its folder, one window, and three bad days
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: PROFILE='D:\bad days' node tests/windows.cjs
+      - name: First start and notes
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: node tests/journey.cjs seed && node tests/journey.cjs kept && node tests/editor-smoke.cjs
+      - name: Account
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: PROFILE='D:\account' node tests/account.cjs
+      - name: Copy PDF, and paste it in Google Chrome
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: |
+          [ -f 'C:/Program Files/Google/Chrome/Application/chrome.exe' ] || export CHROME='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          PROFILE='D:\copy' node tests/copy.cjs
+      - name: Google Drive, with a stand-in account
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: DRIVE='D:\drive.json' PROFILE='D:\drive' node tests/journey.cjs seed drive sync
+      - name: Install over it, then remove it
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail; notes="$USERPROFILE/.societyofmind/notebooks"; models="$LOCALAPPDATA/Society of Mind/Notebooks/meeting-models-v1"; mkdir -p "$models"; echo big > "$models/model"; [ -d "$notes" ]
+          "$(ls ../new/*.exe)" //S; sleep 10; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"; [ -f "$models/model" ]; node tests/windows.cjs again
+          "$LOCALAPPDATA/Programs/som-notebooks/Uninstall Notebooks.exe" //S; for i in $(seq 120); do [ -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ] || break; sleep 1; done; sleep 3
+          [ ! -e "$LOCALAPPDATA/Programs/som-notebooks/Notebooks.exe" ]; [ ! -e "$models" ]; [ -d "$notes/IndexedDB" ]; echo 'PASS an update keeps everything; removing the app takes the models and leaves the notes'
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-window-${{ matrix.os }}', path: 'D:\shots'}}
+  # With the real models. Both computers have 16 GB of memory and 4 cores, and no graphics chip.
+  journey:
+    needs: [package, sound]
+    strategy: {fail-fast: false, matrix: {os: [windows-2025, windows-11-arm]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env: *where
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - &sound {uses: actions/download-artifact@v4, with: {name: sound, path: 'D:\sound'}}
+      - *install
+      - name: The transcription model arrives by itself
+        timeout-minutes: 25
+        run: node tests/journey.cjs first speech; cat "$PROFILE\\meeting-models-v1\\speech-chip-v1.json" || true
+      - name: The microphone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: node tests/journey.cjs record
+      - name: Handwriting to text
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: node tests/journey.cjs handwriting
+      - name: A recording becomes a transcript and notes
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: node tests/journey.cjs meeting at-rest reopen
+      - name: The same without any internet
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: |
+          app="$(cygpath -w "$LOCALAPPDATA/Programs/som-notebooks")"
+          powershell -NoProfile -Command "Get-ChildItem -Recurse '$app' -Filter *.exe | % { New-NetFirewallRule -DisplayName 'no internet for the app' -Direction Outbound -Action Block -Program \$_.FullName | Out-Null }; (Get-NetFirewallRule -DisplayName 'no internet for the app').Count"
+          node tests/journey.cjs reopen handwriting-again; r=$?; powershell -NoProfile -Command "Remove-NetFirewallRule -DisplayName 'no internet for the app'"; exit $r
+      - name: Local AI off deletes the models and keeps transcription; on brings them back
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: node tests/journey.cjs speech local-ai-off reopen local-ai-on
+      - name: Meetings recorded in the web app, from Drive
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        run: cp ../tests/fixtures/web-meetings.json 'D:\web-drive.json' && DRIVE='D:\web-drive.json' node tests/journey.cjs drive web-meetings
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-journey-${{ matrix.os }}', path: 'D:\shots'}}
+  # What the tests of the page show in a browser, here in the app itself: every fix that came with the other computers.
+  fixes:
+    needs: [package, sound]
+    strategy: {fail-fast: false, matrix: {os: [windows-2025, windows-11-arm]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 80
+    env: {SHOTS: 'D:\shots', VOICE: 'D:\sound\voice.m4a', PROFILE: 'D:\fixes', CHROMIUM: 'C:\Program Files\Google\Chrome\Application\chrome.exe'}
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - *sound
+      - *install
+      - name: Photos, a phone's voice note, Obsidian, the terms, and Windows shutting down
+        timeout-minutes: 15
+        run: |
+          powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+          node tests/fixes.cjs
+      # One after the other: a slow computer with four windows at once is no fair test.
+      - name: What the page does, in the app
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        run: |
+          export PLAYWRIGHT="$(cygpath -w "$PWD/tests/in-app.cjs")" DEVICE=computer; bad=''
+          for t in carry:items carry:bar carry:caption carry:foot carry:meetings extra-space:space extra-space:room extra-space:close extra-space:glide extra-space:sizes extra-space:lines meeting-card:drag meeting-card:grow meeting-card:summary welcome:start welcome:never welcome:again welcome:interrupted welcome:calm welcome:structure find-keys:; do
+            PART="${t#*:}"; [ -z "$PART" ] && unset PART || export PART; node "../tests/${t%%:*}-browser.cjs" || bad="$bad $t"; done
+          [ -z "$bad" ] || { echo "Failed:$bad"; exit 1; }
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-fixes-${{ matrix.os }}', path: 'D:\shots'}}
+  # The graphics engine on a chip made of software, then the NPU's program on the processor. Both
+  # show that the engine works here and hears the same words.
+  chips:
+    needs: [package, sound]
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env: *where
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - *sound
+      - *install
+      - {uses: actions/download-artifact@v4, with: {pattern: 'engines-x64-*', merge-multiple: true, path: desktop/native-win}}
+      # This one counts slowly in half precision and with matrix units, so it does without them here.
+      - name: The graphics engine
+        timeout-minutes: 40
+        env: {GGML_VK_VISIBLE_DEVICES: '0', GGML_VK_DISABLE_COOPMAT: '1', GGML_VK_DISABLE_COOPMAT2: '1', GGML_VK_DISABLE_F16: '1', SOM_GPU_TEST_MS: '600000'}
+        run: |
+          /c/msys64/usr/bin/bash.exe -lc 'pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader mingw-w64-ucrt-x86_64-vulkan-swrast mingw-w64-ucrt-x86_64-ffmpeg || pacman -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-vulkan-loader mingw-w64-ucrt-x86_64-ffmpeg'
+          ls /c/msys64/ucrt64/share/vulkan/icd.d; [ -f /c/Windows/System32/vulkan-1.dll ] || cp /c/msys64/ucrt64/bin/libvulkan-1.dll /c/Windows/System32/vulkan-1.dll
+          icd="$(cygpath -w "$(ls /c/msys64/ucrt64/share/vulkan/icd.d/lvp_icd*.json | head -1)")"; powershell -NoProfile -Command "New-Item -Force 'HKLM:\\SOFTWARE\\Khronos\\Vulkan\\Drivers' | Out-Null; New-ItemProperty -Force -Path 'HKLM:\\SOFTWARE\\Khronos\\Vulkan\\Drivers' -Name '$icd' -Value 0 -PropertyType DWord"
+          export PATH="$PATH:/c/msys64/ucrt64/bin"; for e in speech text; do native-win/x64/som-desktop-$e-vulkan.exe --cards; done
+          MODELS='D:\models' node tests/graphics.cjs "$AUDIO"
+      - name: The NPU's program, on the processor
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        env: {SOM_TEST_NEURAL: '1'}
+        run: node tests/journey.cjs first speech neural meeting-neural; r=$?; ls -l "$PROFILE/meeting-models-v1" "$PROFILE/meeting-models-v1/neural"; cat "$PROFILE/meeting-models-v1/speech-chip-v1.json"; exit $r
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: windows-chips, path: 'D:\shots'}}
+  # The package for the Store, after the copy from the website. The Store signs it. Here it gets a
+  # signature of the same name that only this computer trusts, and is thrown away with it.
+  store:
+    needs: package
+    strategy: {fail-fast: false, matrix: {include: [{os: windows-2025, arch: x64}, {os: windows-11-arm, arch: arm64}]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env: *where
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - {uses: actions/download-artifact@v4, with: {name: windows-store, path: store}}
+      - name: The copy from the website first, with notes in it
+        run: |
+          set -euo pipefail; mkdir -p "$SHOTS"; "$(ls ../new/*.exe)" //S; app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; for i in $(seq 60); do [ -f "$app" ] && break; sleep 2; done; sleep 8; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"
+          npm ci --no-audit --no-fund --ignore-scripts; SOM_DESKTOP_EXECUTABLE="$app" node tests/windows.cjs place
+      - name: The Store's copy finds the same notes
+        run: |
+          set -euo pipefail; bundle="$(cygpath -w "$(ls "$PWD"/../store/*.msixbundle)")"; kit="$(ls -d '/c/Program Files (x86)/Windows Kits/10/bin/'10.*/${{ matrix.arch }} | sort -V | tail -1)"
+          powershell -NoProfile -Command "\$ErrorActionPreference='Stop'; \$c=New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject 'CN=1A1F780D-D927-4D1C-B862-98E9199A0A45' -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}'); Export-Certificate -Cert \$c -FilePath D:\\test.cer | Out-Null; Import-Certificate D:\\test.cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null; & '$(cygpath -w "$kit/signtool.exe")' sign /fd SHA256 /sha1 \$c.Thumbprint '$bundle'; Add-AppxPackage '$bundle'; Get-AppxPackage SocietyofMind.SoMNotebooks | Format-List Name,Version,Architecture,PackageFamilyName,InstallLocation"
+          node tests/store.cjs
+      - name: Microsoft's own check for the Store
+        if: ${{ !cancelled() && matrix.arch == 'x64' }}
+        timeout-minutes: 20
+        run: |
+          bundle="$(cygpath -w "$(ls "$PWD"/../store/*.msixbundle)")"; cert='/c/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe'; [ -f "$cert" ] || { echo '::warning::No certification kit here'; exit 0; }
+          MSYS2_ARG_CONV_EXCL='*' "$cert" reset; MSYS2_ARG_CONV_EXCL='*' "$cert" test -appxpackagepath "$bundle" -reportoutputpath 'D:\shots\certification.xml' || true
+          node -e "const t=require('fs').readFileSync('D:/shots/certification.xml','utf16le'),x=t.includes('<REPORT')?t:require('fs').readFileSync('D:/shots/certification.xml','utf8');console.log((/OVERALL_RESULT=\"[^\"]*\"/.exec(x)||[''])[0]);for(const m of x.matchAll(/<TEST [^>]*NAME=\"([^\"]*)\"[\s\S]*?<\/TEST>/g)){const r=(/<RESULT><!\[CDATA\[([A-Z_ ]+)/.exec(m[0])||[])[1];console.log(r,m[1]);if(r!=='PASS')for(const n of m[0].matchAll(/TEXT=\"([^\"]*)\"/g))console.log('   ',n[1].slice(0,400));}"
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: 'windows-store-${{ matrix.arch }}-shots', path: 'D:\shots'}}
+  # What the Store shows, from the installed app.
+  pictures:
+    needs: [package, sound]
+    runs-on: windows-2025
+    timeout-minutes: 80
+    env: *where
+    defaults: *shell
+    steps:
+      - *checkout
+      - *node
+      - *installer
+      - *sound
+      - *install
+      - run: |
+          powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+          node tests/store-pictures.cjs
+      - {uses: actions/upload-artifact@v4, if: always(), with: {name: store-pictures, path: 'D:\shots'}}
+  # The pictures in one place, to look at: https://github.com/ddlyRabbit/society_of_mind_notebooks/tree/windows-shots
+  shots:
+    needs: [window, journey, fixes, chips, store, pictures]
+    if: always() && github.ref == 'refs/heads/claude/windows-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {contents: write}
+    steps:
+      - {uses: actions/download-artifact@v4, with: {pattern: '{windows-window-*,windows-journey-*,windows-fixes-*,windows-chips,windows-store-*-shots,store-pictures}', path: all}}
+      - run: |
+          cd all; find . -type f | head -200; git init -q -b x; git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A; git commit -qm "Windows app: pictures of run $GITHUB_RUN_ID"; git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" x:windows-shots

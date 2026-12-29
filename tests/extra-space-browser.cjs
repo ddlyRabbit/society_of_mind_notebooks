@@ -154,7 +154,9 @@ async function glide(browser,url){
   // The page to write on is one that is in view where it came to rest.
   await page.waitForFunction(()=>{const f=document.querySelector('#pageFrame').getBoundingClientRect(),a=document.querySelector('#pageArea').getBoundingClientRect();return Math.min(f.bottom,a.bottom)-Math.max(f.top,a.top)>=Math.min(a.height,f.height)*.17;}).catch(()=>assert.fail(name+': a page in view is the active one'));
   assert.deepEqual(errors,[],name);await context.close();}
- const {context,page,errors}=await open(browser,url,{viewport:{width:1360,height:900},userAgent:DESKTOP});await many(page);const r=await page.locator('#pageArea').boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2; const cdp=await context.newCDPSession(page);for(let i=0;i<14;i++){await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:31});await page.waitForTimeout(12);}const at=await top(page);assert.ok(await rest(page)-at>150,'two fingers on a touchpad: '+(await top(page)-at));
+ const {context,page,errors}=await open(browser,url,{viewport:{width:1360,height:900},userAgent:DESKTOP});await many(page);const r=await page.locator('#pageArea').boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2; const cdp=await context.newCDPSession(page);for(let i=0;i<14;i++){await cdp.send('Input.dispatchMouseEvent',{type:'mouseWheel',x,y,deltaX:0,deltaY:31});await page.waitForTimeout(12);}const at=await top(page),on=await rest(page)-at;
+ // Windows and macOS let it glide by themselves, which only a real touchpad shows; there the app stays out of it.
+ if(await page.evaluate(()=>/Linux/.test(navigator.platform)))assert.ok(on>150,'two fingers on a touchpad: '+on);else assert.equal(on,0,'the app adds nothing to the glide of the system');
  assert.deepEqual(errors,[]);await context.close();console.log('PASS the page glides on when it is let go, on phone, tablet and computer, and a touch stops it');
 }
 // Each of pen, pencil and highlighter keeps its own width; what is on the page stays as it was. New notebooks have two pages.
