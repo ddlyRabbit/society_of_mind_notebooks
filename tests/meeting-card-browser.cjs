@@ -63,7 +63,7 @@ async function progress(browser,url,mode){
  const {context,page,errors}=await open(browser,url,true,{summary:false,y:0},phoneApp,mode),bar=page.locator('.meeting-bar').first(),steps=bar.locator('.meeting-progress');
  await page.evaluate(async()=>{const {pcmWav}=await import('./src/audio.js'),wav=pcmWav(Float32Array.from({length:16000},(_,i)=>Math.sin(i/9)*.3));let t='';for(const b of wav)t+=String.fromCharCode(b);window.sound={size:wav.length,base64:btoa(t)};});
  await bar.getByRole('button',{name:'● Record',exact:true}).click();await page.locator('.ask-dialog').getByRole('button').first().click();const stop=bar.getByRole('button',{name:'Stop',exact:true});await stop.waitFor();await page.waitForTimeout(500);assert.equal(await steps.isVisible(),false);
- const began=Date.now();await stop.click();await steps.waitFor();assert.ok(Date.now()-began<1000,'the bar came after '+(Date.now()-began)+' ms');assert.match(await steps.innerText(),/Get ready/);
+ const began=Date.now();await stop.click();await steps.waitFor();assert.ok(Date.now()-began<1000,'the bar came after '+(Date.now()-began)+' ms');assert.match(await steps.innerText(),/^Transcribe 0%\s+Translate\s+Summarize$/);
  await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor();await page.waitForTimeout(1500);assert.ok(await steps.isVisible(),'and it stays');
  if(mode==='missing')assert.match(await bar.locator('.meeting-wait').innerText(),/Transcription downloads on Wi-Fi|Getting transcription ready/);else await page.waitForFunction(()=>window.heard>0);
  if(mode==='ready')await bar.locator('.meeting-step.active',{hasText:'Transcribe'}).waitFor();await shot(page,'progress-'+mode);
@@ -71,6 +71,20 @@ async function progress(browser,url,mode){
  const s=(await read(page)).sessions[0];assert.equal(s.processing.state,'failed');assert.equal(s.state,'stopped','the recording is kept');
  if(mode==='ready'){const heard=await page.evaluate(()=>window.heard);await page.getByRole('button',{name:'Create notes'}).click();await steps.waitFor();await page.waitForFunction(n=>window.heard>n,heard);}
  assert.deepEqual(errors,[]);await context.close();console.log('PASS the bar is there from Stop, and notes can be stopped, with the engine '+mode);
+}
+// Notes go on while something is recorded, and a meeting that waits for another one says so.
+async function meanwhile(browser,url){
+ const {context,page,errors}=await open(browser,url,true,{summary:false,y:0},phoneApp,'ready'),bar=page.locator('.meeting-bar').first(),steps=bar.locator('.meeting-progress'),wait=bar.locator('.meeting-wait');
+ await page.evaluate(async()=>{const {pcmWav}=await import('./src/audio.js'),wav=pcmWav(Float32Array.from({length:16000},(_,i)=>Math.sin(i/9)*.3));let t='';for(const b of wav)t+=String.fromCharCode(b);window.sound={size:wav.length,base64:btoa(t)};});
+ await bar.getByRole('button',{name:'● Record',exact:true}).click();await page.locator('.ask-dialog').getByRole('button').first().click();const stop=bar.getByRole('button',{name:'Stop',exact:true});await stop.waitFor();await page.waitForTimeout(400);await stop.click();await page.waitForFunction(()=>window.heard===1);
+ // Someone records again. What was being transcribed goes on, and its bar stays.
+ await bar.getByRole('button',{name:'● Resume',exact:true}).click();await stop.waitFor();await page.waitForTimeout(1500);assert.equal(await page.evaluate(()=>window.heard),1,'it was not stopped and begun again');assert.ok(await steps.isVisible());assert.match(await steps.innerText(),/^Transcribe/);assert.equal((await read(page)).sessions.filter(s=>s.processing?.state==='running').length,1);await shot(page,'recording-and-notes');
+ // The queue tells another meeting that it comes after one, and after two.
+ const at=await page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),d=(await l.list())[0];l.db.close();return {docId:d.id,sectionId:d.sections.find(s=>s.type==='meeting').id};}),say=d=>page.evaluate(d=>window.dispatchEvent(new CustomEvent('som-meeting-processing',{detail:d})),{...at,active:true,completed:0,total:0,...d});
+ await say({recordingId:'other',stage:'queued',ahead:1});assert.equal(await wait.isVisible(),false,'a part of the same meeting that comes later changes nothing');
+ await say({recordingId:'x',stage:'idle'});await say({recordingId:'other',stage:'queued',ahead:1});assert.equal(await wait.innerText(),'Waiting for the notes of another meeting to finish.');assert.match(await steps.innerText(),/^Transcribe 0%/);await say({recordingId:'other',stage:'queued',ahead:2});assert.equal(await wait.innerText(),'Waiting for the notes of 2 other meetings to finish.');await shot(page,'waiting');
+ await say({recordingId:'other',stage:'Transcribing locally',completed:1,total:4});assert.equal(await wait.isVisible(),false);assert.match(await steps.innerText(),/^Transcribe 25%/);
+ assert.deepEqual(errors,[]);await context.close();console.log('PASS notes go on while something is recorded, and waiting for another meeting is said');
 }
 // Sound that is still on its way is counted, and the line goes when it is there. Notes made elsewhere say so.
 async function sound(browser,url){
@@ -91,7 +105,7 @@ async function record(browser,url,mode){
 }
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']}),only=process.env.PART;
- const parts={drag:[()=>drag(browser,url,true),()=>drag(browser,url,false)],grow:[()=>grow(browser,url)],summary:[()=>summary(browser,url,true),()=>summary(browser,url,false)],record:['busy','missing','none','ready'].map(m=>()=>record(browser,url,m)),progress:['missing','ready'].map(m=>()=>progress(browser,url,m)),sound:[()=>sound(browser,url)]};
+ const parts={drag:[()=>drag(browser,url,true),()=>drag(browser,url,false)],grow:[()=>grow(browser,url)],summary:[()=>summary(browser,url,true),()=>summary(browser,url,false)],record:['busy','missing','none','ready'].map(m=>()=>record(browser,url,m)),progress:['missing','ready'].map(m=>()=>progress(browser,url,m)),sound:[()=>sound(browser,url)],meanwhile:[()=>meanwhile(browser,url)]};
  const done=await Promise.allSettled(Object.entries(parts).filter(([n])=>!only||only===n).flatMap(([,list])=>list.map(run=>run())));await browser.close();server.close();
  const failed=done.filter(d=>d.status==='rejected');for(const f of failed)console.error(f.reason);process.exit(failed.length?1:0);
 })();

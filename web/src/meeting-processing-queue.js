@@ -10,7 +10,6 @@ import {getMeetingAIStatus,withMeetingText} from './meeting-ai-pack.js';
 import {primaryLanguage} from './primary-language.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,composeBlocks,translateText,summarizeText,aboutMeeting} from './meeting-compose.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
-import {activeCapture} from './meeting-capture.js';
 import {stayAwake} from './stay-awake.js';
 import {afterHands} from './hands.js';
 import {logWork,noteTextBackend,lastTextBackend} from './speed-log.js';
@@ -38,15 +37,16 @@ export async function transcribeByClip(window,{transcribe,load,language,phrases=
  }
  return {...parts[0].data,silence:parts.every(p=>p.data.silence),segments:parts.flatMap(({clip,data})=>(data.segments||[]).map(s=>({...s,start:s.start+(clip.startMs-window.startMs)/1000,end:s.end+(clip.startMs-window.startMs)/1000})))};
 }
-export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,withText=withMeetingText,getLanguage=primaryLanguage,getOrigin=localOrigin,getCapture=activeCapture,onStatus=display,decodeWindowClip}={}){
- const pending=new Map();let active=null,activePromise=null,pausedForCapture=false,scheduled=null;
+export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,withText=withMeetingText,getLanguage=primaryLanguage,getOrigin=localOrigin,onStatus=display,decodeWindowClip}={}){
+ const pending=new Map();let active=null,activePromise=null,scheduled=null;
  const keyFor=(scope,id)=>scope+'/'+id;
  // How many meetings come before this one.
  const ahead=job=>{if(!job||active===job)return 0;const at=[...pending.values()].indexOf(job);return at<0?0:at+(active?1:0);};
  const emit=(job,{stage='idle',completed=0,total=0}={})=>onStatus({active:!!active,queued:pending.size,ahead:ahead(job),docId:job?.docId||null,sectionId:job?.sectionId||null,recordingId:job?.recordingId||null,stage,completed,total});
- const hasCapture=()=>{const a=getCapture();return !!(a&&!a.capture?.closed);};
  async function initial(journal){const a=await journal.authorize({write:true});if(a.docId!==journal.docId||a.sectionId!==journal.sectionId)throw Error('Processing journal scope mismatch');return {a,scope:await scopeHash(a)};}
- function schedule(){if(scheduled||active||pausedForCapture||hasCapture()||!pending.size)return;scheduled=setTimeout(()=>{scheduled=null;void drain();},0);}
+ // One meeting at a time. A recording that runs meanwhile does not hold them up: it needs neither engine, and they work
+ // behind everything else.
+ function schedule(){if(scheduled||active||!pending.size)return;scheduled=setTimeout(()=>{scheduled=null;void drain();},0);}
  const ownsJournal=journal=>!!journal&&(active?.journal===journal||[...pending.values()].some(job=>job.journal===journal));
  async function enqueue(journal){
   try{
@@ -54,7 +54,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
    if(!journal||journal.signal?.aborted)return false;const {a,scope}=await initial(journal),id=journal.recordingId,records=await journal.getRecords();const session=records?.[RECORDINGS]?.[id],origin=await getOrigin(a);
    if(!origin||!finalizedMeetingEligible(session)||!queued(session.processing?.state)||session.processing.origin!==origin||records?.[DELETED]?.[id]||session.audioOmitted){if(!ownsJournal(journal))journal.dispose?.();return false;}
    const key=keyFor(scope,id);if(active?.key===key||pending.has(key)){if(!ownsJournal(journal))journal.dispose?.();return false;}
-   const job={key,scope,journal,recordingId:id,docId:journal.docId,sectionId:journal.sectionId,origin,revoked:false,pause:false};
+   const job={key,scope,journal,recordingId:id,docId:journal.docId,sectionId:journal.sectionId,origin,revoked:false};
    job.revoke=()=>{job.revoked=true;job.controller?.abort();if(pending.delete(key))journal.dispose?.();};journal.signal?.addEventListener('abort',job.revoke,{once:true});
    pending.set(key,job);emit(job,{stage:'queued'});schedule();return true;
   }catch{if(!ownsJournal(journal))journal?.dispose?.();return false;}
@@ -156,7 +156,6 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
     if(checkpoint?.windowVersion!==1){if(checkpoint?.complete)continue;if(checkpoint)throw Error('Unexpected incomplete legacy clip checkpoint');if(!whole)await put(job,TRANSCRIPT_STATE,id,expected,null);checkpoint=expected;}
     if(checkpoint.windowFingerprint!==window.fingerprint)throw Error('Recording window changed; existing transcript retained');
     if(!checkpoint.complete){
-     if(hasCapture())throw Error('Recording started; processing will resume after Stop');
      emit(job,{stage:'Transcribing locally',completed,total:chunks.length});
      if(!Array.isArray(checkpoint.pendingSegments)){
       const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
@@ -200,9 +199,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   }catch(e){
    // Revoked/locked jobs never write after cancellation. Existing running
    // state is durable and resumed only on authorized reopen.
-   if(job.pause&&!job.revoked&&!job.journal.signal?.aborted){
-    try{const a=await job.journal.authorize({write:true});if(await scopeHash(a)===job.scope){const now=await job.journal.getRecords(),s=now[RECORDINGS]?.[job.recordingId];if(s?.processing?.origin===job.origin)await job.journal.putRecord(RECORDINGS,job.recordingId,{...s,processing:{...s.processing,state:'queued',reason:'Paused while recording'}},s);}}catch{}
-   }else if(!job.revoked&&!signal.aborted&&!job.journal.signal?.aborted){try{await setState(job,'failed',e.message||e);emit(job,{stage:'Needs attention'});}catch{}}
+   if(!job.revoked&&!signal.aborted&&!job.journal.signal?.aborted){try{await setState(job,'failed',e.message||e);emit(job,{stage:'Needs attention'});}catch{}}
   }finally{clearInterval(watch);speech?.stop();}
  }
  /** Something changed in the notebooks: whoever was stopped stops now and not at the next piece. */
@@ -214,24 +211,20 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   recheck();return jobs.length;
  }
  async function drain(){
-  if(active||pausedForCapture||hasCapture()||!pending.size)return;
+  if(active||!pending.size)return;
   const job=[...pending.values()][0];pending.delete(job.key);if(job.revoked){dispose(job);schedule();return;}
   active=job;emit(job,{stage:'Checking Meeting AI'});for(const next of pending.values())emit(next,{stage:'queued'});
-  const work=async()=>{if(!job.revoked&&!pausedForCapture)await stayAwake(()=>process(job));};
+  const work=async()=>{if(!job.revoked)await stayAwake(()=>process(job));};
   activePromise=globalThis.navigator?.locks?navigator.locks.request('som-processing-'+job.key,{mode:'exclusive'},work):work();
-  try{await activePromise;}finally{active=null;activePromise=null;if(job.pause&&!job.revoked&&!job.journal.signal?.aborted){job.pause=false;pending.set(job.key,job);}else dispose(job);emit(job);schedule();}
+  try{await activePromise;}finally{active=null;activePromise=null;dispose(job);emit(job);schedule();}
  }
- async function pauseForCapture(){pausedForCapture=true;if(active){active.pause=true;active.controller?.abort();await activePromise?.catch(()=>{});}}
- function resumeAfterCapture(){pausedForCapture=false;schedule();}
  function invalidate({docId}={}){for(const [key,job] of pending)if(!docId||job.docId===docId){job.revoked=true;pending.delete(key);dispose(job);}if(active&&(!docId||active.docId===docId)){active.revoked=true;active.controller?.abort();}emit(active);}
  function isProcessing(scope,id){const key=keyFor(scope,id);return active?.key===key||pending.has(key);}
- async function idle(){while(active||pending.size&&!pausedForCapture){await new Promise(r=>setTimeout(r,10));}}
- return {enqueue,recheck,stopAll,waiting:()=>pending.size+(active?1:0),invalidate,pauseForCapture,resumeAfterCapture,isProcessing,active:()=>!!active,idle};
+ async function idle(){while(active||pending.size){await new Promise(r=>setTimeout(r,10));}}
+ return {enqueue,recheck,stopAll,waiting:()=>pending.size+(active?1:0),invalidate,isProcessing,active:()=>!!active,idle};
 }
 const manager=createMeetingProcessingQueue();
 export function installMeetingProcessing(){if(globalThis.window)window.notebooksMeetingProcessing=manager;return manager;}
 export const enqueueMeetingProcessing=journal=>manager.enqueue(journal);
-export const pauseMeetingProcessingForCapture=()=>manager.pauseForCapture();
-export const resumeMeetingProcessingAfterCapture=()=>manager.resumeAfterCapture();
 export const recheckMeetingProcessing=()=>manager.recheck();
 export const isMeetingProcessing=(scope,id)=>manager.isProcessing(scope,id);

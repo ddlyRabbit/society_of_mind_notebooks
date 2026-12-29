@@ -17,7 +17,7 @@ import {getMeetingAIStatus,installMeetingAI,withMeetingText} from './meeting-ai-
 import {transcriptToCopy,filePasted,suspicion,modelDoubts,firstLines} from './pasted-summary.js';
 import {copyText,readClipboard} from './clipboard.js';
 import {primaryLanguage} from './primary-language.js';
-import {installMeetingProcessing,enqueueMeetingProcessing,pauseMeetingProcessingForCapture,resumeMeetingProcessingAfterCapture,isMeetingProcessing,recheckMeetingProcessing} from './meeting-processing-queue.js';
+import {installMeetingProcessing,enqueueMeetingProcessing,isMeetingProcessing,recheckMeetingProcessing} from './meeting-processing-queue.js';
 
 const storage=new MeetingStorage();
 const uid=()=>crypto.randomUUID();
@@ -84,7 +84,7 @@ export async function mount(root,ctx){
   if(state.state&&state.state!==old.state&&['starting','recording','paused','stopped','interrupted'].includes(state.state)){
    if(!activeState(old.state)||get(DELETED,id))return;
    const patch={...old,state:state.state,elapsedMs:Math.max(old.elapsedMs||0,Number(state.elapsedMs)||0),reason:normalizeText(state.reason,160)};
-   try{await save(RECORDINGS,id,patch);if(!activeState(state.state)){await flushMarkers();if(patch.syncAudio)void syncAudio(id);resumeMeetingProcessingAfterCapture();if(state.state==='stopped')scheduleAutomatic();}
+   try{await save(RECORDINGS,id,patch);if(!activeState(state.state)){await flushMarkers();if(patch.syncAudio)void syncAudio(id);if(state.state==='stopped')scheduleAutomatic();}
    }catch(error){report(error);}if(!disposed)render();
   }else{const timerEl=body.querySelector('.meeting-timer');if(timerEl)timerEl.textContent=fmt(state.elapsedMs||old.elapsedMs);}
  }
@@ -95,7 +95,7 @@ export async function mount(root,ctx){
  let syncJobs=new Map(),captureJournal=null;
  function attachCaptureCallbacks(active,id,journal){
   const chunks=async rec=>{if(!journal)return onChunk(rec);await journal.putChunk(rec);if(get(RECORDINGS,id)?.syncAudio)void syncAudio(id);if(!disposed&&!signal?.aborted){await ctx.refresh?.();records=structuredClone(ctx.records||records);}};
-  const state=next=>{void trackCaptureJournalWrite((async()=>{if(!journal){await onState(id,next);return;}const old=get(RECORDINGS,id);await journal.putState(next);if(!activeState(next.state)){resumeMeetingProcessingAfterCapture();if(!disposed&&!signal?.aborted)await flushMarkers();}
+  const state=next=>{void trackCaptureJournalWrite((async()=>{if(!journal){await onState(id,next);return;}const old=get(RECORDINGS,id);await journal.putState(next);if(!activeState(next.state)){if(!disposed&&!signal?.aborted)await flushMarkers();}
    if(disposed||signal?.aborted)return;liveStatus=next;updateSourceLevels(next);await ctx.refresh?.();records=structuredClone(ctx.records||records);
    if(old&&activeState(old.state)&&!activeState(next.state)){if(old.syncAudio&&!ctx.isUpdateRequired?.())void syncAudio(id);scheduleAutomatic();render();}else if(old?.state!==next.state){render();}else{const node=body.querySelector('.meeting-timer');if(node)node.textContent=fmt(next.elapsedMs||0);}
   })()).catch(report);};if(active){active.capture.onChunk=chunks;active.capture.onState=state;}return {onChunk:chunks,onState:state};}
@@ -130,7 +130,7 @@ export async function mount(root,ctx){
  const unsure=()=>aiStatus===CHECKING||aiStatus.unsure===true,canWriteNotes=()=>Boolean(selector.preferred)&&(aiStatus.ready||unsure()&&ai?.state.speech.ready===true);
  async function start(mode,syncRequested,preparedOnline){
   await assert(true);resetPlayback();if(ctx.isUpdateRequired?.())throw Error('Update required before recording');if(mode==='online'&&!preparedOnline)throw Error('Select an online audio source');if(!capture.available)throw Error('Recording unavailable on this device');
-  if(sessionList().some(s=>activeState(s.state)))throw Error('Finish the existing recording before starting another');await pauseMeetingProcessingForCapture();
+  if(sessionList().some(s=>activeState(s.state)))throw Error('Finish the existing recording before starting another');
   const id=uid();let recordingAudio={...authority,scope,cloud:ctx.cloud},meta;
   try{
    // Recording needs only a microphone. Without a transcriber the meeting waits for one, here or on another device.
@@ -142,7 +142,7 @@ export async function mount(root,ctx){
    await save(RECORDINGS,id,meta);captureJournal=await ctx.createCaptureJournal?.(id);const callbacks=attachCaptureCallbacks(null,id,captureJournal);await beginCapture({scope:recordingAudio.scope,id,docId:ctx.doc.id,sectionId:ctx.section.id,journal:captureJournal,consent:true,mode,preparedOnline,authorize:captureJournal?captureJournal.authorize:()=>audioContext(id,true),store:storage,...callbacks});
    // The recording is already running; the question does not hold it up.
    if(capture.native)void askAboutLiveUpdates(()=>askPerson('Show recordings at the top of the screen?',[el('p','See the time and tap back to your meeting from any app.')],[['Not now',()=>false],['Open settings',()=>true,true]],signal)).catch(()=>{});
-  }catch(e){resumeMeetingProcessingAfterCapture();if(meta&&get(RECORDINGS,id))try{if(Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===id))await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});else{const now=get(RECORDINGS,id);await ctx.deleteRecord(RECORDINGS,id,now);delete records[RECORDINGS][id];selected=sessionList()[0]?.id||null;}}catch{/* an empty one is not shown either way */}throw Error(plainMic(e));}
+  }catch(e){if(meta&&get(RECORDINGS,id))try{if(Object.values(records[CHUNKS]||{}).some(c=>c.recordingId===id))await save(RECORDINGS,id,{...meta,state:'interrupted',reason:normalizeText(e.message,160)});else{const now=get(RECORDINGS,id);await ctx.deleteRecord(RECORDINGS,id,now);delete records[RECORDINGS][id];selected=sessionList()[0]?.id||null;}}catch{/* an empty one is not shown either way */}throw Error(plainMic(e));}
  }
  // An imported recording is copied to the person's own Drive like a new one. An old
  // sync folder files its audio under a workspace of its own, which imports do not have.
@@ -272,12 +272,13 @@ export async function mount(root,ctx){
   if(ctx.isUpdateRequired?.()||disposed||autoTimer||!localSpeechAllowed||!auto.enabled||!aiStatus.ready||!selector.available)return;adoptWebMeetings();
   autoTimer=setTimeout(()=>{autoTimer=null;if(ctx.createProcessingJournal){void (async()=>{for(const session of sessionList().filter(s=>finalizedMeetingEligible(s)&&s.processing?.origin===installation&&['queued','running'].includes(s.processing.state)&&!get(DELETED,s.id)&&!isMeetingProcessing(scope,s.id))){try{await assert(true);const journal=await ctx.createProcessingJournal(session.id);await enqueueMeetingProcessing(journal);}catch(e){report(e);}}})();}},600);
  }
- // Four stages, one line, there from the moment someone presses Stop. The fill eases between updates so it never jumps.
- const STAGES=[['Get ready',/^(queued|Checking|Waiting)/i],['Transcribe',/^Transcribing/],['Translate',/^Translating/],['Summarize',/^Writing/]];let progress=null,ahead=0,stopping=null;
+ // Three stages, one line, there from the moment someone presses Stop: until there is something to count it stands at 0%,
+ // and the line below says what it waits for, if it is anything. The fill eases between updates so it never jumps.
+ const STAGES=[['Transcribe',/^(queued|Checking|Waiting|Transcribing)/i],['Translate',/^Translating/],['Summarize',/^Writing/]];let progress=null,ahead=0,stopping=null;
  const notesOpen=s=>['queued','running'].includes(s.processing?.state)||s.awaitsNotes===true&&!s.processing&&!sortedRecords(records,TRANSCRIPT_BLOCKS,s.id).length;
  /** A meeting that has ended here and still has to get its notes, on a device that can make them. */
  const expected=()=>!aiStatus.recordsOnly&&(aiStatus.available||unsure())&&localSpeechAllowed&&ctx.canWrite()&&sessionList().some(s=>!activeState(s.state)&&(s.processing?.origin??s.deviceKey)===installation&&notesOpen(s)&&!s.audioOmitted&&!get(DELETED,s.id));
- const waitText=()=>stopping?'Saving the recording…':ahead?ahead===1?'One meeting before this one.':ahead+' meetings before this one.':ai&&aiStatus.available&&!canWriteNotes()&&!unsure()&&!ai.state.speech.ready?speechText(ai.state.speech):'';
+ const waitText=()=>ahead?'Waiting for the notes of '+(ahead===1?'another meeting':ahead+' other meetings')+' to finish.':ai&&aiStatus.available&&!canWriteNotes()&&!unsure()&&!ai.state.speech.ready?speechText(ai.state.speech):'';
  const progressView=el('div',null,'meeting-progress');progressView.setAttribute('role','progressbar');progressView.setAttribute('aria-valuemin','0');progressView.setAttribute('aria-valuemax','100');
  const waitView=el('p','','muted meeting-wait'),stopNotes=button('Stop notes',()=>act(async()=>{
   // The recording stays, and so does what has been written. Create notes goes on from there.
@@ -285,18 +286,21 @@ export async function mount(root,ctx){
   progress=null;recheckMeetingProcessing();
  }));stopNotes.classList.add('meeting-stop-notes');
  function drawProgress(){
-  const progress=currentProgress(),wait=stopping||progress?.stage===0?waitText():'';waitView.textContent=wait;waitView.hidden=!wait;
+  const progress=currentProgress(),wait=progress?.waiting?waitText():'';waitView.textContent=wait;waitView.hidden=!wait;
   stopNotes.hidden=!progress||progress.download!=null||Boolean(stopping)||!expected();
   if(!progress){progressView.hidden=true;return;}progressView.hidden=false;
   const parts=progress.download!=null?[[progress.label,progress.download]]:STAGES.map(([name],i)=>[name,i<progress.stage?1:i===progress.stage?progress.fraction:0]);
   while(progressView.children.length>parts.length)progressView.lastChild.remove();
   parts.forEach(([name,value],i)=>{let step=progressView.children[i];if(!step){step=el('div',null,'meeting-step');const track=el('i');track.append(el('b'));step.append(el('span'),track);progressView.append(step);}
-   const active=progress.download!=null||i===progress.stage;step.classList.toggle('active',active);step.classList.toggle('done',value>=1&&!active);step.firstChild.textContent=name+(active&&value>0&&name!==STAGES[0][0]?' '+Math.round(value*100)+'%':'');step.querySelector('b').style.width=Math.round(value*100)+'%';});
+   const active=progress.download!=null||i===progress.stage;step.classList.toggle('active',active);step.classList.toggle('done',value>=1&&!active);step.firstChild.textContent=name+(active?' '+Math.round(value*100)+'%':'');step.querySelector('b').style.width=Math.round(value*100)+'%';});
   const total=parts.reduce((n,[,v])=>n+v,0)/parts.length;progressView.setAttribute('aria-valuenow',String(Math.round(total*100)));progressView.setAttribute('aria-label',progress.download!=null?progress.label:'Making notes: '+STAGES[progress.stage][0]);
  }
  // What the queue says, and before it has said anything that this meeting is next.
- const currentProgress=()=>progress||(stopping&&!aiStatus.recordsOnly&&(aiStatus.available||unsure())&&localSpeechAllowed||expected()?{stage:0,fraction:.02}:null);
- function noteStage(p){ahead=p.stage==='queued'?p.ahead||0:0;const stage=STAGES.findIndex(([,re])=>re.test(p.stage||''));progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,Math.max(.02,p.completed/p.total)):.02};drawProgress();}
+ const currentProgress=()=>progress||(stopping&&!aiStatus.recordsOnly&&(aiStatus.available||unsure())&&localSpeechAllowed||expected()?{stage:0,fraction:0,waiting:true}:null);
+ let working=null;
+ function noteStage(p){
+  // Two recordings of this meeting: what is being done counts, not the one that comes after it.
+  if(p.stage==='queued'&&working&&working!==p.recordingId)return;working=/^(Checking|Waiting|Transcribing|Translating|Writing)/.test(p.stage||'')?p.recordingId:null;ahead=p.stage==='queued'?p.ahead||0:0;const stage=STAGES.findIndex(([,re])=>re.test(p.stage||''));progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,p.completed/p.total):0,waiting:/^(queued|Checking|Waiting)/i.test(p.stage)};drawProgress();}
  const problem=session=>session.processing?.state==='failed'?session.processing.reason||'These notes could not be finished.':'';
  function renderRecorder(){
   const bar=el('div',null,'meeting-bar'),editable=ctx.canWrite(),active=sessionList().find(s=>activeState(s.state)),mine=active?.deviceKey===installation;
