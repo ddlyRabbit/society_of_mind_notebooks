@@ -113,13 +113,13 @@ jobs:
       # built here; Gemma's engine is a published library. Models are never built in.
       - name: Prepare the on-device speech engine
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends glslc spirv-headers libvulkan-dev ninja-build
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
           bash scripts/prepare-android-speech.sh
       - name: Build and test every Android variant
         working-directory: android
         run: >-
           ./gradlew assembleDebug testDebugUnitTest lintDebug assembleSideload lintSideload bundleRelease assembleRelease
-          -PsomNativeSpeech=vulkan -PsomSpeechGpuAbis=x86_64 -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
+          -PsomNativeSpeech=gpu -PsomSpeechGpuAbis=x86_64 -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
       - name: Every lint error, not only the first
         if: failure()
         run: |

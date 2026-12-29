@@ -1,4 +1,8 @@
 #include "speech-engine.h"
+#ifdef SOM_SPEECH_LITERT
+#include "encoder-file.h"
+#include "speech-encoder.h"
+#endif
 #include <jni.h>
 #include <stdexcept>
 #include <vector>
@@ -62,3 +66,10 @@ extern "C" JNIEXPORT jbyteArray JNICALL SOM_JNI(probeEngine)(JNIEnv* env,jclass,
 }
 extern "C" JNIEXPORT void JNICALL SOM_JNI(cancelEngine)(JNIEnv*,jclass,jlong handle){if(handle)reinterpret_cast<Engine*>(handle)->cancel();}
 extern "C" JNIEXPORT void JNICALL SOM_JNI(closeEngine)(JNIEnv*,jclass,jlong handle){delete reinterpret_cast<Engine*>(handle);}
+#ifdef SOM_SPEECH_LITERT
+namespace {std::string text(JNIEnv* env,jbyteArray b){if(!b)throw std::invalid_argument("Missing native speech argument");std::string s(env->GetArrayLength(b),0);env->GetByteArrayRegion(b,0,static_cast<jsize>(s.size()),reinterpret_cast<jbyte*>(&s[0]));if(env->ExceptionCheck())throw std::runtime_error("Cannot read native speech argument");return s;}}
+extern "C" JNIEXPORT void JNICALL SOM_JNI(makeEncoder)(JNIEnv* env,jclass,jstring model,jbyteArray head,jbyteArray map,jstring out){
+ try{som_speech::write_encoder(str(env,model),text(env,head),text(env,map),str(env,out),[]{return false;});}catch(...){reject(env);}
+}
+extern "C" JNIEXPORT void JNICALL SOM_JNI(useEncoder)(JNIEnv* env,jclass,jstring program){try{som_speech::use_encoder(str(env,program));}catch(...){reject(env);}}
+#endif

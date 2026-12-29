@@ -141,7 +141,7 @@ public final class AndroidSpeechNative extends Plugin {
         if(stamp.equals(s.verifiedFingerprint))return true;
         if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))return false;s.verifiedFingerprint=stamp;return true;
     }
-    private void release(Session s){SpeechGpu gpu;synchronized(lock){if(s.engine!=0){closeEngine(s.engine);s.engine=0;}gpu=s.gpu;s.gpu=null;}if(gpu!=null)gpu.close();}
+    private void release(Session s){SpeechGpu gpu;synchronized(lock){if(s.engine!=0){closeEngine(s.engine);s.engine=0;}gpu=s.gpu;s.gpu=null;}if(gpu!=null){gpu.close();atWork().delete();}}
     private void cancel(Session s){s.cancelled=true;if(s.request!=null)s.request.cancel();if(s.engine!=0)cancelEngine(s.engine);SpeechGpu gpu=s.gpu;/* a trial ends at once, also while the chip is being prepared */if(gpu!=null){if(s.trial)gpu.close();else gpu.cancel();}}
     private interface Work { JSObject run(Session s)throws Exception; }
     /** In memory only while it works: with no clip for a few seconds the engine goes and the session stays. The next clip loads it. */
@@ -177,7 +177,7 @@ public final class AndroidSpeechNative extends Plugin {
         r.put("modelBytes",MODEL_BYTES);r.put("sha256",MODEL_SHA);r.put("vadBytes",VAD_BYTES);r.put("vadVersion",VAD_VERSION);r.put("vadModelSHA256",VAD_SHA);
         JSONObject chip=ready?chip():null;boolean gpu=chip!=null&&chip.optBoolean("use");
         r.put("backend",gpu?"native-gpu":"native-cpu");if(chip!=null){r.put("chip",gpu?"gpu":"cpu");r.put("chipName",gpu?chip.optString("name"):"");r.put("cpuMs",chip.optLong("cpuMs"));r.put("gpuMs",chip.optLong("gpuMs"));r.put("chipWhy",chip.optString("why"));r.put("chipStep",chip.optString("step"));r.put("chipEngine",chip.optString("engine"));}
-        r.put("chipOpen",ready&&chip==null&&!engineFor().isEmpty()&&fast());
+        r.put("chipOpen",ready&&chip==null&&!chipAsked&&!engineFor().isEmpty()&&fast());
         r.put("installed",ready);r.put("verified",ready);r.put("runtimeVerified",ready);r.put("vadVerified",ready);r.put("sustainedSwitchVerified",ready);
         r.put("gpuVerified",gpu);r.put("npu",false);r.put("vulkanCompiled",available()&&gpuCompiled());return r;
     }
@@ -270,23 +270,35 @@ public final class AndroidSpeechNative extends Plugin {
         long top=0;for(long v:speeds)top=Math.max(top,v);int quick=0;for(long v:speeds)if(v>=top*.7)quick++;
         return Math.max(1,Math.min(6,Math.min(top==0?cores:quick,cores-2)));
     }
-    /** Which graphics engine this phone gets. Qualcomm's chips get none: with Vulkan their driver crashes, and OpenCL was slow
-     * there and froze the whole tablet it was tried on. */
-    static String engineFor(int sdk,String maker,String hardware){
-        if(sdk<29)return "";String who=(maker==null?"":maker).toLowerCase(Locale.ROOT)+" "+(hardware==null?"":hardware).toLowerCase(Locale.ROOT);
-        return who.contains("qti")||who.contains("qualcomm")||who.contains("qcom")?"":"vulkan";
+    /** Google's LiteRT reaches the graphics chip with OpenCL, from Android 10 on. It is what writes the summaries too. */
+    static String engineFor(int sdk){return sdk<29?"":"litert";}
+    private static String engineFor(){return engineFor(Build.VERSION.SDK_INT);}
+    // A driver that brings the whole device down leaves no answer behind. So a note says that the chip is at work, with the
+    // number of this start of the device. If the number is another one when the note is found, the device was restarted.
+    private File atWork(){return new File(dir(),"speech-chip-at-work");}
+    private int starts(){return android.provider.Settings.Global.getInt(getContext().getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,0);}
+    private void note()throws Exception{try(FileOutputStream out=new FileOutputStream(atWork())){out.write(String.valueOf(starts()).getBytes(StandardCharsets.US_ASCII));out.getFD().sync();}}
+    /** True once when the device was restarted while the chip worked. */
+    private boolean restarted(){
+        File f=atWork();if(!f.isFile())return false;int then=-1;try(java.util.Scanner in=new java.util.Scanner(f,"US-ASCII")){if(in.hasNextInt())then=in.nextInt();}catch(java.io.IOException ignored){}
+        f.delete();return restarted(then,starts());
     }
-    private static String engineFor(){return engineFor(Build.VERSION.SDK_INT,Build.VERSION.SDK_INT>=31?Build.SOC_MANUFACTURER:"",Build.HARDWARE);}
+    static boolean restarted(int then,int now){return then>=0&&then!=now;}
+    /** A trial is not repeated after that. In daily use it is believed the second time, since people restart a device too. */
+    static boolean leave(int before){return before+1>=2;}
     private SpeechGpu openGpu(Session s)throws Exception{
-        memoryCheck();SpeechGpu gpu=new SpeechGpu(getContext());
+        memoryCheck();note();SpeechGpu gpu=new SpeechGpu(getContext());
         synchronized(lock){if(s.cancelled||destroyed){check(s);throw new IllegalStateException("Native speech cancelled");}s.gpu=gpu;}
-        try{gpu.open(model().getAbsolutePath(),vad().getAbsolutePath(),threads());}catch(Exception e){synchronized(lock){if(s.gpu==gpu)s.gpu=null;}gpu.close();throw e;}
+        try{gpu.open(model().getAbsolutePath(),vad().getAbsolutePath(),threads());}catch(Exception e){synchronized(lock){if(s.gpu==gpu)s.gpu=null;}gpu.close();atWork().delete();throw e;}
         return gpu;
     }
     /** Null: this piece is for the processor. */
     private byte[] onGpu(Session s,byte[] pcm,boolean probe)throws Exception{
-        JSONObject chip=chip();if(chip==null||!chip.optBoolean("use")||android.os.SystemClock.elapsedRealtime()<gpuRestsUntil)return null;
-        try{if(s.gpu==null){release(s);openGpu(s);}byte[] out=probe?s.gpu.probe(pcm):s.gpu.transcribe(pcm);if(out!=null)return out;throw new IllegalStateException("No text");}
+        if(android.os.SystemClock.elapsedRealtime()<gpuRestsUntil)return null;JSONObject chip=chip();
+        // The first meeting after a download or an update: twenty seconds to find out, and not an hour on the slower chip.
+        if(chip==null&&!probe&&!s.trial&&!chipAsked){chooseChip(s);chip=chip();}
+        if(chip==null||!chip.optBoolean("use"))return null;
+        try{if(s.gpu==null){release(s);if(restarted()){int before=chip.optInt("restarts");chip.put("restarts",before+1);if(leave(before))chip.put("use",false).put("why","restarted");saveChip(chip);if(!chip.optBoolean("use"))return null;}openGpu(s);}byte[] out=probe?s.gpu.probe(pcm):s.gpu.transcribe(pcm);if(out!=null)return out;throw new IllegalStateException("No text");}
         catch(Exception e){
             check(s);release(s);gpuRestsUntil=android.os.SystemClock.elapsedRealtime()+60_000;
             // A driver that ended the process twice is not asked again until an update.
@@ -296,23 +308,33 @@ public final class AndroidSpeechNative extends Plugin {
     }
     private static String words(JSONObject r)throws Exception{StringBuilder b=new StringBuilder();JSONArray all=r.getJSONArray("segments");for(int i=0;i<all.length();i++)b.append(all.getJSONObject(i).getString("text")).append(' ');return plain(b.toString());}
     static String plain(String text){return text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+"," ").trim();}
-    /** Which chip is worth using, from what both heard and how long they took. */
-    static boolean useGpu(String cpuWords,String gpuWords,long cpuMs,long gpuMs){return !cpuWords.isEmpty()&&cpuWords.equals(gpuWords)&&gpuMs>0&&gpuMs<cpuMs*.8;}
-    private void chooseChip(Session s,byte[] spoken,byte[] eight)throws Exception{
-        chipFile().delete();if(engineFor().isEmpty()||!fast())return;
-        s.stage="fixture-chip";s.trial=true;long at=android.os.SystemClock.elapsedRealtime();String heard=words(decode(s,spoken))+"|"+words(decode(s,eight));long cpuMs=android.os.SystemClock.elapsedRealtime()-at,gpuMs=0;
-        release(s);String name="",why="",also="",step="";SpeechGpu tried=null;
-        // A chip that needs far longer than the processor is of no use, so it is not waited for.
+    /** Whether the graphics chip heard what is said in the two recordings of the app. */
+    static boolean heard(String spoken,String eight){return spoken.equals("the meeting starts tomorrow")&&eight.startsWith("police superintendent ")&&eight.endsWith(" said the accused appeared in court with covered faces");}
+    /** Which chip is worth using, from how long both took for the same words. Below QUICK no processor comes near it. */
+    static boolean useGpu(long cpuMs,long gpuMs){return gpuMs>0&&(gpuMs<QUICK||cpuMs>0&&gpuMs<cpuMs*.8);}
+    static final long QUICK=8000;
+    private volatile boolean chipAsked;
+    private void chooseChip(Session s)throws Exception{
+        byte[] spoken=readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA),eight=readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA);
+        chipAsked=false;boolean before=restarted();chipFile().delete();if(engineFor().isEmpty()||!fast()){chipAsked=true;return;}memoryCheck();String stage=s.stage;
+        s.stage="fixture-chip";s.trial=true;long cpuMs=0,gpuMs=0,openMs=0;boolean right=false;String name="",why=before?"restarted":"",step="";SpeechGpu tried=null;
+        // A chip that takes this long is of no use, so it is not waited for.
         java.util.Timer limit=new java.util.Timer(true);final boolean[] late={false};
         try{
-            SpeechGpu gpu=tried=openGpu(s);name=gpu.name;limit.schedule(new java.util.TimerTask(){@Override public void run(){late[0]=true;gpu.close();}},Math.max(60_000,cpuMs*4));
-            check(s,gpu.transcribe(spoken),spoken,"native-gpu");at=android.os.SystemClock.elapsedRealtime();
-            also=words(check(s,gpu.transcribe(spoken),spoken,"native-gpu"))+"|"+words(check(s,gpu.transcribe(eight),eight,"native-gpu"));gpuMs=android.os.SystemClock.elapsedRealtime()-at;
-        }catch(Exception e){check(s);why=late[0]?"slower":e instanceof SpeechGpu.Died?"ended":"failed";step=(tried==null?"start":"work")+(e.getMessage()==null?"":": "+e.getMessage().replaceAll("[^ -~]"," ").substring(0,Math.min(90,e.getMessage().length())));}
-        finally{limit.cancel();release(s);}
-        check(s);boolean use=useGpu(heard,also,cpuMs,gpuMs);if(why.isEmpty()&&!use)why=heard.equals(also)?"slower":"other words";
-        saveChip(new JSONObject().put("fingerprint",fingerprint()).put("engine",engineFor()).put("step",step).put("use",use).put("name",name).put("cpuMs",cpuMs).put("gpuMs",gpuMs).put("why",why));
-        android.util.Log.i("NotebooksSpeech","chip "+(use?"gpu":"cpu")+" "+name+" cpu "+cpuMs+" ms, gpu "+gpuMs+" ms "+why+" "+engineFor()+" "+step);
+            if(!before){
+                release(s);long at=android.os.SystemClock.elapsedRealtime();limit.schedule(new java.util.TimerTask(){@Override public void run(){late[0]=true;SpeechGpu g=s.gpu;if(g!=null)g.close();}},120_000);
+                SpeechGpu gpu=tried=openGpu(s);name=gpu.name;openMs=android.os.SystemClock.elapsedRealtime()-at;
+                String other=words(check(s,gpu.transcribe(eight),eight,"native-gpu"));at=android.os.SystemClock.elapsedRealtime();
+                String said=words(check(s,gpu.transcribe(spoken),spoken,"native-gpu"));gpuMs=android.os.SystemClock.elapsedRealtime()-at;right=heard(said,other);
+            }
+        }catch(Exception e){check(s);if(SpeechGpuService.NO_ROOM.equals(e.getMessage())){chipAsked=true;android.util.Log.i("NotebooksSpeech","chip later: no room");return;}/* asked again when there is */
+            why=late[0]?"slower":e instanceof SpeechGpu.Died?"ended":"failed";step=(tried==null?"start":"work")+(e.getMessage()==null?"":": "+e.getMessage().replaceAll("[^ -~]"," ").substring(0,Math.min(90,e.getMessage().length())));}
+        finally{limit.cancel();release(s);s.trial=false;s.stage=stage;}
+        // Only a chip that is not clearly quick is measured against the processor, which takes its time.
+        if(why.isEmpty()&&right&&gpuMs>=QUICK){s.trial=true;try{long at=android.os.SystemClock.elapsedRealtime();open(s);check(s,runEngine(s.engine,spoken,"auto"),spoken,"native-cpu");cpuMs=android.os.SystemClock.elapsedRealtime()-at;}finally{release(s);s.trial=false;}}
+        check(s);boolean use=why.isEmpty()&&right&&useGpu(cpuMs,gpuMs);if(why.isEmpty()&&!use)why=right?"slower":"other words";
+        chipAsked=true;saveChip(new JSONObject().put("fingerprint",fingerprint()).put("engine",engineFor()).put("step",step).put("use",use).put("name",name).put("cpuMs",cpuMs).put("gpuMs",gpuMs).put("why",why));
+        android.util.Log.i("NotebooksSpeech","chip "+(use?"gpu":"cpu")+" "+name+" open "+openMs+" ms, cpu "+cpuMs+" ms, gpu "+gpuMs+" ms "+why+" "+engineFor()+" "+step);
     }
     private static boolean fast(){try(java.util.Scanner cpu=new java.util.Scanner(new File("/proc/cpuinfo"),"US-ASCII").useDelimiter("\\A")){return cpu.hasNext()&&fastProcessor(cpu.next());}catch(java.io.IOException e){return false;}}
     private void open(Session s)throws Exception{
@@ -368,6 +390,8 @@ public final class AndroidSpeechNative extends Plugin {
     }
     private void fixture(Session s)throws Exception{
         fixtureStage(s,"fixture-integrity");chipFile().delete();if(!verified(model(),MODEL_BYTES,MODEL_SHA,s)||!verified(vad(),VAD_BYTES,VAD_SHA,s))throw NativeModelPolicy.failure("digest");
+        // The chip first: where it works, everything below takes seconds and not minutes.
+        chooseChip(s);
         byte[] spoken=readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA);
         fixtureStage(s,"fixture-silence");JSONObject quiet=decode(s,new byte[32000]);
         if(!quiet.getBoolean("silence")||quiet.getJSONArray("segments").length()!=0)throw new IllegalStateException("Local VAD silence self-test failed");
@@ -384,12 +408,12 @@ public final class AndroidSpeechNative extends Plugin {
         fixtureStage(s,"fixture-receipt");String stamp=fingerprint();byte[] data=new JSONObject().put("fingerprint",stamp).put("pack",PACK).put("fixture","spoken-silence-probe-v2").toString().getBytes(StandardCharsets.UTF_8);
         synchronized(lock){check(s);AtomicFile file=receipt();FileOutputStream out=file.startWrite();try{out.write(data);file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}s.verifiedFingerprint=stamp;}
     }
-    /** Both chips on the same sound, once for each engine. Asked for when nothing else needs the engine, and given up at
-     * once when a meeting does: transcription is ready without it. */
+    /** The graphics chip on the app's own recordings, once for each engine. Asked for when nothing else needs the engine,
+     * and given up at once when a meeting does. */
     @PluginMethod public void tryChip(PluginCall c){
         submit(c,s->{
             if(!ready(s))throw new IllegalStateException("Install and verify selected speech/VAD pack first");
-            if(chip()==null)chooseChip(s,readFixture(s,"thewhisper-selftest.pcm",60160,FIXTURE_SHA),readFixture(s,"thewhisper-probe-selftest.pcm",256000,PROBE_FIXTURE_SHA));
+            if(chip()==null&&!chipAsked)chooseChip(s);
             return state(true);
         });
     }

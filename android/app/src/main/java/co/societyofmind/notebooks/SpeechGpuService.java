@@ -3,7 +3,6 @@ package co.societyofmind.notebooks;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Binder;
-import android.os.Build;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.Process;
@@ -20,11 +19,26 @@ public final class SpeechGpuService extends Service {
     private static synchronized void load(){
         if(loaded)return;
         try{
-            // The simulated phone of our tests has a graphics chip made of software, which the engine leaves out unless asked.
-            if(BuildConfig.DEBUG&&"ranchu".equals(Build.HARDWARE))android.system.Os.setenv("GGML_VK_VISIBLE_DEVICES","0",true);
             System.loadLibrary("som_native_speech_gpu");loaded=true;
-        }catch(LinkageError|android.system.ErrnoException e){throw new IllegalStateException("No graphics engine");}
+        }catch(LinkageError e){throw new IllegalStateException("No graphics engine");}
     }
+    /** The speech model's largest part as the chip takes it. It is made here once, from the model that the phone has. */
+    private String encoder(String model)throws java.io.IOException{
+        java.io.File folder=new java.io.File(model).getParentFile(),file=new java.io.File(folder,"speech-encoder-"+BuildConfig.SOM_SPEECH_ENCODER+".tflite"),part=new java.io.File(folder,"speech-encoder.partial");
+        byte[] map=asset("speech-encoder.map");long size=Long.parseLong(new String(map,0,20,java.nio.charset.StandardCharsets.US_ASCII).split(" ")[0]);
+        if(file.length()==size)return file.getAbsolutePath();
+        java.io.File[] old=folder.listFiles((d,n)->n.startsWith("speech-encoder"));if(old!=null)for(java.io.File f:old)f.delete();
+        if(new android.os.StatFs(folder.getAbsolutePath()).getAvailableBytes()<size+256L*1024*1024)throw new IllegalStateException(NO_ROOM);
+        makeEncoder(model,asset("speech-encoder.head"),map,part.getAbsolutePath());
+        try(java.io.RandomAccessFile written=new java.io.RandomAccessFile(part,"rw")){written.getFD().sync();if(written.length()!=size)throw new IllegalStateException("The chip's program is incomplete");}
+        if(!part.renameTo(file))throw new IllegalStateException(NO_ROOM);return file.getAbsolutePath();
+    }
+    static final String NO_ROOM="No room for the graphics chip's program";
+    private byte[] asset(String name)throws java.io.IOException{
+        try(java.io.InputStream in=getAssets().open(name)){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[64*1024];for(int n;(n=in.read(b))>0;)out.write(b,0,n);return out.toByteArray();}
+    }
+    private static native void makeEncoder(String model,byte[] head,byte[] map,String out);
+    private static native void useEncoder(String program);
     private static native long openEngine(String path,String vad,int threads,boolean gpu);
     private static native String gpuName(long engine);
     private static native byte[] runEngine(long engine,byte[] pcm,String language);
@@ -54,7 +68,7 @@ public final class SpeechGpuService extends Service {
         // Behind whoever writes or scrolls, like the app's own engine.
         try{Process.setThreadPriority(AndroidSpeechNative.BEHIND);}catch(RuntimeException ignored){}
         try{
-            if(code==OPEN){close();load();long made=openEngine(in.readString(),in.readString(),in.readInt(),true);synchronized(lock){engine=made;}out.writeNoException();out.writeString(gpuName(made));}
+            if(code==OPEN){close();load();String model=in.readString(),vad=in.readString();useEncoder(encoder(model));long made=openEngine(model,vad,in.readInt(),true);synchronized(lock){engine=made;}out.writeNoException();out.writeString(gpuName(made));}
             else if(code==CLOSE){close();out.writeNoException();}
             else{if(engine==0)throw new IllegalStateException();byte[] text=code==PROBE?probeEngine(engine,pcm):runEngine(engine,pcm,"auto");if(text==null||text.length>PIECE)throw new IllegalStateException();out.writeNoException();out.writeByteArray(text);}
         }finally{synchronized(lock){working=false;}}
