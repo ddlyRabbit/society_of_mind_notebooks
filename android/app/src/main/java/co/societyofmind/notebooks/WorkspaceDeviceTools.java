@@ -17,6 +17,8 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
 import org.json.JSONObject;
+import java.io.File;
+import java.io.IOException;
 import java.util.function.Consumer;
 
 /** Native device-only consent: no cloud upload, no raw biometric data. */
@@ -48,6 +50,15 @@ final class WorkspaceDeviceTools {
                 sink.accept(pdf.getUri(),pdf.getPageCount(),reply);
             }catch(Exception e){reply.accept(result("error","Scanner did not return a valid PDF"));}
         });
+    }
+    /** The file at this path when it lies in one of the app's own folders, otherwise null. */
+    static File ownFile(String path,File... folders){
+        if(path==null)return null;
+        try{
+            File file=new File(path).getCanonicalFile();if(!file.isFile())return null;
+            for(File folder:folders)if(folder!=null&&file.getPath().startsWith(folder.getCanonicalPath()+File.separator))return file;
+        }catch(IOException ignored){}
+        return null;
     }
     static JSONObject result(String key,Object value){
         JSONObject r=new JSONObject();try{r.put(key,value);}catch(Exception ignored){}return r;

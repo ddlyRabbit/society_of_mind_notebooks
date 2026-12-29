@@ -189,6 +189,7 @@ export function createStandaloneGoogleDrive({provider,config,windowObj=globalThi
   connect:async(p,mode='selected',opts={})=>{onlyGoogle(p);return connect(opts,mode);},
   disconnect:async p=>{onlyGoogle(p);await provider.disconnect('google');},
   anyNews:(p,opts={})=>guardCall(p,b=>provider.anyNews('google',{...opts,accountId:b.accountId}),opts),
+  mayHoldNotebooks:(p,opts={})=>guardCall(p,b=>provider.mayHoldNotebooks('google',{...opts,accountId:b.accountId}),opts),
   lookAfresh:()=>provider.lookAfresh(),
   listPrivate:(p,prefix='',opts={})=>guardCall(p,b=>provider.listPrivate('google',prefix,{...opts,accountId:b.accountId}),opts),
   readPrivate:(p,path,opts={})=>guardCall(p,b=>provider.readPrivate('google',path,{...opts,accountId:b.accountId}),opts),

@@ -44,12 +44,21 @@ jobs:
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/web-meetings-ui.cjs
+      - name: Nothing is synced before the terms are answered
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/terms-first-browser.cjs
       - name: Extra space, line thickness, and which layout each device gets
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/extra-space-browser.cjs
       - name: The meeting card hides nothing, is typed in directly, and always records
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/meeting-card-browser.cjs
+      - name: Everything on a page moves on to the next one, and a picture is resized with two fingers
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/carry-browser.cjs
+      - name: Camera, scanner and voice notes
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/capture-browser.cjs
       - name: The tablet pencil, pressure and tilt
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/pencil-browser.cjs
@@ -193,7 +202,7 @@ jobs:
         timeout-minutes: 15
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
-          adb install -r journey/new.apk && node tests/android-journey.cjs updated share kept
+          adb install -r journey/new.apk && node tests/android-journey.cjs updated share kept camera
       - name: Handwriting to text with Gemma 4
         if: matrix.part == 'notes'
         timeout-minutes: 40

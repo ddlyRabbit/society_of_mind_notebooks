@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download,removePrivate,arrangePrivate,anyNews,lookAfresh} from '../web/src/cloud.js';
+import {makePkce,verifyCallback,physicalName,parsePhysicalName,sha256,configureCloudForTests,connect,disconnect,listConnections,listPrivate,uploadPrivate,readPrivate,listFiles,download,removePrivate,arrangePrivate,anyNews,lookAfresh,mayHoldNotebooks} from '../web/src/cloud.js';
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json'}});
 const bytes=Uint8Array.from([9,6,255,13,10,0]);
 test('PKCE and exact callback state validation',async()=>{let x=await makePkce();assert.equal(x.verifier.length,43);assert.equal(x.challenge.length,43);const uri='co.societyofmind.notebooks://oauth';assert.equal(verifyCallback(uri+'?code=abc&state='+x.state,uri,x.state),'abc');for(let v of [uri+'?code=abc&state=wrong',uri+'?state='+x.state+'&state='+x.state+'&code=1',uri+'?code=abc&state='+x.state+'#token','evil://oauth?code=abc&state='+x.state])assert.throws(()=>verifyCallback(v,uri,x.state));});
@@ -207,5 +207,15 @@ test('a file that is gone halfway, a Drive that does not answer, another account
   await listPrivate('google','',RECENT);t+=1000;d.share('down');await assert.rejects(anyNews('google',{accountId:'account-1'}));await assert.rejects(listPrivate('google','',RECENT));d.share(false);
   // Only the sync engine asks for the picture; everyone else sees Drive itself.
   await listPrivate('google','',RECENT);d.asked();await listPrivate('google','');assert.equal(lists(d.asked()),2);await disconnect('google');await connect('google');d.asked();await listPrivate('google','',RECENT);assert.equal(lists(d.asked()),2,'signed out in between');
+ }finally{Date.now=at;}
+});
+test('one look at the list says whether an account has notebooks outside its Trash',async()=>{
+ const d=twoDevices();await connect('google');const at=Date.now;let t=at();Date.now=()=>t;const may=async o=>{lookAfresh('google');return mayHoldNotebooks('google',{accountId:'account-1',...o});};
+ try{
+  assert.equal(await may(),false,'nothing at all');d.asked();await may();assert.ok(d.asked().length<=4,'and with few questions');
+  for(const [id,folder] of [['one','annotations'],['two','annotations']]){const f=await d.file(id,id);await uploadPrivate('google',f.path,f.body,{...RECENT,knownAbsent:true,place:{name:id+'.som',folder}});}
+  assert.equal(await may(),false,'only what is in the Trash');const f=await d.file('three','three');await uploadPrivate('google',f.path,f.body,{...RECENT,knownAbsent:true,place:{name:'Three.som',folder:'notebooks'}});
+  assert.equal(await may(),true,'one that is not');assert.equal(await may({gone:['three']}),false,'unless this device threw it away a moment ago');assert.equal(await may({gone:['one']}),true);
+  assert.equal(await mayHoldNotebooks('microsoft'),true,'elsewhere the whole sync decides');
  }finally{Date.now=at;}
 });

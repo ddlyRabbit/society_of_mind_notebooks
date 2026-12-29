@@ -1,6 +1,8 @@
 // Explicit, local microphone capture. No recording data is sent to any server.
-export const MAX_AUDIO_BYTES=24*1024*1024;
-export const MAX_AUDIO_MS=10*60*1000;
+// A voice note is as long as someone talks. Only the size of one file in Drive ends it, after half a day or so.
+export const MAX_AUDIO_BYTES=200*1024*1024;
+// Apps from before that know voice notes of up to ten minutes. They are told ten, and the real length beside it.
+export const SHORT_AUDIO_MS=10*60*1000,MAX_AUDIO_MS=48*60*60*1000;
 export const AUDIO_TYPES=['audio/mp4','audio/webm','audio/ogg','audio/wav'];
 const mimeBase=s=>String(s||'').split(';')[0].toLowerCase();
 const ascii=(b,pos,n)=>String.fromCharCode(...b.subarray(pos,pos+n));
@@ -26,12 +28,13 @@ export async function finalizeRecording(chunks,mime,durationMs){
  // Prefer universally playable MP4/AAC. Where the browser only records
  // WebM/Opus or Ogg, transcode the bounded mono clip to standard PCM WAV locally.
  // This avoids a WebM playback dependency on older iPhones.
- if(type==='audio/mp4'||type==='audio/wav')return {bytes:raw,mime:type,durationMs};
+ // An hour of plain sound would be over 100 MB, so a long one stays as it was recorded.
+ if(type==='audio/mp4'||type==='audio/wav'||durationMs>SHORT_AUDIO_MS)return {bytes:raw,mime:type,durationMs};
  const Ctx=globalThis.AudioContext||globalThis.webkitAudioContext,Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
  if(!Ctx||!Offline)throw Error('This device cannot prepare a cross-platform recording');
  const ctx=new Ctx({sampleRate:16000});
  try{
-  const decoded=await ctx.decodeAudioData(raw.buffer.slice(0));if(!decoded.duration||decoded.duration>MAX_AUDIO_MS/1000+5)throw Error('Recording exceeds the time limit');
+  const decoded=await ctx.decodeAudioData(raw.buffer.slice(0));if(!decoded.duration||decoded.duration>SHORT_AUDIO_MS/1000+60)throw Error('Recording exceeds the time limit');
   const offline=new Offline(1,Math.max(1,Math.ceil(decoded.duration*16000)),16000),source=offline.createBufferSource();source.buffer=decoded;source.connect(offline.destination);source.start(0);
   const mono=await offline.startRendering();return {bytes:pcmWav(mono.getChannelData(0),16000),mime:'audio/wav',durationMs:Math.round(decoded.duration*1000)};
  }finally{await ctx.close().catch(()=>{});}
@@ -39,5 +42,6 @@ export async function finalizeRecording(chunks,mime,durationMs){
 export function recorderOptions(Recorder=globalThis.MediaRecorder){
  if(!Recorder)throw Error('Microphone recording is unavailable on this device');
  const mimeType=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(x=>Recorder.isTypeSupported?.(x));
- return mimeType?{mimeType,audioBitsPerSecond:64000}:{audioBitsPerSecond:64000};
+ // Opus keeps a voice clear in half of what AAC needs: about 14 MB an hour.
+ return mimeType?{mimeType,audioBitsPerSecond:/mp4a/.test(mimeType)?64000:32000}:{audioBitsPerSecond:32000};
 }

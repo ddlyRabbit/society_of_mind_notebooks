@@ -133,6 +133,11 @@ export class ContinuousPages{
   if((n-0)*row.fullH<6)return {pageId:row.id,y:0,top:row.start?at:row.top-row.inset};if((1-n)*row.fullH<6){const next=rows.find(r=>r.index===row.index+1);return next?{pageId:next.id,y:0,top:next.top-next.inset}:{pageId:'@end',y:0,top:last.top+last.h};}
   return {pageId:row.id,y:Math.round(n*1e4)/1e4,top:at};
  }
+ /** The same for a meeting that is being dragged: over the upper half of another one it goes above that one. */
+ besideAt(y,rows=this.rows){
+  const row=rows.find(r=>y<r.top+r.h);if(row&&row.start>0&&y>=row.top-row.inset&&y<row.top-row.inset/2)return {pageId:row.id,y:Math.round((row.start-.0002)*1e4)/1e4,top:row.top-row.inset};
+  return this.spotAt(y,rows);
+ }
  fit(w,h,zoom=this.zoom){return fitContinuous(w,h,this.area.clientWidth,zoom,window.devicePixelRatio||1);}
  prepare(doc,index,pdf,zoom){
   if(!this.enabled)return;

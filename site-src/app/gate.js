@@ -89,12 +89,14 @@ const missing=key=>TERMS?Object.keys(DOCS).filter(doc=>yeses()[key]?.[doc]!==DOC
 async function agree(key){
  const keep=doc=>{const all=yeses();saveYeses({...all,[key]:{...all[key],[doc]:DOCS[doc]}});};
  let open=missing(key);if(!open.length)return;
- const saved=(await drive.adapter.listPrivate('google','accepted/').catch(()=>[])).map(f=>f.path);
+ let sure=true;const saved=(await drive.adapter.listPrivate('google','accepted/').catch(()=>{sure=false;return [];})).map(f=>f.path);
  open=open.filter(doc=>{if(!saved.includes(fileOf(doc)))return true;keep(doc);return false;});if(!open.length)return;
  showDoor();say('');go.hidden=true;other.hidden=other.disabled=false;other.onclick=()=>signOut();const box=$('doorTerms'),ticks=[...box.querySelectorAll('input')].filter(t=>{const need=open.includes(t.name);t.checked=false;t.closest('label').hidden=!need;return need;});
  box.hidden=false;ticks[0].focus();
  await new Promise(ok=>{for(const t of ticks)t.onchange=()=>{if(ticks.every(x=>x.checked))ok();};/* or ticked in another tab */addEventListener('storage',()=>{if(!missing(key).length)ok();});});box.hidden=other.hidden=true;const accepted=new Date().toISOString();
- for(const doc of missing(key)){keep(doc);await drive.adapter.uploadPrivate('google',fileOf(doc),new TextEncoder().encode(JSON.stringify({document:doc,version:DOCS[doc],accepted}))).catch(()=>{});}
+ // Kept in Drive while the notebooks open already. Where the list above worked, neither is there yet.
+ const yes=missing(key);for(const doc of yes)keep(doc);
+ void (async()=>{for(const doc of yes)await drive.adapter.uploadPrivate('google',fileOf(doc),new TextEncoder().encode(JSON.stringify({document:doc,version:DOCS[doc],accepted})),{knownAbsent:sure}).catch(()=>{});})();
 }
 // Taking the yes back, from the link in the privacy policy: the same sign-in,
 // then every record of it goes, here and in Drive. Notes stay where they are.
@@ -114,12 +116,12 @@ async function fetchLink(url,signal){
  if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'That didn’t work. Try again.');return r;
 }
 /** The app itself, for the account whose stores are open. */
-async function start(key,id){
+async function start(key,id,arrived=false){
  started=true;say('Opening your notebooks…');
  // Signing out inside the app ends here: back to the sign-in screen, with nothing open.
  const gone=async work=>{try{return await work;}catch(e){/* that folder is gone from Drive: the next visit looks for it afresh */if(/workspace is no longer visible|workspace folder changed/i.test(e?.message)){folderGone=true;const v=remembered();if(v?.id===id)save({...v,folder:null});}throw e;}};
  const downloads=new URL('../download',document.baseURI).href,W=await import('./web-record.js');W.watch();
- globalThis.somWeb=Object.freeze({account:key,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,link:fetchLink,
+ globalThis.somWeb=Object.freeze({account:key,/* through the sign-in, not just back in the tab */arrived,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,link:fetchLink,
   drive:Object.freeze({...drive,adapter:Object.freeze({...drive.adapter,connect:(...a)=>gone(drive.adapter.connect(...a)),listPrivate:(...a)=>gone(drive.adapter.listPrivate(...a)),disconnect:()=>signOut(id),deleteAgreement:()=>takeBack(key)})})});
  $('appBody').hidden=false;
  await import('./app.js');globalThis.somWebReady();
@@ -134,7 +136,7 @@ async function enter(){
  entering=true;go.disabled=other.disabled=true;say('Waiting for Google…');
  try{
   const c=await signIn();if(LEAVING)return await withdraw(c.accountId);say('Opening your notebooks…');
-  const key=await separateStores(c.accountId);await agree(key);await start(key,c.accountId);
+  const key=await separateStores(c.accountId);await agree(key);await start(key,c.accountId,true);
  }catch(e){failed(e);}
 }
 /** Someone is signed in here already: no screen and no tap. */
