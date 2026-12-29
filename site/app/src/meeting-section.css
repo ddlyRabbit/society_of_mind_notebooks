@@ -145,4 +145,4 @@
 .meeting-list.empty:not(:focus)::before{content:attr(data-empty);color:var(--muted)}
 .meeting-list.empty:not(:focus)>li{height:0;overflow:hidden;margin:0}
 .ask-dialog :is(select,input){width:100%;margin-bottom:10px}
-.meeting-wait{flex:1 1 100%;margin:0;font-size:13.5px}.meeting-wait[hidden],.meeting-audio[hidden]{display:none}
+.meeting-wait{flex:1 1 100%;margin:0;font-size:13.5px;flex:1 0 100%;max-width:none}.meeting-wait[hidden],.meeting-audio[hidden]{display:none}

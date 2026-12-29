@@ -287,7 +287,8 @@ export async function mount(root,ctx){
  }));stopNotes.classList.add('meeting-stop-notes');
  function drawProgress(){
   const progress=currentProgress(),wait=progress?.waiting?waitText():'';waitView.textContent=wait;waitView.hidden=!wait;
-  stopNotes.hidden=!progress||progress.download!=null||Boolean(stopping)||!expected();
+  // Not beside the Stop of a recording: one of the two would be pressed by mistake.
+  stopNotes.hidden=!progress||progress.download!=null||Boolean(stopping)||!expected()||sessionList().some(s=>activeState(s.state));
   if(!progress){progressView.hidden=true;return;}progressView.hidden=false;
   const parts=progress.download!=null?[[progress.label,progress.download]]:STAGES.map(([name],i)=>[name,i<progress.stage?1:i===progress.stage?progress.fraction:0]);
   while(progressView.children.length>parts.length)progressView.lastChild.remove();
