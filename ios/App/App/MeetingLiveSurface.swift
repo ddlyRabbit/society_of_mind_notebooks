@@ -37,7 +37,8 @@ import ActivityKit
   let timer=Timer(timeInterval:15,repeats:true){[weak self] _ in DispatchQueue.main.async{self?.refresh()}};self.timer=timer;RunLoop.main.add(timer,forMode:.common)
  }
  func refresh(){guard !ending,let a=activity else{return};guard let current=state() else{finish();return}
-  Task{if #available(iOS 16.2,*){await a.update(ActivityContent(state:current,staleDate:Date().addingTimeInterval(45)))}else{await a.update(using:current)}}
+  // While paused the app may sleep, and paused stays true.
+  Task{if #available(iOS 16.2,*){await a.update(ActivityContent(state:current,staleDate:current.recording ? Date().addingTimeInterval(45):nil))}else{await a.update(using:current)}}
  }
  func finish(){guard !ending else{return};ending=true;timer?.invalidate();timer=nil;let a=activity;activity=nil
   if let a{Task{if #available(iOS 16.2,*){await a.end(nil,dismissalPolicy:.immediate)}else{await a.end(using:nil,dismissalPolicy:.immediate)}}}

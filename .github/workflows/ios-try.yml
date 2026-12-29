@@ -30,6 +30,7 @@ jobs:
             ios/App/NativeWhisper-SPM/.source-receipt
           key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'ios/App/NativeWhisper-SPM/neural/**', 'desktop/native/neural/**') }}
           restore-keys: ios-whisper-
+      - run: swiftc -parse-as-library ios/App/App/GaplessAudio.swift tests/ios-gapless.swift -o /tmp/gapless && /tmp/gapless
       - run: bash scripts/prepare-native-whisper-ios.sh
       - run: npx cap sync ios
       - name: For a device

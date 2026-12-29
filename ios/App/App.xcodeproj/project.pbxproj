@@ -29,6 +29,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
         C1AA00000000000000000003 /* MeetingLiveAttributes.swift in App Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000001; };
+        C1AA00000000000000000021 /* GaplessAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000020; };
         C1AA00000000000000000004 /* MeetingLiveSurface.swift in App Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000002; };
         C1AA00000000000000000005 /* MeetingStatusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000006; };
         C1AA00000000000000000015 /* MeetingLiveAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000001; };
@@ -57,6 +58,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
         C1AA00000000000000000001 /* MeetingLiveAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLiveAttributes.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000020 /* GaplessAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaplessAudio.swift; sourceTree = "<group>"; };
         C1AA00000000000000000002 /* MeetingLiveSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLiveSurface.swift; sourceTree = "<group>"; };
         C1AA00000000000000000006 /* MeetingStatusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingStatusWidget.swift; sourceTree = "<group>"; };
         C1AA00000000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -114,6 +116,7 @@
                 EEEEEEEE0000000000000002 /* MeetingNative.swift */,
                 C1AA00000000000000000001 /* MeetingLiveAttributes.swift */,
                 C1AA00000000000000000002 /* MeetingLiveSurface.swift */,
+                C1AA00000000000000000020 /* GaplessAudio.swift */,
                 FAAAAAAA0000000000000002 /* MeetingInferenceNative.swift */,
                 DDDDDDDD0000000000000010 /* MembershipNative.swift */,
                 CCCCCCCC0000000000000002 /* NotebooksPencilBridge.swift */,
@@ -234,6 +237,7 @@
                 EEEEEEEE0000000000000001 /* MeetingNative.swift in Sources */,
                 C1AA00000000000000000003,
                 C1AA00000000000000000004,
+                C1AA00000000000000000021 /* GaplessAudio.swift in Sources */,
                 FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */,
                 DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */,
                 CCCCCCCC0000000000000001 /* NotebooksPencilBridge.swift in Sources */,
