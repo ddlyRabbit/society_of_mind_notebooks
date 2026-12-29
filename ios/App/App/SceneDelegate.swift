@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import WebKit
 import GoogleSignIn
 
 class NotebooksBridgeViewController: CAPBridgeViewController {
@@ -50,6 +51,8 @@ class NotebooksBridgeViewController: CAPBridgeViewController {
                 webView.leadingAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.leadingAnchor),
                 webView.trailingAnchor.constraint(equalTo: safeRoot.safeAreaLayoutGuide.trailingAnchor)
             ])
+            // Notes live in the page's own database. This asks WebKit never to clear it when the device is short of space.
+            webView.configuration.userContentController.addUserScript(WKUserScript(source: "navigator.storage?.persist?.().catch(()=>{});", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
             pencil.install(in: webView.configuration.userContentController)
             pencil.attach(webView: webView)
             membership.install(in: webView.configuration.userContentController)
