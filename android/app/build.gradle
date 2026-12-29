@@ -101,7 +101,7 @@ android {
             matchingFallbacks = ['release']
         }
     }
-    if (nativeSpeech == 'vulkan') buildTypes.configureEach { type ->
+    if (nativeSpeech == 'gpu') buildTypes.configureEach { type ->
         externalNativeBuild { cmake { arguments "-DSOM_SPEECH_GPU_ABIS=${type.name == 'debug' ? speechGpuAbis.replace(',', '|') : 'arm64-v8a'}" } }
     }
     sourceSets {
