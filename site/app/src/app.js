@@ -1056,14 +1056,14 @@ $('insertCamera').onclick=safe(()=>{selectTool('objects');return objectEditor.ta
 const bar=document.querySelector('.bar'),showTab=name=>{if(!drawAvailable&&name==='draw')name='insert';bar.dataset.active=name;for(const b of bar.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',String(b.dataset.show===name));fitBar();};
 /** In one go, before anything is drawn: opening a tab never shows two rows first. */
 function fitBar(){
- bar.classList.remove('tabbed','tight','snug','below');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);
- // One row leaves more of the page.
- const rows=()=>{let n=0,last=-Infinity;for(const y of [...bar.children].filter(e=>e.offsetWidth).map(e=>e.offsetTop).sort((a,b)=>a-b))if(y>last+30){n++;last=y;}return n;};
- if(!bar.classList.contains('tabbed'))return;
- // The first that needs the fewest rows: as it is, without the gap after the tabs, and Ink to text without its words.
- let least=rows();if(least>1){let best=[];for(const way of [['snug'],['tight'],['snug','tight']]){bar.classList.remove('snug','tight');bar.classList.add(...way);const n=rows();if(n<least){least=n;best=way;}}bar.classList.remove('snug','tight');bar.classList.add(...best);}
- // What belongs together stays together: not half of it squeezed in beside Undo and the rest below.
- if(least>1){bar.classList.add('below');if(rows()>least)bar.classList.remove('below');}
+ bar.classList.remove('tabbed','flow','tight','snug','slim');bar.classList.toggle('tabbed',android||bar.clientWidth>0&&bar.scrollWidth>bar.clientWidth+1);
+ // One row leaves more of the page. Where the tools need two, they flow on one by one, so the first row is filled before the
+ // second begins. The way that needs the fewest rows, and of those the one with the most in the first: as it is, without the
+ // gap after the tabs, a little narrower. The narrowest only where it saves a row.
+ let first=0;const rows=()=>{let n=0,last=-Infinity;first=0;for(const y of [...bar.querySelectorAll('button,input')].filter(e=>e.offsetWidth).map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2;}).sort((a,b)=>a-b)){if(y>last+18){n++;last=y;}if(n===1)first++;}return n;};
+ if(!bar.classList.contains('tabbed')||rows()<2)return;
+ const ways=[['flow'],['flow','snug'],['flow','tight'],['flow','snug','tight'],['flow','snug','tight','slim']],use=way=>{bar.classList.remove('flow','snug','tight','slim');bar.classList.add(...way);return rows();};
+ let best=ways[0],least=use(best),most=first;for(const way of ways.slice(1)){const n=use(way);if(n<least||n===least&&first>most&&!way.includes('slim')){least=n;most=first;best=way;}}use(best);
 }
 for(const b of bar.querySelectorAll('[data-show]')){b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{const to=b.dataset.show;
  if(android)bar.classList.toggle('tools-folded',bar.dataset.active===to&&!bar.classList.contains('tools-folded'));
