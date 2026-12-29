@@ -6,14 +6,14 @@
    "watch": "yes",
    "name": "summary",
    "on": "macos-26",
-   "steps": "speech install meeting"
+   "steps": "seed speech install meeting"
   },
   {
    "device": "iPhone",
    "watch": "yes",
    "name": "away",
    "on": "macos-15",
-   "steps": "speech install meeting-away"
+   "steps": "seed speech install meeting-away"
   }
  ]
 }
