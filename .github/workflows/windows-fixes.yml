@@ -1,0 +1,18 @@
+name: Windows fixes, for a while
+on: {push: {branches: [claude/windows-fixes]}}
+permissions: {contents: read, actions: read}
+jobs:
+  welcome:
+    strategy: {fail-fast: false, matrix: {os: [windows-2025, windows-11-arm]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: {CHROMIUM: 'C:\Program Files\Google\Chrome\Application\chrome.exe'}
+    defaults: {run: {shell: bash, working-directory: desktop}}
+    steps:
+      - {uses: actions/checkout@v4, with: {persist-credentials: false}}
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - {uses: actions/download-artifact@v4, with: {name: windows-installer, path: new, run-id: 52452268626, github-token: '${{ github.token }}'}}
+      - run: |
+          set -euo pipefail; "$(ls ../new/*.exe)" //S; app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; for i in $(seq 90); do [ -f "$app" ] && break; sleep 2; done; sleep 10
+          powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true; powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"
+          npm ci --no-audit --no-fund --ignore-scripts; SOM_DESKTOP_EXECUTABLE="$app" PART=start PLAYWRIGHT="$(cygpath -w "$PWD/tests/in-app.cjs")" node ../tests/welcome-browser.cjs
