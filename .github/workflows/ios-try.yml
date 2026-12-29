@@ -6,9 +6,6 @@ on:
     branches: [claude/iphone-app]
 permissions:
   contents: write
-concurrency:
-  group: ios-try
-  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-26
