@@ -14,6 +14,7 @@ printf '%s  %s\n' "$digest" "$archive" | sha256sum -c -
 rm -rf "speech-deps/whisper.cpp-$rev"
 tar -xzf "$archive" -C speech-deps
 test -f "speech-deps/whisper.cpp-$rev/LICENSE"
+python3 ../scripts/whisper-one-listen.py "speech-deps/whisper.cpp-$rev"
 # Qualcomm's graphics chips are reached with OpenCL. The phone has the library itself; building needs Khronos' headers,
 # and something to link against that has the same names. That stand-in never goes into the app.
 opencl_rev=7bb4d0f409b4f8087e1a978f67f508d6fe9f2e7f

@@ -70,3 +70,12 @@ test('a meeting that waits says how many come before it',async()=>{
  const s=setup({hold:true});await s.manager.enqueue(s.journal);while(!s.stats().transcribed)await new Promise(r=>setTimeout(r,5));
  assert.equal(s.events.at(-1).ahead,0);assert.ok(s.events.every(e=>Number.isInteger(e.ahead)));s.release();await s.manager.idle();
 });
+test('a piece of transcript is saved in one go, and step by step when something changed meanwhile',async()=>{
+ const two=[{text:'First clip text',start:.1,end:.8,speaker:'Speaker 1'},{text:'Second clip text',start:1.1,end:1.8,speaker:'Speaker 2'}],whole=(s,refuse)=>{const saves=[];s.journal.putRecords=async rows=>{saves.push(rows.map(r=>r.collection));if(refuse)throw Error('Record changed elsewhere. Reopen or retry.');for(const r of rows)assert.deepEqual(s.records[r.collection]?.[r.id]??null,r.expected);for(const r of rows)(s.records[r.collection]??={})[r.id]=structuredClone(r.value);};return saves;};
+ let single=0;const count=c=>{if(c===TRANSCRIPT||c===TRANSCRIPT_STATE)single++;};
+ const plain=setup({segments:two,interceptWrite:count});await plain.manager.enqueue(plain.journal);await plain.manager.idle();assert.ok(single>=5,'one by one before: '+single);
+ single=0;const s=setup({segments:two,interceptWrite:count}),saves=whole(s);await s.manager.enqueue(s.journal);await s.manager.idle();
+ assert.equal(s.records[RECORDINGS][id].processing.state,'complete');assert.deepEqual(saves,[[TRANSCRIPT,TRANSCRIPT,TRANSCRIPT_STATE,TRANSCRIPT_STATE]]);assert.equal(single,0,'nothing beside it');
+ assert.deepEqual(s.records[TRANSCRIPT],plain.records[TRANSCRIPT],'the same transcript either way');assert.deepEqual(Object.keys(s.records[TRANSCRIPT_STATE]),Object.keys(plain.records[TRANSCRIPT_STATE]));assert.ok(Object.values(s.records[TRANSCRIPT_STATE]).every(x=>x.complete&&!x.pendingSegments));
+ const r=setup({segments:two}),refused=whole(r,true);await r.manager.enqueue(r.journal);await r.manager.idle();assert.equal(refused.length,1);assert.equal(r.stats().transcribed,1,'it is not listened to again');assert.equal(r.records[RECORDINGS][id].processing.state,'complete');assert.deepEqual(r.records[TRANSCRIPT],plain.records[TRANSCRIPT]);
+});

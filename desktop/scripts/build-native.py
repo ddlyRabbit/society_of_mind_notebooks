@@ -13,7 +13,7 @@ It needs Visual Studio's libraries, LLVM, CMake and Ninja, and for the graphics 
   x64    glslc in PATH or GLSLC, and vcpkg install vulkan-headers vulkan-loader spirv-headers
   arm64  vcpkg install opencl:arm64-windows-static (Qualcomm's own way to its Adreno chips)
 The result is in native-win/x64 and native-win/arm64."""
-import argparse, hashlib, json, os, platform, shutil, subprocess, tarfile, urllib.request, zipfile
+import argparse, hashlib, json, os, platform, shutil, subprocess, sys, tarfile, urllib.request, zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent.parent
 NATIVE=ROOT/'native'; BUILD=ROOT/'native-build'; OUT=ROOT/'native-bin'
@@ -65,6 +65,7 @@ def source(engine):
  if dest.exists():shutil.rmtree(dest)
  with tarfile.open(archive,'r:gz') as t:t.extractall(BUILD,filter='data')
  assert (dest/'LICENSE').is_file()
+ if engine=='speech':run([sys.executable,ROOT.parent/'scripts/whisper-one-listen.py',dest])
  shutil.copyfile(dest/'LICENSE',OUT/(name+'-LICENSE.txt'))
  return dest
 # For the NPU of a Windows PC, see native/npu. ONNX Runtime is Microsoft's, under the MIT license.

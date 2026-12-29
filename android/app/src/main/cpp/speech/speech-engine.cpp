@@ -118,12 +118,20 @@ void Engine::load_model(){
  // Only a graphics chip that was tried with it on this computer, see speech-worker.cpp.
  cfg.flash_attn=fast_&&gpu_;
 #endif
+#ifdef SOM_SPEECH_OPENCL
+ // whisper asks the chip for memory before it starts it, and this engine only knows its own needs once started. So it
+ // is started here and kept as long as the model.
+ if(gpu_&&!started_){int index=0;for(size_t i=0;i<ggml_backend_dev_count()&&!started_;i++){
+  auto* device=ggml_backend_dev_get(i);const auto type=ggml_backend_dev_type(device);
+  if((type==GGML_BACKEND_DEVICE_TYPE_GPU||type==GGML_BACKEND_DEVICE_TYPE_IGPU)&&index++==graphics_index_)started_=ggml_backend_dev_init(device,nullptr);}
+  if(!started_)throw std::runtime_error("The graphics chip did not start");}
+#endif
  context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);
  if(!context_&&gpu_){gpu_=false;cfg.use_gpu=false;context_=whisper_init_from_file_with_params(model_path_.c_str(),cfg);}
  if(!context_)throw std::runtime_error("Selected native speech model could not load");
  if(whisper_model_n_audio_layer(context_)!=32||whisper_model_n_text_layer(context_)!=4||whisper_model_n_mels(context_)!=128){whisper_free(context_);context_=nullptr;throw std::runtime_error("Unsupported selected speech architecture");}
 }
-Engine::~Engine(){if(context_)whisper_free(context_);if(vad_)whisper_vad_free(vad_);}
+Engine::~Engine(){if(context_)whisper_free(context_);if(vad_)whisper_vad_free(vad_);if(started_)ggml_backend_free(started_);}
 // Genuine independent 8 seconds of near-boundary audio, no text generation
 // or language hint. Whisper's own language-token posterior distribution.
 std::string Engine::probe_language(const std::vector<float>& pcm){

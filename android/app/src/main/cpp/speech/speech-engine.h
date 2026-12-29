@@ -4,10 +4,12 @@
 #include <vector>
 struct whisper_context;
 struct whisper_vad_context;
+struct ggml_backend;
 namespace som_speech {
 class Engine final {
   whisper_context* context_ = nullptr;
   whisper_vad_context* vad_ = nullptr;
+  ggml_backend* started_ = nullptr;
   std::atomic<bool> cancelled_{false};
   int threads_;
   bool gpu_;

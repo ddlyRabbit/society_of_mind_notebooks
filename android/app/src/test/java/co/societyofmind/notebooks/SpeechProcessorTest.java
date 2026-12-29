@@ -20,6 +20,20 @@ public class SpeechProcessorTest {
         assertFalse(AndroidSpeechNative.useGpu(heard,"",5000,0));
         assertFalse(AndroidSpeechNative.useGpu("","",5000,1200));
     }
+    @Test public void onlyTheQuickCoresTranscribe(){
+        long s=1785600,m=2496000,q=2995200;
+        assertEquals("Galaxy Tab S8 Ultra",4,AndroidSpeechNative.threadsFor(8,new long[]{s,s,s,s,m,m,m,q}));
+        assertEquals("two are left for drawing",6,AndroidSpeechNative.threadsFor(8,new long[]{q,q,q,q,q,q,q,q}));
+        assertEquals("speeds unknown",6,AndroidSpeechNative.threadsFor(8,new long[0]));
+        assertEquals(1,AndroidSpeechNative.threadsFor(2,new long[]{q,q}));
+    }
+    @Test public void qualcommChipsNeverGetVulkan(){
+        assertEquals("opencl",AndroidSpeechNative.engineFor(36,"QTI","qcom"));
+        assertEquals("opencl",AndroidSpeechNative.engineFor(30,"","qcom"));
+        assertEquals("vulkan",AndroidSpeechNative.engineFor(34,"Google","tensor"));
+        assertEquals("vulkan",AndroidSpeechNative.engineFor(34,null,null));
+        assertEquals("",AndroidSpeechNative.engineFor(28,"QTI","qcom"));
+    }
     @Test public void lostConnectionIsSaidPlainly(){
         assertTrue(AndroidSpeechNative.problem("speech-download-connect","speech-download-connect:dns").startsWith("The download stopped. Check the connection"));
         assertTrue(AndroidSpeechNative.problem("speech-download-hash","speech-download-hash:mismatch").contains("(speech-download-hash:mismatch)"));
