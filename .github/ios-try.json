@@ -1,1 +1,1 @@
-{"app": "52583850311", "parts": [{"device": "iPhone", "watch": "yes", "on": "macos-26", "name": "summary", "steps": "seed speech install meeting"}, {"device": "iPhone", "watch": "yes", "on": "macos-26", "name": "away", "steps": "seed speech install meeting-away"}]}
+{"app": "52583850311", "parts": [{"device": "small", "watch": "yes", "on": "macos-26", "name": "summary-a", "steps": "seed speech install meeting"}, {"device": "small", "watch": "yes", "on": "macos-15", "name": "summary-b", "steps": "seed speech install meeting"}]}

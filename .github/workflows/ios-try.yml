@@ -3,7 +3,7 @@
 name: iPhone app, tried on its branch
 on:
   push:
-    branches: [claude/iphone-try]
+    branches: [claude/iphone-try, claude/iphone-try2]
     paths-ignore: ['tests/ios-neural.*', '.github/workflows/neural-try.yml', 'docs/**']
 permissions:
   contents: write
@@ -74,7 +74,8 @@ jobs:
         run: bash tests/ios-microphone.sh
       - run: |
           out=/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator; mkdir -p "$out" /tmp/shots; tar -C "$out" -xzf /tmp/app.tgz
-          sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "${{ matrix.part.device }}")"
+          sim="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith(sys.argv[1])))' "${{ matrix.part.device == 'small' && 'iPhone' || matrix.part.device }}")"
+          [[ "${{ matrix.part.device }}" != small ]] || sim="$(bash tests/ios-small-phone.sh)"; echo "$sim"
           echo "SIM=$sim" >> "$GITHUB_ENV"; xcrun simctl boot "$sim"; xcrun simctl bootstatus "$sim" -b > /dev/null; xcrun simctl install "$sim" "$out/App.app"; xcrun simctl list devices booted
       - if: contains(matrix.part.steps, 'meeting')
         run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
