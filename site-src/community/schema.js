@@ -9,6 +9,8 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS accepted (user TEXT NOT NULL, doc TEXT NOT NULL CHECK (doc IN ('terms','privacy')), version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, doc, version))`,
   // What Indian law has us keep for 180 days after an account closes or a post is removed for breaking the rules. Nobody sees it on the site.
   `CREATE TABLE IF NOT EXISTS kept (user TEXT NOT NULL, what TEXT NOT NULL, data TEXT NOT NULL, until INTEGER NOT NULL)`,
+  // How many people signed up for sync, day by day. Only numbers: nothing about who.
+  `CREATE TABLE IF NOT EXISTS places (day TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS kept_until ON kept (until)`,
   `CREATE INDEX IF NOT EXISTS posts_active ON posts (active DESC, id DESC)`,
   `CREATE INDEX IF NOT EXISTS posts_user ON posts (user)`,

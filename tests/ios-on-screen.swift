@@ -2,15 +2,16 @@
 import Foundation
 @main struct OnScreenTest {
     static func say(_ name: String) { NotificationCenter.default.post(name: Notification.Name(name), object: nil) }
+    static func hold(_ stopped: () -> Bool) { OnScreen.shared.wait(stopped) } // the kind that holds its thread
     static func main() async throws {
         let screen = OnScreen.shared, start = ProcessInfo.processInfo.systemUptime
         precondition(screen.here && screen.left == 0 && screen.away == 0)
-        screen.wait { fatalError("nothing to wait for") }
+        hold { fatalError("nothing to wait for") }
         var left = 0; let hook = screen.onLeaving { left += 1 }
         say("UIApplicationDidEnterBackgroundNotification"); say("UIApplicationDidEnterBackgroundNotification")
         precondition(!screen.here && screen.left == 1)
         // Asking the object itself while waiting, as the time limit does, must not lock up.
-        let asked = Date(); screen.wait { screen.away > 0.6 }; precondition(Date().timeIntervalSince(asked) < 3)
+        let asked = Date(); hold { screen.away > 0.6 }; precondition(Date().timeIntervalSince(asked) < 3)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) { say("UIApplicationWillEnterForegroundNotification"); say("UIApplicationDidBecomeActiveNotification") }
         try await screen.wait { }
         precondition(screen.here && screen.left == 1 && left == 1)

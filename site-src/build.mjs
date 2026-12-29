@@ -1,6 +1,6 @@
 // Builds the static site: node site-src/build.mjs
 // Pages are plain HTML in site-src/pages. Nothing is loaded from another site.
-import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
+import {PLACES} from './community/settings.js';import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
 const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -61,7 +61,7 @@ const remarkableReel=(first=false)=>reel('film-remarkable','Notebooks on a reMar
 let asked=[];const plain=t=>t.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim(),faq=list=>{asked=list;return `<div class="qa">${list.map(([q,a])=>`<div><h3>${q}</h3><p>${a}</p></div>`).join('')}</div>`;};
 // "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
 const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
-const nav=[['how-it-works','How it works'],['privacy','Your data'],...(facts.prices?[['pricing','Pricing']]:[])];
+const nav=[['how-it-works','How it works'],['privacy','Your data'],...(facts.prices?[['pricing','Pricing']]:[]),['source-code','Source code']];
 // The code is public. LICENSE says what may be done with it.
 const SOURCE='https://github.com/ddlyRabbit/society_of_mind_notebooks';
 // Pages for people who look for one thing. They are linked from the foot of every page.
@@ -108,12 +108,12 @@ ${p.id==='404'?'':`<script type="application/ld+json">${data(p,url)}</script>`}
 <a class="skip" href="#main">Skip to the page</a>
 <header class="top"><div class="wrap"><a class="brand" href="/"${p.id==='home'?' aria-current="page"':''}><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a>
 <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
-<nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a href="${SOURCE}">Source code</a>${open.map(([h,t])=>`<a class="btn line" href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
+<nav id="nav" aria-label="Main">${nav.map(([h,t])=>`<a href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}${open.map(([h,t])=>`<a class="btn line" href="/${h}"${p.id===h?' aria-current="page"':''}>${t}</a>`).join('')}<a class="btn" href="/download"${p.id==='download'?' aria-current="page"':''}>Download</a></nav></div></header>
 <main id="main" tabindex="-1">
 ${body.trim()}
 </main>
 <footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. No tracking.</p></div>
-<ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}<li><a href="${SOURCE}">Source code</a></li></ul>
+<ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Notebooks for">${apps.map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Help"><li><a href="mailto:${esc(legal.email)}">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy-policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Credits and licences</a></li></ul></div></footer>
 <script src="/${jsName}" defer data-root></script>${p.script==='community'?`<script type="module" src="/${commName}"></script>`:''}
@@ -122,14 +122,17 @@ ${body.trim()}
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99',full:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-// The perpetual licence is on a limited discount: its full price stands crossed off beside it.
-const was=()=>`<s class="was"><span class="sr">Full price </span>${money('full')}</s>`;
+// The first people to sign up keep sync for free. functions/_middleware.js sends the second text once the places are taken.
+const either=(open,full)=>{if(/--/.test(full.replace(/<[^>]*>/g,''))||/<!--/.test(open+full))throw Error('The offer’s texts can’t hold a comment');return `<!--open-->${open}<!--full ${full}-->`;};
+const WHY=`Google Drive limits free developer accounts. ${PLACES} keeps us within the limit.`;
+if(!(Number.isSafeInteger(PLACES)&&PLACES>0))throw Error('settings.js: PLACES has to be a number');facts.freePlaces=PLACES;
+const later=()=>`${money('month')} a month or ${money('once')} once`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={SOURCE,was,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={SOURCE,either,PLACES,WHY,later,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','how-it-works','privacy','download',...(facts.prices?['pricing']:[]),...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
+for(const f of ['home','how-it-works','privacy','download',...(facts.prices?['pricing']:[]),'source-code',...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 // The day a page last changed in what it says. dates.json remembers it, so search engines are told the truth.
@@ -179,7 +182,7 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-${[...(/data-price=/.test(pages[0].html)?[]:['/']),'/app/','/how-it-works','/privacy','/download',...pages.filter(p=>apps.some(a=>a[0]===p.id)&&!/data-price=/.test(p.html)).map(p=>p.path),...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
+${[...(/data-price=/.test(pages[0].html)?[]:['/']),'/app/','/how-it-works','/privacy','/download','/source-code',...pages.filter(p=>apps.some(a=>a[0]===p.id)&&!/data-price=/.test(p.html)).map(p=>p.path),...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
   Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
 `).join('')}${facts.community?`/${commName}
   Cache-Control: public, max-age=31536000, immutable

@@ -15,6 +15,6 @@ Everyone is welcome: with code, a bug report, a translation, a test on a device 
 
 ## Licence
 
-The code is under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for any noncommercial use. Parts by others keep their own licences, which lie beside them.
+The code is under the [GNU Affero General Public License, version 3](LICENSE). Parts by others keep their own licences, which lie beside them.
 
 Your contribution stays yours, and everyone gets it under that same licence. By opening a pull request you also allow Society of Mind to use, change and pass on your contribution under other terms, a paid version of Notebooks included, and you confirm that you may give these rights.

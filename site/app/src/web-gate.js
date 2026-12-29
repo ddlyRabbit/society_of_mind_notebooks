@@ -11,6 +11,7 @@
 import * as provider from './cloud.js';
 import {createStandaloneGoogleDrive,checkGrant} from './web-google-drive.js';
 import {webCloudConfig,TERMS,PRIVACY} from './web-cloud-config.js';
+import {placeLeft,countMe,firstYes,FULL_WEB} from './places.js';
 
 // Who is signed in: {email,name,id,folder,token,until,renews}. Signing out removes all of it.
 const HINT='som-web-account';
@@ -78,7 +79,10 @@ async function signOut(id){await drive.adapter.disconnect('google');if(forget(id
 
 async function signIn(){
  try{return await drive.connect({});}
- catch(e){if(!String(e?.message).startsWith('No private workspace is visible.'))throw e;return drive.connect({allowCreate:true});}
+ catch(e){if(!String(e?.message).startsWith('No private workspace is visible.'))throw e;
+  // Taking a yes back must stay possible, so only a real sign-up asks for a place.
+  if(!LEAVING&&!await placeLeft()){await drive.adapter.disconnect('google').catch(()=>{});gotKey=null;await dropKey();throw Error(FULL_WEB);}
+  return drive.connect({allowCreate:true});}
 }
 // Two boxes, once per account and version: the terms, and the privacy policy.
 // Each yes is kept in the person's own Drive, so their other browsers don't ask
@@ -89,13 +93,13 @@ const missing=key=>TERMS?Object.keys(DOCS).filter(doc=>yeses()[key]?.[doc]!==DOC
 async function agree(key){
  const keep=doc=>{const all=yeses();saveYeses({...all,[key]:{...all[key],[doc]:DOCS[doc]}});};
  let open=missing(key);if(!open.length)return;
- let sure=true;const saved=(await drive.adapter.listPrivate('google','accepted/').catch(()=>{sure=false;return [];})).map(f=>f.path);
+ let sure=true;const saved=(await drive.adapter.listPrivate('google','accepted/').catch(()=>{sure=false;return [];})).map(f=>f.path),first=sure&&firstYes(saved);
  open=open.filter(doc=>{if(!saved.includes(fileOf(doc)))return true;keep(doc);return false;});if(!open.length)return;
  showDoor();say('');go.hidden=true;other.hidden=other.disabled=false;other.onclick=()=>signOut();const box=$('doorTerms'),ticks=[...box.querySelectorAll('input')].filter(t=>{const need=open.includes(t.name);t.checked=false;t.closest('label').hidden=!need;return need;});
  box.hidden=false;ticks[0].focus();
  await new Promise(ok=>{for(const t of ticks)t.onchange=()=>{if(ticks.every(x=>x.checked))ok();};/* or ticked in another tab */addEventListener('storage',()=>{if(!missing(key).length)ok();});});box.hidden=other.hidden=true;const accepted=new Date().toISOString();
  // Kept in Drive while the notebooks open already. Where the list above worked, neither is there yet.
- const yes=missing(key);for(const doc of yes)keep(doc);
+ const yes=missing(key);for(const doc of yes)keep(doc);if(first&&yes.includes('terms'))void countMe();
  void (async()=>{for(const doc of yes)await drive.adapter.uploadPrivate('google',fileOf(doc),new TextEncoder().encode(JSON.stringify({document:doc,version:DOCS[doc],accepted})),{knownAbsent:sure}).catch(()=>{});})();
 }
 // Taking the yes back, from the link in the privacy policy: the same sign-in,

@@ -1,10 +1,10 @@
 import {page,list,mail,chat} from './legal.mjs';
 export const meta={title:'Notebooks privacy policy',description:'What personal data Notebooks handles, why, for how long, who is involved, and how to withdraw consent, get a copy, correct or erase it.'};
 const row=(a,b,c,d)=>`<tr><th scope="row">${a}</th><td data-l="What">${b}</td><td data-l="Why">${c}</td><td data-l="How long">${d}</td></tr>`;
-export const body=({legal:l,facts})=>page({title:'Privacy policy',from:l.from,
+export const body=({legal:l,facts,PLACES})=>page({title:'Privacy policy',from:l.from,
 short:[
 'Your notes, recordings, transcripts and summaries never come to us.',
-facts.community?'We keep data about you only if you use the community, write to us, or for a day when you import links in the web app.':'We keep data about you only if you write to us, or for a day when you import links in the web app.',
+facts.community?'We keep data about you only if you use the community, write to us, or for a day when you sign up for sync or import links in the web app.':'We keep data about you only if you write to us, or for a day when you sign up for sync or import links in the web app.',
 'No ads, no sale of data, no profiles of you.',
 'You can take back your consent as easily as you gave it, and ask for a copy, a correction or erasure at any time.'],
 parts:[
@@ -17,6 +17,7 @@ ${row('You visit this website','Your internet address and basic technical data o
 ${row('You connect Google Drive, in an app or the web app','Your Google name, photo, email address, account number, and a pass for the files Notebooks made in your Drive or you opened with it','To sync your notebooks with your own Drive and show who is signed in','On your device, not with us, until you disconnect. In the web app they stay in your browser until you log out. The pass runs out after an hour, and our server gets a new one from Google with a sealed key that your browser keeps. The server keeps neither')}
 ${row('You agree to the terms and this policy','Which text, its version, and the date','To show that you agreed, and not to ask again','For the web app, in your own Drive and your browser until you withdraw'+(facts.community?'. For the community, with your account':''))}
 ${row('You import a link in the web app','The link, the PDF, your sign-in pass, and a scrambled form of your account number with a count','To fetch the PDF for you, check that you’re signed in, and stop misuse','The link, PDF and pass are only passed through. The scrambled count lasts up to a day')}
+${!facts.prices?'':row('You sign up for sync','Nothing about who you are: one is added to a number. Your internet address, scrambled','To stop at '+PLACES+' signups, and to stop misuse','The number stays. The scrambled address lasts up to a day')}
 ${!facts.community?'':row('You use the community','A scrambled form of your Google account number, the name you choose, your posts and comments with their times, and whether you were blocked','To show the community, know which posts are yours, and keep it fair','Until you delete them. See “When you delete something” below')}
 ${!facts.community?'':row('You sign in to the community','Your email address and first name, sent by Google','To suggest a name and to recognise the owner of the site','Looked at once, not kept')}
 ${!facts.community?'':row('You stay signed in to the community','One cookie, and the matching scrambled entry with us','To keep you signed in. It does nothing else','30 days, or until you sign out')}

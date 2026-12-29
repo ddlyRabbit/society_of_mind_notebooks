@@ -46,6 +46,7 @@ import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './obj
 import {openPlan,closePlan,emptyAround} from './page-space.js';
 import {keepCaretInView} from './keep-caret.js';
 import {createAgreement,askForAgreement} from './agreement.js';
+import {placeLeft,countMe,FULL} from './places.js';
 import {installSpeechChipTrial} from './speech-chip.js';
 import {watchHands} from './hands.js';
 import {onPhone} from './phone-gemma.js';
@@ -1889,7 +1890,7 @@ function adoptLocalWork(){return adopting||=(async()=>{
 })().finally(()=>{adopting=null;});}
 async function afterConnect(){const n=await adoptLocalWork();if(!(await library.list()).length)unsure=true;await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
 const openLink=url=>native?.openExternalLink?native.openExternalLink({url}).catch(report):window.open(url,'_blank','noopener');
-const agreement=createAgreement({cloud,ask:open=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open)});
+const agreement=createAgreement({cloud,joined:countMe,ask:open=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open)});
 // From the moment an account is connected until its terms are answered nothing is fetched, sent or put in order: a sync
 // in between once cleared the page, closed the question with it, and that counted as a no.
 const ASKING='som-terms-open';
@@ -1910,9 +1911,10 @@ async function connectStorage(provider){
  await storageActionUI.run('Connecting '+providerName(provider),async()=>{
   asking(true);
   try{
-   try{await cloud.connect(provider,'selected',{});}catch(error){if(provider!=='google'||!String(error?.message).startsWith('No private workspace is visible.'))throw error;await cloud.connect('google','selected',{allowCreate:true});}
+   const room=async()=>{if(!await placeLeft())throw Error(FULL);};
+   try{await cloud.connect(provider,'selected',{beforeCreate:room});}catch(error){if(provider!=='google'||!String(error?.message).startsWith('No private workspace is visible.'))throw error;await room();await cloud.connect('google','selected',{allowCreate:true});}
    if(!await agreed(provider))return;
-  }catch(error){if(await activeStorage().catch(()=>null))await cloud.disconnect(provider).catch(()=>{});asking(false);throw error;}
+  }catch(error){if(error?.message===FULL||await activeStorage().catch(()=>null))await cloud.disconnect(provider).catch(()=>{});asking(false);throw error;}
   await afterConnect();
  }).finally(renderStorage);
 }
