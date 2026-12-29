@@ -79,3 +79,7 @@ test('a piece of transcript is saved in one go, and step by step when something 
  assert.deepEqual(s.records[TRANSCRIPT],plain.records[TRANSCRIPT],'the same transcript either way');assert.deepEqual(Object.keys(s.records[TRANSCRIPT_STATE]),Object.keys(plain.records[TRANSCRIPT_STATE]));assert.ok(Object.values(s.records[TRANSCRIPT_STATE]).every(x=>x.complete&&!x.pendingSegments));
  const r=setup({segments:two}),refused=whole(r,true);await r.manager.enqueue(r.journal);await r.manager.idle();assert.equal(refused.length,1);assert.equal(r.stats().transcribed,1,'it is not listened to again');assert.equal(r.records[RECORDINGS][id].processing.state,'complete');assert.deepEqual(r.records[TRANSCRIPT],plain.records[TRANSCRIPT]);
 });
+test('the notes model is loaded once the page has been still for a moment, and at the latest after a while',async()=>{
+ const {handsMoved,afterHands}=await import('../web/src/hands.js'),s=setup();handsMoved();const began=Date.now();await s.manager.enqueue(s.journal);await s.manager.idle();const took=Date.now()-began;assert.ok(took>=3900&&took<9000,'it waited '+took+' ms');assert.equal(s.records[RECORDINGS][id].processing.state,'complete');
+ const busy=setInterval(handsMoved,50),from=Date.now();handsMoved();await afterHands({rest:4000,most:600});clearInterval(busy);assert.ok(Date.now()-from<1500,'someone who never stops writing gets notes all the same');
+});
