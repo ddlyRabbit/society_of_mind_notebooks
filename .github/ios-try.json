@@ -14,13 +14,6 @@
    "watch": "yes",
    "name": "summary-15",
    "on": "macos-15"
-  },
-  {
-   "device": "iPhone",
-   "steps": "speech install meeting",
-   "watch": "yes",
-   "name": "summary-b",
-   "on": "macos-26"
   }
  ]
 }
