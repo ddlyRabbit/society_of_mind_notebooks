@@ -270,14 +270,15 @@ public final class AndroidSpeechNative extends Plugin {
         long top=0;for(long v:speeds)top=Math.max(top,v);int quick=0;for(long v:speeds)if(v>=top*.7)quick++;
         return Math.max(1,Math.min(6,Math.min(top==0?cores:quick,cores-2)));
     }
-    /** Which graphics engine this phone gets. Qualcomm's chips crash with Vulkan here and have a way of their own. */
+    /** Which graphics engine this phone gets. Qualcomm's chips get none: with Vulkan their driver crashes, and OpenCL was slow
+     * there and froze the whole tablet it was tried on. */
     static String engineFor(int sdk,String maker,String hardware){
         if(sdk<29)return "";String who=(maker==null?"":maker).toLowerCase(Locale.ROOT)+" "+(hardware==null?"":hardware).toLowerCase(Locale.ROOT);
-        return who.contains("qti")||who.contains("qualcomm")||who.contains("qcom")?"opencl":"vulkan";
+        return who.contains("qti")||who.contains("qualcomm")||who.contains("qcom")?"":"vulkan";
     }
     private static String engineFor(){return engineFor(Build.VERSION.SDK_INT,Build.VERSION.SDK_INT>=31?Build.SOC_MANUFACTURER:"",Build.HARDWARE);}
     private SpeechGpu openGpu(Session s)throws Exception{
-        memoryCheck();SpeechGpu gpu=new SpeechGpu(getContext(),engineFor());
+        memoryCheck();SpeechGpu gpu=new SpeechGpu(getContext());
         synchronized(lock){if(s.cancelled||destroyed){check(s);throw new IllegalStateException("Native speech cancelled");}s.gpu=gpu;}
         try{gpu.open(model().getAbsolutePath(),vad().getAbsolutePath(),threads());}catch(Exception e){synchronized(lock){if(s.gpu==gpu)s.gpu=null;}gpu.close();throw e;}
         return gpu;

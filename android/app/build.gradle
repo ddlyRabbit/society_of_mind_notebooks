@@ -27,17 +27,15 @@ if (nativeSpeech != 'off' && !new File(nativeSpeechSource,'include/whisper.h').i
 // asks for x86_64, which a simulated phone has.
 def speechGpuAbis = (findProperty('somSpeechGpuAbis') ?: 'arm64-v8a').toString()
 def speechVulkanDeps = rootProject.file('speech-deps/vulkan')
-// Qualcomm's chips take OpenCL. Another engine for them, or another version of any of these, is tested again on the phone.
-def speechOpenclDeps = rootProject.file('speech-deps/opencl')
+// Another version of the engine is tested again on the phone; another version of the app is not.
 def speechEngineId = { ->
     def digest = java.security.MessageDigest.getInstance('SHA-256')
-    (project.file('src/main/cpp/speech').listFiles().findAll { it.isFile() }.sort { it.name } + rootProject.file('../scripts/prepare-android-speech.sh')).each { digest.update(it.bytes) }
+    (project.file('src/main/cpp/speech').listFiles().findAll { it.isFile() }.sort { it.name } + ['prepare-android-speech.sh', 'whisper-one-listen.py'].collect { rootProject.file('../scripts/' + it) }).each { digest.update(it.bytes) }
     digest.update(nativeSpeech.bytes); digest.digest().encodeHex().toString().substring(0, 16)
 }()
 def speechGlslc = (System.getenv('PATH') ?: '').split(File.pathSeparator).collect { new File(it, 'glslc') }.find { it.canExecute() }
 if (nativeSpeech == 'vulkan' && (!new File(speechVulkanDeps, 'include/vulkan/vulkan.hpp').isFile() || speechGlslc == null))
     throw new GradleException('Install glslc, spirv-headers and libvulkan-dev, then run scripts/prepare-android-speech.sh')
-if (nativeSpeech == 'vulkan' && !new File(speechOpenclDeps, 'link.c').isFile()) throw new GradleException('Run scripts/prepare-android-speech.sh again')
 android {
     if (nativeSpeech != 'off') {
         ndkVersion "28.2.13676358"
@@ -51,7 +49,7 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments "-DSOM_WHISPER_SOURCE=${nativeSpeechSource.absolutePath}",
-                              "-DSOM_VULKAN_DEPS=${speechVulkanDeps.absolutePath}", "-DSOM_GLSLC=${speechGlslc ?: ''}", "-DSOM_OPENCL_DEPS=${speechOpenclDeps.absolutePath}",
+                              "-DSOM_VULKAN_DEPS=${speechVulkanDeps.absolutePath}", "-DSOM_GLSLC=${speechGlslc ?: ''}",
                               '-DCMAKE_BUILD_TYPE=Release'
                     abiFilters 'arm64-v8a', 'x86_64'
                 }

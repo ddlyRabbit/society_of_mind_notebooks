@@ -16,19 +16,14 @@ public final class SpeechGpuService extends Service {
     static final int OPEN=IBinder.FIRST_CALL_TRANSACTION,FEED=OPEN+1,TRANSCRIBE=OPEN+2,PROBE=OPEN+3,CANCEL=OPEN+4,CLOSE=OPEN+5;
     /** What one call may carry; the system allows a little under 1 MB for all of them together. */
     static final int PIECE=256*1024,LONGEST=960_000;
-    /** One engine for the life of this process: which one, the app says with its first call. */
-    private static String loaded="";
-    private void load(String kind){
-        if(kind!=null&&kind.equals(loaded))return;if(!loaded.isEmpty()||!("opencl".equals(kind)||"vulkan".equals(kind)))throw new IllegalStateException("Another graphics engine");
+    private static boolean loaded;
+    private static synchronized void load(){
+        if(loaded)return;
         try{
-            if("opencl".equals(kind)){
-                // The chip's own code is made once and kept: without that it takes the better part of a minute each time.
-                java.io.File kept=new java.io.File(getCacheDir(),"speech-opencl");if(!kept.isDirectory()&&!kept.mkdirs())throw new IllegalStateException("No room for the graphics engine");
-                android.system.Os.setenv("GGML_OPENCL_KERNEL_CACHE_DIR",kept.getAbsolutePath(),true);
             // The simulated phone of our tests has a graphics chip made of software, which the engine leaves out unless asked.
-            }else if(BuildConfig.DEBUG&&"ranchu".equals(Build.HARDWARE))android.system.Os.setenv("GGML_VK_VISIBLE_DEVICES","0",true);
-            System.loadLibrary("opencl".equals(kind)?"som_native_speech_opencl":"som_native_speech_gpu");loaded=kind;
-        }catch(LinkageError e){throw new IllegalStateException("No "+kind+" on this device");}catch(android.system.ErrnoException e){throw new IllegalStateException("No graphics engine");}
+            if(BuildConfig.DEBUG&&"ranchu".equals(Build.HARDWARE))android.system.Os.setenv("GGML_VK_VISIBLE_DEVICES","0",true);
+            System.loadLibrary("som_native_speech_gpu");loaded=true;
+        }catch(LinkageError|android.system.ErrnoException e){throw new IllegalStateException("No graphics engine");}
     }
     private static native long openEngine(String path,String vad,int threads,boolean gpu);
     private static native String gpuName(long engine);
@@ -59,7 +54,7 @@ public final class SpeechGpuService extends Service {
         // Behind whoever writes or scrolls, like the app's own engine.
         try{Process.setThreadPriority(AndroidSpeechNative.BEHIND);}catch(RuntimeException ignored){}
         try{
-            if(code==OPEN){close();load(in.readString());long made=openEngine(in.readString(),in.readString(),in.readInt(),true);synchronized(lock){engine=made;}out.writeNoException();out.writeString(gpuName(made));}
+            if(code==OPEN){close();load();long made=openEngine(in.readString(),in.readString(),in.readInt(),true);synchronized(lock){engine=made;}out.writeNoException();out.writeString(gpuName(made));}
             else if(code==CLOSE){close();out.writeNoException();}
             else{if(engine==0)throw new IllegalStateException();byte[] text=code==PROBE?probeEngine(engine,pcm):runEngine(engine,pcm,"auto");if(text==null||text.length>PIECE)throw new IllegalStateException();out.writeNoException();out.writeByteArray(text);}
         }finally{synchronized(lock){working=false;}}

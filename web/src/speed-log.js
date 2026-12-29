@@ -8,7 +8,7 @@ export const noteTextBackend=backend=>{textBackend=backend||'';};
 export const lastTextBackend=()=>textBackend;
 /** What the check after the download found: {chip,chipName,cpuMs,gpuMs,chipWhy}, and on a Mac
  * or a PC what came of its Neural Engine or NPU: {neural,neuralMs,otherMs,neuralFirstMs}. */
-export function noteSpeechChip(s){if(['gpu','cpu'].includes(s?.chip))Object.assign(speech,{chip:s.chip,name:String(s.chipName||'').slice(0,80),cpuMs:Number(s.cpuMs)||0,gpuMs:Number(s.gpuMs)||0,why:s.chipWhy||'',step:String(s.chipStep||'').slice(0,100),engine:s.chipEngine==='opencl'?'OpenCL':s.chipEngine==='vulkan'?'Vulkan':'',neural:NEURAL[s.neural]?s.neural:'',neuralMs:Number(s.neuralMs)||0,otherMs:Number(s.otherMs)||0,firstMs:Number(s.neuralFirstMs)||0});}
+export function noteSpeechChip(s){if(['gpu','cpu'].includes(s?.chip))Object.assign(speech,{chip:s.chip,name:String(s.chipName||'').slice(0,80),cpuMs:Number(s.cpuMs)||0,gpuMs:Number(s.gpuMs)||0,why:s.chipWhy||'',step:String(s.chipStep||'').slice(0,100),engine:s.chipEngine==='vulkan'?'Vulkan':'',neural:NEURAL[s.neural]?s.neural:'',neuralMs:Number(s.neuralMs)||0,otherMs:Number(s.otherMs)||0,firstMs:Number(s.neuralFirstMs)||0});}
 const load=store=>{try{const v=JSON.parse(store?.getItem(KEY)||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}};
 /** kind; ms it took; amount is seconds of sound, or lines of handwriting. */
 export function logWork(kind,{ms,backend,amount=0},store=globalThis.localStorage){

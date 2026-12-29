@@ -8,13 +8,13 @@ function phone({chipOpen=true,installed=true,takes=60}={}){
  // One engine, as in the app: a second session is refused while it works, and closing ends the work.
  const log=[];let busy=null;const plugin={log,
   status:async()=>{if(busy)throw Error('Native speech busy or closed');return {...ready,installed,chipOpen:plugin.chipOpen};},chipOpen,
-  tryChip:({session})=>new Promise((ok,no)=>{if(busy)return no(Error('Native speech busy or closed'));log.push('trial');const t=setTimeout(()=>{busy=null;plugin.chipOpen=false;log.push('answer');ok({...ready,chip:'gpu',chipName:'QUALCOMM Adreno(TM)',cpuMs:9000,gpuMs:1500,chipEngine:'opencl'});},takes);busy={session,stop:()=>{clearTimeout(t);setTimeout(()=>{busy=null;log.push('ended');no(Error('Native speech cancelled'));},15);}};}),
+  tryChip:({session})=>new Promise((ok,no)=>{if(busy)return no(Error('Native speech busy or closed'));log.push('trial');const t=setTimeout(()=>{busy=null;plugin.chipOpen=false;log.push('answer');ok({...ready,chip:'gpu',chipName:'Mali-G715',cpuMs:9000,gpuMs:1500,chipEngine:'vulkan'});},takes);busy={session,stop:()=>{clearTimeout(t);setTimeout(()=>{busy=null;log.push('ended');no(Error('Native speech cancelled'));},15);}};}),
   transcribe:async()=>{if(busy)throw Error('Native speech busy or closed');log.push('meeting');return {...id,engine:'thewhisper.cpp turbo q5_0',backend:'native-cpu',vadVerified:true,vadMax:.01,vadSegments:0,silence:true,segments:[],vadProbabilities:[]};},
   close:async({session})=>{if(busy?.session===session)busy.stop();}};
  return {plugin,cap:{getPlatform:()=>'android',isNativePlatform:()=>true,Plugins:{AndroidSpeechNative:plugin}}};
 }
 test('both chips are tried once, and what was found is told',async()=>{
- const {plugin,cap}=phone();assert.equal(await trySpeechChip({cap}),true);assert.deepEqual(plugin.log,['trial','answer']);assert.match(speedLines({getItem:()=>null}).at(-1),/graphics chip \(QUALCOMM Adreno\(TM\)\): 6\.0 times/);
+ const {plugin,cap}=phone();assert.equal(await trySpeechChip({cap}),true);assert.deepEqual(plugin.log,['trial','answer']);assert.match(speedLines({getItem:()=>null}).at(-1),/graphics chip \(Mali-G715\): 6\.0 times/);
  assert.equal(await trySpeechChip({cap}),true);assert.deepEqual(plugin.log,['trial','answer'],'not a second time');
  const none=phone({installed:false});assert.equal(await trySpeechChip({cap:none.cap}),false);assert.deepEqual(none.plugin.log,[]);
 });

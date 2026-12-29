@@ -27,9 +27,9 @@ public class SpeechProcessorTest {
         assertEquals("speeds unknown",6,AndroidSpeechNative.threadsFor(8,new long[0]));
         assertEquals(1,AndroidSpeechNative.threadsFor(2,new long[]{q,q}));
     }
-    @Test public void qualcommChipsNeverGetVulkan(){
-        assertEquals("opencl",AndroidSpeechNative.engineFor(36,"QTI","qcom"));
-        assertEquals("opencl",AndroidSpeechNative.engineFor(30,"","qcom"));
+    @Test public void qualcommChipsAreLeftAlone(){
+        assertEquals("",AndroidSpeechNative.engineFor(36,"QTI","qcom"));
+        assertEquals("",AndroidSpeechNative.engineFor(30,"","qcom"));
         assertEquals("vulkan",AndroidSpeechNative.engineFor(34,"Google","tensor"));
         assertEquals("vulkan",AndroidSpeechNative.engineFor(34,null,null));
         assertEquals("",AndroidSpeechNative.engineFor(28,"QTI","qcom"));

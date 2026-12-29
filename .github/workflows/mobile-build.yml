@@ -44,6 +44,9 @@ jobs:
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') node tests/web-meetings-ui.cjs
+      - name: An hour of sound reaches another device
+        run: |
+          CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/sound-travels-ui.cjs
       - name: Nothing is synced before the terms are answered
         run: |
           CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as s; p=s().start(); print(p.chromium.executable_path); p.stop()') PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/terms-first-browser.cjs
@@ -149,8 +152,6 @@ jobs:
             names="$(unzip -Z1 "$apk")"; echo "$apk $(stat -c %s "$apk")"
             chips=arm64-v8a; [[ "$apk" != */debug/* ]] || chips=x86_64
             test "$(grep libsom_native_speech_gpu.so <<< "$names")" = "lib/$chips/libsom_native_speech_gpu.so"
-            # Qualcomm's chips have an engine of their own. The library it talks to is the phone's and must not be in here.
-            [[ "$apk" == */debug/* ]] || grep -qx lib/arm64-v8a/libsom_native_speech_opencl.so <<< "$names"; ! grep -q 'libOpenCL.so' <<< "$names"
             for abi in arm64-v8a x86_64; do grep -qx "lib/$abi/libsom_native_speech.so" <<< "$names"; grep -qx "lib/$abi/libsom_native_speech_fast.so" <<< "$names"; grep -q "lib/$abi/liblitertlm_jni.so" <<< "$names"; done
             ! grep -iE '\.(gguf|ggml|litertlm)$|ggml-silero|digitalink|digital_ink|\.onnx$' <<< "$names"
           done
