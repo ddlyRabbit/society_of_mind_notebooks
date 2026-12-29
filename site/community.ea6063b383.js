@@ -3,7 +3,7 @@
 // Public settings shared by the community's server and its page.
 const CLIENT_ID = '1029426721779-4bbc11tes012flcho0f3n4k7o13n0j0q.apps.googleusercontent.com';
 /** The versions people agree to, one box each. Change one when its text changes, and everyone is asked for that one again. */
-const TERMS = '2026-12-27';
+const TERMS = '2026-12-29';
 const PRIVACY = '2026-12-27';
 const root = document.getElementById('comm'), API = '/api/community/';
 const KINDS = {question: 'Question', issue: 'Issue', feedback: 'Feedback'};

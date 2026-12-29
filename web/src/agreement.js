@@ -2,7 +2,7 @@
 // account and version. Each yes is kept in the person's own Drive, as the web app does it,
 // so it counts on every device. A new version of one text brings back that one box.
 // The versions must match site-src/community/settings.js on branch website.
-export const TEXTS=Object.freeze({terms:{version:'2026-12-27',url:'https://notebooks.societyofmind.co/terms'},privacy:{version:'2026-12-27',url:'https://notebooks.societyofmind.co/privacy-policy'}});
+export const TEXTS=Object.freeze({terms:{version:'2026-12-29',url:'https://notebooks.societyofmind.co/terms'},privacy:{version:'2026-12-27',url:'https://notebooks.societyofmind.co/privacy-policy'}});
 const KEY='som-agreed',DOCS=Object.keys(TEXTS),recordOf=/^accepted\/(terms|privacy)-/;
 export const fileOf=doc=>'accepted/'+doc+'-'+TEXTS[doc].version+'.json';
 export function createAgreement({cloud,ask,store=globalThis.localStorage,now=()=>new Date().toISOString()}){

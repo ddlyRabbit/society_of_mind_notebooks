@@ -122,11 +122,13 @@ ${body.trim()}
 `;}
 // Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
 const PRICE={month:'$0.99',once:'$14.99',full:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-// The perpetual licence is on a limited discount: its full price stands crossed off beside it.
-const was=()=>`<s class="was"><span class="sr">Full price </span>${money('full')}</s>`;
+// The first people to sign up keep sync for free. With 0 in releases.json the pages say that the places are taken.
+const PLACES=facts.freePlaces,WHY='Faster sync is coming. It uses more of the Drive allowance Google gives us.';
+if(facts.prices&&!(Number.isSafeInteger(PLACES)&&PLACES>=0))throw Error('releases.json: freePlaces has to be a number');
+const later=()=>`${money('month')} a month or ${money('once')} once`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={SOURCE,was,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={SOURCE,PLACES,WHY,later,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
 for(const f of ['home','how-it-works','privacy','download',...(facts.prices?['pricing']:[]),...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
