@@ -25,7 +25,7 @@ jobs:
           path: |
             ios/App/NativeWhisper-SPM/whisper.xcframework
             ios/App/NativeWhisper-SPM/.source-receipt
-          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh') }}
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
       - run: bash scripts/install-on-iphone.sh --unsigned
       - name: It has its own IDs, and the real project is untouched
         run: |

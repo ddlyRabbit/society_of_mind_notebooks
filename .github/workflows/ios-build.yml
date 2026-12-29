@@ -31,7 +31,7 @@ jobs:
           path: |
             ios/App/NativeWhisper-SPM/whisper.xcframework
             ios/App/NativeWhisper-SPM/.source-receipt
-          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh') }}
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
       - run: bash scripts/prepare-native-whisper-ios.sh
       - run: npx cap sync ios
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS' -configuration Release CODE_SIGNING_ALLOWED=NO -derivedDataPath /tmp/notebooks-ios-device build

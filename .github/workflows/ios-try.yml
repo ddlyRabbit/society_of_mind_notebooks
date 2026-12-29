@@ -28,7 +28,7 @@ jobs:
           path: |
             ios/App/NativeWhisper-SPM/whisper.xcframework
             ios/App/NativeWhisper-SPM/.source-receipt
-          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'ios/App/NativeWhisper-SPM/neural/**', 'desktop/native/neural/**') }}
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
           restore-keys: ios-whisper-
       - run: swiftc -parse-as-library ios/App/App/GaplessAudio.swift tests/ios-gapless.swift -o /tmp/gapless && /tmp/gapless
       - run: bash scripts/prepare-native-whisper-ios.sh
@@ -42,6 +42,21 @@ jobs:
       - run: tar -C /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator -czf /tmp/app.tgz App.app
       - uses: actions/upload-artifact@v4
         with: {name: ios-sim-app, path: /tmp/app.tgz, retention-days: 3}
+  neural:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: x=/Applications/Xcode_26.3.app; [ ! -d $x ] || sudo xcode-select -s $x/Contents/Developer; xcodebuild -version
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ios/App/NativeWhisper-SPM/whisper.xcframework
+            ios/App/NativeWhisper-SPM/.source-receipt
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
+      - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: bash tests/ios-neural.sh
   run:
     needs: build
     if: needs.build.outputs.parts != '[]'
