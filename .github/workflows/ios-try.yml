@@ -78,6 +78,7 @@ jobs:
           echo "SIM=$sim" >> "$GITHUB_ENV"; xcrun simctl boot "$sim"; xcrun simctl bootstatus "$sim" -b > /dev/null; xcrun simctl install "$sim" "$out/App.app"; xcrun simctl list devices booted
       - if: contains(matrix.part.steps, 'meeting')
         run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+      - run: bash tests/ios-room.sh
       - name: The steps
         run: |
           if [[ "${{ matrix.part.watch }}" == yes ]]; then bash tests/ios-watch.sh & fi
