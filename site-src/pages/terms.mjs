@@ -5,7 +5,7 @@ short:[
 'Your notes are yours. We never get a copy, so keep your own backups.',
 'You decide what you record, import and post, and you answer for it.',
 'Notebooks and its AI come as they are. Check what the AI writes.',
-facts.prices?(PLACES?`Notebooks is free without sync. The first ${PLACES} signups get sync free for life,`:'Notebooks is free without sync. A perpetual licence keeps sync going')+' under the <a href="#perpetual">conditions in section 9</a>.':'Notebooks is free, sync included. Its code is public, for any noncommercial use.',
+facts.prices?(PLACES?`Notebooks is free without sync. The first ${PLACES} signups get sync free for life,`:'Notebooks is free without sync. A perpetual licence keeps sync going')+' under the <a href="#perpetual">conditions in section 9</a>.':'Notebooks is free, sync included, and open source.',
 'If something goes wrong, what we owe you is limited, as far as the law allows. Your legal rights as a consumer stay.'],
 parts:[
 ['who','Who these terms are between',
@@ -17,7 +17,7 @@ parts:[
 'You accept by ticking the box when you first sign in to the web app or post in the community, or, where there is no box, by installing or using Notebooks after you could read these terms. This is an electronic contract under the Information Technology Act, 2000 and needs no signature. If you don’t agree, don’t use Notebooks.'],
 ['licence','What you may do with Notebooks',
 'We give you a personal, limited, non-exclusive, non-transferable right to install and use Notebooks on your own devices, for private use or for your work, for as long as you keep to these terms.'+(facts.prices?' A perpetual licence is about how long you may use sync, not about owning the software.':''),
-`The source code is public on <a href="${SOURCE}">GitHub</a>. What you may do with the code, such as changing it, sharing it and running your own copy, is set by <a href="${SOURCE}/blob/main/LICENSE">its own licence</a>, the PolyForm Noncommercial License 1.0.0, and not by these terms. The name and the logo are not part of it.`,
+`Notebooks is open source, and its code is on <a href="${SOURCE}">GitHub</a>. What you may do with the code, such as changing it, sharing it and running your own copy, is set by <a href="${SOURCE}/blob/main/LICENSE">its own licence</a>, the GNU Affero General Public License, version 3, and not by these terms. The name and the logo are not part of it.`,
 'Notebooks, its name, logo, design and code belong to us or to the people we have them from. Fonts, AI models and other parts made by others keep their own licences, listed in <a href="/licences.txt">credits and licences</a>. You may not sell or rent out Notebooks, pass it off as yours, or get around its limits'+(facts.prices?' or its payment':'')+', except where the law, the licence of the code or one of those licences allows it.'],
 ['notes','Your notes and backups',
 'Everything you write, import and record stays yours. We claim no rights in it and have no copy of it. It lives on your device and, if you connect it, in your own Google Drive.',

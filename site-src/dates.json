@@ -4,7 +4,7 @@
   "date": "2026-12-26"
  },
  "home": {
-  "says": "4aa908fef2",
+  "says": "bf766b2244",
   "date": "2026-12-29"
  },
  "how-it-works": {
@@ -20,7 +20,7 @@
   "date": "2026-12-29"
  },
  "pricing": {
-  "says": "3ee70d1b8b",
+  "says": "0c6ddf2e38",
   "date": "2026-12-29"
  },
  "remarkable": {
@@ -44,11 +44,15 @@
   "date": "2026-12-26"
  },
  "terms": {
-  "says": "aaa356568a",
+  "says": "646ef206c0",
   "date": "2026-12-29"
  },
  "privacy-policy": {
   "says": "d8193d847c",
+  "date": "2026-12-29"
+ },
+ "source-code": {
+  "says": "62bb1ec90b",
   "date": "2026-12-29"
  }
 }

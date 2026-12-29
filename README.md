@@ -2,7 +2,7 @@
 
 A standalone local-first handwriting and PDF annotation application for Android, iOS/iPadOS and web, with a native Apple Silicon macOS developer candidate. It is separate from Society of Mind Learn and uses no Learn database, account, or storage service.
 
-**Free for any noncommercial use.** Read it, improve it, fork it, or run your own. Apps to install are at [notebooks.societyofmind.co](https://notebooks.societyofmind.co/download). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+**Open source, under the AGPL.** Read it, improve it, fork it, or run your own. Apps to install are at [notebooks.societyofmind.co](https://notebooks.societyofmind.co/download). Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Run your own
 
@@ -14,7 +14,9 @@ A standalone local-first handwriting and PDF annotation application for Android,
 
 ## Licence
 
-The code is under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any noncommercial purpose, and so may schools, charities, public research and government. Other parts keep their own licences: `web/vendor`, `web/fonts`, `web/meeting-runtime-notices`, `desktop/notices`, `android/app/src/main/assets/licenses`, and the AI models the apps download. The name Notebooks by Society of Mind and its logo are not part of the licence, so give your version its own.
+Copyright © 2026 Society of Mind (https://societyofmind.co)
+
+The code is under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). You may use, change, share and sell it. If you pass it on, or let others use a changed version over a network, you give them its code under the same licence. It comes without any warranty. Other parts keep their own licences: `web/vendor`, `web/fonts`, `web/meeting-runtime-notices`, `desktop/notices`, `android/app/src/main/assets/licenses`, and the AI models the apps download. The name Notebooks by Society of Mind and its logo are not part of the licence, so give your version its own.
 
 ## Run
 `npm ci` installs the pinned Capacitor packages. `npm test` runs core unit and mocked provider tests. Serve the `web/` directory on localhost and open it in Chromium to use the web development build. Native builds require the appropriate SDK (see platform release notes in `docs/`).
