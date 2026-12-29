@@ -86,6 +86,13 @@ async function meanwhile(browser,url){
  await say({recordingId:'other',stage:'Transcribing locally',completed:1,total:4});assert.equal(await wait.isVisible(),false);assert.match(await steps.innerText(),/^Transcribe 25%/);
  assert.deepEqual(errors,[]);await context.close();console.log('PASS notes go on while something is recorded, and waiting for another meeting is said');
 }
+// A knock on the table is as loud as a recording can be. Converted for the engine it must stay within what that takes.
+async function knock(browser,url){
+ const page=await (await browser.newContext({serviceWorkers:'block'})).newPage();await page.goto(url);const [plain,made]=await page.evaluate(async()=>{
+  const {decodeMono}=await import('./src/meeting-asr.js'),n=32000,wav=new DataView(new ArrayBuffer(44+2*n)),text=(at,s)=>{for(let i=0;i<4;i++)wav.setUint8(at+i,s.charCodeAt(i));};text(0,'RIFF');wav.setUint32(4,36+2*n,true);text(8,'WAVE');text(12,'fmt ');for(const [at,v,b] of [[16,16,4],[20,1,2],[22,1,2],[24,n,4],[28,2*n,4],[32,2,2],[34,16,2]])b===4?wav.setUint32(at,v,true):wav.setUint16(at,v,true);text(36,'data');wav.setUint32(40,2*n,true);for(let i=0;i<n;i++)wav.setInt16(44+2*i,i%74<37?32767:-32768,true);
+  const top=a=>a.reduce((m,v)=>Math.max(m,Math.abs(v)),0),c=new OfflineAudioContext(1,16000,16000),b=await new AudioContext().decodeAudioData(wav.buffer.slice(0)),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start();return [top((await c.startRendering()).getChannelData(0)),top(await decodeMono(new Uint8Array(wav.buffer)))];});
+ assert.ok(plain>1.01,'this knock would have been refused: '+plain);assert.equal(made,1);await page.context().close();console.log('PASS a knock on the table does not cost the meeting ('+plain.toFixed(2)+' is kept within 1)');
+}
 // Sound that is still on its way is counted, and the line goes when it is there. Notes made elsewhere say so.
 async function sound(browser,url){
  const {context,page,errors}=await open(browser,url,true,{y:0},phoneApp,'ready');
@@ -105,7 +112,7 @@ async function record(browser,url,mode){
 }
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await chromium.launch({...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']}),only=process.env.PART;
- const parts={drag:[()=>drag(browser,url,true),()=>drag(browser,url,false)],grow:[()=>grow(browser,url)],summary:[()=>summary(browser,url,true),()=>summary(browser,url,false)],record:['busy','missing','none','ready'].map(m=>()=>record(browser,url,m)),progress:['missing','ready'].map(m=>()=>progress(browser,url,m)),sound:[()=>sound(browser,url)],meanwhile:[()=>meanwhile(browser,url)]};
+ const parts={drag:[()=>drag(browser,url,true),()=>drag(browser,url,false)],grow:[()=>grow(browser,url)],summary:[()=>summary(browser,url,true),()=>summary(browser,url,false)],record:['busy','missing','none','ready'].map(m=>()=>record(browser,url,m)),progress:['missing','ready'].map(m=>()=>progress(browser,url,m)),sound:[()=>sound(browser,url)],meanwhile:[()=>meanwhile(browser,url)],knock:[()=>knock(browser,url)]};
  const done=await Promise.allSettled(Object.entries(parts).filter(([n])=>!only||only===n).flatMap(([,list])=>list.map(run=>run())));await browser.close();server.close();
  const failed=done.filter(d=>d.status==='rejected');for(const f of failed)console.error(f.reason);process.exit(failed.length?1:0);
 })();

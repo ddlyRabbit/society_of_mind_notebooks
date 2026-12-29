@@ -36,7 +36,7 @@ export async function androidNnapiCapabilities(cap=globalThis.Capacitor){
 export function encodeSpeechPCM(samples){
  if(!(samples instanceof Float32Array)||samples.length===0||samples.length>480000)throw Error('Invalid native speech clip');
  let pcm=new Uint8Array(samples.length*2),view=new DataView(pcm.buffer);
- for(let i=0;i<samples.length;i++){const v=samples[i];if(!Number.isFinite(v)||v<-1.01||v>1.01)throw Error('Invalid native speech sample');view.setInt16(i*2,Math.round(Math.max(-1,Math.min(32767/32768,v))*32768),true);}
+ for(let i=0;i<samples.length;i++){const v=samples[i];if(!Number.isFinite(v))throw Error('Invalid native speech sample');view.setInt16(i*2,Math.round(Math.max(-1,Math.min(32767/32768,v))*32768),true);}
  let text='';for(let i=0;i<pcm.length;i+=8192)text+=String.fromCharCode(...pcm.subarray(i,i+8192));return btoa(text);
 }
 // Existing recordings normally have 15s chunks. Legacy larger clips use
