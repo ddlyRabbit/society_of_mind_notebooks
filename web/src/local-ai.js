@@ -92,7 +92,8 @@ export async function localAI(){
 /** What is happening with transcription, in words. */
 export function speechText(s){
  if(!s.known)return s.progress?'Getting transcription ready…':'Checking transcription…';if(!s.possible)return s.reason;if(s.ready)return 'Transcription is ready.';
- if(s.progress)return 'Getting transcription ready · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%';
+ // All of it is here: what still takes a moment is trying it out on this device.
+ if(s.progress)return s.progress.loaded>=s.progress.total?'Trying transcription out on this device…':'Getting transcription ready · '+Math.floor(s.progress.loaded/Math.max(1,s.progress.total)*100)+'%';
  if(s.waiting==='wifi')return 'Transcription downloads on Wi-Fi ('+sizeText(s.bytes)+').';if(s.waiting==='offline')return 'Transcription downloads when you are online ('+sizeText(s.bytes)+').';
  if(s.problem)return 'The transcription download stopped. It tries again by itself.';return 'Getting transcription ready…';
 }

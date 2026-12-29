@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {trySpeechChip,NativeAndroidSpeech,ANDROID_NATIVE_SPEECH_PACK as PACK,ANDROID_NATIVE_SPEECH_BYTES,ANDROID_NATIVE_MODEL_BYTES,ANDROID_NATIVE_MODEL_SHA,ANDROID_NATIVE_VAD_BYTES,ANDROID_NATIVE_VAD_SHA} from '../web/src/meeting-native-android-speech.js';
 import {installSpeechChipTrial} from '../web/src/speech-chip.js';
 import {speedLines} from '../web/src/speed-log.js';
+import {speechText} from '../web/src/local-ai.js';
 const id={pack:PACK,bytes:ANDROID_NATIVE_SPEECH_BYTES,modelBytes:ANDROID_NATIVE_MODEL_BYTES,sha256:ANDROID_NATIVE_MODEL_SHA,vadBytes:ANDROID_NATIVE_VAD_BYTES,vadVersion:'6.2.0',vadModelSHA256:ANDROID_NATIVE_VAD_SHA},ready={...id,installed:true,verified:true,runtimeVerified:true,vadVerified:true,sustainedSwitchVerified:true},wait=ms=>new Promise(r=>setTimeout(r,ms));
 function phone({chipOpen=true,installed=true,takes=60}={}){
  // One engine, as in the app: a second session is refused while it works, and closing ends the work.
@@ -35,4 +36,7 @@ test('the trial waits until nobody writes, records or makes notes',async()=>{
  const step=async ms=>{clock+=ms;timers.shift()?.();await wait(0);};await step(9000);assert.deepEqual(tried,[]);busy=false;listeners.pointerdown();await step(5000);assert.deepEqual(tried,[],'someone is still writing');
  await step(5000);assert.equal(tried.length,1);await step(5000);assert.equal(tried.length,2);assert.deepEqual(Object.keys(listeners),[],'found out: nothing listens any more');await step(5000);assert.equal(tried.length,2);
  installSpeechChipTrial({busy:()=>false,cap:{getPlatform:()=>'linux'},target,wait:()=>assert.fail('only on Android')});
+});
+test('once everything is downloaded it says that it is being tried out, not 100%',()=>{
+ const say=(loaded,total)=>speechText({known:true,possible:true,progress:{loaded,total}});assert.equal(say(50,200),'Getting transcription ready · 25%');assert.equal(say(199,200),'Getting transcription ready · 99%');assert.equal(say(200,200),'Trying transcription out on this device…');
 });
