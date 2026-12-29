@@ -38,19 +38,17 @@ private struct MeetingModelPack {
 private enum LocalInferenceError: Error { case invalid, cancelled, unavailable, integrity, busy, timeout }
 private final class InferenceCancellation {
     private let lock=NSLock(); private var stopped=false; private var cancelTask:(()->Void)?
-    private var deadline: TimeInterval
+    // Time away from the screen does not count: iOS puts the app to sleep there.
+    private let deadline: TimeInterval,away=OnScreen.shared.away
+    /// Set while a chip works that stops when the app leaves the screen: how often it had left before.
+    var visit:Int?
     init(seconds:TimeInterval) { deadline=ProcessInfo.processInfo.systemUptime+seconds }
-    var cancelled: Bool { lock.lock(); defer{lock.unlock()}; return stopped||ProcessInfo.processInfo.systemUptime>=deadline }
+    var interrupted:Bool{cancelled || visit.map{$0 != OnScreen.shared.left} ?? false}
+    var cancelled: Bool { lock.lock(); defer{lock.unlock()}; return stopped||ProcessInfo.processInfo.systemUptime-(OnScreen.shared.away-away)>=deadline }
     func onCancel(_ body:@escaping()->Void) { lock.lock(); if stopped {lock.unlock();body();return}; cancelTask=body;lock.unlock() }
     func stop(){lock.lock();stopped=true;let callback=cancelTask;cancelTask=nil;lock.unlock();callback?()}
     func check()throws { if cancelled {throw LocalInferenceError.cancelled} }
-    /// Waits until the app is on the screen. That time does not count towards the limit.
-    func untilOnScreen()throws{
-        try check();guard !OnScreen.shared.here else{return}
-        lock.lock();let rest=deadline-ProcessInfo.processInfo.systemUptime;deadline = .infinity;lock.unlock()
-        OnScreen.shared.wait{self.cancelled}
-        lock.lock();deadline=ProcessInfo.processInfo.systemUptime+rest;lock.unlock();try check()
-    }
+    func untilOnScreen()throws{OnScreen.shared.wait{self.cancelled};try check()}
 }
 private struct NativeModelStore {
     private static let fm=FileManager.default
@@ -255,12 +253,19 @@ private final class MeetingWhisperEngine {
             guard let created=url.path.withCString({whisper_init_from_file_with_params($0,params)}) else{unload();try token.check();if OnScreen.shared.left != gone{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};if selected && params.use_gpu{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable};proof.finish();context=created;modelID=pack.id
         }
         try token.check();guard let context else{throw LocalInferenceError.unavailable}
-        var params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);params.n_threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)));params.print_progress=false;params.print_realtime=false;params.print_timestamps=false;params.print_special=false;params.no_context=true;params.translate=false;params.detect_language=false;params.no_timestamps=false;params.single_segment=false;params.suppress_nst=true;params.greedy.best_of=1;params.abort_callback={user in guard let user else{return true};return Unmanaged<InferenceCancellation>.fromOpaque(user).takeUnretainedValue().cancelled || !OnScreen.shared.here};params.abort_callback_user_data=Unmanaged.passUnretained(token).toOpaque()
+        var params=whisper_full_default_params(WHISPER_SAMPLING_GREEDY);params.n_threads=Int32(max(1,min(4,ProcessInfo.processInfo.activeProcessorCount-1)));params.print_progress=false;params.print_realtime=false;params.print_timestamps=false;params.print_special=false;params.no_context=true;params.translate=false;params.detect_language=false;params.no_timestamps=false;params.single_segment=false;params.suppress_nst=true;params.greedy.best_of=1;params.abort_callback={user in guard let user else{return true};return Unmanaged<InferenceCancellation>.fromOpaque(user).takeUnretainedValue().interrupted};params.abort_callback_user_data=Unmanaged.passUnretained(token).toOpaque()
         if selected{params.audio_ctx=1500;params.temperature=0;params.temperature_inc=0}
         let decoded=selected && samples.count<480000 ? samples+[Float](repeating:0,count:480000-samples.count):samples
+        // The processor just goes on when the app wakes up. The chips do not, so there the piece is done again.
+        #if targetEnvironment(simulator)
+        let chip=true // so that the way back is tried there too
+        #else
+        let chip=evidence?.metalSelected==true || som_neural_loaded()
+        #endif
+        token.visit=chip ? gone : nil;defer{token.visit=nil}
         evidence?.beginLanguage();let result=language.withCString { code in params.language=code;return decoded.withUnsafeBufferPointer{whisper_full(context,params,$0.baseAddress,Int32($0.count))} };let actualLanguage=evidence?.endLanguage();try token.check()
         // The app left the screen meanwhile, so this answer may be half done: once more, with everything as before.
-        if OnScreen.shared.left != gone{unload();return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)}
+        if chip,OnScreen.shared.left != gone{unload();return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)}
         if neuralFailed(){return try run(pack,pcm:pcm,language:language,token:token,allowGPU:allowGPU)};guard result==0 else{let retry=selected && allowGPU && evidence?.metalSelected==true;unload();if retry{return try run(pack,pcm:pcm,language:language,token:token,allowGPU:false)};throw LocalInferenceError.unavailable}
         var segments=[[String:Any]]();let n=whisper_full_n_segments(context);guard n>=0,n<=512 else{throw LocalInferenceError.invalid}
         var validQuality=selected,totalTokens=0,tokenPosterior=0.0,noSpeechWeighted=0.0
