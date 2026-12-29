@@ -34,7 +34,7 @@ export function applyPageMeta(page,meta,{notebook=true}={}){
 }
 // w and h are real screen dots. Straight lines fill whole dots, so they are crisp
 // at any size, and sit lightly over the paper colour.
-// Phones show the lines, squares and dots a quarter darker: there they are thin and seen in bright light.
+// Phones and Android tablets show the lines, squares and dots darker, by a sixth: there they are thin and seen in bright light.
 let depth=1;export const setPaperDepth=n=>{depth=n;};
 const deeper=hex=>depth===1?hex:'#'+[1,3,5].map(i=>Math.round(parseInt(hex.slice(i,i+2),16)*depth).toString(16).padStart(2,'0')).join('');
 export function drawPaper(ctx,w,h,template,paper=null){

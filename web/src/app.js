@@ -98,7 +98,7 @@ const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||!window
 const phoneSize=matchMedia('(max-width:600px), (max-height:500px) and (max-width:960px)');
 const phonePaper=()=>android&&phoneSize.matches&&current?.type==='notebook'&&continuous.enabled&&!writingMode;
 let phoneEditor=null,drawAvailable=!android;
-if(android){document.body.classList.add('android-notes','no-pen');setPaperDepth(.75);}
+if(android){document.body.classList.add('android-notes','no-pen');setPaperDepth(.825);}
 const releasePolicy=createReleasePolicyGate({publicKey:embedded?null:releasePolicyPublicKey,identify:async()=>{
  if(!window.Capacitor?.isNativePlatform?.())return {app:'notebooks',platform:'web',channel:'web',build:notebooksWebBuild};
  const info=await native?.releasePolicyInfo?.();return info?.versionCode!==undefined?{app:info.app,platform:info.platform,channel:info.channel,build:info.versionCode}:info;
