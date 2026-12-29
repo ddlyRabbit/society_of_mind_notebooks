@@ -21,6 +21,14 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='meeting')await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO));
    else if(step==='drive-without-ai'){const drive='/tmp/shots/drive.json',Drive=require('./drive-stand-in.cjs');fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),drive);const keep=await Drive.onPhone(page,drive);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO),keep);}
+   // Forty-five seconds from a microphone, twenty of them with another app in front.
+   else if(step==='record'){
+    const name='Spoken here',chunks=()=>page.evaluate(async name=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),r=(await l.list()).find(d=>d.title===name)?.sections.find(s=>s.type==='meeting')?.records;return Object.values(r?.meetingAudioChunks||{}).map(c=>[c.index,c.startMs,c.durationMs]).sort((a,b)=>a[0]-b[0]);},name);
+    sim('privacy',SIM,'grant','microphone',APP);await J.notebook(page,name);await J.tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first(),press=n=>bar.getByRole('button',{name:n,exact:true}).click();
+    await bar.getByRole('button',{name:'● Record',exact:true}).waitFor({timeout:60000});await press('● Record');await bar.locator('.meeting-live').waitFor({timeout:60000});await sleep(10000);await picture(process.env.SHOTS+'/recording.png');
+    sim('launch',SIM,'com.apple.mobilesafari');await sleep(4000);await picture(process.env.SHOTS+'/recording-away.png');await sleep(16000);sim('launch',SIM,APP);await sleep(15000);await press('Stop');await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor({timeout:30000});
+    const c=await chunks();J.log('  pieces',JSON.stringify(c));assert.ok(c.length>=3&&c.every((x,i)=>!i||Math.abs(x[1]-c[i-1][1]-c[i-1][2])<=1),'a gap between pieces');assert.ok(c.at(-1)[1]+c.at(-1)[2]>40000,'it stopped while away');J.log('PASS a recording without gaps, also while another app was in front');
+   }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
    assert.deepEqual(await page.evaluate(()=>globalThis.journeyErrors||[]),[]);

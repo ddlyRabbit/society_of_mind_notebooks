@@ -1,8 +1,4 @@
 [
- {
-  "name": "ipad",
-  "device": "iPad Pro",
-  "steps": "seed",
-  "watch": "no"
- }
+ {"name": "ipad", "device": "iPad Pro", "steps": "seed", "watch": "no"},
+ {"name": "record", "device": "iPhone", "steps": "seed record", "watch": "no"}
 ]

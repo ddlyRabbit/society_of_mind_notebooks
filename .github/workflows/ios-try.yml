@@ -78,6 +78,12 @@ jobs:
           echo "SIM=$sim" >> "$GITHUB_ENV"; xcrun simctl boot "$sim"; xcrun simctl bootstatus "$sim" -b > /dev/null; xcrun simctl install "$sim" "$out/App.app"; xcrun simctl list devices booted
       - if: contains(matrix.part.steps, 'meeting')
         run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+      - if: contains(matrix.part.steps, 'record')
+        name: A microphone that hears the meeting
+        run: |
+          brew install espeak-ng ffmpeg blackhole-2ch switchaudio-osx > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          sudo killall coreaudiod; sleep 3; SwitchAudioSource -a; SwitchAudioSource -t output -s 'BlackHole 2ch'; SwitchAudioSource -t input -s 'BlackHole 2ch'
+          (while true; do afplay /tmp/meeting.wav; done) > /dev/null 2>&1 &
       - name: The steps
         run: |
           if [[ "${{ matrix.part.watch }}" == yes ]]; then bash tests/ios-watch.sh & fi
