@@ -14,7 +14,7 @@ fixture=r'''window.requests=[];window.nativeCalls=[];window.executed=false;windo
 const ordinaryFetch=window.fetch.bind(window);window.documentFixture=HTML;
 if(PROFILE!=='web') window.Capacitor={isNativePlatform:()=>true,getPlatform:()=>PROFILE,Plugins:{WorkspaceNative:{
  getSecret:async()=>({value:null}),setSecret:async()=>{},deleteSecret:async()=>{},updateInfo:async()=>({status:'unconfigured'}),
- downloadPdf:async args=>{nativeCalls.push(args);if(args.url.endsWith('/article')&&PROFILE==='android'&&args.allowHtml===true&&args.maxHtmlBytes===4194304){let b=new TextEncoder().encode(documentFixture);return {name:'article',mimeType:'text/html; charset=utf-8',base64:btoa(String.fromCharCode(...b))};}throw Error('Fixture native PDF only.');},
+ downloadPdf:async args=>{nativeCalls.push(args);if(args.url.endsWith('/article')&&args.allowHtml===true&&args.maxHtmlBytes===4194304){let b=new TextEncoder().encode(documentFixture);return {name:'article',mimeType:'text/html; charset=utf-8',base64:btoa(String.fromCharCode(...b))};}throw Error('Fixture native PDF only.');},
  pickFolder:async()=>{folderPicks++;return {token:'private-folder-token',name:'Private fixture folder'};},
  listFolder:async({token})=>{if(token!=='private-folder-token')throw Error('Wrong folder');return {files:Object.entries(folderFiles).map(([name,data])=>({path:name,name,size:atob(data).length}))};},
  writeFolder:async({token,path,base64})=>{if(token!=='private-folder-token')throw Error('Wrong private destination');folderFiles[path]=base64;return {};},
@@ -22,7 +22,7 @@ if(PROFILE!=='web') window.Capacitor={isNativePlatform:()=>true,getPlatform:()=>
  openExternalLink:async args=>{externalOpens.push(args.url);return {};},addListener:async()=>({remove:async()=>{}}),takeIncomingShare:async()=>({})}}};
 window.fetch=async(url,init={})=>{const u=new URL(typeof url==='string'?url:url.url||url,location.href);if(u.host===location.host)return ordinaryFetch(url,init);
  requests.push({url:u.href,credentials:init.credentials,redirect:init.redirect,mode:init.mode,referrerPolicy:init.referrerPolicy});
- if(u.href==='https://example.com/article'){if(PROFILE==='android')throw Error('Android must use native DNS-bound link transfer');return new Response(documentFixture,{headers:{'Content-Type':'text/html; charset=utf-8'}});}
+ if(u.href==='https://example.com/article'){if(PROFILE!=='web')throw Error('A phone app must use its own checked transfer');return new Response(documentFixture,{headers:{'Content-Type':'text/html; charset=utf-8'}});}
  if(u.href==='https://example.com/paywall')return new Response('<article class="paywall">Private article body should not be converted.</article>',{headers:{'Content-Type':'text/html'}});
  if(u.href==='https://example.com/login')return new Response('<article><input type="password"><p>Private account data cannot be imported from this gated page.</p></article>',{headers:{'Content-Type':'text/html'}});
  if(u.href==='https://example.com/too-large')return new Response('sample',{headers:{'Content-Type':'text/html','Content-Length':'4194305'}});
@@ -59,7 +59,7 @@ try:
    for token in required:assert token in doc['text'],(token,doc)
    for token in forbidden:assert token not in doc['text'],(token,doc)
    assert doc['pages']>=1 and doc['size']>500 and 'https://example.org/reference' in doc['links'] and 'https://example.com/article' in doc['links'],doc
-   if profile=='android':assert len(page.evaluate('nativeCalls'))==1 and not page.evaluate('requests')
+   if mobile:assert len(page.evaluate('nativeCalls'))==1 and not page.evaluate('requests')
    else:
     req=page.evaluate('requests');assert len(req)==1 and req[0]['credentials']=='omit' and req[0]['redirect']=='error' and req[0]['mode']=='cors' and req[0]['referrerPolicy']=='no-referrer',req
    # A page that can't be saved says so and leaves the library as it was.
@@ -67,7 +67,7 @@ try:
     open_library(page)
     save(url);page.wait_for_function("document.querySelector('#linkSave').textContent==='Import'&&document.querySelector('#linkStatus').textContent",timeout=15000)
     assert len(page.evaluate(read_state))==1;return status.inner_text()
-   if profile!='android':
+   if not mobile:
     for bad in ['paywall','login','too-large','cors']:assert refused('https://example.com/'+bad),bad
    before=len(page.evaluate('requests'));assert 'public HTTPS' in refused('https://127.0.0.1/private'),status.inner_text();assert len(page.evaluate('requests'))==before
    assert not network and not page.evaluate('executed') and not errors,(network,errors)

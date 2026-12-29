@@ -50,17 +50,17 @@ async function readWeb(u,{signal,onProgress}){
 async function readNative(u,bridge,allowHtml,{signal,onProgress}){
  abortIfNeeded(signal);let response;try{response=await bridge.downloadPdf({url:u.href,maxBytes:MAX_PDF_BYTES,allowHtml,maxHtmlBytes:LINK_LIMITS.htmlBytes});}catch(error){if(signal?.aborted)throw error;throw fallback('A private copy could not be downloaded from this link.');}
  const mime=response?.mimeType||'application/pdf';const bytes=await readTransfer(bridge,response,htmlMime(mime)?LINK_LIMITS.htmlBytes:MAX_PDF_BYTES,{signal,onProgress});abortIfNeeded(signal);
- // Every native redirect is validated on the Android transport. The original
+ // Every native redirect is validated by the app's own transport. The original
  // submitted URL remains the citation (no automatic follow-on web request).
  return result(bytes,mime,u,responseFileName(response.contentDisposition)||response.name);
 }
 export async function loadLink(raw,{signal,onProgress=()=>{}}={}){
  const u=checkedLink(raw),bridge=globalThis.Capacitor?.Plugins?.WorkspaceNative,platform=globalThis.Capacitor?.getPlatform?.();
- // Android's bounded DNS-pinned transport handles both types. iOS's existing
- // direct PDF downloader retains its existing route; HTML uses CORS only.
+ // The Android and Apple phone apps' bounded transports handle both types.
  // No arbitrary native HTML navigation, private-network or auth relaxation.
- if(bridge?.downloadPdf&&(platform==='android'||/\.pdf$/i.test(u.pathname)))return readNative(u,bridge,platform==='android',{signal,onProgress});
- try{return await readWeb(u,{signal,onProgress});}catch(e){if(bridge?.downloadPdf&&e.webBlocked&&platform==='ios')return readNative(u,bridge,false,{signal,onProgress});throw e;}
+ const both=['android','ios'].includes(platform);
+ if(bridge?.downloadPdf&&(both||/\.pdf$/i.test(u.pathname)))return readNative(u,bridge,both,{signal,onProgress});
+ return await readWeb(u,{signal,onProgress});
 }
 const OMIT=new Set(['SCRIPT','STYLE','LINK','NOSCRIPT','IFRAME','OBJECT','EMBED','SVG','MATH','TEMPLATE','VIDEO','AUDIO','CANVAS','FORM','INPUT','BUTTON','SELECT','TEXTAREA','NAV','ASIDE','FOOTER','HEADER','DIALOG','META','BASE']);
 const BLOCK=new Set(['P','DIV','SECTION','ARTICLE','MAIN','H1','H2','H3','H4','H5','H6','UL','OL','LI','TABLE','THEAD','TBODY','TFOOT','TR','TD','TH','PRE','BLOCKQUOTE','DL','DT','DD','FIGURE','FIGCAPTION','HR']);

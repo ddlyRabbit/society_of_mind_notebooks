@@ -64,7 +64,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController = NotebooksBridgeViewController()
         window?.makeKeyAndVisible()
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
-        for context in connectionOptions.urlContexts where !isRecordingURL(context.url) { _ = GIDSignIn.sharedInstance.handle(context.url) }
+        for context in connectionOptions.urlContexts where context.url.isFileURL { IncomingFiles.shared.receive(context.url) }
+        for context in connectionOptions.urlContexts where !isRecordingURL(context.url) && !context.url.isFileURL { _ = GIDSignIn.sharedInstance.handle(context.url) }
         if let shortcut=connectionOptions.shortcutItem{NativeQuickNoteQueue.shared.receive(shortcut)}
     }
     func windowScene(_ windowScene:UIWindowScene,performActionFor shortcutItem:UIApplicationShortcutItem,completionHandler:@escaping (Bool)->Void){
@@ -76,7 +77,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         // Generic system recording-status tap only foregrounds the app; no
         // notebook or account identifier may be encoded or acted on.
-        let remaining=Set(URLContexts.filter{!isRecordingURL($0.url)})
+        for context in URLContexts where context.url.isFileURL { IncomingFiles.shared.receive(context.url) }
+        let remaining=Set(URLContexts.filter{!isRecordingURL($0.url) && !$0.url.isFileURL})
         for context in remaining { _ = GIDSignIn.sharedInstance.handle(context.url) }
         if !remaining.isEmpty{SceneDelegateProxy.shared.scene(scene, openURLContexts: remaining)}
     }

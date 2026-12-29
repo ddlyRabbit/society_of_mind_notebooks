@@ -93,8 +93,9 @@ const $=id=>document.getElementById(id);
 const titleBlock=$('titleBlock'),docName=$('docName');
 
 const native=window.Capacitor?.Plugins?.WorkspaceNative;
-// The phone and tablet layout: the Android app, and any phone's or tablet's browser. An iPad says it is a Mac.
-const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||!window.Capacitor?.isNativePlatform?.()&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&(/Macintosh/.test(navigator.userAgent)||matchMedia('(hover:none) and (pointer:coarse)').matches)));
+// The phone and tablet layout: the Android, iPhone and iPad apps, and any phone's or tablet's browser. An iPad says it is a Mac.
+const phoneApp=window.Capacitor?.isNativePlatform?.()===true&&['android','ios'].includes(window.Capacitor.getPlatform?.());
+const android=!embedded&&(phoneApp||window.Capacitor?.getPlatform?.()==='android'||!window.Capacitor?.isNativePlatform?.()&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&(/Macintosh/.test(navigator.userAgent)||matchMedia('(hover:none) and (pointer:coarse)').matches)));
 const phoneSize=matchMedia('(max-width:600px), (max-height:500px) and (max-width:960px)');
 const phonePaper=()=>android&&phoneSize.matches&&current?.type==='notebook'&&continuous.enabled&&!writingMode;
 let phoneEditor=null,drawAvailable=!android;
@@ -1335,8 +1336,8 @@ async function nativeVault(){
 }
 $('importObsidian').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(!await checkNewWorkspace())return;
- // Android's file picker cannot return a folder, so it uses the system folder picker.
- const choose=async()=>{close();if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
+ // A phone's or tablet's file picker cannot return a folder to the page, so it uses the system folder picker.
+ const choose=async()=>{close();if(phoneApp&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
  modal('Bring your Obsidian notes',...vaultGuide({el,icon,browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.()}),actions(button('Cancel',close),button('Choose folder',choose,'primary')));$('dialogBody').querySelector('.primary').focus({preventScroll:true});
 });
 $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$('vaultInput').value='';if(!list.length||vaultJob)return;await runVaultImport(list[0].webkitRelativePath.split('/')[0],list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),read:async()=>f})));});
@@ -1674,7 +1675,7 @@ async function preparePdfExport(doc,{selection,mode,share=false,copy=false,whole
 }
 // In the Android app this is Share: one press, the whole notebook as a PDF that looks like the page, and Android's own
 // menu with every app that takes one.
-const sharesPdf=Boolean(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.presentTransferExport);
+const sharesPdf=Boolean(phoneApp&&native?.presentTransferExport);
 async function sharePdf(){
  if(!current||busy||pendingOpen)return;const doc=current;await objectEditor.commitText();if(current?.id!==doc.id)return;
  await preparePdfExport(current,{selection:await usedPages(current),mode:'flattened',share:true});
@@ -1961,7 +1962,7 @@ let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>nul
 // ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
 // never had. With an account connected that is known only after the first sync, so it waits for one that worked.
 let hello=null,unsure=false,early=false,choosing=false,sawFirstSync=[];
-const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='ios'?'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
+const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
 /** What transcription is about to download by itself. Not waited for long: the notebooks matter more. */
 const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
 async function firstStart(){

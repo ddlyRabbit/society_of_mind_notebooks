@@ -26,13 +26,10 @@ with sync_playwright() as p:
   assert page.evaluate("[...document.querySelector('#library>.storage-panel').children].map(n=>n.id)")==['storagePanel','localAIPanel','importObsidian'],platform
   assert page.locator('#documents').is_visible()
   options=['#trashOpen','#exportAll','#importObsidian']
-  if platform=='android':
-   assert page.locator('#accountsMenu').is_visible()
-   for q in options:assert page.locator(q).is_hidden(),(platform,q)
-   open_account(page)
-   assert page.locator('#documents').is_hidden()
-  else:
-   assert page.evaluate("[...document.querySelector('.asidehead').children].map(n=>n.id||n.textContent)")==['Notebooks','closeLibrary'],platform
+  assert page.locator('#accountsMenu').is_visible()
+  for q in options:assert page.locator(q).is_hidden(),(platform,q)
+  open_account(page)
+  assert page.locator('#documents').is_hidden()
   for q in options:assert page.locator(q).is_visible(),(platform,q)
   assert page.locator('#accountOpen').inner_text()==('About' if platform=='ios' else 'Account') and not page.errors,page.errors
   page.context.close();print('PASS',platform,size[0],'keeps its drawer',flush=True)
