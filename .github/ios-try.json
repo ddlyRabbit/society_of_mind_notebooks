@@ -1,0 +1,3 @@
+[{"name":"summary","device":"iPhone","steps":"seed speech install meeting","watch":"yes"},
+ {"name":"iphone","device":"iPhone","steps":"seed","watch":"no"},
+ {"name":"ipad","device":"iPad Pro","steps":"seed","watch":"no"}]
