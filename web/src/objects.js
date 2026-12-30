@@ -545,6 +545,8 @@ export class ObjectEditor {
  }
  /** A link or passage shared from another app, on the open page and saved at once. */
  async placeShared({title='',excerpt='',url=''}){
+  // On a cold start the page may still be loading. The free spot is looked for among what is on it.
+  for(let n=0;n<200&&(this.docId!==this.getDoc()?.id||this.pageId!==this.getPage()?.id);n++)await new Promise(done=>setTimeout(done,50));
   await this.commitText();await this.phoneText({x:.06,y:.06},[title.replace(/\s+/g,' ').trim(),excerpt,url].filter(Boolean).map(plainInlineText).join('\n'));await this.commitText();
  }
  addText(text='',opts={}){
