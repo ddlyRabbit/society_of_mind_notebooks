@@ -88,6 +88,7 @@ jobs:
       - name: Give the test machine a sound card
         if: matrix.part == 'record' && runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
+      - run: node site-src/app/build.mjs
       - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
         env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
       - if: always()
