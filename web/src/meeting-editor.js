@@ -1,4 +1,5 @@
 import {fields,speakerOf} from './meeting-details.js';
+import {mergePoints,BOTH_KEPT} from './keep-both.js';
 import {normalizeText} from './meeting-model.js';
 import {rosterEntries,rosterRecord,speakerName,assignmentFor,SPEAKERS} from './meeting-speakers.js';
 
@@ -6,18 +7,26 @@ const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textCont
 // The summary is three lists. Click one and type: Enter starts the next point, Backspace joins it to the one before.
 const plain=line=>line.replace(/^\s*(?:[-*•◦–]|\d+[.)])\s+/,'').replace(/^\[[ xX]?\]\s+/,'').trim();
 export const pastedPoints=text=>String(text).split(/\r?\n+/).map(plain).filter(Boolean);
-export function summaryEditor(summary,{parent,card,editable,save,report}){
- // Serialize writes against the version actually shown. A simultaneous edit
- // elsewhere must cause a conflict, never a replacement of unseen text.
- let base=summary,queued=Promise.resolve(),timer,failed=false;const changed=new Set(),lists={};
+export function summaryEditor(summary,{parent,card,editable,save,report,note=()=>{}}){
+ // One write at a time. What was typed goes onto the newest summary, measured against the points that were on the
+ // page, so an edit made elsewhere meanwhile is never replaced by text that nobody saw.
+ let written=summary.generatedAt,queued=Promise.resolve(),timer;const changed=new Set(),lists={},seen={};
  function flush(){
-  clearTimeout(timer);if(!changed.size||failed)return;
+  clearTimeout(timer);if(!changed.size)return;
   const keys=[...changed],data=Object.fromEntries(keys.map(k=>[k,lists[k]()]));changed.clear();
   queued=queued.then(async()=>{
-   if(failed)return;
-   const next={...base,...data,edited:true,editedParts:[...new Set([...(base.editedParts||[]),...keys])]};
-   await save(next,base);base=next;
-  }).catch(error=>{failed=true;report(error);});
+   let both=false,at;
+   await save(latest=>{
+    latest??=summary;both=false;at=latest.generatedAt;const next={};
+    for(const k of keys){
+     // A summary the model wrote anew leaves a list that someone edits as it is, the way retainEdits does.
+     if(at!==written&&!latest.pasted&&!latest.editedParts?.includes(k)){next[k]=data[k];continue;}
+     const merged=mergePoints(seen[k],latest[k]||[],data[k]);next[k]=merged.rows;both||=merged.both;
+    }
+    return {...latest,...next,edited:true,editedParts:[...new Set([...(latest.editedParts||[]),...keys])]};
+   });
+   written=at;Object.assign(seen,data);if(both)note(BOTH_KEPT);
+  }).catch(error=>{for(const k of keys)changed.add(k);report(error);});
  }
  const parts=card?node('div','','meeting-parts'):parent;if(card)parent.append(parts);
  for(const [title,key,empty] of fields){
@@ -35,7 +44,7 @@ export function summaryEditor(summary,{parent,card,editable,save,report}){
    for(const n of [...list.childNodes])if(n.nodeName!=='LI'){if(n.nodeType===3&&!n.data.trim()||n.nodeName==='BR'){n.remove();continue;}const at=here()===n,li=node('li');n.replaceWith(li);li.append(n);if(at)caret(li);}
    if(!list.firstChild)caret(add());show();
   }
-  if(!rows.length)add();show();list.dataset.empty=empty;
+  seen[key]=lists[key]();if(!rows.length)add();show();list.dataset.empty=empty;
   list.contentEditable='true';list.setAttribute('role','textbox');list.setAttribute('aria-multiline','true');list.setAttribute('aria-label',title);
   list.addEventListener('beforeinput',e=>{
    const li=here(),bare=li&&!words(li);

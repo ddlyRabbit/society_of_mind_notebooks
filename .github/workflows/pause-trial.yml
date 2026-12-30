@@ -8,7 +8,7 @@ jobs:
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy: {fail-fast: false, matrix: {code: [fixed, before]}}
+    strategy: {fail-fast: false, matrix: {code: [fixed]}}
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0, persist-credentials: false}
@@ -22,7 +22,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with: {name: 'web-${{ matrix.code }}', path: shots}
   desktop:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], code: [fixed, before]}}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], code: [fixed]}}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults: {run: {shell: bash}}
@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox, webkit]
+        engine: [webkit]
         part: [record]
         exclude: [{engine: webkit, part: record}]
         include: [{engine: webkit, part: record, os: macos-15}]

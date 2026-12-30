@@ -57,6 +57,12 @@ if(BUILD_TESTING)
   target_link_libraries(reducer-test PRIVATE som_remarkable_core)
   add_executable(pdf-test tests/pdf-test.cpp)
   target_link_libraries(pdf-test PRIVATE som_remarkable_core)
+  add_executable(typed-text-test tests/typed-text.cpp)
+  target_link_libraries(typed-text-test PRIVATE som_remarkable_core)
+  # The screen itself, with a finger on it. tools/test-tablet.sh runs these with the tablet's own libraries.
+  find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+  add_executable(open-next-test tests/open-next.cpp src/inkcanvas.cpp src/drive.cpp src/drivesession.cpp src/linuxpen.cpp)
+  target_link_libraries(open-next-test PRIVATE som_remarkable_core Qt6::Quick Qt6::Test OpenSSL::Crypto)
   # Fixture transport is compile-time isolated and never linked into som-notebooks.
   add_executable(drive-test tests/drive-test.cpp src/drive.cpp src/drivesession.cpp)
   target_compile_definitions(drive-test PRIVATE SOM_DRIVE_TEST)

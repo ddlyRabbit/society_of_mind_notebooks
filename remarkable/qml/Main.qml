@@ -130,7 +130,6 @@ Window {
         horizontalPadding: (iconOnly ? 0 : quiet ? 10 : 16) * win.u
         font.pixelSize: Math.round(16 * win.u)
         font.weight: Font.DemiBold
-        Accessible.name: text
         contentItem: Item {
             Row {
                 id: row
@@ -361,7 +360,8 @@ Window {
         id: pageModel
     }
     function refreshPages() {
-        if (currentNotebook !== workspace.active) {
+        const another = currentNotebook !== workspace.active;
+        if (another) {
             currentNotebook = workspace.active;
             focusMode = false;
             tab = "Draw";
@@ -371,7 +371,6 @@ Window {
             pages.cancelFlick();
             pageModel.clear();
             selectedPage = "";
-            pages.positionViewAtBeginning();
         }
         let p = workspace.pages;
         for (let i = 0; i < p.length; i++) {
@@ -389,6 +388,12 @@ Window {
         }
         while (pageModel.count > p.length)
             pageModel.remove(pageModel.count - 1);
+        // Only a list with pages in it can be moved. Without this, a notebook opened straight after another one starts
+        // where that one was left.
+        if (another && p.length) {
+            pages.forceLayout();
+            pages.positionViewAtBeginning();
+        }
         if (!selectedPage && p.length)
             selectedPage = p[0].id;
     }
@@ -1096,7 +1101,6 @@ Window {
                                 width: documents.width
                                 height: 88 * win.u
                                 enabled: !drive.busy && (!win.selecting || !modelData.course)
-                                Accessible.name: modelData.title
                                 onClicked: win.openDocument(modelData)
                                 background: Rectangle {
                                     radius: 10 * win.u
@@ -1516,7 +1520,6 @@ Window {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 64 * win.u
-                        Accessible.name: modelData[0]
                         enabled: win.canWrite
                         onClicked: {
                             if (win.tool === "highlighter")
@@ -1572,7 +1575,6 @@ Window {
                         objectName: "width_" + index
                         Layout.fillWidth: true
                         implicitHeight: 54 * win.u
-                        Accessible.name: "Line width " + (index + 1) + " of 8"
                         enabled: win.canWrite
                         onClicked: {
                             win.setLineStep(index);

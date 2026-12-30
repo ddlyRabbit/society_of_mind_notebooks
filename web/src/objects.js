@@ -3,11 +3,14 @@ import {sha256} from './library.js';
 import {listMark,parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
 import {sharedText,openReference} from './study.js';
 import {openCamera} from './camera.js';
+import {mergeText,mergeCells,BOTH_KEPT} from './keep-both.js';
 import {ObjectHistory} from './object-history.js';
 import {MAX_AUDIO_BYTES,SHORT_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
 import {stayAwake} from './stay-awake.js';
 import {FONTS,DEFAULT_FONT,ensureFonts} from './fonts.js';
 import {MAX_IMAGE_BYTES,MAX_IMAGE_INPUT_BYTES,MAX_IMAGE_PIXELS,MAX_PHOTO_PIXELS,MAX_CAPTION,imageInfo,validateAsset,objectGeometry} from './object-model.js';
+// What someone sets on a text box by hand; its height follows from the words.
+const SPOT=['x','y','w'],OWN=['color','fontSize','fontFamily','align','bold','italic',...SPOT];
 const familyCss=id=>(FONTS[id]||FONTS.sans).css;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const cleanName=s=>String(s||'Screenshot').trim().slice(0,180)||'Image';
@@ -301,7 +304,7 @@ export class ObjectEditor {
  positionSelection(object){
   if(!object||this.editing||object.id===this.lifted||object.kind==='text'&&!object.cleanup&&!this.drag){this.outline.hidden=true;this.bar.hidden=true;this.captionField.hidden=true;return;}
   this.outline.hidden=false;Object.assign(this.outline.style,{left:object.x*100+'%',top:object.y*100+'%',width:object.w*100+'%',height:object.h*100+'%'});
-  const field=this.captionField,captioned=object.kind==='image'&&!this.drag&&this.canEdit(),room=captioned?34/Math.max(1,this.frame.clientHeight)*100:0;field.hidden=!captioned;if(captioned){if(field.dataset.id!==object.id||document.activeElement!==field)field.value=object.caption||'';field.dataset.id=object.id;Object.assign(field.style,{left:object.x*100+'%',width:object.w*100+'%',top:'calc('+Math.min(96,(object.y+object.h)*100)+'% + 3px)'});}
+  const field=this.captionField,captioned=object.kind==='image'&&!this.drag&&this.canEdit(),room=captioned?34/Math.max(1,this.frame.clientHeight)*100:0;field.hidden=!captioned;if(captioned){if(field.dataset.id!==object.id||document.activeElement!==field)field.value=this.captionWas=object.caption||'';field.dataset.id=object.id;Object.assign(field.style,{left:object.x*100+'%',width:object.w*100+'%',top:'calc('+Math.min(96,(object.y+object.h)*100)+'% + 3px)'});}
   this.bar.hidden=!!this.drag||!this.canEdit()&&object.kind!=='audio';
   const under=(object.y+object.h)*100+1+room,above=object.y*this.frame.clientHeight>54;
   // At the foot of a page there is no room below the caption, so the buttons stand above the item.
@@ -439,8 +442,11 @@ export class ObjectEditor {
  /** Room for a caption: near the foot of a page the item moves up a little. */
  withCaption(o,caption){const text=caption.replace(/\s+/g,' ').trim().slice(0,MAX_CAPTION),need=text?this.measure(c=>captionLayout(c,{...o,caption:text},this.canvas.width,this.canvas.height).height):0;return {caption:text,...(o.y+o.h+need>1?{x:o.x,y:Math.max(0,1-o.h-need),w:o.w,h:o.h}:{})};}
  async saveCaption(){
-  const field=this.captionField,o=this.objects.find(x=>x.id===field.dataset.id),doc=this.getDoc();if(!o||!doc||!this.canEdit())return;const patch=this.withCaption(o,field.value);if(patch.caption===(o.caption||''))return;
-  const page=o.pageId,updated=await this.library.updateObject(doc.id,o.id,patch);this.history.record(doc.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);
+  const field=this.captionField,o=this.objects.find(x=>x.id===field.dataset.id),doc=this.getDoc();if(!o||!doc||!this.canEdit())return;
+  // Only what was typed is saved, onto the newest caption. One that was only looked at stays as it is.
+  const was=this.captionWas||'',typed=field.value.replace(/\s+/g,' ').trim();if(typed===was){field.value=this.captionWas=o.caption||'';return;}
+  const now=(await this.library.get(doc.id))?.objects?.find(x=>x.id===o.id)||o,{text,both}=mergeText(was,now.caption||'',typed),patch=this.withCaption(now,text);if(patch.caption===(now.caption||''))return;
+  const page=o.pageId,updated=await this.library.updateObject(doc.id,o.id,patch);this.history.record(doc.id,page,o,updated.objects.find(x=>x.id===o.id));this.captionWas=typed;if(both)this.toast(BOTH_KEPT);await this.onChange(updated);
  }
  pickImage(y){this.imageTarget={doc:this.docId,page:this.pageId,y};if(!this.canEdit()||!this.getDoc()||!this.getPage())return;this.file.removeAttribute('capture');this.file.accept=PICTURES;this.file.click();}
  takePhoto(y){
@@ -576,14 +582,13 @@ export class ObjectEditor {
   if(!object.table){
    this.caret(lines.lastChild);
    if(document.body.classList.contains('phone-paper')){
-    // Opening a desktop note to read it must not rewrite its height or split its pages.
-    if(object.id)edit.initial=JSON.stringify([edit.object,this.readText()]);
     if(at&&object.id&&!box.classList.contains('text-expanded')){
      const r=this.frame.getBoundingClientRect(),range=document.caretRangeFromPoint?.(r.left+at.x*r.width,r.top+at.y*r.height);
      if(range&&lines.contains(range.startContainer)){const sel=getSelection();sel.removeAllRanges();sel.addRange(range);}
     }
    }
    if(!object.id)for(const mark of ['bold','underline'])if(this.marks[mark])this.toggleMark(mark);this.marks={bold:false,underline:false};this.showStyle();}
+  if(object.id){edit.was=structuredClone(this.openState());edit.stored=object;}
  }
  /** Stored text shown with real bold and underline; line breaks become <br>. */
  fillStyled(node,text){
@@ -712,30 +717,49 @@ export class ObjectEditor {
  }
  saveSoon(){const e=this.editing;if(!e)return;clearTimeout(e.timer);e.timer=setTimeout(()=>void this.saveText().catch(this.report),1200);}
  measure(fn){const c=this.canvas.getContext('2d');c.save();try{return fn(c);}finally{c.restore();}}
+ /** The open box as it stands on the screen. */
+ openState(){const e=this.editing,o=e.object;return {text:this.readText(),...Object.fromEntries(OWN.map(k=>[k,o[k]])),...(o.table?{table:o.table,caption:(e.caption?.textContent||'').replace(/\s+/g,' ').trim()}:{})};}
+ /** What was changed in the open box, put onto the box as it is stored now: it may have become newer meanwhile. */
+ overNewer(e,mine,now){
+  const {was,stored}=e,out={...mine},as=(k,v)=>JSON.stringify(v[k]);let both=false;const words=(k,merge)=>{if((now[k]||'')===(stored[k]||'')&&!e.ahead?.includes(k))return;const r=merge(was[k]||'',now[k]||'',mine[k]||'');out[k]=r.text;both||=r.both;};
+  for(const k of OWN.filter(k=>!SPOT.includes(k)))if(as(k,mine)===as(k,was))out[k]=now[k];
+  if(SPOT.every(k=>mine[k]===was[k]))for(const k of SPOT)out[k]=now[k];
+  if(!mine.table){words('text',mergeText);return {out,both};}
+  if(as('table',mine)===as('table',was)&&mine.text===was.text){out.table=now.table;out.text=now.text;words('caption',mergeText);return {out,both};}
+  // Cells are put together one by one, as long as nobody changed the columns meanwhile.
+  const columns=[was,now,mine].map(v=>v.table?.widths.length);words('caption',mergeText);
+  if(columns.every(n=>n===columns[0]))words('text',(...v)=>{const r=mergeCells(...v.map(t=>readCells(t,columns[0])));return {text:writeCells(r.rows),both:r.both};});
+  if(as('table',mine)===as('table',was)&&columns[1]===columns[2])out.table=now.table;return {out,both};
+ }
  // Saves are serialized; typing continues while one is in flight.
  saveText(){const e=this.editing;if(!e)return Promise.resolve(null);const run=async()=>{
-   if(!this.canEdit())return null;const text=this.readText(),o=e.object,W=this.canvas.width,H=this.canvas.height;
-   if(e.removed||!o.table&&!text.trim())return null;
-   const need=this.measure(c=>textLayout(c,{...o,text},W,H).requiredHeight)+.004,patch={text,color:o.color,fontSize:o.fontSize,fontFamily:o.fontFamily,align:o.align,bold:o.bold,italic:o.italic,x:o.x,y:o.y,w:o.w,h:Math.min(1-o.y,Math.max(.02,need)),...(o.table?{table:o.table,...this.withCaption({...o,h:Math.min(1-o.y,need)},e.caption?.textContent||'')}:{})};
-   if(e.last===JSON.stringify(patch))return null;let updated;
+   if(!this.canEdit())return null;const o=e.object,mine=structuredClone(this.openState()),W=this.canvas.width,H=this.canvas.height;
+   // Untouched since it was opened or last saved: nothing of it is written again, for it may be newer elsewhere by now.
+   if(e.removed||!o.table&&!mine.text.trim()||e.was&&JSON.stringify(e.was)===JSON.stringify(mine))return null;
+   const now=e.was&&o.id?(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id):null,{out,both}=now?this.overNewer(e,mine,now):{out:mine},next={...o,...out};
+   const need=this.measure(c=>textLayout(c,next,W,H).requiredHeight)+.004,patch={...out,h:Math.min(1-next.y,Math.max(.02,need)),...(o.table?this.withCaption({...next,h:Math.min(1-next.y,need)},out.caption):{})};let updated;
    if(o.id)updated=await this.library.updateObject(e.doc,o.id,patch);else{updated=await this.library.addObject(e.doc,e.page,{...o,...patch});o.id=updated.objects.at(-1).id;}
-   e.last=JSON.stringify(patch);e.updated=updated;this.onSaved(updated);return updated;
+   // Where more was stored than the box shows, the next save must add to that as well.
+   e.ahead=['text','caption'].filter(k=>(out[k]||'')!==(mine[k]||''));e.was=mine;e.stored=updated.objects.find(x=>x.id===o.id)||patch;e.updated=updated;if(both)this.toast(BOTH_KEPT);this.onSaved(updated);return updated;
   };e.saving=(e.saving||Promise.resolve()).catch(()=>{}).then(run);return e.saving;}
  async commitText(){
   const e=this.editing;if(!e||e.closing)return e?.closing;clearTimeout(e.timer);
   e.closing=(async()=>{
    let updated=null;const text=this.readText(),o=e.object,empty=e.removed||!o.table&&!text.trim();
    try{
-    if(e.initial&&!e.removed&&!e.saving&&e.initial===JSON.stringify([o,text])){queueMicrotask(()=>this.onClosed());return;}
-    await this.saveText();updated=e.updated||null;
-    if(empty){if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
+    // Opening a note to read it must not rewrite it, its height or its pages.
+    if(o.id&&!e.removed&&!e.saving&&JSON.stringify(e.was)===JSON.stringify(this.openState())){queueMicrotask(()=>this.onClosed());return;}
+    await this.saveText();updated=e.updated?await this.library.get(e.doc)||e.updated:null;
+    // Words emptied here go, unless newer ones came in that nobody here has seen.
+    if(empty){const now=o.id&&(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id);if(now&&!e.removed&&e.stored&&now.text!==e.stored.text)updated=await this.library.get(e.doc);else if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
     else{
-     const split=this.measure(c=>splitOverflow(c,{...o,text},this.canvas.width,this.canvas.height));
-     if(split&&o.y>.02||split?.first){
+     // What was stored may hold more than the box shows, when something newer came in while it was open.
+     const kept={...o,text,...updated?.objects.find(x=>x.id===o.id)},split=this.measure(c=>splitOverflow(c,kept,this.canvas.width,this.canvas.height));
+     if(split&&kept.y>.02||split?.first){
       const next=await this.nextPage(e.page);
       if(next){
-       const doc=await this.library.get(e.doc),existing=(doc.objects||[]).find(x=>x.pageId===next&&x.kind==='text'&&Math.abs(x.x-o.x)<.002&&Math.abs(x.w-o.w)<.002&&x.y<.02&&x.table?.widths.length===o.table?.widths.length);
-       const body=split.rest+(existing?'\n'+existing.text:''),value={...o,text:body,y:.004},h=Math.min(.99,this.measure(c=>textLayout(c,value,this.canvas.width,this.canvas.height).requiredHeight)+.004);
+       const doc=await this.library.get(e.doc),existing=(doc.objects||[]).find(x=>x.pageId===next&&x.kind==='text'&&Math.abs(x.x-kept.x)<.002&&Math.abs(x.w-kept.w)<.002&&x.y<.02&&x.table?.widths.length===kept.table?.widths.length);
+       const body=split.rest+(existing?'\n'+existing.text:''),value={...kept,text:body,y:.004},h=Math.min(.99,this.measure(c=>textLayout(c,value,this.canvas.width,this.canvas.height).requiredHeight)+.004);
        if(existing)updated=await this.library.updateObject(e.doc,existing.id,{text:body,x:existing.x,y:existing.y,w:existing.w,h:Math.min(1-existing.y,h)});
        else{const {id,pageId,...fresh}=value;updated=await this.library.addObject(e.doc,next,{...fresh,h});}
        if(split.first)updated=await this.library.updateObject(e.doc,o.id,{text:split.first});else updated=await this.library.removeObject(e.doc,o.id);
@@ -743,7 +767,7 @@ export class ObjectEditor {
      }
      const saved=updated?.objects.find(x=>x.id===o.id);if(updated)this.history.record(e.doc,e.page,e.original,saved||null);
     }
-    if(updated&&empty&&e.original)this.history.record(e.doc,e.page,e.original,null);
+    if(updated&&empty&&e.original&&!updated.objects.some(x=>x.id===o.id))this.history.record(e.doc,e.page,e.original,null);
    }catch(error){this.report(error);}
    finally{e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
    // A box closed without a change still lets go of the page.

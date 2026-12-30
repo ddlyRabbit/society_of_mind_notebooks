@@ -106,6 +106,10 @@ It preserves the selected page’s dimensions, spacing, margins and tint. Like
 the web picker, it replaces an image background with the selected pattern.
 It does not change a PDF original.
 
+A typed note is as tall as its words. What does not fit on its page goes on to
+the next one, as in the other apps, and a page is added when the next one is in
+use. On a PDF, where no page can be added, the app says that the end is not shown.
+
 Swipe left with one finger for the next page, or right for the previous page.
 A left swipe on the last editable notebook sheet creates one more sheet with
 the current paper style. PDFs stay within their original page count. Drag up
@@ -248,7 +252,19 @@ temporary helper must be validated on physical hardware before distribution.
 
 ## Tests
 
-Cross-compiling the test executables does not execute them. The host test
+`tools/test-tablet.sh` starts the exact program that is packaged with the
+libraries of that model's own software, on an emulated processor
+(`qemu-user-static`), and runs the typed note, extra space and screen tests
+there. CI does this for every model before packaging. It matters because the
+tablet's Qt is built without accessibility: a screen that names `Accessible`
+loads on a computer and not on a tablet. The paper screen, the Marker and the
+touch panel are not emulated and need a real tablet.
+
+```sh
+bash remarkable/tools/test-tablet.sh rm2 /tmp/som-rm2-sdk /tmp/som-rm2-build
+```
+
+The host test
 script executes real Qt Core/Gui/QML model and PDF tests. The pinned host
 PDFium wheel is a test-only dependency, never shipped to the device.
 

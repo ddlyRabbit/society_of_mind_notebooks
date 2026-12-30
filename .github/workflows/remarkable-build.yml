@@ -75,6 +75,12 @@ jobs:
         with:
           name: tablet-screens
           path: ${{ runner.temp }}/host-tests/*.png
+      # The very program that is packaged next, with the libraries of that model's own software. The tests above use a computer's Qt.
+      - name: Start it with the tablet's own software
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          bash remarkable/tools/test-tablet.sh "${{ matrix.model }}" "$RUNNER_TEMP/remarkable-sdk" "$RUNNER_TEMP/build"
       - name: Package unsigned experimental candidate
         run: python3 remarkable/tools/package-candidate.py "${{ matrix.model }}" "$RUNNER_TEMP/build/som-notebooks" "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@v4
