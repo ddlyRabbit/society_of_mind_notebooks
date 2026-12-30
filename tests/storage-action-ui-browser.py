@@ -10,13 +10,15 @@ server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,d
 threading.Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_address[1]}/'
 fixture='''
-let rows=[];window.actionCalls=[];window.syncStarts=0;window.holdSync=false;window.releaseSync=null;window.releaseAction=null;window.rejectAction=null;
+let rows=[];window.actionCalls=[];window.dropSync=null;window.deaf=false;window.syncStarts=0;window.holdSync=false;window.releaseSync=null;window.releaseAction=null;window.rejectAction=null;
 async function delayed(label){window.actionCalls.push(label);return new Promise((resolve,reject)=>{window.releaseAction=()=>{window.releaseAction=null;window.rejectAction=null;resolve();};window.rejectAction=(message)=>{window.releaseAction=null;window.rejectAction=null;reject(Error(message));};});}
 export async function listConnections(){return structuredClone(rows);}
 export async function connect(provider,mode){await delayed('connect:'+provider);rows.push({provider,mode,accountId:'dummy-'+provider});}
 export async function disconnect(provider){await delayed('disconnect:'+provider);rows=rows.filter(c=>c.provider!==provider);}
 // The yes to the terms is looked up in the same place; only the rest is a sync.
-export async function listPrivate(provider,prefix=''){if(String(prefix).startsWith('accepted/'))return [];window.syncStarts++;if(window.holdSync){window.holdSync=false;await new Promise(resolve=>{window.releaseSync=()=>{window.releaseSync=null;resolve();};});}return [];}
+export async function listPrivate(provider,prefix=''){if(String(prefix).startsWith('accepted/'))return [];window.syncStarts++;if(window.holdSync){window.holdSync=false;await new Promise((resolve,reject)=>{window.releaseSync=()=>{window.releaseSync=null;resolve();};window.dropSync=()=>{window.releaseSync=null;reject(new DOMException('Stopped by logging out','AbortError'));};});}return [];}
+// What logging out calls first. deaf: a transfer that does not hear it.
+export function stopTransfers(provider){window.actionCalls.push('stop:'+provider);if(!window.deaf)window.dropSync?.();window.dropSync=null;}
 export const driveName=(title,ending)=>title+ending,lookAfresh=()=>{},accountPhotoLink=async()=>'',anyNews=async()=>true,mayHoldNotebooks=async()=>false,arrangePrivate=async()=>{},removePrivate=async()=>{},uploadPrivate=async()=>({}),readPrivate=async()=>{throw Error('Nothing is stored here');};
 '''
 AGREED="async()=>{const {TEXTS}=await import('/src/agreement.js');localStorage.setItem('som-agreed',JSON.stringify({'dummy-google':Object.fromEntries(Object.entries(TEXTS).map(([k,v])=>[k,v.version]))}));}"
@@ -35,7 +37,7 @@ with sync_playwright() as p:
         def choice(name):return panel.get_by_role('button',name=name,exact=True)
         def leave():click(page.locator('#accountClose,#library.in-accounts #accountsMenu'))
         def another():click(page.locator('#accountOpen'));return page.get_by_role('heading',name='Society of Mind account',exact=True)
-        calls=lambda:page.evaluate('actionCalls')
+        calls=lambda:page.evaluate("actionCalls.filter(x=>!x.startsWith('stop:'))")
         def held(label):page.wait_for_function('Boolean(window.releaseAction)');assert calls()[-1]==label;assert page.locator('#cloudOpen').get_attribute('aria-busy')=='true'
         def finished():page.wait_for_function("document.querySelector('#cloudOpen').getAttribute('aria-busy')==='false'")
         open_account(page);click(choice('Google Drive'));held('connect:google')
@@ -56,12 +58,16 @@ with sync_playwright() as p:
         click(choice('Google Drive'));held('connect:google');page.evaluate("rejectAction('User cancelled the dummy action')");finished();page.locator('#toast',has_text='User cancelled the dummy action').wait_for();choice('Google Drive').wait_for();assert choice('Google Drive').is_enabled() and choice('Logout').count()==0
         click(choice('Google Drive'));held('connect:google');page.evaluate('releaseAction()');finished();choice('Logout').wait_for();assert calls()==['connect:google','disconnect:google','connect:google','connect:google']
         page.wait_for_function("document.querySelector('#networkState').textContent!=='Syncing…'")
-        # Explicitly hold a dummy app-owned sync promise. Logging out must not start until it settles.
-        # Not checked here: the text tells people to choose Keep connection, but the account panel has no such button.
-        # The waiting that the button would end has its own test in storage-action-ui.test.mjs.
-        page.evaluate('holdSync=true');click(network);page.wait_for_function('Boolean(window.releaseSync)');click(choice('Logout'));panel.get_by_text('finishing active app sync before disconnect').wait_for();page.wait_for_timeout(500);assert calls()[-1]=='connect:google' and page.evaluate('Boolean(window.releaseSync)') and network.inner_text()=='Sync paused'
-        other=another();other.wait_for();page.evaluate('releaseSync()');held('disconnect:google');assert other.is_visible();assert page.locator('#dialog [data-storage-pending-status]').count()==0;click(page.locator('#dialogClose'))
+        # Logging out while a sync is under way stops that sync. Nobody is asked to wait, or told of a button.
+        page.evaluate('holdSync=true');click(network);page.wait_for_function('Boolean(window.releaseSync)');click(choice('Logout'));held('disconnect:google')
+        assert page.evaluate('releaseSync')is None and page.evaluate("actionCalls.slice(-2)")==['stop:google','disconnect:google'],'the sync under way was stopped first'
+        panel.get_by_text('Logging out of Google Drive…',exact=True).wait_for();assert panel.get_by_role('button').count()==0 and network.inner_text()=='Sync paused'
+        other=another();other.wait_for();assert page.locator('#dialog [data-storage-pending-status]').count()==0;click(page.locator('#dialogClose'))
         # A failed logout keeps sync paused, and the account connected, until the user explicitly retries.
         page.evaluate("rejectAction('Dummy disconnect cancelled')");finished();choice('Logout').wait_for();assert network.inner_text()=='Sync paused';count=page.evaluate('syncStarts');page.wait_for_timeout(2000);assert page.evaluate('syncStarts')==count;click(network);page.wait_for_function('(n)=>syncStarts>n',arg=count)
+        # Logging out does not hang on a transfer that never ends, and nothing starts once it is done.
+        page.wait_for_function("document.querySelector('#networkState').textContent!=='Syncing…'")
+        page.evaluate('deaf=true;holdSync=true');click(network);page.wait_for_function('Boolean(window.releaseSync)');click(choice('Logout'));held('disconnect:google');page.evaluate('releaseAction()');finished();choice('Google Drive').wait_for();assert choice('Logout').count()==0
+        page.evaluate('releaseSync()');count=page.evaluate('syncStarts');page.wait_for_timeout(1500);assert page.evaluate('syncStarts')==count,'signed out, nothing is asked of the account'
         assert not errors,errors;page.context.close();print('PASS storage action lifecycle '+('touch mobile' if mobile else 'desktop'),flush=True)
     browser.close()

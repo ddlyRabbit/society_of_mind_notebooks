@@ -93,8 +93,9 @@ const $=id=>document.getElementById(id);
 const titleBlock=$('titleBlock'),docName=$('docName');
 
 const native=window.Capacitor?.Plugins?.WorkspaceNative;
-// The phone and tablet layout: the Android app, and any phone's or tablet's browser. An iPad says it is a Mac.
-const android=!embedded&&(window.Capacitor?.getPlatform?.()==='android'||!window.Capacitor?.isNativePlatform?.()&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&(/Macintosh/.test(navigator.userAgent)||matchMedia('(hover:none) and (pointer:coarse)').matches)));
+// The phone and tablet layout: the Android, iPhone and iPad apps, and any phone's or tablet's browser. An iPad says it is a Mac.
+const phoneApp=window.Capacitor?.isNativePlatform?.()===true&&['android','ios'].includes(window.Capacitor.getPlatform?.());
+const android=!embedded&&(phoneApp||window.Capacitor?.getPlatform?.()==='android'||!window.Capacitor?.isNativePlatform?.()&&(/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&(/Macintosh/.test(navigator.userAgent)||matchMedia('(hover:none) and (pointer:coarse)').matches)));
 const phoneSize=matchMedia('(max-width:600px), (max-height:500px) and (max-width:960px)');
 const phonePaper=()=>android&&phoneSize.matches&&current?.type==='notebook'&&continuous.enabled&&!writingMode;
 let phoneEditor=null,drawAvailable=!android;
@@ -865,7 +866,7 @@ function preview(d){if(previewFrame)return;previewFrame=requestAnimationFrame(()
 if(d.tool==='lasso'){ctx.save();ctx.strokeStyle='#6b60ad';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();d.points.forEach((p,i)=>i?ctx.lineTo(p.x*canvas.width,p.y*canvas.height):ctx.moveTo(p.x*canvas.width,p.y*canvas.height));ctx.stroke();ctx.restore();}
 else if(d.tool==='partial-eraser'){const last=d.points.at(-1),r=Number(width.value)*canvas.width/fitSize.w;ctx.save();ctx.strokeStyle='#8b81bc';ctx.lineWidth=2;ctx.beginPath();ctx.arc(last.x*canvas.width,last.y*canvas.height,Math.max(4,r),0,Math.PI*2);ctx.stroke();ctx.restore();}
 else if(['line','rectangle','ellipse','arrow'].includes(d.tool))renderInk(ctx,[{...d,tool:'pen',points:shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h})}],canvas.width,canvas.height);
-else{renderInk(ctx,[d],canvas.width,canvas.height,{live:true});for(const run of d.stray?.runs||[])if(run.key===continuous.activeKey)renderInk(ctx,[{...run,tool:d.tool,color:d.color}],canvas.width,canvas.height,{live:true});}});}
+else{renderInk(ctx,[d.ahead?.length?{...d,points:[...d.points,...d.ahead]}:d],canvas.width,canvas.height,{live:true});for(const run of d.stray?.runs||[])if(run.key===continuous.activeKey)renderInk(ctx,[{...run,tool:d.tool,color:d.color}],canvas.width,canvas.height,{live:true});}});}
 
 function point(e){const r=canvas.getBoundingClientRect();if(tool==='pencil')return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),...pencilPoint(e)};return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:tool==='pen'?penStroke(e,1).pressure:e.pointerType==='pen'?Math.max(.05,e.nativePencil?Math.min(1,e.pressure):e.pressure||.5):.5};}
 const pagePoints=id=>{const d=continuous.dimensions.get(id)||pageGeometry(current.pages.find(p=>p.id===id));return Math.min(d.width,d.height);};
@@ -960,7 +961,7 @@ function movePointer(e){
   if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
   panStart.tap=false;panStart.speed.add(e.timeStamp,-e.clientX,-e.clientY);$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
- if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(drawing.tool!=='eraser')preview(drawing);
+ if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(e.nativePencil)drawing.ahead=!drawing.stray&&['pen','highlighter'].includes(drawing.tool)?e.getPredictedEvents().map(point):[];if(drawing.tool!=='eraser')preview(drawing);
 }
 async function finish(e,cancelled=false){
  if(e.pointerType==='touch'){
@@ -1342,8 +1343,8 @@ async function nativeVault(){
 }
 $('importObsidian').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(!await checkNewWorkspace())return;
- // Android's file picker cannot return a folder, so it uses the system folder picker.
- const choose=async()=>{close();if(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
+ // A phone's or tablet's file picker cannot return a folder to the page, so it uses the system folder picker.
+ const choose=async()=>{close();if(phoneApp&&native?.pickFolder)await nativeVault().catch(e=>{vaultStatus('');throw e;});else $('vaultInput').click();};
  modal('Bring your Obsidian notes',...vaultGuide({el,icon,browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.()}),actions(button('Cancel',close),button('Choose folder',choose,'primary')));$('dialogBody').querySelector('.primary').focus({preventScroll:true});
 });
 $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$('vaultInput').value='';if(!list.length||vaultJob)return;await runVaultImport(list[0].webkitRelativePath.split('/')[0],list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),read:async()=>f})));});
@@ -1681,7 +1682,7 @@ async function preparePdfExport(doc,{selection,mode,share=false,copy=false,whole
 }
 // In the Android app this is Share: one press, the whole notebook as a PDF that looks like the page, and Android's own
 // menu with every app that takes one.
-const sharesPdf=Boolean(globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='android'&&native?.presentTransferExport);
+const sharesPdf=Boolean(phoneApp&&native?.presentTransferExport);
 async function sharePdf(){
  if(!current||busy||pendingOpen)return;const doc=current;await objectEditor.commitText();if(current?.id!==doc.id)return;
  await preparePdfExport(current,{selection:await usedPages(current),mode:'flattened',share:true});
@@ -1779,7 +1780,6 @@ const syncQueueUI=new StorageSyncQueueUI(()=>syncSchedule.halt('Sync paused'));
 const signingInOutside=pending=>pending?.label==='Connecting '+providerName('google')&&globalThis.somDesktop?.native===true&&Boolean(native?.googleCancel);
 function storagePendingText(pending){
  if(!pending)return 'Storage action finished. Refresh connections to continue.';
- if(syncQueueUI.waiting)return pending.label+' — finishing active app sync before disconnect. New sync requests are paused. Choose Keep connection to cancel the wait.';
  if(signingInOutside(pending))return 'Finish signing in to Google in your browser.';
  return pending.label+'…'+(pending.label.startsWith('Disconnecting ')?' New sync requests are paused. Already-dispatched provider requests cannot be reversed.':'');
 }
@@ -1789,10 +1789,6 @@ function updateStorageActionStatus(pending,{insert=false}={}){
  if(pending){for(const item of document.querySelectorAll('[data-storage-action]'))item.disabled=true;if(insert&&$('dialog').open&&!$('dialogBody').querySelector('[data-storage-pending-status]'))$('dialogBody').prepend(el('p','',{role:'status','data-storage-pending-status':'true'}));}
  for(const status of document.querySelectorAll('[data-storage-pending-status]'))status.textContent=storagePendingText(pending);
  for(const refresh of document.querySelectorAll('[data-storage-refresh]'))refresh.disabled=Boolean(pending);
- // A wait can be cancelled, but an already-started provider disconnect cannot.
- for(const cancel of document.querySelectorAll('[data-storage-cancel-wait]'))cancel.remove();
- const status=$('dialogBody').querySelector('[data-storage-pending-status]');
- if(status&&syncQueueUI.waiting){const cancel=button('Keep connection',()=>{if(syncQueueUI.cancelWait())cancel.disabled=true;});cancel.dataset.storageCancelWait='true';status.after(cancel);}
 }
 const storageActionUI=new StorageActionUI(pending=>{updateStorageActionStatus(pending,{insert:Boolean(pending)});/* the panel says at once what is happening */if(pending)void renderStorage().catch(report);});
 function storageButton(text,fn,klass=''){const b=button(text,async()=>{if(updateRequired()){blockedEdit();return;}if(storageActionUI.pending){toast('A storage action is already in progress.');return;}return fn();},klass);b.dataset.storageAction='true';b.disabled=Boolean(storageActionUI.pending);return b;}
@@ -1851,7 +1847,7 @@ function recordingsBeside(){
  return recordingsJob=syncDriveRecordings().then(()=>{recordingsTries=0;},error=>{console.error(error);if(recordingsTries<6)setTimeout(()=>void recordingsBeside(),15000*2**recordingsTries++);}).finally(()=>{recordingsJob=null;if(recordingsAgain){recordingsAgain=false;void recordingsBeside();}});
 }
 async function syncDriveRecordings(){
- if(globalThis.somWeb||embedded||syncStop())return;
+ if(globalThis.somWeb||embedded||syncStop()||(await activeStorage())?.provider!=='google')return;
  let failure;
  for(const doc of await library.list()){
   if(doc.type!=='notebook'||doc.trashed||doc.deleted||doc.course||!await notebookLock.canRead(doc.id))continue;
@@ -1950,9 +1946,10 @@ async function renderStorage(){
 }
 async function disconnectStorage(provider){
  await storageActionUI.run('Logging out of '+providerName(provider),async()=>{
-  const hold=syncQueueUI.pause();let disconnected=false,kept=false;
-  try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('You are still signed in.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;await forgetWelcome(library);if(current)await reconcileDriveView();await refreshLibrary();}
-  finally{syncQueueUI.finish(hold,disconnected||kept);if(disconnected||kept)scheduleSync(true);else syncSchedule.say('Sync paused');}
+  const hold=syncQueueUI.pause();let disconnected=false;
+  // Logging out stops all sync, also one that is under way. What it had not sent yet is on this device and goes after the next sign-in.
+  try{sync.stop();standaloneCloud.stopTransfers(provider);await syncQueueUI.settled(3000);cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;await forgetWelcome(library);if(current)await reconcileDriveView();await refreshLibrary();}
+  finally{sync.go();syncQueueUI.finish(hold,disconnected);if(disconnected)scheduleSync(true);else syncSchedule.say('Sync paused');}
  }).finally(renderStorage);
  // Signed out with nothing left: from the beginning. The web app closes here and asks who comes next.
  if(!globalThis.somWeb&&!globalThis.notebooksQuiet&&!await activeStorage().catch(()=>null)&&await isNew(library)){accountView?.close({focus:false});await showWelcome();}
@@ -1973,7 +1970,7 @@ let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>nul
 // ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
 // never had. With an account connected that is known only after the first sync, so it waits for one that worked.
 let hello=null,unsure=false,early=false,choosing=false,sawFirstSync=[];
-const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':globalThis.Capacitor?.isNativePlatform?.()&&globalThis.Capacitor.getPlatform?.()==='ios'?'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
+const starterDevice=()=>({device:android?phoneSize.matches?'phone':drawAvailable?'tablet':'touch':'computer',web:Boolean(globalThis.somWeb),mac:/Mac/.test(navigator.platform||'')});
 /** What transcription is about to download by itself. Not waited for long: the notebooks matter more. */
 const speechDownload=()=>Promise.race([aiReady.then(async a=>{if(!a)return '';if(!a.checked)await a.refresh();const s=a.state.speech;return s.possible&&!s.ready?sizeText(s.bytes):'';}).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),1500))]);
 async function firstStart(){
@@ -2176,7 +2173,7 @@ if(embedded){
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
  await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
-await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,onText:study.showAdd,onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
+await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,...(window.Capacitor?.getPlatform?.()==='ios'?{textAction:'Add to page',textNote:()=>'Goes on the open page of '+current.title+'.',onText:async link=>{if(!canEditWorkspace()){blockedEdit();return;}const title=current.title;if(link.url)await study.keep(link);await objectEditor.placeShared(link);toast('Added to '+title+'.');}}:{onText:study.showAdd}),onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}
 

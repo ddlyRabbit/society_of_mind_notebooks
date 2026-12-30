@@ -148,16 +148,12 @@ const pickerScript=`window.gapi={load(_name,opts){opts.callback();}};window.goog
     await page.getByRole('button',{name:'Stop recording',exact:true}).click();
     tries=0;while(!releaseAudio&&tries++<150)await delay(100);assert.ok(releaseAudio,'Fixture audio upload must begin');
     await storage();await page.getByRole('button',{name:'Disconnect',exact:true}).click();
-    await page.getByRole('button',{name:'Keep connection',exact:true}).waitFor();
-    assert.ok(await page.getByText('finishing active app sync before disconnect',{exact:false}).first().isVisible());
-    assert.equal([...rows.values()].filter(x=>parsePhysicalName(x.name)?.path.startsWith('r/')&&x.owner==='A').length,0,'Held upload not yet complete');
+    // Signing out stops the transfer: nothing waits for it, and Drive never gets the piece that was on its way.
+    await page.waitForFunction(()=>document.querySelector('#cloudOpen').getAttribute('aria-busy')==='false',{}, {timeout:30000});
+    if(!await page.locator('#dialog').isVisible())await storage();
+    await page.getByRole('button',{name:'Connect with limited access',exact:true}).waitFor({timeout:10000});
+    assert.equal([...rows.values()].filter(x=>parsePhysicalName(x.name)?.path.startsWith('r/')&&x.owner==='A').length,0,'The held upload was dropped');
     releaseAudio();releaseAudio=null;
-    try{
-     await page.waitForFunction(()=>document.querySelector('#cloudOpen').getAttribute('aria-busy')==='false',{}, {timeout:30000});
-     if(!await page.locator('#dialog').isVisible())await storage();
-     await page.getByRole('button',{name:'Connect with limited access',exact:true}).waitFor({timeout:10000});
-    }catch(e){console.error('Drain debug',await page.locator('#dialog').innerText(),await page.locator('#networkState').innerText(),errors,requests.slice(-12));throw e;}
-    assert.ok([...rows.values()].some(x=>x.owner==='A'&&parsePhysicalName(x.name)?.path.startsWith('r/')&&parsePhysicalName(x.name)?.path.endsWith('.bin')));
    }else await page.getByRole('button',{name:'Disconnect',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#documents .document')===null);
    if(!await page.locator('#dialog').isVisible())await storage();

@@ -55,6 +55,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    else if(step==='drive-without-ai'){
     fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),DRIVE);keepDrive=await Drive.onPhone(page,DRIVE);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,pick,keepDrive);
    }
+   else if(step==='logout-while-sending'){keepDrive??=await Drive.onPhone(page,DRIVE);await J.logoutWhileSending(page);}
    // One press on Share, and Android's own menu is there with the notebook as a PDF.
    else if(step==='share'){
     const exports=()=>adb('shell','run-as',APP,'find','cache/exports','-name','*.pdf').split('\n').map(x=>x.trim()).filter(Boolean),title=await page.locator('#docName').inputValue();let before=[];try{before=exports();}catch{}
@@ -74,6 +75,9 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     await press(/^(next|got it|ok|no thanks|not now)$/i,2);if(!await press(/^(shutter|take photo)/i,6))adb('shell','input','keyevent','KEYCODE_CAMERA');await sleep(3000);await press(/^(done|ok|use photo)$/i,8);await sleep(4000);if(!top().includes(APP)){await device.screenshot({path:'/tmp/shots/camera-stuck.png'});adb('shell','input','keyevent','KEYCODE_BACK');throw Error('The photo was not handed back: '+top());}
     for(let i=0;i<20&&await pictures()===before;i++)await sleep(1000);assert.equal(await pictures(),before+1,'the photo is on the page');await sleep(1000);await device.screenshot({path:'/tmp/shots/camera-photo.png'});J.log('PASS and the photo is on the page');await page.locator('.object-controls').getByRole('button',{name:'Delete'}).click();await sleep(1500);assert.equal(await pictures(),before);
    }
+   // Words that change while someone has them open. There is one device here, so the news is written beside the open page.
+   else if(step==='edits-meet'){const E=require('./edits-meet.cjs'),name='Edits that meet',failed=[];await E.makeHere(page,name);await start();await J.open(page,name);await page.locator('.meeting-bar').first().waitFor();await sleep(1000);
+    await E.editsMeet(page,name,async(what,test)=>{try{await test();J.log('PASS',what);}catch(e){failed.push(what);J.log('FAIL',what,String(e.message).split('\n').slice(0,6).join(' '));await device.screenshot({path:'/tmp/shots/'+what.replace(/\W+/g,'-').slice(0,60)+'.png'}).catch(()=>{});}},E.putHere(page,name));assert.deepEqual(failed,[]);}
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
   }

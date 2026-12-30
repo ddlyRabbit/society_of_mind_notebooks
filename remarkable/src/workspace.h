@@ -61,7 +61,9 @@ public:
  Q_INVOKABLE void addMeeting(const QString &page);
  /** Both answer the page it went to: a full page passes it on to the next one, which is added if there is none. */
  Q_INVOKABLE QString addTyped(const QString &page,const QString &text);
- Q_INVOKABLE void editTyped(const QString &id,const QString &text);
+ /** was: the words the note was opened with. It may be newer by now, so only what was typed is changed. When it is gone, the
+  * typed words become a note of their own on that page, which is then answered. */
+ Q_INVOKABLE QString editTyped(const QString &id,const QString &text,const QString &was,const QString &page={});
  Q_INVOKABLE void trashDocument(const QString &id);
  Q_INVOKABLE void restoreDocument(const QString &id);
  Q_INVOKABLE void importPdf(const QUrl &path);
@@ -103,6 +105,11 @@ private:
  bool readable(const QJsonObject &)const; bool folderReadable(const QString &)const;
  bool folderEvent(const QString &kind,const QString &id,const QString &name);
  bool make(const QJsonObject &plan,bool starters);
+ /** The object as it is painted: a typed note with its lines. */
+ QVariantMap shown(const QJsonObject &object)const;
+ QJsonObject blankPage(const QJsonObject &after)const;
+ /** Saves a typed note at the height its words need. What is too long for its page goes on to the next. */
+ bool saveText(QJsonObject note,bool fresh);
  QString pageWithRoom(QString page,double top,double height,double &y);
  void finishStarters();
  QStringList halfMade_; // folders of notebooks that were being made when the tablet went off

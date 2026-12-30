@@ -42,7 +42,6 @@ Rectangle {
         implicitWidth: Math.max(48 * hello.unit, label.implicitWidth + 52 * hello.unit)
         implicitHeight: Math.round(58 * hello.unit)
         font.pixelSize: Math.round(20 * hello.unit)
-        Accessible.name: text
         contentItem: Text {
             id: label
             text: key.text
@@ -250,7 +249,6 @@ Rectangle {
                     Layout.maximumHeight: 236 * hello.unit
                     padding: 16 * hello.unit
                     enabled: !hello.working
-                    Accessible.name: modelData.name + ". " + modelData.line
                     onClicked: hello.chosen(modelData.id)
                     background: Rectangle {
                         radius: 16 * hello.unit

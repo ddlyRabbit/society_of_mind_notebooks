@@ -210,7 +210,7 @@ jobs:
         timeout-minutes: 15
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
-          adb install -r journey/new.apk && node tests/android-journey.cjs updated share kept camera
+          adb install -r journey/new.apk && node tests/android-journey.cjs updated share kept camera edits-meet
       - name: Handwriting to text with Gemma 4
         if: matrix.part == 'notes'
         timeout-minutes: 40
@@ -228,7 +228,7 @@ jobs:
       - name: Meetings into and out of Drive without it
         if: matrix.part == 'drive'
         timeout-minutes: 100
-        run: node tests/android-journey.cjs drive-without-ai
+        run: node tests/android-journey.cjs drive-without-ai logout-while-sending
       - name: Local AI on again
         if: ${{ !cancelled() && matrix.part == 'drive' }}
         timeout-minutes: 30

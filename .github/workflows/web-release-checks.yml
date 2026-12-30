@@ -21,7 +21,7 @@ jobs:
       - run: node scripts/pwa-shell-assets.mjs --check
       - name: Web-only model, import, folder, archive and security contracts
         run: |
-          node --test tests/section-folder.test.mjs tests/course-notebooks.test.mjs tests/course-pdfs.test.mjs tests/archive-share.test.mjs tests/section-meeting-archive.test.mjs tests/meeting-ai-pack.test.mjs tests/meeting-template-gate.test.mjs tests/meeting-speakers.test.mjs tests/meeting-processing-queue.test.mjs tests/meeting-recording-journal.test.mjs tests/meeting-long-import.test.mjs tests/web-google-drive.test.mjs tests/web-microsoft-drive.test.mjs tests/release-policy.test.mjs tests/platform-downloads.test.mjs tests/tracker-section.test.mjs tests/storage-action-ui.test.mjs tests/search-index.test.mjs tests/reliability.test.mjs tests/pdf-range.test.mjs tests/ink.test.mjs tests/ink-tools.test.mjs
+          node --test tests/section-folder.test.mjs tests/course-notebooks.test.mjs tests/course-pdfs.test.mjs tests/archive-share.test.mjs tests/section-meeting-archive.test.mjs tests/meeting-ai-pack.test.mjs tests/meeting-template-gate.test.mjs tests/meeting-speakers.test.mjs tests/meeting-processing-queue.test.mjs tests/meeting-recording-journal.test.mjs tests/recording-pause.test.mjs tests/meeting-long-import.test.mjs tests/web-google-drive.test.mjs tests/web-microsoft-drive.test.mjs tests/release-policy.test.mjs tests/platform-downloads.test.mjs tests/tracker-section.test.mjs tests/storage-action-ui.test.mjs tests/search-index.test.mjs tests/reliability.test.mjs tests/pdf-range.test.mjs tests/ink.test.mjs tests/ink-tools.test.mjs tests/keep-both.test.mjs
       - name: Install actual browser test tools
         run: |
           python -m pip install playwright PyMuPDF==1.26.6
@@ -49,3 +49,7 @@ jobs:
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" node tests/notes-arrive-ui.cjs
+      - name: The recording timer stands still during a pause
+        if: ${{ !cancelled() }}
+        run: |
+          CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/recording-pause-browser.cjs

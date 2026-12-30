@@ -165,6 +165,12 @@ jobs:
         run: |
           [ -f 'C:/Program Files/Google/Chrome/Application/chrome.exe' ] || export CHROME='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
           PROFILE='D:\copy' node tests/copy.cjs
+      - name: Words that change while someone has them open, and a recording that is paused
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          PROFILE='D:\edits' node tests/journey.cjs first edits-meet
+          PROFILE='D:\pause' PLAYWRIGHT="$(cygpath -w "$PWD/node_modules/playwright-core")" node ../tests/recording-pause-browser.cjs desktop
       - name: Google Drive, with a stand-in account
         if: ${{ !cancelled() }}
         timeout-minutes: 6

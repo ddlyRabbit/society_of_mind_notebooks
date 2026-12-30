@@ -2,6 +2,7 @@
 #include "wire.h"
 #include "notestore.h"
 #include <QFile>
+#include <QGuiApplication>
 #include <QSaveFile>
 #include <QDateTime>
 #include <QJsonDocument>
@@ -204,13 +205,17 @@ void Workspace::moveDocuments(const QStringList &ids,const QString &folder){
  for(const auto &id:ids)if(!readable(docs_.value(id))||docs_.value(id).contains("course"))return;
  for(const auto &id:ids)if(!event(id,"patch",{{"folderV1",QJsonObject{{"v",1},{"id",folder.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(folder)}}}}))break;
 }
+QVariantMap Workspace::shown(const QJsonObject &o)const{
+ auto m=o.toVariantMap();
+ // Headings, lists, to-dos and marked words are painted as such; plain words need no help.
+ static const QRegularExpression marked("(^|\n)(#{1,3} |(  ){0,3}(-|\\d{1,4}\\.) )|\\*\\*|</?u>");
+ if(o["kind"]=="text"&&!o.contains("table")&&marked.match(o["text"].toString()).hasMatch())try{m["lines"]=reducer_.textLines(o["text"].toString()).toVariantList();}catch(...){}
+ return m;
+}
 QVariantList Workspace::pageObjects(const QString &page)const{
  QVariantList out;auto d=docs_.value(active_);if(!readable(d)||indexOf(d["pages"].toArray(),page)<0)return out;
  for(auto v:d["objects"].toArray())if(v.toObject()["pageId"].toString()==page){
-  auto o=v.toObject();auto m=o.toVariantMap();
-  // Headings, lists and to-dos are painted as such; plain words go the same way as always.
-  static const QRegularExpression marked("(^|\n)(#{1,3} |(  ){0,3}(-|\\d{1,4}\\.) )|\\*\\*|</?u>");
-  if(o["kind"]=="text"&&!o.contains("table")&&marked.match(o["text"].toString()).hasMatch())try{m["lines"]=reducer_.textLines(o["text"].toString()).toVariantList();}catch(...){}
+  auto o=v.toObject();auto m=shown(o);
   if(o["kind"]=="image")try{
     auto digest=o["assetHash"].toString(),logical="a/"+active_+"/"+digest;QFile f(root_.filePath(Wire::physical(logical,digest)));
     if(f.open(QIODevice::ReadOnly)&&f.size()==qint64(o["assetSize"].toDouble())&&f.size()<=8*1024*1024){
@@ -263,6 +268,10 @@ void Workspace::addMeeting(const QString &page){
  QString section=Wire::uuid(),pg=Wire::uuid();QJsonObject op{{"v",1},{"op","create"},{"id",section},{"title","Meeting"},{"type","meeting"},{"pageId",pg},{"afterId",previous.isEmpty()?QJsonValue(QJsonValue::Null):QJsonValue(previous)}};
  event(active_,"page-add",{{"page",QJsonObject{{"id",pg},{"template",pages[indexOf(pages,after)].toObject()["template"]}}},{"afterId",after},{"sectionV1",op}});
 }
+namespace {
+QSizeF paperSize(const QJsonObject &page){const auto paper=page["paper"].toObject();return {paper["width"].toDouble(595.28),paper["height"].toDouble(841.89)};}
+QJsonObject placeOf(const QJsonObject &section){return section["records"].toObject()["blockLayout"].toObject()["position"].toObject();}
+}
 QString Workspace::pageWithRoom(QString page,double top,double height,double &y){
  for(;;){
   const auto doc=docs_.value(active_);const auto pages=doc["pages"].toArray();const int at=indexOf(pages,page);if(at<0)return {};
@@ -272,12 +281,68 @@ QString Workspace::pageWithRoom(QString page,double top,double height,double &y)
   page=docs_.value(active_)["pages"].toArray()[at+1].toObject()["id"].toString();
  }
 }
+// Words are measured with their font, which only an app with a screen has. Without one, a note keeps the height it has.
+static bool canMeasure(){return qobject_cast<QGuiApplication*>(QCoreApplication::instance());}
 QString Workspace::addTyped(const QString &from,const QString &text){
  if(!editable()||text.trimmed().isEmpty()||indexOf(docs_.value(active_)["pages"].toArray(),from)<0)return {};
- double y=0;const auto page=pageWithRoom(from,.09,.25,y);if(page.isEmpty())return {};
- return event(active_,"object-add",{{"object",QJsonObject{{"id",Wire::uuid()},{"pageId",page},{"kind","text"},{"x",.09},{"y",y},{"w",.82},{"h",.25},{"text",text.left(16000)},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}}}})?page:QString();
+ QJsonObject note{{"id",Wire::uuid()},{"kind","text"},{"x",.09},{"y",.09},{"w",.82},{"h",.25},{"text",text},{"color","#000000"},{"fontSize",.0165},{"fontFamily","calibri"},{"bold",false},{"italic",false},{"align","left"}};
+ // A short note goes where all of it fits, a long one starts where a quarter of the page is free.
+ double y=0,room=.25;if(canMeasure()){const auto pages=docs_.value(active_)["pages"].toArray();room=qBound(.02,PagePaint::fitText(shown(note),paperSize(pages[indexOf(pages,from)].toObject())).height+.004,.25);}
+ const auto page=pageWithRoom(from,.09,room,y);if(page.isEmpty())return {};note["pageId"]=page;note["y"]=y;
+ return saveText(note,true)?page:QString();
 }
-void Workspace::editTyped(const QString &id,const QString &text){if(!editable())return;for(auto v:docs_[active_]["objects"].toArray()){auto o=v.toObject();if(o["id"]==id&&o["kind"]=="text"){event(active_,"object-patch",{{"id",id},{"patch",QJsonObject{{"text",text.left(16000)}}}});return;}}}
+QString Workspace::editTyped(const QString &id,const QString &typed,const QString &was,const QString &page){
+ if(!editable()||typed==was)return {};
+ for(auto v:docs_[active_]["objects"].toArray()){auto o=v.toObject();if(o["id"]!=id||o["kind"]!="text")continue;
+  QString said,text=typed;const auto now=o["text"].toString();
+  if(now!=was)try{const auto kept=reducer_.keepBoth(was,now,typed,o["table"].toObject()["widths"].toArray().size());text=kept["text"].toString();said=kept["said"].toString();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return {};}
+  if(text==now)return {};
+  bool saved;if(o.contains("table")||o.contains("cleanup"))saved=event(active_,"object-patch",{{"id",id},{"patch",QJsonObject{{"text",text.left(16000)}}}});
+  else{o["text"]=text;saved=saveText(o,false);}
+  if(saved&&!said.isEmpty())fail(said);
+  return {};}
+ return addTyped(page,typed);
+}
+bool Workspace::saveText(QJsonObject note,bool fresh){
+ try{
+  const auto doc=docs_.value(active_);auto pages=doc["pages"].toArray();QList<QPair<QString,QJsonObject>> list;bool cut=false,lost=false;
+  for(;;){
+   int at=indexOf(pages,note["pageId"].toString());if(at<0)return false;const auto size=paperSize(pages[at].toObject());const double y=note["y"].toDouble();auto text=note["text"].toString();
+   QString rest;QJsonObject next;double need=note["h"].toDouble();
+   if(canMeasure()){
+    const auto fit=PagePaint::fitText(shown(note),size);need=fit.height+.004;
+    if(fit.line>=0){
+     const auto split=reducer_.splitText(text,fit.line,fit.at);const auto first=split["first"].toString();
+     // The page after it takes the rest: at the head of a note that already goes on there, or on an empty page, which is added if need be.
+     if(!isPdf()&&(!first.trimmed().isEmpty()||y>.02)){
+      const auto after=pages[at].toObject();const auto there=at+1<pages.size()?pages[at+1].toObject()["id"].toString():QString();bool empty=!there.isEmpty();
+      for(const auto &v:doc["sections"].toArray()){const auto s=v.toObject();if(s["type"].toString("handwritten")!="handwritten"&&(s["pageIds"].toArray().contains(there)||placeOf(s)["pageId"].toString()==there))empty=false;}
+      if(!there.isEmpty()&&indexOf(doc["pages"].toArray(),there)>=0&&!Wire::materialize(pageOps(there)).isEmpty())empty=false;
+      for(const auto &v:doc["objects"].toArray()){const auto o=v.toObject();if(o["pageId"].toString()!=there||o["paperBackground"].toBool())continue;empty=false;
+       if(o["kind"]=="text"&&!o.contains("table")&&!o.contains("cleanup")&&std::abs(o["x"].toDouble()-note["x"].toDouble())<.002&&std::abs(o["w"].toDouble()-note["w"].toDouble())<.002&&o["y"].toDouble()<.02)next=o;}
+      if(!next.isEmpty()){text=first;rest=split["rest"].toString()+"\n"+next["text"].toString();}
+      else{
+       auto where=there;if(!empty){const auto page=blankPage(after);where=page["id"].toString();if(!page.isEmpty()){list.append({"page-add",{{"page",page},{"afterId",after["id"]}}});pages.insert(at+1,page);}}
+       if(!where.isEmpty()){text=first;rest=split["rest"].toString();next=note;next["id"]=Wire::uuid();next["pageId"]=where;next["y"]=.004;}
+      }
+      if(!rest.isEmpty()){auto top=note;top["text"]=text;need=PagePaint::fitText(shown(top),size).height+.004;}
+     }
+     if(rest.isEmpty())cut=true;
+    }
+   }
+   const double h=qMin(1-y,qMax(.02,need));if(text.size()>16000){text=text.left(16000);lost=true;}
+   if(!rest.isEmpty()&&text.trimmed().isEmpty()){if(!fresh)list.append({"object-remove",{{"id",note["id"]}}});}
+   else if(fresh){note["text"]=text;note["h"]=h;list.append({"object-add",{{"object",note}}});}
+   else list.append({"object-patch",{{"id",note["id"]},{"patch",QJsonObject{{"text",text},{"x",note["x"]},{"y",note["y"]},{"w",note["w"]},{"h",h}}}}});
+   if(rest.isEmpty())break;
+   fresh=indexOf(doc["objects"].toArray(),next["id"].toString())<0;note=next;note["text"]=rest;
+  }
+  if(!events(active_,list))return false;
+  if(lost)fail("A note here can hold 16,000 characters. What came after that was not kept.");
+  else if(cut)fail("This note is longer than the page. Its last lines are kept, but there is no room to show them. Make it shorter, or start another note.");
+  return true;
+ }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}
+}
 void Workspace::trashDocument(const QString &id){if(readable(docs_.value(id))&&!docs_.value(id).contains("course")&&event(id,"patch",{{"trash",QJsonObject{{"action","trash"},{"scope","document"}}}})){if(active_==id){active_.clear();pdf_.reset();}emit changed();}}
 QString Workspace::title()const{return docs_.value(active_)["title"].toString();}
 void Workspace::fail(const QString &e){error_=e;emit errorChanged();}
@@ -393,8 +458,11 @@ void Workspace::grow(const QString &lastId){
 /** A blank page after that one, with its paper. Empty when there can be none. */
 QString Workspace::addPage(const QString &after){
  const auto p=docs_.value(active_)["pages"].toArray();const int at=indexOf(p,after);if(!editable()||isPdf()||at<0||p.size()>=3000)return {};
- auto old=p[at].toObject();const auto id=Wire::uuid();QJsonObject pg{{"id",id},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return {};pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
- return event(active_,"page-add",{{"page",pg},{"afterId",after}})?id:QString();
+ const auto page=blankPage(p[at].toObject());return !page.isEmpty()&&event(active_,"page-add",{{"page",page},{"afterId",after}})?page["id"].toString():QString();
+}
+QJsonObject Workspace::blankPage(const QJsonObject &old)const{
+ QJsonObject pg{{"id",Wire::uuid()},{"template",old["template"]}};if(isCourse()){if(!old["context"].isObject())return {};pg["context"]=old["context"];}if(old["paper"].isObject()){auto paper=old["paper"].toObject();paper.remove("backgroundId");pg["paper"]=paper;}
+ return pg;
 }
 void Workspace::changePaper(const QString &page,const QString &style){
  const auto pages=docs_.value(active_)["pages"].toArray();
@@ -496,10 +564,6 @@ bool Workspace::undo(const QString &page){if(!editable())return false;auto &h=hi
  if(!commitInk(page,ops))return false;h.removeLast();return true;
 }
 // ---- Extra space. Which things move, and where to, is decided by the code the other apps use.
-namespace {
-QSizeF paperSize(const QJsonObject &page){const auto paper=page["paper"].toObject();return {paper["width"].toDouble(595.28),paper["height"].toDouble(841.89)};}
-QJsonObject placeOf(const QJsonObject &section){return section["records"].toObject()["blockLayout"].toObject()["position"].toObject();}
-}
 QJsonObject Workspace::spaceRequest(const QString &page,double y,QStringList &ids,QList<Thing> &things){
  const auto d=docs_.value(active_);const auto pages=d["pages"].toArray();const int first=indexOf(pages,page);if(!editable()||isPdf()||first<0)return {};
  QSet<QString> held;for(const auto &v:d["sections"].toArray()){const auto section=v.toObject();if(section["type"].toString("handwritten")!="handwritten")for(const auto &id:section["pageIds"].toArray())held.insert(id.toString());}

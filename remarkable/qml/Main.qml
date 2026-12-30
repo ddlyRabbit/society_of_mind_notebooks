@@ -130,7 +130,6 @@ Window {
         horizontalPadding: (iconOnly ? 0 : quiet ? 10 : 16) * win.u
         font.pixelSize: Math.round(16 * win.u)
         font.weight: Font.DemiBold
-        Accessible.name: text
         contentItem: Item {
             Row {
                 id: row
@@ -361,7 +360,8 @@ Window {
         id: pageModel
     }
     function refreshPages() {
-        if (currentNotebook !== workspace.active) {
+        const another = currentNotebook !== workspace.active;
+        if (another) {
             currentNotebook = workspace.active;
             focusMode = false;
             tab = "Draw";
@@ -371,7 +371,6 @@ Window {
             pages.cancelFlick();
             pageModel.clear();
             selectedPage = "";
-            pages.positionViewAtBeginning();
         }
         let p = workspace.pages;
         for (let i = 0; i < p.length; i++) {
@@ -389,6 +388,12 @@ Window {
         }
         while (pageModel.count > p.length)
             pageModel.remove(pageModel.count - 1);
+        // Only a list with pages in it can be moved. Without this, a notebook opened straight after another one starts
+        // where that one was left.
+        if (another && p.length) {
+            pages.forceLayout();
+            pages.positionViewAtBeginning();
+        }
         if (!selectedPage && p.length)
             selectedPage = p[0].id;
     }
@@ -774,9 +779,18 @@ Window {
     }
     Sheet {
         id: typeDialog
+        objectName: "typeDialog"
         property var notes: []
         title: "Typed note"
         property string objectId: ""
+        // The words it was opened with. Another device may have changed the note by the time it is saved.
+        property string was: ""
+        property alias words: typed.text
+        function take(note) {
+            objectId = note ? note.id : "";
+            typed.text = note ? note.text : "";
+            was = typed.text;
+        }
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(win.width * .9, 850 * win.u)
         contentItem: ColumnLayout {
@@ -790,20 +804,14 @@ Window {
                     spacing: 6 * win.u
                     TouchButton {
                         text: "New text"
-                        onClicked: {
-                            typeDialog.objectId = "";
-                            typed.text = "";
-                        }
+                        onClicked: typeDialog.take(null)
                     }
                     Repeater {
                         model: typeDialog.notes
                         TouchButton {
                             required property var modelData
                             text: modelData.text.slice(0, 23)
-                            onClicked: {
-                                typeDialog.objectId = modelData.id;
-                                typed.text = modelData.text;
-                            }
+                            onClicked: typeDialog.take(modelData)
                         }
                     }
                 }
@@ -821,7 +829,7 @@ Window {
         }
         onAccepted: {
             if (objectId)
-                workspace.editTyped(objectId, typed.text);
+                win.showPage(workspace.editTyped(objectId, typed.text, was, win.selectedPage));
             else
                 win.showPage(workspace.addTyped(win.selectedPage, typed.text));
         }
@@ -1096,7 +1104,6 @@ Window {
                                 width: documents.width
                                 height: 88 * win.u
                                 enabled: !drive.busy && (!win.selecting || !modelData.course)
-                                Accessible.name: modelData.title
                                 onClicked: win.openDocument(modelData)
                                 background: Rectangle {
                                     radius: 10 * win.u
@@ -1516,7 +1523,6 @@ Window {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 64 * win.u
-                        Accessible.name: modelData[0]
                         enabled: win.canWrite
                         onClicked: {
                             if (win.tool === "highlighter")
@@ -1572,7 +1578,6 @@ Window {
                         objectName: "width_" + index
                         Layout.fillWidth: true
                         implicitHeight: 54 * win.u
-                        Accessible.name: "Line width " + (index + 1) + " of 8"
                         enabled: win.canWrite
                         onClicked: {
                             win.setLineStep(index);
