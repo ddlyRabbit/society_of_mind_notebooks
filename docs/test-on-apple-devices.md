@@ -41,7 +41,8 @@ Device Management**, tap your Apple Account, then **Trust**.
    whether the Neural Engine is used.
 5. **Downloads:** lock the device while Gemma 4 downloads. It should go on.
 6. **iPad:** write fast with the Pencil, shade with the pencil tool held flat, and with a keyboard hold Command.
-7. **Files:** in Files or Mail, share a PDF and choose Notebooks Test.
+7. **Sharing:** in Safari, share a page and choose Notebooks Test (the first time it may be under More), then open
+   Notebooks Test: it should ask to attach the link. In Files or Mail, share a PDF and choose Notebooks Test.
 8. **Google Drive:** press Google Drive in the list of notebooks and sign in. It should say
    Synced, and the same notebooks should open on your other devices.
 9. **No internet:** in Airplane Mode, close and open the app, and do 2 again.

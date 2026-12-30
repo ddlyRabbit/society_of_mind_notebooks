@@ -1,5 +1,5 @@
 'use strict';
-// node tests/ios-journey.cjs seed|update|kept|speech|install|handwriting|meeting|restart|reopen …
+// node tests/ios-journey.cjs seed|update|kept|share|speech|install|handwriting|meeting|restart|reopen …
 // The shared journey on the app that tests/ios-journey.sh built, in the booted Simulator.
 const {execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),{Page,files}=require('./ios-page.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json',BUILT='/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app',SIM=process.env.SIM||'booted';
@@ -14,6 +14,17 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='update'){sim('terminate',SIM,APP);sim('install',SIM,BUILT);await start();}
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
+   // Share in Safari, then Notebooks: once while the app is closed, and once while it waits behind Safari. Needs tests/ios-share.sh.
+   else if(step==='share'){
+    const run=execFileSync('sh',['-c','ls /tmp/share-ui/Build/Products/*.xctestrun'],{encoding:'utf8'}).trim(),dialog=page=>page.locator('#dialog'),body=()=>page.evaluate(()=>{const d=document.querySelector('#dialog');return d.open?d.innerText+' | '+[...d.querySelectorAll('input,textarea')].map(x=>x.value).join(' | '):'';});
+    const share=async(url,name)=>{const to=process.env.SHOTS+'/'+name;fs.mkdirSync(to,{recursive:true});sim('openurl',SIM,url);await sleep(8000);execFileSync('xcodebuild',['test-without-building','-xctestrun',run,'-destination','id='+SIM],{stdio:'inherit',timeout:900000,env:{...process.env,TEST_RUNNER_SHOTS:to}});};
+    const kept=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).flatMap(d=>(d.study?.references||[]).map(r=>[d.title,r.kind,r.title,r.url]));}finally{l.db.close();}});
+    const asked=()=>page.getByRole('heading',{name:'Shared to Notebooks'}).waitFor({timeout:30000});
+    sim('terminate',SIM,APP);await share('https://example.com/','closed');await start();await asked();await picture(process.env.SHOTS+'/shared-link.png');assert.match(await body(),/https:\/\/example\.com/);
+    await page.getByRole('button',{name:'Attach to document'}).click();await page.getByRole('heading',{name:'Capture study material'}).waitFor();const form=await body();J.log('  form:',form.replace(/\s+/g,' ').slice(-200));assert.match(form,/Example Domain \| https:\/\/example\.com\//);
+    await page.getByRole('button',{name:'Save source'}).click();for(let n=0;n<40&&!(await kept()).length;n++)await sleep(250);const now=await kept();J.log('  in the notebook:',JSON.stringify(now));assert.deepEqual(now.map(r=>r.slice(1)),[['web','Example Domain','https://example.com/']]);await picture(process.env.SHOTS+'/shared-link-kept.png');await page.locator('#dialogClose').click();
+    await share('https://www.iana.org/help/example-domains','behind');sim('launch',SIM,APP);await asked();assert.match(await body(),/iana\.org\/help\/example-domains/);await page.getByRole('button',{name:'Cancel',exact:true}).click();
+    await start();await sleep(3000);assert.equal(await body(),'','it came twice');assert.equal((await kept()).length,1);J.log('PASS a link shared in Safari arrives in the notebook');}
    else if(step==='speech')await J.speechArrives(page);
    else if(step==='install')await J.installAI(page);
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const home=sim('get_app_container',SIM,APP,'data'),kept=()=>execFileSync('find',[home,'-type','f','-size','+1000k'],{encoding:'utf8'});const left=kept();J.log('  on the device:',left.replaceAll(home,'').trim().replace(/\n/g,' '));assert.doesNotMatch(left,/gemma/i);assert.match(left,/whisper/i);});

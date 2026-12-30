@@ -41,7 +41,7 @@ grep -n 'answer-' "$src"
 cat > ios/App/App/CISimulator.entitlements <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>application-identifier</key><string>TESTTEAM01.co.societyofmind.notebooks</string><key>keychain-access-groups</key><array><string>TESTTEAM01.co.societyofmind.notebooks</string></array></dict></plist>
+<plist version="1.0"><dict><key>application-identifier</key><string>TESTTEAM01.co.societyofmind.notebooks</string><key>keychain-access-groups</key><array><string>TESTTEAM01.co.societyofmind.notebooks</string></array><key>com.apple.security.application-groups</key><array><string>group.co.societyofmind.notebooks</string></array></dict></plist>
 PLIST
 python3 - <<'PY'
 p='ios/App/App.xcodeproj/project.pbxproj';s=open(p).read()

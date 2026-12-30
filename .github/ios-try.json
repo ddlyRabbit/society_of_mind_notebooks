@@ -1,0 +1,19 @@
+{
+ "app": "",
+ "parts": [
+  {
+   "device": "iPhone",
+   "on": "macos-26",
+   "watch": "no",
+   "name": "share-phone",
+   "steps": "seed share"
+  },
+  {
+   "device": "iPad",
+   "on": "macos-26",
+   "watch": "no",
+   "name": "share-pad",
+   "steps": "seed share"
+  }
+ ]
+}
