@@ -27,7 +27,7 @@ Reducer::Reducer(){
  auto init=engine_.evaluate(QString::fromUtf8(SoMReducersSource),"som-shared-reducers.js");
  if(init.isError())throw std::runtime_error(("Shared reducer initialization failed: "+init.toString()).toStdString());
  auto fn=[&](const QString &name){auto val=engine_.evaluate("(function(input){return JSON.stringify(SoMShared."+name+"(JSON.parse(input)));})");if(!val.isCallable())throw std::runtime_error("Cannot bind shared reducer");return val;};
- meeting_=fn("meetingDisplay");workspaces_=fn("workspaces");art_=fn("welcomeArt");notebooks_=fn("newNotebooks");lines_=fn("textLines");split_=fn("splitText");template_=fn("folderTemplate");space_=fn("space");
+ meeting_=fn("meetingDisplay");workspaces_=fn("workspaces");art_=fn("welcomeArt");notebooks_=fn("newNotebooks");lines_=fn("textLines");split_=fn("splitText");both_=fn("keepBoth");template_=fn("folderTemplate");space_=fn("space");
  doc_=fn("reduceEvents");folders_=fn("reduceFolders");folderEvent_=fn("cleanFolderEvent");matches_=engine_.evaluate("(function(input,query){return SoMShared.matchesStudy(JSON.parse(input),query);})");if(!matches_.isCallable())throw std::runtime_error("Cannot bind shared search reducer");
 }
 QJsonValue Reducer::call(const QJSValue &function,const QJsonValue &arg){
@@ -59,6 +59,7 @@ QJsonObject Reducer::newNotebooks(const QJsonObject &request)const{return call(n
 QString Reducer::folderTemplate(const QString &folder,const QJsonArray &docs)const{return call(template_,QJsonObject{{"id",folder},{"docs",docs}}).toObject()["template"].toString();}
 QJsonArray Reducer::textLines(const QString &text)const{return call(lines_,QJsonObject{{"text",text}}).toArray();}
 QJsonObject Reducer::splitText(const QString &text,int line,int at)const{return call(split_,QJsonObject{{"text",text},{"line",line},{"at",at}}).toObject();}
+QJsonObject Reducer::keepBoth(const QString &was,const QString &now,const QString &typed,int columns)const{return call(both_,QJsonObject{{"was",was},{"now",now},{"typed",typed},{"columns",columns}}).toObject();}
 QJsonObject Reducer::space(const QJsonObject &request)const{return call(space_,request).toObject();}
 QJsonArray Reducer::folders(const QJsonArray &events){return call(folders_,events).toArray();}
 QJsonObject Reducer::folderEvent(const QJsonObject &event){return call(folderEvent_,event).toObject();}

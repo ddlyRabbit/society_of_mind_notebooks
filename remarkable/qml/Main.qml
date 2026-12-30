@@ -779,9 +779,18 @@ Window {
     }
     Sheet {
         id: typeDialog
+        objectName: "typeDialog"
         property var notes: []
         title: "Typed note"
         property string objectId: ""
+        // The words it was opened with. Another device may have changed the note by the time it is saved.
+        property string was: ""
+        property alias words: typed.text
+        function take(note) {
+            objectId = note ? note.id : "";
+            typed.text = note ? note.text : "";
+            was = typed.text;
+        }
         standardButtons: Dialog.Ok | Dialog.Cancel
         width: Math.min(win.width * .9, 850 * win.u)
         contentItem: ColumnLayout {
@@ -795,20 +804,14 @@ Window {
                     spacing: 6 * win.u
                     TouchButton {
                         text: "New text"
-                        onClicked: {
-                            typeDialog.objectId = "";
-                            typed.text = "";
-                        }
+                        onClicked: typeDialog.take(null)
                     }
                     Repeater {
                         model: typeDialog.notes
                         TouchButton {
                             required property var modelData
                             text: modelData.text.slice(0, 23)
-                            onClicked: {
-                                typeDialog.objectId = modelData.id;
-                                typed.text = modelData.text;
-                            }
+                            onClicked: typeDialog.take(modelData)
                         }
                     }
                 }
@@ -826,7 +829,7 @@ Window {
         }
         onAccepted: {
             if (objectId)
-                workspace.editTyped(objectId, typed.text);
+                win.showPage(workspace.editTyped(objectId, typed.text, was, win.selectedPage));
             else
                 win.showPage(workspace.addTyped(win.selectedPage, typed.text));
         }

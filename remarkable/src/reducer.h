@@ -28,11 +28,13 @@ public:
  QJsonArray textLines(const QString &text)const;
  /** The part of a typed note that stays on its page, and the rest, which goes on to the next one: {first, rest}. */
  QJsonObject splitText(const QString &text,int line,int at)const;
+ /** The words typed into a note, put onto what it holds now: {text, said} (web/src/keep-both.js). */
+ QJsonObject keepBoth(const QString &was,const QString &now,const QString &typed,int columns)const;
  /** What moves when empty space is opened or closed (web/src/page-space.js). */
  QJsonObject space(const QJsonObject &request)const;
 private:
  ReducerPlatform platform_;
  QJSEngine engine_;
- QJSValue doc_,folders_,folderEvent_,matches_,meeting_,workspaces_,art_,notebooks_,lines_,split_,template_,space_;
+ QJSValue doc_,folders_,folderEvent_,matches_,meeting_,workspaces_,art_,notebooks_,lines_,split_,both_,template_,space_;
  static QJsonValue call(const QJSValue &function,const QJsonValue &arg);
 };

@@ -8,7 +8,8 @@ export { cleanSectionOperation } from '../../web/src/section-model.js';
 // The first start and a folder's structure again: the same notebooks as in the other apps.
 import { PERSONAS, starterPlan, structurePlan, originalPlan, templateOf, planEvents } from '../../web/src/starter-notebooks.js';
 import { WELCOME_ART, DRAWN } from '../../web/src/welcome-art.js';
-import { parseLine, formatLine, parseInline, writeInline, numberLines, listMark } from '../../web/src/text-blocks.js';
+import { mergeText, mergeCells, BOTH_KEPT } from '../../web/src/keep-both.js';
+import { readCells, writeCells, parseLine, formatLine, parseInline, writeInline, numberLines, listMark } from '../../web/src/text-blocks.js';
 export const workspaces = () => PERSONAS.map(p => ({ id: p.id, name: p.name, line: p.line, art: DRAWN[p.id][0], shelf: [
     ...p.loose.map(b => ({ symbol: 'notebook', name: b.title })), ...p.folders.map(([name]) => ({ symbol: 'folder', name }))] }));
 export const welcomeArt = () => WELCOME_ART.map(([color, width, points]) => ({ color, width: width / 1e5, points: points.map(v => v / 1e4) }));
@@ -35,6 +36,13 @@ export const splitText = ({ text, line, at }) => {
     const last = above[above.length - 1]; if (last) last.text = last.text.replace(/\s+$/, '');
     const part = runs => formatLine({ ...one, text: writeInline(runs) });
     return { first: [...all.slice(0, line), part(above)].join('\n'), rest: [part(below), ...all.slice(line + 1)].join('\n') };
+};
+
+/** What was typed into a note that became newer meanwhile: only that goes onto the newest words, and where both changed the same spot
+ * both stay. was: the words it was opened with. columns: for a table, whose cells are put together one by one. */
+export const keepBoth = ({ was, now, typed, columns = 0 }) => {
+    const r = columns ? mergeCells(...[was, now, typed].map(t => readCells(t, columns))) : mergeText(was, now, typed);
+    return { text: columns ? writeCells(r.rows) : r.text, said: r.both ? BOTH_KEPT : '' };
 };
 
 // Extra space, both ways, by the rules of the other apps. pages: the one the finger is on and those after it, each
