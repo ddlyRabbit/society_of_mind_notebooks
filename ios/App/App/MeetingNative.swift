@@ -107,16 +107,18 @@ private final class MeetingRecorder: NSObject {
     private func load(_ dir:URL)throws->[String:Any]{
         let data=try Data(contentsOf:journal(dir));guard data.count<1024*1024,let j=try JSONSerialization.jsonObject(with:data) as? [String:Any] else{throw Self.failure("Invalid recording journal")};return j
     }
-    /// Goes on while the device sleeps, as it can during a long pause.
+    /// Goes on while the device sleeps.
     private func clock()->TimeInterval{Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW))/1e9}
-    private func timeline()->Int{max(0,min(Self.limit,Int((clock()-base)*1000)))}
+    /// The time of the recording. It stands still while paused, so a pause is in no time, no length and no limit, as on Android.
+    private var stood:Int?
+    private func timeline()->Int{stood ?? max(0,min(Self.limit,Int((clock()-base)*1000)))}
     private func ensure(_ s:String,_ i:String)throws{guard liveScope==s,liveId==i,dir != nil else {throw Self.failure("Recording is not active")}}
     func start(scope:String,id:String)throws{
         guard liveId==nil else{throw Self.failure("Another recording is active")}
         let folder=try directory(scope,id);guard !fm.fileExists(atPath:journal(folder).path) else{throw Self.failure("Recording already exists")}
         try fm.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
         var excluded=folder;var vals=URLResourceValues();vals.isExcludedFromBackup=true;try excluded.setResourceValues(vals)
-        liveScope=scope;liveId=id;dir=folder;closing=false;held=false;base=clock()
+        liveScope=scope;liveId=id;dir=folder;closing=false;held=false;base=clock();stood=nil
         let files=GaplessAudioFiles(folder:folder,position:0,made:0,limit:Int64(Self.limit)*16)
         files.onPiece={[weak self] piece in self?.pieces.append(piece);DispatchQueue.main.async{self?.collect()}} // on audioQueue
         self.files=files
@@ -140,6 +142,7 @@ private final class MeetingRecorder: NSObject {
         guard let folder=dir,let files,!closing,timeline()<Self.limit else{throw Self.failure("Recording limit reached")}
         let now=Int64(timeline())*16;audioQueue.sync{files.move(to:now)}
         try listen(files)
+        if let at=stood{base=clock()-Double(at)/1000;stood=nil}
         held=false;state["state"]="recording";state["elapsedMs"]=timeline();state.removeValue(forKey:"reason");try save(state,folder)
     }
     private func listen(_ files:GaplessAudioFiles)throws{
@@ -188,6 +191,7 @@ private final class MeetingRecorder: NSObject {
     /// A call, Siri or another app took the microphone.
     private func hold(){
         guard liveId != nil,!closing,state["state"] as? String=="recording" else{return}
+        stood=timeline()
         do{try finishChunk()}catch{finish("interrupted","Recording interrupted; completed audio retained");changed?();return}
         held=true;state["state"]="paused";state["reason"]="Paused while another app uses the microphone";if let dir{try? save(state,dir)}
         changed?()
@@ -208,7 +212,7 @@ private final class MeetingRecorder: NSObject {
         catch{if let dir{state["state"]="interrupted";state["reason"]="Audio finalization interrupted; completed chunks retained";try? save(state,dir)}}
         hush();files=nil;deactivate();liveId=nil;liveScope=nil;dir=nil;busy=false;closing=false
     }
-    func pause(_ scope:String,_ id:String)throws{try ensure(scope,id);held=false;if microphone != nil{try finishChunk()};state["state"]="paused";state.removeValue(forKey:"reason");state["elapsedMs"]=timeline();try save(state,dir!);deactivate()}
+    func pause(_ scope:String,_ id:String)throws{try ensure(scope,id);held=false;stood=timeline();if microphone != nil{try finishChunk()};state["state"]="paused";state.removeValue(forKey:"reason");state["elapsedMs"]=timeline();try save(state,dir!);deactivate()}
     func resume(_ scope:String,_ id:String)throws{
         try ensure(scope,id);guard state["state"] as? String=="paused",UIApplication.shared.applicationState == .active else{throw Self.failure("Resume from the visible recording panel")}
         try goOn()
