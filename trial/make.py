@@ -65,8 +65,12 @@ def india(n=8):
     for j in range(n):
         turns=[]
         while len(turns)<6 and k<len(rows):
-            r=rows[k];k+=1;open('/tmp/i.mp3','wb').write(r['audio']['bytes'])
-            try:x=trim(pcm('/tmp/i.mp3'))
+            r=rows[k];k+=1;au=r['audio']
+            if k==1:print({q:(len(v) if hasattr(v,'__len__') else v) for q,v in au.items()})
+            try:
+                if au.get('bytes'):open('/tmp/i.mp3','wb').write(au['bytes'])
+                else:np.array(au['array'],'f4').tofile('/tmp/i.f32');subprocess.run(['ffmpeg','-v','error','-y','-f','f32le','-ar',str(au['sampling_rate']),'-ac','1','-i','/tmp/i.f32','/tmp/i.wav'],check=True);os.replace('/tmp/i.wav','/tmp/i.mp3')
+                x=trim(pcm('/tmp/i.mp3'))
             except Exception as e:print('skip',e);continue
             turns.append({'lang':'en','text':r['sentence'],'pcm':x})
         if turns:save(f'india-{j}',turns,[.5]*6,'india')
