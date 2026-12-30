@@ -37,9 +37,9 @@ const server=http.createServer((req,res)=>{
   },kind);
   await context.route(/https:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
  };
- // A button of our own at the top of the library, wired by the app's module.
+ // A button of our own beside New notebook, wired by the app's module.
  const mount=async page=>{await page.waitForFunction(()=>Boolean(document.querySelector('#newNotebook')?.onclick));assert.equal(await page.locator('#installNotebooksApp').count(),0);
-  await page.evaluate(async()=>{const {mountWebInstall}=await import('/src/pwa-install.js'),b=document.createElement('button');b.id='installNotebooksApp';b.type='button';b.textContent='Install app';b.style.cssText='position:fixed;z-index:9;left:0;bottom:0';document.body.append(b);mountWebInstall(b,'Notebooks');});return page.locator('#installNotebooksApp');};
+  await page.evaluate(async()=>{const {mountWebInstall}=await import('/src/pwa-install.js'),b=document.createElement('button');b.id='installNotebooksApp';b.type='button';b.textContent='Install app';document.querySelector('#library .create').append(b);mountWebInstall(b,'Notebooks');});return page.locator('#installNotebooksApp');};
  try{
   // CDP installability must run in an ordinary temporary browser profile,
   // not Playwright's off-the-record context (Chromium correctly rejects PWA
@@ -49,7 +49,9 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   for(const width of [320,360,800,1366]){
    await page.setViewportSize({width,height:780});
-   await page.waitForTimeout(400);console.log(width,await page.evaluate(()=>{const l=document.querySelector('#library');return [document.documentElement.scrollWidth,innerWidth,l.scrollWidth,l.clientWidth,[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,6).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().right))];}));
+   await page.waitForTimeout(400);
+   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#library button')].filter(b=>b.checkVisibility()).map(b=>[b.id||b.textContent,b.getBoundingClientRect()]).filter(([,r])=>r.width&&(r.left<0||r.right>innerWidth+1)).map(([n])=>n)),[],'every button is on the screen at '+width);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'nothing hides sideways at '+width);
   }
   const install=await mount(page);await install.waitFor({state:'visible'});
   // Explicit click with no browser install capability: show manual instructions;

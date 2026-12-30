@@ -43,7 +43,7 @@ try:
    press(add);page.wait_for_timeout(1600);assert page.evaluate(state)==after
    page.evaluate('()=>{fixture.armed=false;fixture.release();}');page.wait_for_function(at(1,3))
    press(page.locator('nav.contents button').first)
-   page.wait_for_function("()=>{const a=document.querySelector('#pageArea').getBoundingClientRect(),m=document.querySelector('.meeting-bar').getBoundingClientRect();return m.top>=a.top-1&&m.bottom<=a.bottom+1;}")
+   page.wait_for_function("()=>{const a=document.querySelector('#pageArea').getBoundingClientRect(),m=document.querySelector('.meeting-workspace').getBoundingClientRect();return m.top>=a.top-1&&m.top<a.bottom-60;}")
    page.wait_for_timeout(500);assert page.evaluate(state)==after and not errors,errors
    print('PASS actual '+('touch mobile' if mobile else 'desktop')+' held real page/ink read: a trusted press changes nothing, after release one press adds exactly one meeting, and the contents lead to it with unchanged records',flush=True);c.close()
   b.close()
