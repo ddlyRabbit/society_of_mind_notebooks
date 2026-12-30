@@ -1,4 +1,5 @@
-// A notebook opened straight after another one starts at its top, and space opened there by a finger is saved.
+// A notebook opened straight after another one starts at its top, space opened there by a finger is saved, and so
+// are the words another device put into a typed note that is open here.
 // open-next-test <qml/Main.qml>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -42,6 +43,13 @@ int main(int argc,char **argv){
    need(until([&]{return !win->property("spacing").toBool();})&&low()>.79&&w.strokes(page).size()==1,"round "+QString::number(round)+": the space is saved, line at "+QString::number(low())+" "+w.error());
    {const auto doc=w.active();w.open("");w.reload();w.open(doc);need(low()>.79,"also after a restart");}
   }
-  std::cout<<"The next notebook starts at its top, and space opened there is saved\n";return 0;
+  // A typed note open on the screen while a newer version comes in: Save doesn't put the old words back.
+  {const auto page=w.pages()[0].toMap()["id"].toString();w.addTyped(page,"Meet at nine.");const auto note=w.pageObjects(page).last().toMap();auto *dialog=win->findChild<QObject*>("typeDialog");need(dialog,"the typed note sheet");
+   const auto words=[&]{return w.pageObjects(page).last().toMap()["text"].toString();};
+   QMetaObject::invokeMethod(dialog,"open");QMetaObject::invokeMethod(dialog,"take",Q_ARG(QVariant,note));wait(100);w.editTyped(note["id"].toString(),"Meet at ten.","Meet at nine.");
+   QMetaObject::invokeMethod(dialog,"accept");wait(100);need(words()=="Meet at ten.","Save without typing: "+words());
+   QMetaObject::invokeMethod(dialog,"open");QMetaObject::invokeMethod(dialog,"take",Q_ARG(QVariant,w.pageObjects(page).last()));wait(100);w.editTyped(note["id"].toString(),"Meet at eleven.","Meet at ten.");dialog->setProperty("words","Meet at ten. Bring ropes.");
+   QMetaObject::invokeMethod(dialog,"accept");wait(100);need(words()=="Meet at eleven. Bring ropes.","Save after typing: "+words());}
+  std::cout<<"The next notebook starts at its top, space opened there is saved, and Save keeps newer words\n";return 0;
  }catch(const std::exception &e){std::cerr<<"open next: "<<e.what()<<"\n";return 1;}
 }

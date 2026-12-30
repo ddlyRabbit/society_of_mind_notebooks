@@ -291,12 +291,17 @@ QString Workspace::addTyped(const QString &from,const QString &text){
  const auto page=pageWithRoom(from,.09,room,y);if(page.isEmpty())return {};note["pageId"]=page;note["y"]=y;
  return saveText(note,true)?page:QString();
 }
-void Workspace::editTyped(const QString &id,const QString &text){
- if(!editable())return;
+QString Workspace::editTyped(const QString &id,const QString &typed,const QString &was,const QString &page){
+ if(!editable()||typed==was)return {};
  for(auto v:docs_[active_]["objects"].toArray()){auto o=v.toObject();if(o["id"]!=id||o["kind"]!="text")continue;
-  if(o.contains("table")||o.contains("cleanup"))event(active_,"object-patch",{{"id",id},{"patch",QJsonObject{{"text",text.left(16000)}}}});
-  else{o["text"]=text;saveText(o,false);}
-  return;}
+  QString said,text=typed;const auto now=o["text"].toString();
+  if(now!=was)try{const auto kept=reducer_.keepBoth(was,now,typed,o["table"].toObject()["widths"].toArray().size());text=kept["text"].toString();said=kept["said"].toString();}catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return {};}
+  if(text==now)return {};
+  bool saved;if(o.contains("table")||o.contains("cleanup"))saved=event(active_,"object-patch",{{"id",id},{"patch",QJsonObject{{"text",text.left(16000)}}}});
+  else{o["text"]=text;saved=saveText(o,false);}
+  if(saved&&!said.isEmpty())fail(said);
+  return {};}
+ return addTyped(page,typed);
 }
 bool Workspace::saveText(QJsonObject note,bool fresh){
  try{

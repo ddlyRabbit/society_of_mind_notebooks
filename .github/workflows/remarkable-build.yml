@@ -179,7 +179,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')" = "$GITHUB_SHA"
+          # main may have moved on during the tests, for the other apps. A later change to the tablet app has its own run, which publishes it.
+          gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" > since.json
+          jq -e '(.status == "identical" or .status == "ahead") and (.files | length) < 300 and ([.files[] | .filename, (.previous_filename // empty) | select(startswith("remarkable/") or . == ".github/workflows/remarkable-build.yml")] | length) == 0' since.json
           tag="remarkable-v1.0.$GITHUB_RUN_NUMBER"
           gh release create "$tag" stable/* --target "$GITHUB_SHA" --latest=false \
             --title "Notebooks for reMarkable 1 and 2 • 1.0.$GITHUB_RUN_NUMBER" \

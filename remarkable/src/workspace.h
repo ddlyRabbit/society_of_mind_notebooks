@@ -61,7 +61,9 @@ public:
  Q_INVOKABLE void addMeeting(const QString &page);
  /** Both answer the page it went to: a full page passes it on to the next one, which is added if there is none. */
  Q_INVOKABLE QString addTyped(const QString &page,const QString &text);
- Q_INVOKABLE void editTyped(const QString &id,const QString &text);
+ /** was: the words the note was opened with. It may be newer by now, so only what was typed is changed. When it is gone, the
+  * typed words become a note of their own on that page, which is then answered. */
+ Q_INVOKABLE QString editTyped(const QString &id,const QString &text,const QString &was,const QString &page={});
  Q_INVOKABLE void trashDocument(const QString &id);
  Q_INVOKABLE void restoreDocument(const QString &id);
  Q_INVOKABLE void importPdf(const QUrl &path);

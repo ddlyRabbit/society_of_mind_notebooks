@@ -36,11 +36,29 @@ if (!Array.prototype.findLastIndex) Object.defineProperty(Array.prototype, "find
     return -1;
 }});
 if (!Array.prototype.at) Object.defineProperty(Array.prototype, "at", {value: function(n) { return this[n < 0 ? this.length + n : n]; }});
+if (!String.prototype.trimEnd) Object.defineProperty(String.prototype, "trimEnd", {value: function() { return this.replace(/\s+$/, ""); }});
+if (!String.prototype.trimStart) Object.defineProperty(String.prototype, "trimStart", {value: function() { return this.replace(/^\s+/, ""); }});
 if (!String.prototype.matchAll) Object.defineProperty(String.prototype, "matchAll", {value: function(expression) {
     const find = new RegExp(expression.source, expression.flags), out = [];
     for (let m; (m = find.exec(this)) !== null;) { out.push(m); if (!m[0]) find.lastIndex++; }
     return out;
 }});
+// The engine here doesn't know the names of scripts in a pattern, and the shared code names those that write without spaces.
+(function(global) {
+    const Known = RegExp;
+    try { new Known("[\\p{Script=Han}]", "u"); return; } catch (e) {}
+    const scripts = {
+        Han: "\\u2e80-\\u2fd5\\u3005\\u3007\\u3021-\\u3029\\u3038-\\u303b\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufad9\\u{20000}-\\u{323af}",
+        Hiragana: "\\u3041-\\u3096\\u309d-\\u309f\\u{1b001}-\\u{1b11f}",
+        Katakana: "\\u30a1-\\u30fa\\u30fd-\\u30ff\\u31f0-\\u31ff\\u32d0-\\u32fe\\u3300-\\u3357\\uff66-\\uff6f\\uff71-\\uff9d",
+        Thai: "\\u0e01-\\u0e3a\\u0e40-\\u0e5b"
+    };
+    const named = function(source, flags) {
+        return new Known(typeof source === "string" ? source.replace(/\\p\{Script=(\w+)\}/g, (all, name) => scripts[name] || all) : source, flags);
+    };
+    named.prototype = Known.prototype;
+    global.RegExp = named;
+})(this);
 if (typeof TextEncoder === "undefined") {
     // Matches the browser encoder's substitution of isolated surrogates.
     var TextEncoder = function(){};
