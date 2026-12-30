@@ -14,7 +14,7 @@ final class Share: XCTestCase {
     private func press(_ names: [String], within seconds: TimeInterval) -> Bool {
         let end = Date().addingTimeInterval(seconds)
         repeat {
-            if let found = named(names).allElementsBoundByIndex.first(where: { $0.exists && $0.identifier != "StopButton" && $0.isHittable }) { found.tap(); return true }
+            if let found = named(names).allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { found.tap(); return true }
             usleep(300_000)
         } while Date() < end
         return false
@@ -24,9 +24,9 @@ final class Share: XCTestCase {
         safari.activate()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
         // Newer versions keep Share behind the button with the three dots on a phone. A first start may show a welcome.
-        // While a page loads, Safari's own stop button is called Close too.
-        for _ in 0..<40 where safari.buttons["StopButton"].exists { usleep(500_000) }
-        _ = press(["Continue", "Not Now", "Close"], within: 2)
+        // Only the cross on a tip: Safari calls its stop button and the cross on a tab Close as well.
+        _ = press(["Continue", "Not Now", "xmark.circle.fill"], within: 2)
+        _ = safari.buttons["StopButton"].waitForNonExistence(timeout: 20)
         if !press(["ShareButton", "Share", "Share…"], within: 6) {
             if !(press(["MoreMenuButton", "MoreButton", "More", "PageFormatMenuButton"], within: 6) && press(["ShareButton", "Share", "Share…"], within: 8)) {
                 picture("share-missing"); print(safari.debugDescription); XCTFail("No Share in Safari")
