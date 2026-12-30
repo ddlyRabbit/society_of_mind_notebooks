@@ -28,7 +28,7 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {app: [before, now, notes, others-1, others-2, others-3]}}
+    strategy: {fail-fast: false, matrix: {app: [before, now, notes, others-1, others-2, others-3, main-2]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
@@ -36,7 +36,7 @@ jobs:
         with: {node-version: 22, cache: npm}
       - run: npm ci --ignore-scripts
       - run: |
-          python -m pip install playwright PyMuPDF==1.26.6
+          python -m pip install playwright PyMuPDF==1.26.6 reportlab
           python -m playwright install --with-deps chromium
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
@@ -61,6 +61,9 @@ jobs:
           others-3) for n in folders-browser welcome-browser toolbar-browser pencil-browser meeting-card-browser extra-space-browser carry-browser found-by-use-browser page-export-browser web-meetings-ui recording-pause-browser obsidian-guide-browser; do t node tests/$n.cjs; done;;
           esac
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
+      - if: matrix.app == 'main-2'
+        run: |
+          python -m pip install reportlab; git worktree add /tmp/before origin/main; cd /tmp/before; for n in account-view-browser course-pdfs-browser lock-ui theme-palette-browser; do echo "== $n"; python tests/$n.py || echo "FAILED $n"; done
       - uses: actions/upload-artifact@v4
         if: failure()
         with: {name: 'shots-${{ matrix.app }}', path: /tmp/shots}

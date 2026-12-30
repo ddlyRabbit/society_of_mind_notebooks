@@ -47,7 +47,7 @@ test('a summary written anew on one device keeps the list that was edited on the
 });
 test('a write by an older app stands as before, and what a machine keeps is never mixed',async()=>{
  assert.equal(model.changedFrom({a:1},{a:1}),null);assert.deepEqual(model.changedFrom({a:1},{a:2,b:3}),{a:1,b:null});
- assert.deepEqual(model.putTogether({text:'A b',speakerId:'x'},{text:'a B',speakerId:'y'},{text:'a b',speakerId:null}),{text:'A B',speakerId:'y'},'names of things are taken whole');
+ assert.deepEqual(model.putTogether({text:'We met at the hotel on friday',speakerId:'x'},{text:'We met at the hotl on Monday',speakerId:'y'},{text:'We met at the hotl on friday',speakerId:null}),{text:'We met at the hotel on Monday',speakerId:'y'},'names of things are taken whole');
  const {a,b,put,meet}=await twoDevices(),state=s=>({recordingId:ID,state:s,elapsedMs:1});await put(a,'meetingSessions',ID,()=>state('stopped'));await meet();
  const doc=(await a.list())[0],last=(await a.events(doc.id)).at(-1);assert.ok(!last.payload.sectionV1?.was);
  await put(a,'meetingSummary',ID,edit('keyPoints',()=>points('Mine')));const mine=(await a.events(doc.id)).sort((x,y)=>x.clock-y.clock).at(-1);assert.ok(mine.payload.sectionV1.was);
