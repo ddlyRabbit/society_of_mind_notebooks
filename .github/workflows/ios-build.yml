@@ -92,6 +92,10 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: node tests/ios-journey.cjs record
+      - name: The recording timer stands still during a pause
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: node tests/ios-journey.cjs paused
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: {name: ios-journey, path: /tmp/shots}
