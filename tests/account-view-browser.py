@@ -50,11 +50,10 @@ with sync_playwright() as p:
   page.locator('#exportAll').focus();page.keyboard.press('Escape');assert page.locator('#documents').is_visible() and page.evaluate('document.activeElement.id')=='accountButton'
   # The tour shows the options where they are now, and puts the notebooks back.
   open_account(page);page.locator('#tourOpen').click();card=page.locator('.tour')
-  for i in range(1,9):
-   card.get_by_text(f'{i} of 8',exact=True).wait_for();page.wait_for_timeout(330)
-   if i in (6,7):assert page.locator('#documents').is_visible() and page.locator('.tour-ring').is_visible()
-   if i==8:assert page.locator('#accountView').is_visible() and page.locator('.tour-ring').is_visible()
-   card.get_by_role('button',name='Done' if i==8 else 'Next').click()
+  for i in range(1,4):
+   card.get_by_text(f'{i} of 3',exact=True).wait_for();page.wait_for_timeout(330);assert page.locator('.tour-ring').is_visible()
+   if i==3:assert page.locator('#documents').is_visible()
+   card.get_by_role('button',name='Done' if i==3 else 'Next').click()
   card.wait_for(state='detached');assert page.locator('#documents').is_visible() and not page.locator('#accountView').is_visible() and page.evaluate('document.activeElement.id')=='accountButton'
   assert not page.errors,page.errors;page.context.close();print('PASS',platform or 'web','has one account button',flush=True)
  # Embedded in a course there is no account of its own.

@@ -25,7 +25,7 @@ function page(){
  const tool=(where,id)=>()=>{tab(where);press(id);};
  const does={new:()=>press('newNotebook'),openPdf:()=>press('importPdf'),obsidian:()=>press('importObsidian'),export:()=>press('exportPDF'),exportAll:()=>press('exportAll'),find:()=>{const bar=$('findBar');if(bar&&!bar.hidden)bar.querySelector('input').select();else press('findText');},zoomIn:()=>press('zoomIn'),zoomOut:()=>press('zoomOut'),library:()=>press('libraryToggle'),tour:()=>press('tourOpen'),
   search:()=>{library();press('accountClose');$('search').focus();$('search').select();},settings:()=>{library();press('accountButton');},
-  pen:tool('draw','pen'),pencil:tool('draw','pencil'),highlighter:tool('draw','highlighter'),eraser:tool('draw','eraser'),lasso:tool('draw','lasso'),inkToText:tool('draw','cleanInk'),
+  pen:tool('draw','pen'),highlighter:tool('draw','highlighter'),eraser:tool('draw','eraser'),lasso:tool('draw','lasso'),inkToText:tool('draw','cleanInk'),
   text:tool('insert','insertText'),heading1:tool('insert','heading1'),heading2:tool('insert','heading2'),heading3:tool('insert','heading3'),bullets:tool('insert','bulletList'),numbers:tool('insert','numberList'),todo:tool('insert','todoList'),bold:tool('insert','textBold'),underline:tool('insert','textUnderline'),table:tool('insert','insertTable'),image:tool('insert','insertImage'),meeting:tool('insert','addMeeting')};
  let last='';
  const state=()=>({notebook:!$('editor').hidden,dialog:Boolean(document.querySelector('dialog[open]')),library:$('library').classList.contains('open'),busy:globalThis.notebooksBusy?.()===true}),
@@ -67,7 +67,7 @@ function menuTemplate({name,run,edit,emoji=()=>{},full=()=>{},s={}}){
   item('Find in Notebook…','find','Command+F'),item('Search All Notebooks','search','Shift+Command+F',free),{label:'Emoji & Symbols',accelerator:'Control+Command+Space',click:emoji},
   item('Text','text','Command+T'),item('Table','table','Alt+Command+T'),item('Meeting','meeting','Shift+Command+M'),
   item('Bold','bold','Command+B'),item('Underline','underline','Command+U'),item('Heading','heading1','Alt+Command+1'),item('Subheading','heading2','Alt+Command+2'),item('Smaller Heading','heading3','Alt+Command+3'),item('Bulleted List','bullets','Shift+Command+7'),item('Numbered List','numbers','Shift+Command+9'),item('To-do List','todo','Shift+Command+L'),
-  item('Pen','pen','Command+1'),item('Pencil','pencil','Command+2'),item('Marker','highlighter','Command+3'),item('Eraser','eraser','Command+4'),item('Lasso','lasso','Command+5'),
+  item('Pen','pen','Command+1'),item('Marker','highlighter','Command+3'),item('Eraser','eraser','Command+4'),item('Lasso','lasso','Command+5'),
   item('Library','library','Control+Command+S'),item('Zoom In','zoomIn','Command+Plus'),item('Zoom Out','zoomOut','Command+-')];
  return [{label:name,submenu:[{role:'about'},sep,item('Settings…','settings','Command+,',free),sep,{role:'services'},sep,{role:'hide'},{role:'hideOthers'},{role:'unhide'},sep,{role:'quit'},...keys.map(k=>({...k,visible:false,acceleratorWorksWhenHidden:true}))]}];
 }

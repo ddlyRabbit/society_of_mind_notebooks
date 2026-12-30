@@ -36,7 +36,9 @@ const titles=page=>page.evaluate(async()=>{const {Library}=await import('./src/l
   await press('⌘F, the find bar','f','command',()=>page.locator('#findBar:not([hidden]) input').count());key('f');await wait(700);assert.equal(await page.locator('#findBar:not([hidden])').count(),1,'⌘F again keeps it open');await page.keyboard.press('Escape');await until('no find bar',async()=>!await page.locator('#findBar:not([hidden])').count());
   await press('⌘M, into the Dock','m','command',()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].isMinimized()));await app.evaluate(({app})=>{app.emit('activate');});await until('out of the Dock',()=>win(app));await wait(1200);
   await press('⌘W puts the window away','w','command',async()=>!await win(app));await app.evaluate(({app})=>{app.emit('activate');});await until('the window again',()=>win(app));await wait(800);
-  await press('⌘2 after the window came back','2','command',on('#pencil'));
+  await press('⌘3 after the window came back','3','command',on('#highlighter'));
+  // The pencil has no button on a Mac, so no key picks it up unseen.
+  key('2');await wait(600);assert.equal(await page.locator('#highlighter[aria-pressed=true]').count(),1,'⌘2 changes nothing');
   assert.deepEqual(silent,[],'these keys do nothing');
   J.log('PASS one menu, and ⌘N ⌘1 ⌘3 ⌃⌘S ⇧⌘F ⌘A ⌘C ⌘X ⌘V ⌘Z ⌘M ⌘W ⌃⌘F ⌘F from the keyboard');
  }

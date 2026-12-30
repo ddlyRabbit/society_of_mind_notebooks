@@ -50,7 +50,8 @@ export class CoursePdfs {
  async invalidate(binding){await this.library.setCacheState(cacheKey(binding.accountId),{courses:[],issues:[{message:'Original private workspace requires reconnection'}],verifiedAt:Date.now()});}
  async catalog(binding){const cache=await this.library.cacheState(cacheKey(binding.accountId));await this.check(binding);return cache?.courses||[];}
  async refresh(){const b=await this.connection();await this.sync.sync('google');return this.catalog(b);}
- async refreshInventory(binding,entries){
+ /** resting(path): a record of a PDF that nothing happened to since the last sync. The list leaves those out, and they are there all the same. */
+ async refreshInventory(binding,entries,resting=null){
   await this.check(binding);
   const index=new Map(),removed=new Set(),conflicts=new Set();
   for(const entry of entries){const tombstone=removedRE.exec(entry?.path||'');if(tombstone)removed.add(tombstone[1]);if(!validEntry(entry))continue;
@@ -68,7 +69,7 @@ export class CoursePdfs {
     // Re-check existence of the immutable original and create record on every
     // authoritative listing, even if the manifest bytes are cached.
     for(const a of manifest.assets){
-     const record=await coursePdfRecord(binding.accountId,a),original=index.get(record.originalPath),event=index.get(record.eventPath);
+     const record=await coursePdfRecord(binding.accountId,a),original=index.get(record.originalPath),event=index.get(record.eventPath)||await resting?.(record.eventPath);
      const available=Boolean(original&&event&&!conflicts.has(record.originalPath)&&!conflicts.has(record.eventPath)&&original.hash===a.sha256&&original.size===a.size&&event.hash===record.eventHash&&event.size===record.eventBytes.length);
      assets.push({id:a.id,title:a.title,sha256:a.sha256,size:a.size,kind:'pdf',pageCount:a.pageCount,docId:record.docId,available});
      if(!available)issues.push({courseHash:hash,assetId:a.id,message:'Course PDF original or metadata missing or changed'});

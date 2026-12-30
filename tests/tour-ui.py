@@ -23,12 +23,12 @@ with sync_playwright() as p:
   # Getting started stands in for the tour, which is still there for anyone who asks.
   page_ready(page);page.wait_for_timeout(1300);assert card.count()==0
   open_account(page);page.locator('#tourOpen').click();card.wait_for();assert card.get_attribute('role')=='dialog'
-  total=6 if android else 8
+  total=3
   for i in range(1,total+1):
    card.get_by_text(f'{i} of {total}',exact=True).wait_for();page.wait_for_timeout(330)
    b=card.bounding_box();assert b and b['x']>=0 and b['y']>=0 and b['x']+b['width']<=width+1 and b['y']+b['height']<=height+1,(i,b,width,height)
    ring=page.locator('.tour-ring');shown=ring.is_visible()
-   if android or i!=5:assert shown,(i,width)
+   assert shown,(i,width)
    card.get_by_role('button',name='Done' if i==total else 'Next').click()
   card.wait_for(state='detached');assert page.locator('.tour-ring').count()==0 and page.evaluate(count)==1
   page.reload();page_ready(page);page.wait_for_timeout(600);assert card.count()==0
@@ -44,4 +44,4 @@ with sync_playwright() as p:
  frame=page.frame_locator('iframe');frame.locator('#library').wait_for(state='attached');page.wait_for_timeout(600)
  assert frame.locator('.tour').count()==0 and frame.locator('dialog[open]').count()==0
  browser.close()
-print('PASS Notebooks first start: language question, tour after the first notebook, 5 Android steps and 7 desktop steps on the screen in portrait/landscape/dark, keyboard, replay, no notebook created and nothing in the embedded editor.')
+print('PASS Notebooks first start: language question, tour after the first notebook, three steps on the screen, each pointing at something, in portrait/landscape/dark, keyboard, replay, no notebook created and nothing in the embedded editor.')

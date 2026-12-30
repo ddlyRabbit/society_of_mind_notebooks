@@ -2,14 +2,9 @@
 // points at the buttons it talks about. It never creates or changes a note.
 const KEY='som-notebooks-tour-v2';
 export const TOUR=[
- {title:'One long notebook',text:'The name is at the top; click it to change it. Every heading you add is numbered and listed under Contents. Just keep scrolling and writing, there are no page breaks.',targets:['#titleBlock']},
- {title:'Draw',text:'Pen, marker, eraser and lasso, with colours one click away. Ink to text turns the handwriting on the page into typed text, and Undo brings the ink back.',tab:'draw',targets:['#pen','#cleanInk']},
- {title:'Type and insert',text:'Click Text, then anywhere on the page. Add headings, lists, to-dos, tables, pictures and photos. New things appear in the middle of the screen.',tab:'insert',targets:['#insertText','#insertTable']},
- {title:'Record a meeting',text:'Add meeting, then Record. After Stop, the transcript and summary are made on this device: key points, action items, and open questions with blockers. Notes you type or write below the meeting guide the summary, and Resume adds to it later.',tab:'insert',targets:['.meeting-bar','#addMeeting']},
- {title:'Use your own ChatGPT or Claude for the summary',text:'Optional, and one click each way:',steps:['Click Copy transcript in the meeting.','Paste it into ChatGPT or Claude and copy the answer. The instructions are already in it.','Click Paste summary. The three lists fill themselves.'],after:'If the copied text does not look right, you are asked first. Your transcript leaves this device only when you paste it somewhere.',targets:['.meeting-tool']},
- {title:'Your library',text:'Folders on the left, notebooks and PDFs on the right; drag to move them. The lock button puts a password on a folder. Paste a link to save a web page as PDF, or bring in your Obsidian notes.',drawer:true,targets:['.columns','#linkForm']},
- {title:'Use a folder again',text:'Right-click a folder, or hold it on a touch screen, and duplicate its structure: the original template, or the notebooks and headings as they are now. Your notes stay out of the copy.',drawer:true,targets:['#folderColumn','.columns']},
- {title:'Keep it safe',text:'Sign in with Google Drive to have everything on all your devices. Export all saves every notebook and PDF in one zip. You can open this tour again from here.',drawer:true,account:true,targets:['#storagePanel button','#exportAll']}];
+ {title:'Write anywhere',text:'Pick the pen, or click Text and type. Insert adds tables, pictures and photos.',tab:'draw',targets:['#pen','.bar-tabs']},
+ {title:'Record a meeting',text:'Add meeting, then Record. The transcript and summary are made on this device.',tab:'insert',targets:['.meeting-bar','#addMeeting']},
+ {title:'Your library',text:'Folders, notebooks and PDFs. Google Drive and Export all are under Account.',drawer:true,targets:['#accountButton','.columns']}];
 export function createTour({showTab=()=>{},showDrawer=()=>{},ended=()=>{},steps:source=TOUR}={}){
  let steps;
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;},button=(text,cls,fn)=>{const b=make('button',cls,text);b.type='button';b.onclick=fn;return b;};

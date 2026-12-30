@@ -40,17 +40,24 @@ async function openTarget(native,name,signal){
  }
  const max=native?.createTransfer?PHONE_ZIP:MAX_ZIP,parts=[];return {max,async write(bytes){parts.push(new Blob([bytes]));},save:()=>shareOutput(new Blob(parts,{type:'application/zip'}),{name,mime:'application/zip',signal,maxBytes:max}),async abort(){parts.length=0;}};
 }
-/** render(doc,signal) returns the PDF bytes; original(doc) the untouched file or null. */
-export async function exportEverything({docs,folderName,render,original,native,signal,name,onProgress=()=>{}}){
- const plan=planExport(docs,folderName),target=await openTarget(native,name,signal),zip=new ZipStream((b,at)=>target.write(b,at),target.max),failed=[],unmarked=[];let saved=false;
+/** render(doc,signal) returns the PDF bytes; original(doc) the untouched file or null. mayExport(doc) is asked again
+ * before anything of a document goes into the zip and once more before the zip is saved: what was locked or removed
+ * meanwhile is not in it. leftOut counts those. */
+export async function exportEverything({docs,folderName,render,original,native,signal,name,onProgress=()=>{},mayExport=async()=>true,leftOut=0}){
+ const plan=planExport(docs,folderName),target=await openTarget(native,name,signal),zip=new ZipStream((b,at)=>target.write(b,at),target.max),failed=[],unmarked=[],inside=[],broken=[];let saved=false;
  try{
   for(const [i,{doc,path}] of plan.entries()){
    signal?.throwIfAborted();onProgress(i,plan.length,doc.title);let bytes=null;
+   let plain=false;if(!await mayExport(doc)){leftOut++;continue;}
    try{bytes=await render(doc,signal);}
-   catch(e){signal?.throwIfAborted();console.error(e);bytes=await original(doc).catch(()=>null);(bytes?unmarked:failed).push(doc.title);}
-   signal?.throwIfAborted();if(bytes)await zip.add(path,bytes,doc.updatedAt);
+   catch(e){signal?.throwIfAborted();if(!await mayExport(doc)){leftOut++;continue;}console.error(e);plain=true;bytes=await original(doc).catch(()=>null);}
+   signal?.throwIfAborted();if(!await mayExport(doc)){leftOut++;continue;}
+   if(plain)(bytes?unmarked:failed).push(doc.title);if(bytes){await zip.add(path,bytes,doc.updatedAt);inside.push(doc);}else broken.push(doc);
   }
+  const now=new Set(broken);for(const doc of inside)if(await mayExport(doc))now.add(doc);
+  // A zip can't give back what is in it, so it is made again without what has been locked since.
+  const gone=inside.length+broken.length-now.size;if(gone){await target.abort();saved=true;return await exportEverything({docs:docs.filter(d=>now.has(d)),folderName,render,original,native,signal,name,onProgress,mayExport,leftOut:leftOut+gone});}
   if(!zip.central.length)throw Error('Nothing could be exported.');
-  await zip.finish();signal?.throwIfAborted();onProgress(plan.length,plan.length,'');saved=true;const result=await target.save();return {...result,count:zip.central.length,failed,unmarked};
+  await zip.finish();signal?.throwIfAborted();onProgress(plan.length,plan.length,'');saved=true;const result=await target.save();return {...result,count:zip.central.length,failed,unmarked,leftOut};
  }finally{if(!saved)await target.abort();}
 }

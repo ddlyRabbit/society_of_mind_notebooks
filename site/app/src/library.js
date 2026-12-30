@@ -5,7 +5,7 @@ import {lockEvent,reduceNotebookLock} from './notebook-lock.js';
 import {validTrashEvent,reduceTrash,trashTarget} from './trash-model.js';
 import {STUDY_KINDS,cleanReference,cleanOrganization,validateStudyEvent,reduceStudy,sourceUrl} from './study.js';
 import {cleanObject,cleanObjectPatch,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
-import {DEFAULT_SECTION,cleanSectionOperation,validateSectionEvent,reduceSections,sectionsFor,sectionForPage,canConvertSection,recordCurrent,recordMatches,cleanSectionTitle,sectionType,knownSectionType,cleanArchiveSections} from './section-model.js';
+import {DEFAULT_SECTION,cleanSectionOperation,validateSectionEvent,reduceSections,sectionsFor,sectionForPage,canConvertSection,recordCurrent,recordMatches,recordHistory,cleanSectionTitle,sectionType,knownSectionType,cleanArchiveSections} from './section-model.js';
 import {folderScope,cleanFolderName,cleanFolderEvent,reduceFolders,mergeFolderEvents} from './folder-model.js';
 const DB = 'workspace-library-v1';
 const allowedTemplate = new Set(['blank','ruled','grid','dot','cornell','isometric','music','blackboard']);
@@ -372,8 +372,8 @@ export class Library {
   return this._sectionMutation(id,authority,doc=>{
    if(!sectionsFor(doc).some(s=>s.id===sectionId&&s.pageIds.length))throw Error('Section no longer available');
    if(doc.sectionRecordTombstones?.includes(JSON.stringify([sectionId,collection,recordId])))throw Error('Record was deleted. Use a fresh identity.');
-   if(!recordMatches(recordCurrent(doc,sectionId,collection,recordId),expected))throw Error('Record changed elsewhere. Reopen or retry.');
-   return [{kind:'patch',payload:{sectionV1:o}}];
+   const prior=recordCurrent(doc,sectionId,collection,recordId);if(!recordMatches(prior,expected))throw Error('Record changed elsewhere. Reopen or retry.');
+   const was=recordHistory(collection,prior,o.value);return [{kind:'patch',payload:{sectionV1:was?{...o,was}:o}}];
   });
  }
  /** Several records of one section, all or none, for the price of one: rows of {collection, id, value, expected}. */

@@ -8,6 +8,10 @@ test('every menu item presses something the page knows, and every button it pres
  assert.ok(pressed.length>25);for(const n of pressed)assert.ok(['undo','redo'].includes(n)||new RegExp('[{,\\s]'+n+':').test(code),n);
  const ids=[...code.matchAll(/press\('(\w+)'\)|tool\('\w+','(\w+)'\)|\$\('(\w+)'\)/g)].map(m=>m[1]||m[2]||m[3]);assert.ok(ids.length>25);for(const id of ids)assert.ok(html.includes('id="'+id+'"')||view.includes("id:'"+id+"'"),id);
 });
+test('no shortcut picks up a tool that has no button here',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../../web/style.css'),'utf8'),hidden=[.../body:not\(\.android-notes\) :is\(([^)]*)\)\{display:none!important\}/.exec(css)[1].matchAll(/#(\w+)/g)].map(m=>m[1]);assert.ok(hidden.includes('pencil'));
+ const pressed=[];for(const i of flat(menuTemplate({name:'Notebooks',run:n=>pressed.push(n),edit(){},s:{notebook:true}})))i.click?.();for(const id of hidden){assert.ok(!pressed.includes(id),id);assert.ok(!page.toString().includes("'"+id+"')"),id);}
+});
 test('no shortcut is given twice, and items wait for a notebook or a closed dialog',()=>{
  const all=s=>flat(menuTemplate({name:'Notebooks',run(){},edit(){},s})),keys=all({}).map(i=>i.accelerator).filter(Boolean);assert.equal(new Set(keys).size,keys.length);
  const on=(s,label)=>all(s).find(i=>i.label===label).enabled;assert.equal(on({},'Pen'),false);assert.equal(on({notebook:true},'Pen'),true);assert.equal(on({notebook:true,dialog:true},'Pen'),false);assert.equal(on({},'New Notebook'),true);assert.equal(on({dialog:true},'New Notebook'),false);
