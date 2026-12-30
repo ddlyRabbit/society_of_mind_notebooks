@@ -1,0 +1,41 @@
+name: iPhone pause trial
+on:
+  push:
+    branches: [claude/iphone-pause]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 80
+    strategy: {fail-fast: false, matrix: {code: [fixed, before]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - if: matrix.code == 'before'
+        run: git checkout origin/main -- ios
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ios/App/NativeWhisper-SPM/whisper.xcframework
+            ios/App/NativeWhisper-SPM/.source-receipt
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
+      - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: swiftc -parse-as-library ios/App/App/GaplessAudio.swift tests/ios-gapless.swift -o /tmp/gapless && /tmp/gapless
+      - run: npx cap sync ios
+      - run: bash tests/ios-journey.sh
+      - run: bash tests/ios-microphone.sh
+      - run: |
+          phone="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"; echo "SIM=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null; xcrun simctl install "$phone" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
+      - run: node tests/ios-journey.cjs seed paused
+      - if: ${{ !cancelled() && matrix.code == 'fixed' }}
+        timeout-minutes: 15
+        run: node tests/ios-journey.cjs speech record
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: {name: 'iphone-${{ matrix.code }}', path: /tmp/shots}
