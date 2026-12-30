@@ -33,6 +33,22 @@ def fleurs(n=10):
         order=['en_us','hi_in']*2 if j%2 else ['hi_in','en_us']*2;save(f'fleurs-mix-{j}',[turn(c,both[k+i]) for i,c in enumerate(order)],[.5]*4,'fleurs');k+=4
     for code in ('en_us','hi_in'):
         for j in range(4):save(f'fleurs-{code[:2]}-{j}',[turn(code,both[k+i]) for i in range(4)],[.5]*4,'fleurs');k+=4
+def a1():
+    # The recordings of the tester's report: two Hindi and two English sentences of FLEURS alone, and joined in both orders.
+    data={};opened={};names={}
+    for code in ('en_us','hi_in'):
+        data[code]=[r for r in csv.reader(open(f'{cache}/fleurs/{code}.tsv',encoding='utf-8'),delimiter='\t',quoting=csv.QUOTE_NONE)];opened[code]=tarfile.open(f'{cache}/fleurs/{code}.tar.gz');names[code]={os.path.basename(m.name):m for m in opened[code].getmembers()}
+    en={r[0]:r[2] for r in data['en_us']};found={}
+    for key,code,words in (('antique','hi_in','antique'),('smoke','hi_in','white smoke'),('cabbage','en_us','cabbage'),('hospital','en_us','hospital')):
+        rows=[r for r in data[code] if words in en.get(r[0],'').lower()];print(key,[(r[0],en[r[0]][:90]) for r in rows]);found[key]=[]
+        for r in rows[:3]:
+            open('/tmp/f.wav','wb').write(opened[code].extractfile(names[code][r[1]]).read());found[key].append({'lang':code[:2],'text':r[2],'english':en[r[0]],'pcm':pcm('/tmp/f.wav')})
+    for key,l in found.items():
+        for i,t in enumerate(l):save(f'a1-{key}-{i}',[t],[.4],'a1')
+    for h in ('antique','smoke'):
+        for e in ('cabbage','hospital'):
+            for name,pair in ((f'a1-en-hi-{e}-{h}',(e,h)),(f'a1-hi-en-{h}-{e}',(h,e))):
+                if found[h] and found[e]:save(name,[found[pair[0]][0],found[pair[1]][0]],[.5,.4],'a1')
 def mucs(n=12):
     root=next(iter(glob.glob(f'{cache}/mucs/**/segments',recursive=True)),None)
     if not root:print('no mucs');return

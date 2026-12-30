@@ -11,6 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy pyarrow; mkdir sound; ONLY="$(cat trial/real.txt)" python3 trial/make.py sound raw; ls -la sound
+      - run: sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy pyarrow; mkdir -p sound raw/fleurs; for c in hi_in en_us; do curl -fsSL -o raw/fleurs/$c.tsv https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/test.tsv; curl -fsSL -o raw/fleurs/$c.tar.gz https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/audio/test.tar.gz; done; ONLY="$(cat trial/real.txt)" python3 trial/make.py sound raw; ls -la sound
       - uses: actions/upload-artifact@v4
         with: {name: sound-real, path: sound, retention-days: 5}

@@ -71,7 +71,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   if(previous.length&&previous.at(-1).endMs>=blocks.at(-1)?.endMs){
    blocks.splice(0,blocks.length,...previous.map(b=>({...b,source:b.text,translate:!!b.untranslated,spoken:b.language})));
   }
-  const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&old?.schema===SUMMARY_SCHEMA)return;
+  const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&old?.schema===SUMMARY_SCHEMA&&!(writes&&saved().some(b=>b.untranslated&&!b.edited)))return;
   // Without the notes model the transcript is kept in the words that were heard.
   if(!writes){for(const [index,b] of blocks.entries()){const key=chunkId(id,index);if(!records[TRANSCRIPT_BLOCKS]?.[key])await putGenerated(job,TRANSCRIPT_BLOCKS,key,{...voice(b),recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(b.source,6000),language:b.translate?b.spoken:language,...(b.translate?{untranslated:true}:{})});}return;}
   // Loading that model holds up a phone's graphics chip for moments of up to half a second. Not while someone writes, if it can wait.

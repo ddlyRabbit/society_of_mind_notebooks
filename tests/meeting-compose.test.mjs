@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {composeBlocks,translateText,summarizeText,distinctSummary,scriptShare,splitSentences,translationRequest,settleOwner,honestDates,wasAsked,onlyMaybe,readDraft,joinPauses,covered} from '../web/src/meeting-compose.js';
+import {composeBlocks,translateText,summarizeText,distinctSummary,scriptShare,splitSentences,translationRequest,settleOwner,honestDates,wasAsked,onlyMaybe,readDraft,joinPauses,covered,untranslatedNote} from '../web/src/meeting-compose.js';
 import {parseLine,headingsOf} from '../web/src/objects.js';
 import {penStroke,nibWidth} from '../web/src/ink.js';
 const seg=(startMs,endMs,text,languageCode)=>({startMs,endMs,text,languageCode});
@@ -8,6 +8,11 @@ test('engine fragments become one paragraph per language, with nothing dropped',
  assert.deepEqual(b.map(x=>[x.source,x.translate]),[['I am Arjun. This is a test of the notebooks app that we are developing',false],['हम इसके बाद एप्स को रेडी करेंगे।',true]]);
 });
 test('English spelled in Devanagari is sent for conversion even if it was labelled English',()=>{assert.equal(composeBlocks([seg(0,1000,'आफ्टर दिस टेस्ट','en')],'en')[0].translate,true);assert.equal(scriptShare('हम','hi'),1);});
+test('a transcript says which parts are not in English yet, and what to do',()=>{
+ const b=[{text:'Good morning.',language:'en'},{text:'हम सोमवार को मिलेंगे।',language:'hi',untranslated:true},{text:'Wir gehen.',language:'de',untranslated:true}];
+ assert.equal(untranslatedNote([b[0],{...b[1],edited:true}],{writes:false}),'');assert.match(untranslatedNote(b,{writes:false,state:'unsupported'}),/^The Hindi and German parts are not in English yet\. This device cannot translate\..*computer.*Copy transcript/);
+ assert.match(untranslatedNote(b,{writes:false,state:'off'}),/Local AI is off/);assert.match(untranslatedNote(b,{writes:false,state:'download'}),/once it is downloaded/);assert.doesNotMatch(untranslatedNote([{...b[1],language:'mr'}]),/English parts/);
+});
 test('a translation still in the wrong script is rejected, and long text is retried in halves',async()=>{
  await assert.rejects(translateText('एक वाक्य।','en',async()=>'एक वाक्य।'),/not completed/);const seen=[];
  assert.equal(await translateText('पहला वाक्य। दूसरा वाक्य।','en',async({prompt})=>{seen.push(prompt);if(seen.length===1)throw Error('too long');return seen.length===2?'First.':'Second.';}),'First. Second.');
