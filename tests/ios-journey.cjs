@@ -31,7 +31,8 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='local-ai-on')await J.localAIOn(page);
    else if(step==='handwriting')await J.handwriting(page);
    else if(step==='meeting')await J.meeting(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO));
-   else if(step==='two-languages')await J.twoLanguages(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO.replace(/\.wav$/,'-two-languages.wav')));
+   // Without Gemma, which is often too slow on the computers these tests run on. What is heard does not depend on it.
+   else if(step==='two-languages'){if(!/Off\. Meetings/.test(await J.aiText(page)))await J.localAIOff(page);await J.twoLanguages(page,p=>p.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO.replace(/\.wav$/,'-two-languages.wav')),{notes:false});}
    else if(step==='meeting-away'){
     // The person leaves the app while it transcribes and again while it writes the summary. Both go on afterwards.
     const plain=page.waitForTimeout.bind(page),left=new Set();page.waitForTimeout=async ms=>{

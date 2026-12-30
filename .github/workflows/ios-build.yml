@@ -87,7 +87,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           [ -f /tmp/meeting.wav ] || { brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav; }
-          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting two-languages restart reopen local-ai-off restart reopen drive-without-ai
+          AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs meeting restart reopen local-ai-off restart reopen drive-without-ai
+      - name: Two languages in one recording
+        if: ${{ !cancelled() }}
+        run: AUDIO=/tmp/meeting.wav node tests/ios-journey.cjs restart two-languages
       - name: A recording goes on behind another app, without gaps, and becomes a transcript
         if: ${{ !cancelled() }}
         timeout-minutes: 15
