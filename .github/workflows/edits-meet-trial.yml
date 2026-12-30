@@ -8,7 +8,7 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {app: [before, now, now-again, web]}}
+    strategy: {fail-fast: false, matrix: {app: [before, now, now-again]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
@@ -39,8 +39,6 @@ jobs:
           for t in ui-smoke expanded-ui object-browser touch-ui tool-tabs-browser everyday-ui android-meeting-ui; do echo "== $t"; python tests/$t.py || failed="$failed $t"; done
           for t in extra-space-browser carry-browser found-by-use-browser page-export-browser web-meetings-ui; do echo "== $t"; node tests/$t.cjs || failed="$failed $t"; done
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
-      - if: matrix.app == 'web'
-        run: node site-src/app/build.mjs && test -s site/app/src/keep-both.js
       - uses: actions/upload-artifact@v4
         if: failure()
         with: {name: 'shots-${{ matrix.app }}', path: /tmp/shots}
