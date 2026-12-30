@@ -18,7 +18,7 @@ import {createMembershipClient,membershipPanel} from './membership-client.js';
 import {membershipRequired} from './membership-key.js';
 import {Library,readTransfer,writeTransfer,MAX_PDF_BYTES,publicPdfTitle,sha256} from './library.js';
 import {InkStore,renderInk,penStroke,pencilPoint,MARKER_POINTS} from './ink.js';
-import {LANGUAGES,hasPrimaryLanguage,primaryLanguage,suggestedLanguage,setPrimaryLanguage,languageName} from './primary-language.js';
+import {usedBeforeWelcome} from './primary-language.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingInfo} from './meeting-header.js';
 import {latestSummary} from './meeting-details.js';
@@ -1960,15 +1960,6 @@ async function disconnectStorage(provider){
 }
 async function cloudDialog(){if(embedded){hostSend({type:'som-notebooks:connect'});return;}await renderStorage();}
 $('cloudOpen').onclick=safe(cloudDialog);
-function languageDialog(){
- const grid=el('div',undefined,{class:'paper-options'}),chosen=primaryLanguage();
- for(const l of LANGUAGES){const b=button(l.label,()=>{setPrimaryLanguage(l.code);showLanguage();close();});b.lang=l.code;b.setAttribute('aria-pressed',String(l.code===chosen));if(l.code===chosen)b.className='primary';grid.append(b);}
- // The first time, also say what the app is about to download.
- const note=el('p','',{class:'muted small'});if(!hasPrimaryLanguage())void aiReady.then(async a=>{if(!a)return;if(!a.checked)await a.refresh();const s=a.state.speech;if(s.possible&&!s.ready)note.textContent='Transcription runs on this device. Its model, '+sizeText(s.bytes)+', downloads once by itself. On mobile data it waits for Wi-Fi.';}).catch(()=>{});
- modal('Your language',el('p','Meeting transcripts and summaries are written in this language, whatever is spoken.',{class:'muted'}),grid,note);
-}
-function showLanguage(){$('languageOpen').textContent=languageName(primaryLanguage());$('languageOpen').title='Language of transcripts and summaries';}
-$('languageOpen').onclick=languageDialog;showLanguage();
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
 let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
 // ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
@@ -1982,7 +1973,7 @@ async function firstStart(){
  const target=await activeStorage().catch(()=>null);
  // In the web app everyone who comes through its sign-in starts afresh, whatever was chosen before signing out.
  if(globalThis.somWeb?.arrived)await forgetWelcome(library);
- if(updateRequired()||!await isNew(library)){if(!hasPrimaryLanguage()&&!globalThis.somWeb)languageDialog();return;}
+ if(updateRequired()||!await isNew(library))return;
  if(target){unsure=true;void quickLook(target).catch(report);}else await showWelcome();
 }
 /** The first sync fetches and sends everything, also what is in the Trash. The list of files says much sooner that
@@ -2002,7 +1993,7 @@ async function afterFirstSync(){
 }
 async function showWelcome(){
  if(hello?.open)return;const connected=Boolean(await activeStorage().catch(()=>null)),choices=connected?{}:await signInChoices().catch(()=>({}));
- const settle=async persona=>{if(!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}tour.finish();await welcomed(library,persona);};
+ const settle=async persona=>{tour.finish();await welcomed(library,persona);};
  hello=openWelcome({report,
   choose:async persona=>{choosing=true;try{
    const target=await activeStorage().catch(()=>null),made=await makeStarters(library,persona,{...starterDevice(),download:await speechDownload()},{settled:Boolean(target)});await settle(persona);
@@ -2030,9 +2021,8 @@ const tour=createTour({steps:android?mobileTour:TOUR,
  showTab:name=>{if(android)bar.classList.remove('tools-folded');showTab(name);},
  showDrawer:(open,account)=>{if(!wideEnough.matches){drawer.over=open;showDrawer();}else if(open&&!drawer.open)slideDrawer(()=>{drawer.open=true;});accountView?.[account?'open':'close']({focus:false});},ended:()=>accountView?.close({focus:false})});
 $('tourOpen').onclick=()=>{if(android&&$('library').classList.contains('in-accounts'))$('accountsMenu').click();closeDrawer();tour.start(accountView?.button||$('tourOpen'));};
-// Shown once by itself, when there is a notebook to point at.
-const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&hasPrimaryLanguage()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
-$('dialog').addEventListener('close',()=>{if(!embedded&&!hasPrimaryLanguage()){setPrimaryLanguage(suggestedLanguage());showLanguage();}});
+// Shown once by itself to whoever used the app before it had a welcome, when there is a notebook to point at.
+const firstTour=()=>{if(!embedded&&!tour.open&&!tour.seen()&&current&&usedBeforeWelcome()&&!document.querySelector('dialog[open]'))tour.start(null,{quiet:true});};
 $('privacyOpen').onclick=()=>modal('Privacy & storage',el('p','Notebooks stores your documents and ink locally for offline use. When you connect a storage provider, copies and annotation operations are synced to a private app location in your own account. Imported originals are never edited. Cloud providers handle account authorization and their own privacy terms.'),el('p','Disconnecting stops future access. Export your work before removing local copies. Public PDF addresses are fetched directly from their source. No notebook content is sent to a Notebooks server. Optional Society of Mind account and membership use a separate identity service. Delete your account from Account settings; private provider files remain yours.'),el('p','Scanning requires explicit capture and Save. Notebook locks require device authentication, but do not encrypt external provider files.'),el('p','Meeting recording requires your explicit start and required participant consent. Installed apps may keep recording in the background while the operating system permits it; browsers may suspend capture. Audio stays on your device until you connect Google Drive or another storage account. From then on, new and imported meeting recordings are copied to your own storage automatically, along with your notebooks. Optional speech recognition and summary run on-device; only fixed public model files are downloaded. No automatic personal AI upload. You may delete recording audio while keeping your transcript and notes.'),el('a','Full Notebooks privacy notice',{href:'https://learn.societyofmind.co/privacy/#notebooks',target:'_blank',rel:'noopener'}),actions(button('Done',close,'primary')));
 async function reconcileDriveView(){
  const doc=current;if(!doc)return true;

@@ -72,9 +72,8 @@ press() {
   read -r left top right bottom <<< "$spot"
   timeout 10s adb shell input tap $(((left+right)/2)) $(((top+bottom)/2))
 }
-shows '"(Your language|Get started|New notebook)"'
-if grep -q '"Get started"' "$ui"; then press 'Get started'; shows 'text="Student'; press 'Student'; shows '"Getting started"'
-elif grep -q '"Your language"' "$ui"; then press 'English'; fi
+shows '"(Get started|New notebook)"'
+if grep -q '"Get started"' "$ui"; then press 'Get started'; shows 'text="Student'; press 'Student'; shows '"Getting started"'; fi
 shows '"New notebook"'
 timeout 10s adb exec-out screencap -p > "$RUNNER_TEMP/notebooks-signed-ui.png"
 echo 'PASS installed exact signed APK, version/package/signature and actual Android 36 UI'

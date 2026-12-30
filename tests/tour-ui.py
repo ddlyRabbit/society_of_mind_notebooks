@@ -19,7 +19,7 @@ with sync_playwright() as p:
   fits=lambda:page.evaluate("()=>{const d=document.querySelector('dialog.hello');return d.scrollWidth<=d.clientWidth+1}")
   assert fits();hello.get_by_role('button',name='Get started').click();assert hello.locator('.hello-card').count()==6 and fits()
   page.keyboard.press('Escape');hello.get_by_role('button',name='Get started').click();hello.get_by_role('button',name='Skip').click();hello.wait_for(state='detached')
-  assert page.locator('#languageOpen').inner_text()=='English' and page.evaluate(count)==1
+  assert page.evaluate(count)==1
   # Getting started stands in for the tour, which is still there for anyone who asks.
   page_ready(page);page.wait_for_timeout(1300);assert card.count()==0
   open_account(page);page.locator('#tourOpen').click();card.wait_for();assert card.get_attribute('role')=='dialog'

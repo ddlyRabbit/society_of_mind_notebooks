@@ -7,7 +7,7 @@ import {RECORDINGS,CHUNKS,TRANSCRIPT,TRANSCRIPT_STATE,SUMMARY,DELETED,MAX_SEGMEN
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
 import {meetingSpeechSelector} from './meeting-speech-selector.js';
 import {getMeetingAIStatus,withMeetingText} from './meeting-ai-pack.js';
-import {primaryLanguage} from './primary-language.js';
+import {NOTES_LANGUAGE} from './primary-language.js';
 import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,composeBlocks,translateText,summarizeText,aboutMeeting} from './meeting-compose.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {stayAwake} from './stay-awake.js';
@@ -37,7 +37,7 @@ export async function transcribeByClip(window,{transcribe,load,language,phrases=
  }
  return {...parts[0].data,silence:parts.every(p=>p.data.silence),segments:parts.flatMap(({clip,data})=>(data.segments||[]).map(s=>({...s,start:s.start+(clip.startMs-window.startMs)/1000,end:s.end+(clip.startMs-window.startMs)/1000})))};
 }
-export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,withText=withMeetingText,getLanguage=primaryLanguage,getOrigin=localOrigin,onStatus=display,decodeWindowClip}={}){
+export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,withText=withMeetingText,language=NOTES_LANGUAGE,getOrigin=localOrigin,onStatus=display,decodeWindowClip}={}){
  const pending=new Map();let active=null,activePromise=null,scheduled=null;
  const keyFor=(scope,id)=>scope+'/'+id;
  // How many meetings come before this one.
@@ -75,10 +75,10 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   for(const candidate of candidates){if(!selector.packs[candidate])continue;const x=selector.create(candidate,{signal});try{const state=await x.status(candidate,{verify:true});await guard(job);if(state.installed===true&&state.verified===true)return {engine:x,pack:candidate};}catch(e){x.stop();signalCheck(signal);await guard(job);continue;}x.stop();}
   throw Error('Selected installed transcription model unavailable on this device');
  }
- // One readable transcript in the user's language, then a summary of exactly
+ // One readable transcript in English, then a summary of exactly
  // that text. Each paragraph is saved as soon as it is ready.
  async function writeNotes(job,records,session,signal,writes=true){
-  const id=job.recordingId,language=getLanguage(),blocks=composeBlocks(sortedRecords(records,TRANSCRIPT,id),language),saved=()=>sortedRecords(records,TRANSCRIPT_BLOCKS,id);
+  const id=job.recordingId,blocks=composeBlocks(sortedRecords(records,TRANSCRIPT,id),language),saved=()=>sortedRecords(records,TRANSCRIPT_BLOCKS,id);
   const voice=b=>b.speakerId?{speakerId:b.speakerId}:b.speakerLabel?{speakerLabel:b.speakerLabel,speakerSuggested:b.speakerSuggested}:{};
   // Respect completed paragraphs from earlier versions, even if new speaker
   // boundaries would split them differently on a second device.
@@ -161,7 +161,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      emit(job,{stage:'Transcribing locally',completed,total:chunks.length});
      if(!Array.isArray(checkpoint.pendingSegments)){
       const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
-      let part=0;const language=getLanguage(),byClip=()=>transcribeByClip(window,{language,load:loadClip,transcribe:async clip=>{await guard(job);const heard=await speech.transcribe(chosen.pack,clip,'auto',{suggest:true});part+=(window.clips.length-part)*.3;emit(job,{stage:'Transcribing locally',completed:completed+part,total:chunks.length});return heard;}});
+      let part=0;const byClip=()=>transcribeByClip(window,{language,load:loadClip,transcribe:async clip=>{await guard(job);const heard=await speech.transcribe(chosen.pack,clip,'auto',{suggest:true});part+=(window.clips.length-part)*.3;emit(job,{stage:'Transcribing locally',completed:completed+part,total:chunks.length});return heard;}});
       await afterHands({signal});const asked=clock();let data;try{data=mixed&&window.clips.length>1?await byClip():await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
       catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
       if(!mixed&&needsClipLanguages(window,data,language)){mixed=true;data=await byClip();}

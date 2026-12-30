@@ -3,7 +3,7 @@ name: Languages trial
 on:
   push:
     branches: [claude/every-language]
-    paths: ['trial/**', '.github/workflows/languages-trial.yml']
+    paths: ['trial/run.txt']
 permissions: {contents: read}
 jobs:
   sound:

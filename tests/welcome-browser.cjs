@@ -27,9 +27,9 @@ async function start(browser,url,device,persona){
  assert.deepEqual(errors,[],name);await context.close();return name;
 }
 async function never(browser,url){
- // Whoever has a notebook, from whenever, is not welcomed; without a language they are asked for that.
+ // Whoever has a notebook, from whenever, is not welcomed and is asked nothing.
  {const {context,page,errors}=await open(browser,url,'computer',()=>{globalThis.notebooksQuiet=!sessionStorage.getItem('go');});await page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();await l.createNotebook('Mine');l.db.close();sessionStorage.setItem('go','1');});const before=await library(page);
-  await page.reload();await page.getByRole('heading',{name:'Your language'}).waitFor();assert.equal(await page.locator('dialog.hello').count(),0);await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.waitForTimeout(400);assert.deepEqual(await library(page),before,'nothing added');assert.deepEqual(errors,[]);await context.close();}
+  await page.reload();await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');await page.waitForTimeout(1500);assert.equal(await page.locator('dialog.hello,dialog[open]').count(),0);assert.deepEqual(await library(page),before,'nothing added');assert.deepEqual(errors,[]);await context.close();}
  console.log('PASS whoever has a notebook is never welcomed and gets nothing');
 }
 async function again(browser,url){

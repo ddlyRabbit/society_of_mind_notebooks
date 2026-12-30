@@ -16,7 +16,7 @@ import {localAI,speechText,speechCanStart,sizeText} from './local-ai.js';
 import {getMeetingAIStatus,installMeetingAI,withMeetingText} from './meeting-ai-pack.js';
 import {transcriptToCopy,filePasted,suspicion,modelDoubts,firstLines} from './pasted-summary.js';
 import {copyText,readClipboard} from './clipboard.js';
-import {primaryLanguage} from './primary-language.js';
+import {NOTES_LANGUAGE} from './primary-language.js';
 import {installMeetingProcessing,enqueueMeetingProcessing,isMeetingProcessing,recheckMeetingProcessing} from './meeting-processing-queue.js';
 
 const storage=new MeetingStorage();
@@ -383,7 +383,7 @@ export async function mount(root,ctx){
  function transcriptLines(names=false){const out=[];let at=0;for(const x of finished()){for(const b of sortedRecords(records,TRANSCRIPT_BLOCKS,x.id))out.push({atMs:at+b.startMs,text:names?labelledText(b,records):b.text});at+=x.elapsedMs||0;}return out;}
  async function copyTranscript(){
   const lines=transcriptLines(true),info=meetingInfo(records),read={};
-  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, instructions included.';
+  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:NOTES_LANGUAGE}));status.textContent='Copied, instructions included.';
  }
  // A device that records and transcribes but does not summarise says so in one line.
  const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{const box=el('div',null,'meeting-help muted'),state=aiStatus.textState,s=ai?.state;
@@ -409,7 +409,7 @@ export async function mount(root,ctx){
   const lists=needsModel?await withMeetingText({signal},work).catch(e=>{if(signal?.aborted)throw e;return work(null);}):await work(null);if(!lists){status.textContent='';return;}
   const {about,...points}=lists;
   if(!lists.keyPoints.length&&!lists.actions.length&&!lists.questions.length){status.textContent='No points were found in that text.';return;}
-  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,suggestions:betterSuggestions(about,suggestions(points,lines)),...points});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
+  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:NOTES_LANGUAGE,generatedAt:Date.now(),pasted:true,suggestions:betterSuggestions(about,suggestions(points,lines)),...points});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
  }
  function renderSummary(){
   // The newest summary covers every part of the meeting.

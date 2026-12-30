@@ -1,5 +1,5 @@
 import {legacySpeakerLabel,speakerIdentity} from './meeting-speakers.js';
-// Turns raw speech segments into one readable transcript in the user's language
+// Turns raw speech segments into one readable transcript in English
 // and a short summary. All text generation runs in Gemma 4, on the device.
 import {languageName} from './primary-language.js';
 import {parseLine} from './text-blocks.js';

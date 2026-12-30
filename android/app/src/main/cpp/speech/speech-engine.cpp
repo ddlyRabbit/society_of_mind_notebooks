@@ -61,6 +61,21 @@ VadResult vad_gate(whisper_vad_context* context,const std::vector<float>& pcm){
  int count=whisper_vad_segments_n_segments(segments.get());if(count<0||count>1000)throw std::runtime_error("Invalid local VAD segments");
  return {maximum,count,std::vector<float>(probabilities,probabilities+n)};
 }
+// Where the speech is, in parts short enough that each is most likely in one language: cut at every pause of a fifth of a
+// second, and what goes on for longer than about three seconds in equal pieces. From and to, in steps of 20 ms.
+std::vector<int> language_parts(const std::vector<float>& voice,size_t samples){
+ constexpr double FRAME=512/16000.0,PAUSE=.2,LEAST=.25,LONG=3.2;const double duration=samples/16000.0;
+ std::vector<std::pair<double,double>> runs;int start=-1,last=-1;
+ for(int i=0;i<=static_cast<int>(voice.size());i++){
+  const bool end=i==static_cast<int>(voice.size());
+  if(!end&&voice[i]>=(start<0?.5f:.35f)){if(start<0)start=i;last=i;}
+  else if(start>=0&&(end||(i-last)*FRAME>=PAUSE)){const double a=start*FRAME,b=std::min(duration,(last+1)*FRAME);if(b-a>=LEAST)runs.emplace_back(a,b);start=-1;}
+ }
+ std::vector<int> parts;
+ for(const auto& [a,b]:runs){const int n=std::max(1,static_cast<int>(std::ceil((b-a)/LONG)));
+  for(int k=0;k<n&&parts.size()<2*WHISPER_MAX_PARTS;k++){const int from=static_cast<int>((a+(b-a)*k/n)*50),to=std::min(1500,static_cast<int>(std::ceil((a+(b-a)*(k+1)/n)*50)));if(to>from){parts.push_back(from);parts.push_back(to);}}}
+ return parts;
+}
 struct TokenQuality {double logSum=0;std::vector<int> tokens;bool valid=true;};
 double repetition(const std::vector<int>& tokens){
  if(tokens.size()<6)return 0;
@@ -172,6 +187,9 @@ std::string Engine::transcribe(const std::vector<float>& pcm,const std::string& 
  args.language="auto";args.detect_language=false;args.suppress_nst=true;args.audio_ctx=1500;args.temperature=0;args.temperature_inc=0;args.greedy.best_of=1;
  // Keep original full window and normal 30s model context, no VAD slicing.
  args.vad=false;args.abort_callback=abort_work;args.abort_callback_user_data=this;
+ // The words are written in one language. Which one each part is in is asked as well, so that the app can have a
+ // part in another language heard on its own.
+ const auto parts=language_parts(v.probabilities,pcm.size());whisper_ask_languages(context_,parts.data(),static_cast<int>(parts.size()/2));
  LanguageObservation observed;int rc;
  {whisper_log_set(observe_language,&observed);LogReset reset;rc=whisper_full(context_,args,pcm.data(),static_cast<int>(pcm.size()));}
  if(rc!=0||cancelled())throw std::runtime_error("Native speech failed or cancelled");
@@ -180,8 +198,16 @@ std::string Engine::transcribe(const std::vector<float>& pcm,const std::string& 
  {std::lock_guard<std::mutex> guard(observed.lock);if(lang&&observed.code==lang)languageConfidence=observed.posterior;}
  if(lang)out<<",\"languageCode\":"<<quoted(lang);
  if(languageConfidence>=0)out<<",\"languageConfidence\":"<<languageConfidence;
+ const double duration=pcm.size()/16000.0;
+ out<<",\"parts\":[";
+ for(int i=0,n=whisper_lang_max_id()+1,said=0;i<static_cast<int>(parts.size()/2);i++){
+  int best=-1;float top=-1;for(int l=0;l<n;l++){const float p=whisper_part_language(context_,i,l);if(p>top){top=p;best=l;}}
+  if(best<0||!std::isfinite(top)||top<0||top>1)continue;
+  out<<(said++?",":"")<<"["<<parts[2*i]*.02<<","<<std::min(duration,parts[2*i+1]*.02)<<","<<quoted(whisper_lang_str(best))<<","<<top<<","<<std::clamp(whisper_part_language(context_,i,whisper_lang_id("en")),0.f,1.f)<<"]";
+ }
+ out<<']';
  out<<",\"segments\":[";
- bool comma=false,qualityValid=true;const double duration=pcm.size()/16000.0;
+ bool comma=false,qualityValid=true;
  double aggregateLog=0,aggregateNoSpeech=0;std::vector<int> aggregateTokens;
  int count=whisper_full_n_segments(context_);if(count<0||count>250)throw std::runtime_error("Invalid native transcript size");
  for(int i=0;i<count;i++){

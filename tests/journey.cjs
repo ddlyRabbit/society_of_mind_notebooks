@@ -18,13 +18,13 @@ async function firstStart(page,persona='student'){
  const hello=page.locator('dialog.hello');await hello.waitFor({timeout:60000});await shot(page,'welcome');await hello.getByRole('button',{name:'Get started'}).click();await shot(page,'welcome-choice');await hello.locator('[data-persona='+persona+']').click();await hello.waitFor({state:'detached',timeout:60000});
  const made=await page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);});assert.equal(made[0],'Getting started');assert.ok(made.length>=6&&made.length<=9,made.join());assert.equal(await page.locator('.tour').count(),0);await shot(page,'welcome-library');log('PASS first start:',made.join(', '));
 }
-/** Someone who used Notebooks before is not welcomed and gets no notebooks. A version from before the welcome, and
- * whoever never chose a language, is asked for that. */
+/** A version from before the welcome asks for a language. */
 async function language(page){
  await page.getByRole('heading',{name:'Your language'}).waitFor({timeout:60000});assert.equal(await page.locator('dialog.hello').count(),0);await page.locator('#dialogBody').getByRole('button',{name:'English',exact:true}).click();await page.getByRole('heading',{name:'Your language'}).waitFor({state:'hidden'});
 }
+/** Someone who used Notebooks before is not welcomed, is asked nothing and gets no notebooks. */
 async function updated(page){
- const titles=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),before=await titles();assert.ok(before.length>0);await language(page);await page.waitForTimeout(1500);assert.equal(await page.locator('dialog.hello').count(),0);assert.deepEqual(await titles(),before);log('PASS after the update: no welcome, and nothing added to',before.join(', '));
+ const titles=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js');return (await (await new Library().open()).list()).map(d=>d.title);}),before=await titles();assert.ok(before.length>0);await page.waitForTimeout(3000);assert.equal(await page.locator('dialog.hello,dialog[open]').count(),0);assert.deepEqual(await titles(),before);log('PASS after the update: no welcome, and nothing added to',before.join(', '));
 }
 /** On a phone the list is a drawer. While the app is still opening its last notebook, the first tap can come too early. */
 async function library(page){for(let i=0;;i++){await skipTour(page,1);
