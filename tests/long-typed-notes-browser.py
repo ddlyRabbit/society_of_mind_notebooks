@@ -74,8 +74,8 @@ with sync_playwright() as p:
     # More than one note can hold.
     new_notebook(page,'Very long note');lines=[f'Line {i:04d} with some more words on it' for i in range(1,601)];write(lines,.1);now=page.evaluate(STORED);check('notebook: 21,000 characters are all kept',words(now)==lines,(len(words(now)),len(now['pages'])))
     # The page after this one is in use: the note goes on a page between them.
-    new_notebook(page,'Page in use');page.locator('#addPage').is_visible() or tab(page,'page');page.locator('#addPage').click();page.wait_for_timeout(900)
-    page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open(),d=(await l.list()).find(x=>x.title==='Page in use');await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");page.reload();page_ready(page);page.wait_for_timeout(600)
+    new_notebook(page,'Page in use')
+    page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open();let d=(await l.list()).find(x=>x.title==='Page in use');if(d.pages.length<2)d=await l.addPage(d.id,'ruled',d.pages[0].id);await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");page.reload();page_ready(page);page.wait_for_timeout(600)
     lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId']) for o in now['objects'] if t in o['text']];check('a page in use is not written over',not set(at('Already here'))&set(at('Line 0')) and max(at('Line 0'))<at('Already here')[0],(at('Already here'),at('Line 0')))
     # A PDF page has an end.
     blank=os.path.join(tempfile.mkdtemp(),'Blank.pdf');d=fitz.open();d.new_page(width=595,height=842);d.save(blank)
