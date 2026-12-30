@@ -52,17 +52,24 @@ def mucs(n=12):
         if k>=n:break
 def india(n=8):
     # English spoken by people from India, from Common Voice (CC0).
-    import urllib.request,urllib.parse
-    base='https://datasets-server.huggingface.co/filter?'+urllib.parse.urlencode({'dataset':'WillHeld/accented_common_voice','config':'default','split':'train','where':'"accents"=\'India and South Asia (India, Pakistan, Sri Lanka)\'','length':100});rows=json.load(urllib.request.urlopen(base,timeout=120))['rows'];print('india',len(rows));random.Random(3).shuffle(rows);k=0
+    import urllib.request,pyarrow.parquet as pq,pyarrow.compute as pc
+    files=json.load(urllib.request.urlopen('https://huggingface.co/api/datasets/WillHeld/accented_common_voice/parquet/default/train',timeout=120));print(len(files),files[0]);rows=[]
+    for u in files[:12]:
+        urllib.request.urlretrieve(u,'/tmp/i.parquet');f=pq.ParquetFile('/tmp/i.parquet')
+        if not rows:print(f.schema_arrow.names)
+        for i in range(f.num_row_groups):
+            g=f.read_row_group(i);rows+=[r for r in g.filter(pc.match_substring(g['accents'].cast('string'),'India and South Asia')).to_pylist()]
+        print(u[-16:],len(rows),flush=True)
+        if len(rows)>=80:break
+    random.Random(3).shuffle(rows);k=0
     for j in range(n):
         turns=[]
         while len(turns)<6 and k<len(rows):
-            r=rows[k]['row'];k+=1
-            try:
-                urllib.request.urlretrieve(r['audio'][0]['src'],'/tmp/i.mp3');x=trim(pcm('/tmp/i.mp3'))
+            r=rows[k];k+=1;open('/tmp/i.mp3','wb').write(r['audio']['bytes'])
+            try:x=trim(pcm('/tmp/i.mp3'))
             except Exception as e:print('skip',e);continue
             turns.append({'lang':'en','text':r['sentence'],'pcm':x})
-        save(f'india-{j}',turns,[.5]*6,'india')
+        if turns:save(f'india-{j}',turns,[.5]*6,'india')
 def ami():
     # Real meetings, one microphone on the table: the AMI corpus (CC BY 4.0). The pieces go back to the times they have there.
     import urllib.request,pyarrow.parquet as pq

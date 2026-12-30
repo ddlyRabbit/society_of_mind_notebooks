@@ -2,7 +2,7 @@
  "sound": [
   "52737423168",
   "52736352699",
-  "52746495752"
+  "52750189505"
  ],
  "versions": [
   "here"
@@ -17,14 +17,14 @@
    "shards": 2
   },
   {
-   "names": "mucs-0 mucs-1 mucs-2 mucs-3 ami-0 ami-1 ami-2 india-0 india-1 india-2 india-3 india-4 india-5 india-6 india-7"
+   "names": "mucs-0 mucs-1 mucs-2 mucs-3 ami-0 ami-1 ami-2"
   },
   {
-   "names": "ami-0 ami-1 ami-2 india-0 india-1 india-2 india-3 india-4 india-5 india-6 india-7",
+   "names": "ami-0 ami-1 ami-2",
    "versions": [
     "ac4b5b535258a2e2539f386c2b0b1bc23d74a898"
    ]
   }
  ],
- "try": 5
+ "try": 6
 }
