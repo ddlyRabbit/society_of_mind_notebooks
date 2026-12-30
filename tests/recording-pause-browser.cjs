@@ -49,7 +49,7 @@ const parts={
  },
  desktop:async()=>{
   const J=require('./journey.cjs'),profile=process.env.PROFILE,exe=process.env.SOM_DESKTOP_EXECUTABLE;assert.ok(profile,'PROFILE');fs.mkdirSync(profile,{recursive:true});const args=['--som-private-test-profile='+profile,...media],app=await _electron.launch({chromiumSandbox:true,timeout:100000,args:exe?args:[path.resolve(__dirname,'../desktop'),...args],...(exe?{executablePath:exe}:{})});
-  try{const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});await J.firstStart(page);await J.notebook(page,'Team meeting');await pauses(page,await begin(page),'desktop');assert.deepEqual(errors,[]);}finally{await app.close();}
+  try{const page=await app.firstWindow(),errors=[];page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.waitForSelector('#newNotebook',{state:'attached'});await J.firstStart(page);await J.notebook(page,'Team meeting');await pauses(page,await begin(page),'desktop');assert.deepEqual(errors,[]);}catch(e){/* it asks before it closes on a recording */app.process().kill('SIGKILL');throw e;}await app.close();
  }
 };
 async function open(browser,before=()=>{}){
