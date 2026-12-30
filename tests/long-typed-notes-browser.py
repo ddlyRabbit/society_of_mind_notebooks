@@ -44,13 +44,20 @@ with sync_playwright() as p:
         r=page.locator('#inkCanvas').bounding_box();page.mouse.click(r['x']+120,r['y']+at*r['height']);box.wait_for()
         page.evaluate("t=>{const d=new DataTransfer();d.setData('text/plain',t);document.querySelector('.text-box .text-lines').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));}",'\n'.join(lines))
         page.wait_for_timeout(300);page.keyboard.press('Escape');box.wait_for(state='detached',timeout=60000);page.wait_for_timeout(700)
+    def reopen(title):
+        page.reload();page_ready(page);open_library(page);page.locator('#documents .document',has_text=title).first.click();page.wait_for_function("t=>document.querySelector('#docName')?.value===t",arg=title);page_ready(page);page.wait_for_timeout(600)
+    def notebook(title):
+        # The name goes to the new notebook only once it is the open one.
+        was=page.evaluate("document.querySelector('#docName')?.value||''");open_library(page);page.locator('#newNotebook').click();page.wait_for_function("was=>!was||document.querySelector('#docName')?.value!==was",arg=was);page.wait_for_timeout(500);page_ready(page)
+        page.locator('#docName').fill(title);page.locator('#docName').press('Enter');page.locator('#documents .document',has_text=title).first.wait_for(state='attached')
     def screen():
-        page.evaluate("painted.clear();document.querySelector('#pageArea').scrollTop=0");last=-1
+        # Opened afresh, so that every word is painted again.
+        reopen(page.evaluate("document.querySelector('#docName').value"));last=-1
         while True:
             page.wait_for_timeout(350);at=page.evaluate("(()=>{const a=document.querySelector('#pageArea'),was=a.scrollTop;a.scrollTop+=a.clientHeight*.5;return was;})()")
             if at==last:break
             last=at
-        page.evaluate("dispatchEvent(new Event('resize'))");page.wait_for_timeout(700);return page.evaluate('[...painted]')
+        return page.evaluate('[...painted]')
     def pdf(editable=False):
         tab(page,'page');page.locator('#exportPDF').click();dialog=page.locator('#dialog');save=page.get_by_role('button',name='Save PDF',exact=True);save.wait_for()
         if editable:page.evaluate("""()=>{for(const s of document.querySelectorAll('#dialog select'))for(const o of s.options)if(o.value==='editable'){s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}));return;}const r=document.querySelector('#dialog input[value=editable]');if(!r)throw Error('No editable choice');r.click();}""")
@@ -69,26 +76,25 @@ with sync_playwright() as p:
     def a_notebook():
         # A notebook: more than two pages of words.
         new_notebook(page,'Long note');lines=note(150);before=page.evaluate(STORED);write(lines,.3);shot('notebook');now=page.evaluate(STORED)
-        check('notebook: every line is kept, in order',words(now)==lines,(len(words(now)),len(now['pages'])));everywhere('notebook of 150 lines',lines,extra=1)
+        check('notebook: every line is kept, in order',words(now)==lines,(len(words(now)),len(now['pages'])))
         page.evaluate("document.querySelector('#pageArea').scrollTop=0");page.wait_for_timeout(700);page_ready(page);tab(page,'insert');page.locator('#insertText').click();page.locator('#undo').click();page.wait_for_timeout(1200);gone=page.evaluate(STORED)
         check('notebook: one Undo takes the note and its new pages back',not gone['objects'] and len(gone['pages'])==len(before['pages']),(len(gone['objects']),len(gone['pages']),len(before['pages'])))
-        page.locator('#redo').click();page.wait_for_timeout(1500);again=page.evaluate(STORED);check('notebook: Redo brings all of it',words(again)==lines,len(words(again)))
+        page.locator('#redo').click();page.wait_for_timeout(1500);again=page.evaluate(STORED);check('notebook: Redo brings all of it',words(again)==lines,len(words(again)));everywhere('notebook of 150 lines',lines,extra=1)
     def more_than_one_holds():
         # More than one note can hold.
-        new_notebook(page,'Very long note');lines=[f'Line {i:04d} with some more words on it' for i in range(1,601)];write(lines,.1);now=page.evaluate(STORED);check('notebook: 21,000 characters are all kept',words(now)==lines,(len(words(now)),len(now['pages'])))
+        notebook('Very long note');lines=[f'Line {i:04d} with some more words on it' for i in range(1,601)];write(lines,.1);now=page.evaluate(STORED);check('notebook: 21,000 characters are all kept',words(now)==lines,(len(words(now)),len(now['pages'])))
     def a_page_in_use():
         # The page after this one is in use: the note goes on a page between them.
-        new_notebook(page,'Page in use')
-        page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open();let d=(await l.list()).find(x=>x.title==='Page in use');if(d.pages.length<2)d=await l.addPage(d.id,'ruled',d.pages[0].id);await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");page.reload();page_ready(page);page.wait_for_timeout(600)
-        open_library(page);page.locator('#documents .document',has_text='Page in use').first.click();page.wait_for_function("document.querySelector('#docName')?.value==='Page in use'");page_ready(page);page.wait_for_timeout(600)
+        notebook('Page in use')
+        page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open();let d=(await l.list()).find(x=>x.title==='Page in use');if(d.pages.length<2)d=await l.addPage(d.id,'ruled',d.pages[0].id);await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");reopen('Page in use')
         lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId']) for o in now['objects'] if t in o['text']];check('a page in use is not written over',not set(at('Already here'))&set(at('Line 0')) and bool(at('Already here')) and max(at('Line 0'))<at('Already here')[0],(at('Already here'),at('Line 0')))
     def a_pdf():
         # A PDF page has an end.
         blank=os.path.join(tempfile.mkdtemp(),'Blank.pdf');d=fitz.open();d.new_page(width=595,height=842);d.save(blank)
         page.locator('#pdfInput').set_input_files(blank);page.wait_for_function("document.querySelector('#docSub').textContent.includes('PDF')");page_ready(page);page.wait_for_timeout(800)
-        lines=note(20);write(lines,.85);shot('pdf');now=page.evaluate(STORED);check('PDF: every line is kept',words(now)==lines,words(now)[-1:]);everywhere('PDF, 20 lines low on the page',lines)
-        page.locator('#undo').click();page.wait_for_timeout(900);lines=note(90);write(lines,.5);said=page.evaluate("document.querySelector('#toast').textContent");now=page.evaluate(STORED);shot('pdf-too-long')
+        lines=note(90);write(lines,.5);said=page.evaluate("document.querySelector('#toast').textContent");now=page.evaluate(STORED);shot('pdf-too-long')
         check('PDF: a note longer than the page is kept whole',words(now)==lines,len(words(now)));check('PDF: and it says that its end is not shown','longer than the page' in said,said)
+        page.locator('#undo').click();page.wait_for_timeout(900);lines=note(20);write(lines,.85);shot('pdf');now=page.evaluate(STORED);check('PDF: every line is kept',words(now)==lines,words(now)[-1:]);everywhere('PDF, 20 lines low on the page',lines)
     for part in (a_notebook,more_than_one_holds,a_page_in_use,a_pdf):
         try:part()
         except Exception as e:check(part.__name__.replace('_',' '),False,str(e)[:300])
