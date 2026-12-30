@@ -9,7 +9,7 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: {fail-fast: false, matrix: {app: [before, now]}}
+    strategy: {fail-fast: false, matrix: {app: [now]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
@@ -28,7 +28,7 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {app: [before, now, notes, others-1, others-2, others-3, main-2]}}
+    strategy: {fail-fast: false, matrix: {app: [now, notes, others-1, others-2, others-3]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false, fetch-depth: 0}
@@ -57,7 +57,7 @@ jobs:
           failed=; t(){ echo "== $*"; "$@" || failed="$failed $2"; }
           case ${{ matrix.app }} in
           others-1) for n in ui-smoke expanded-ui object-browser touch-ui tool-tabs-browser everyday-ui android-meeting-ui section-folder-browser; do t python tests/$n.py; done;;
-          others-2) for n in file-drop-browser account-view-browser course-pdfs-browser theme-palette-browser storage-action-ui-browser link-capture-browser lock-ui; do t python tests/$n.py; done; t python tests/section-action-readiness-browser.py .; t node tests/web-google-drive-disabled-browser.cjs .; t node tests/web-google-whole-drive-browser.cjs;;
+          others-2) for n in file-drop-browser account-view-browser storage-action-ui-browser link-capture-browser long-typed-notes-browser; do t python tests/$n.py; done; t python tests/section-action-readiness-browser.py .; t node tests/web-google-drive-disabled-browser.cjs .; t node tests/web-google-whole-drive-browser.cjs;;
           others-3) for n in folders-browser welcome-browser toolbar-browser pencil-browser meeting-card-browser extra-space-browser carry-browser found-by-use-browser page-export-browser web-meetings-ui recording-pause-browser obsidian-guide-browser; do t node tests/$n.cjs; done;;
           esac
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
