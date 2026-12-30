@@ -1,5 +1,5 @@
 'use strict';
-// node tests/ios-journey.cjs seed|update|kept|share|speech|install|handwriting|meeting|restart|reopen …
+// node tests/ios-journey.cjs seed|update|kept|share|speech|install|handwriting|meeting|record|paused|restart|reopen …
 // The shared journey on the app that tests/ios-journey.sh built, in the booted Simulator.
 const {execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),{Page,files}=require('./ios-page.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json',BUILT='/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app',SIM=process.env.SIM||'booted';
@@ -47,6 +47,20 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
     sim('launch',SIM,'com.apple.mobilesafari');await sleep(4000);await picture(process.env.SHOTS+'/recording-away.png');await sleep(16000);sim('launch',SIM,APP);await sleep(15000);await press('Stop');await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor({timeout:30000});
     let c=await chunks();for(let n=0;n<30&&(c.at(-1)?.[1]??0)+(c.at(-1)?.[2]??0)<40000;n++){await sleep(1000);c=await chunks();}/* they are brought into the notebook after Stop */J.log('  pieces',JSON.stringify(c));assert.ok(c.length>=3&&c.every((x,i)=>!i||Math.abs(x[1]-c[i-1][1]-c[i-1][2])<=1),'a gap between pieces');assert.ok(c.at(-1)[1]+c.at(-1)[2]>40000,'it stopped while away');J.log('PASS a recording without gaps, also while another app was in front');
     const from=Date.now();for(;;){const m=await J.meetingState(page,name),said=m?.transcript||'';/* with Gemma here, the summary comes after the transcript and is not waited for */if(said&&(m.sessions.every(x=>x[1]==='complete')||/Summarize \d+%/.test(await bar.textContent()))){J.log('  transcript:',said);assert.ok(/cafe|bank|oven|printer|mondays/i.test(said),'Other words were heard');break;}if(Date.now()-from>600000)throw Error('No transcript: '+JSON.stringify(m)+await bar.textContent());await sleep(3000);}J.log('PASS what was recorded here was transcribed here');
+   }
+   // Two pauses and one right before Stop. The timer, the saved length and the pieces leave them out.
+   else if(step==='paused'){
+    const name='With pauses',saved=()=>page.evaluate(async name=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{const r=(await l.list()).find(d=>d.title===name).sections.find(s=>s.type==='meeting').records;return {session:Object.values(r.meetingSessions||{})[0],pieces:Object.values(r.meetingChunks||{}).map(c=>[c.index,c.startMs,c.durationMs]).sort((a,b)=>a[0]-b[0])};}finally{l.db.close();}},name);
+    sim('privacy',SIM,'grant','microphone',APP);await start();await J.notebook(page,name);await J.tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first(),button=n=>bar.getByRole('button',{name:n,exact:true}),timer=async()=>(await bar.locator('.meeting-timer').textContent()).trim().split(':').reduce((n,x)=>n*60+Number(x),0);
+    await button('● Record').waitFor({timeout:60000});await button('● Record').click();await bar.locator('.meeting-live').waitFor({timeout:60000});let heard=0,last=0;
+    for(const [say,rest] of [[6,12],[17,8],[3,6]]){
+     if(heard){await button('Resume').click();await button('Pause').waitFor();}
+     await sleep(say*1000);heard+=say;await button('Pause').click();await button('Resume').waitFor();await sleep(2500);/* the page asks the recorder every two seconds */
+     last=await timer();await sleep(rest*1000);const later=await timer();J.log('  recorded about',heard,'s; timer',last,'s at the pause and',later,'s after',rest,'more');if(heard===6)await picture(process.env.SHOTS+'/recording-paused.png');assert.equal(later,last,'the timer went on during a pause');assert.ok(last>=heard-1&&last<=heard+6,'timer '+last);
+    }
+    await button('Stop').click();await button('● Resume').waitFor({timeout:30000});let s=await saved();for(let n=0;n<30&&(s.session.state!=='stopped'||s.pieces.length<4);n++){await sleep(1000);s=await saved();}
+    J.log('  saved',s.session.elapsedMs,'pieces',JSON.stringify(s.pieces));assert.equal(s.session.state,'stopped');assert.ok(Math.abs(s.session.elapsedMs/1000-last)<=1,'the saved length is not what the timer showed');
+    assert.ok(s.pieces.length>=4&&s.pieces.every((x,i)=>{const gap=i?x[1]-s.pieces[i-1][1]-s.pieces[i-1][2]:0;return gap>=-1&&gap<1500;}),'a pause between the pieces');const end=s.pieces.at(-1);assert.ok(Math.abs(end[1]+end[2]-s.session.elapsedMs)<1500,'the sound does not end with the recording');J.log('PASS the timer stands still through three pauses, and the saved length and the sound agree with it');
    }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);

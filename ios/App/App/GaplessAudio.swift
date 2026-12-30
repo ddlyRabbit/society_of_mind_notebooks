@@ -11,7 +11,7 @@ final class GaplessAudioFiles {
     private let folder:URL,perFile:Int,limit:Int64
     private let output=AVAudioFormat(commonFormat:.pcmFormatFloat32,sampleRate:rate,channels:1,interleaved:false)!
     private var converter:AVAudioConverter?,file:AVAudioFile?,inFile=0,made=0
-    /// Frames since the recording began; time spent paused is counted, so files keep their place in the meeting.
+    /// Frames since the recording began. Time without a microphone is counted, so files keep their place in the meeting; a pause is not.
     private(set) var position:Int64
     private(set) var recorded:Int64=0
     var onPiece:((Piece)->Void)?

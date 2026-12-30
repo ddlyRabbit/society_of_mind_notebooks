@@ -32,9 +32,9 @@ import AVFoundation
             let part=all[(j-80)..<(j+80)],level=sqrt(part.reduce(0){$0+$1*$1}/160)
             print("join at",Double(j)/16000,"level",level);precondition(level>0.28&&level<0.42,"a gap at the join")
         }
-        // Paused for ten seconds: the next file takes its place ten seconds later.
+        // Ten seconds without a microphone: the next file takes its place ten seconds later.
         files.move(to:next+160000);let b=AVAudioPCMBuffer(pcmFormat:AVAudioFormat(standardFormatWithSampleRate:48000,channels:1)!,frameCapacity:48000)!;b.frameLength=48000
-        try files.append(b);try files.finish();precondition(pieces[3].startFrame==next+160000,"after a pause")
-        print("PASS no sample is lost between files, across a change of microphone or after a pause")
+        try files.append(b);try files.finish();precondition(pieces[3].startFrame==next+160000,"after ten seconds without a microphone")
+        print("PASS no sample is lost between files, across a change of microphone or without one for a while")
     }
 }

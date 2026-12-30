@@ -425,7 +425,8 @@ export async function mount(root,ctx){
   const shown=all[0];
   summaryEditor(shown,{parent:d,card,editable:ctx.canWrite(),report,save:async change=>{
    await saveOver(SUMMARY,shown.recordingId,change);
-   drawn=mark(records);
+   // Drawn anew while this was being saved, the card shows the words from before: it is drawn once more.
+   if(d.isConnected)drawn=mark(records);else owed=true;
   },note:text=>{status.textContent=text;}});
   return d;
  }
