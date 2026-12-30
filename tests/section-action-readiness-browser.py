@@ -20,7 +20,8 @@ try:
  with sync_playwright() as p:
   b=p.chromium.launch(executable_path=os.environ['CHROMIUM'],args=['--no-sandbox','--disable-dev-shm-usage'])
   for mobile in [False,True]:
-   c=returning(b.new_context(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile,color_scheme='dark' if mobile else 'light'))
+   # A short phone: on a tall one both small pages are in view, and the first stays the one to write on.
+   c=returning(b.new_context(viewport={'width':393,'height':560} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile,color_scheme='dark' if mobile else 'light'))
    c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());page=c.new_page();errors=[];page.set_default_timeout(15000);page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(base);new_notebook(page,'Held pages');page.wait_for_function(at(1,2))
    press=lambda where:where.tap() if mobile else where.click()

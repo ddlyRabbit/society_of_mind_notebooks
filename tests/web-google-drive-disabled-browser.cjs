@@ -24,7 +24,7 @@ const WEB=path.resolve(process.argv[2]||'.','web');
    await t.library();await page.locator('.folder-new').click();const name=page.locator('#folderHead input');await name.fill('A synced folder');await name.press('Enter');
    const folder=page.locator('#folderColumn .folder-row',{hasText:'A synced folder'});await folder.waitFor();await page.locator('#folderColumn .folder-row',{hasText:'All notes'}).click();
    await page.locator('#documents .document',{hasText:'Private PDF A'}).click({button:'right'});await page.getByRole('menuitem',{name:'A synced folder'}).click();await folder.filter({hasText:'1'}).waitFor();
-   await F.until(()=>t.paths('A').some(p=>p.startsWith('f/v1/')),()=>'the folder is in A: '+t.paths('A').join(', '));assert.equal(t.drives.B.files.length,0,'No writes to B before separate authorization');
+   await F.until(()=>t.paths('A').some(p=>p.startsWith('n/folders/')),()=>'the folder is in A: '+t.paths('A').join(', '));assert.equal(t.drives.B.files.length,0,'No writes to B before separate authorization');
    const mine=['Private PDF A'];
    if(profile.width===1100){
     // A meeting in the web app: no model is offered and nothing is recorded until someone presses Record.

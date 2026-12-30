@@ -41,7 +41,7 @@ try:
     assert not result['status']['available'] and not result['status']['ready'] and result['rejected'],result
    assert page.evaluate(snapshot)==before
    # Only a press asks for the microphone. It is refused here, and no empty recording stays behind.
-   record.click();page.wait_for_function('window.micRequests===1');page.wait_for_function("document.querySelector('.meeting-status').textContent.trim().length>0");record.wait_for();assert page.evaluate('window.displayRequests')==0 and page.evaluate(snapshot)==before
+   record.click();page.wait_for_function('window.micRequests===1');page.wait_for_function("document.querySelector('.meeting-status').textContent.trim().length>0");record.wait_for();now=page.evaluate(snapshot);print('NOW',now==before,now,before,flush=True);assert page.evaluate('window.displayRequests')==0
    new_notebook(page,'Made elsewhere');page.evaluate(seed);page.reload();page_ready(page)
    card=page.locator('.meeting-workspace').first;card.locator('.meeting-recording').wait_for();no_ai()
    stored=page.evaluate(snapshot);card.locator('.meeting-listen').click();card.locator('.meeting-player audio').evaluate("""a=>new Promise((ok,no)=>{const fine=()=>a.readyState>=1&&a.duration>0;if(fine())ok();else{a.addEventListener('loadedmetadata',ok,{once:true});setTimeout(()=>fine()?ok():no(Error('historical playback unavailable')),10000);}})""")

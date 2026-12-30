@@ -30,7 +30,7 @@ async function storage(page){
  const panel=page.locator('#storagePanel');await panel.locator('p').first().waitFor();return panel;
 }
 const documents=page=>page.locator('#documents .document strong').allInnerTexts();
-const opened=(page,title)=>page.waitForFunction(t=>document.getElementById('docName').value===t&&document.getElementById('pageFrame').dataset.pageReady==='true',title,{timeout:30000});
+const opened=(page,title)=>page.waitForFunction(t=>document.getElementById('docName')?.value===t&&document.getElementById('pageFrame').dataset.pageReady==='true',title,{timeout:30000});
 async function until(check,what,ms=20000){for(const end=Date.now()+ms;;){const v=await check();if(v)return v;if(Date.now()>end)throw Error('Never: '+(typeof what==='function'?what():what));await new Promise(r=>setTimeout(r,100));}}
 /** What this browser keeps: titles, which account each document belongs to, and everything as text. */
 const kept=page=>page.evaluate(async()=>{

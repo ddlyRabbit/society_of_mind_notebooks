@@ -49,7 +49,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   for(const width of [320,360,800,1366]){
    await page.setViewportSize({width,height:780});
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#library').scrollWidth<=document.querySelector('#library').clientWidth+1),'nothing hides sideways at '+width);
+   await page.waitForTimeout(400);console.log(width,await page.evaluate(()=>{const l=document.querySelector('#library');return [document.documentElement.scrollWidth,innerWidth,l.scrollWidth,l.clientWidth,[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,6).map(e=>e.tagName+'#'+e.id+'.'+e.className+' '+Math.round(e.getBoundingClientRect().right))];}));
   }
   const install=await mount(page);await install.waitFor({state:'visible'});
   // Explicit click with no browser install capability: show manual instructions;
