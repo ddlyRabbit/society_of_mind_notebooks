@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import {Library} from '../web/src/library.js';
-import {putTogether,changedFrom} from '../web/src/section-model.js';
+import * as model from '../web/src/section-model.js';
 const ID='talk',points=(...list)=>list.map(text=>({text})),texts=list=>list.map(p=>p.text),authority={binding:null,lockTokens:[]};
 const summary={recordingId:ID,schema:3,language:'en',generatedAt:1,keyPoints:points('The hotel is booked','Ramp tests are done'),actions:points('Test on gravel'),questions:[]};
 let made=0;
@@ -46,8 +46,8 @@ test('a summary written anew on one device keeps the list that was edited on the
  }
 });
 test('a write by an older app stands as before, and what a machine keeps is never mixed',async()=>{
- assert.equal(changedFrom({a:1},{a:1}),null);assert.deepEqual(changedFrom({a:1},{a:2,b:3}),{a:1,b:null});
- assert.deepEqual(putTogether({text:'A b',speakerId:'x'},{text:'a B',speakerId:'y'},{text:'a b',speakerId:null}),{text:'A B',speakerId:'y'},'names of things are taken whole');
+ assert.equal(model.changedFrom({a:1},{a:1}),null);assert.deepEqual(model.changedFrom({a:1},{a:2,b:3}),{a:1,b:null});
+ assert.deepEqual(model.putTogether({text:'A b',speakerId:'x'},{text:'a B',speakerId:'y'},{text:'a b',speakerId:null}),{text:'A B',speakerId:'y'},'names of things are taken whole');
  const {a,b,put,meet}=await twoDevices(),state=s=>({recordingId:ID,state:s,elapsedMs:1});await put(a,'meetingSessions',ID,()=>state('stopped'));await meet();
  const doc=(await a.list())[0],last=(await a.events(doc.id)).at(-1);assert.ok(!last.payload.sectionV1?.was);
  await put(a,'meetingSummary',ID,edit('keyPoints',()=>points('Mine')));const mine=(await a.events(doc.id)).sort((x,y)=>x.clock-y.clock).at(-1);assert.ok(mine.payload.sectionV1.was);

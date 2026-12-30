@@ -7,7 +7,7 @@ const J=require('./journey.cjs'),{makeDrive}=require('./drive-stand-in.cjs'),web
 const server=http.createServer((q,r)=>{const file=path.join(web,decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/\/$/,'/index.html'));if(!file.startsWith(web)||!fs.existsSync(file)||fs.statSync(file).isDirectory()){r.writeHead(404).end();return;}r.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'}).end(fs.readFileSync(file));});
 /** The installed computer app as the page sees it. The zip of Export all stays in globalThis.zip. */
 function pretend(){
- const secrets=new Map();let parts=[];globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google']};globalThis.notebooksQuiet=true;
+ const secrets=new Map();let parts=[];globalThis.somDesktop={native:true,cloudConfigured:true,cloudProviders:['google']};
  globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'linux',Plugins:{CapacitorHttp:{request:a=>globalThis.askDrive(a)},WorkspaceNative:{googleAuthorize:async()=>({accessToken:'stand-in',grantedScopes:['https://www.googleapis.com/auth/drive.file']}),googleStatus:async()=>({signedIn:true}),googleDisconnect:async()=>({}),
   getSecret:async({key})=>({value:secrets.get(key)??null}),setSecret:async({key,value})=>{secrets.set(key,value);return {ok:true};},deleteSecret:async({key})=>{secrets.delete(key);return {ok:true};},
   beginBulkExport:async()=>{parts=[];await globalThis.whenExportBegins?.();return {token:'t'};},appendBulkExport:async({base64})=>{parts.push(atob(base64));await globalThis.whenExportWrites?.();},abortBulkExport:async()=>{parts=[];},finishBulkExport:async()=>({}),presentBulkExport:async()=>{globalThis.zip=parts.join('');return {saved:true};}}}};
