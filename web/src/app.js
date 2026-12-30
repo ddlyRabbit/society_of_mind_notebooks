@@ -1780,7 +1780,6 @@ const syncQueueUI=new StorageSyncQueueUI(()=>syncSchedule.halt('Sync paused'));
 const signingInOutside=pending=>pending?.label==='Connecting '+providerName('google')&&globalThis.somDesktop?.native===true&&Boolean(native?.googleCancel);
 function storagePendingText(pending){
  if(!pending)return 'Storage action finished. Refresh connections to continue.';
- if(syncQueueUI.waiting)return pending.label+' — finishing active app sync before disconnect. New sync requests are paused. Choose Keep connection to cancel the wait.';
  if(signingInOutside(pending))return 'Finish signing in to Google in your browser.';
  return pending.label+'…'+(pending.label.startsWith('Disconnecting ')?' New sync requests are paused. Already-dispatched provider requests cannot be reversed.':'');
 }
@@ -1790,10 +1789,6 @@ function updateStorageActionStatus(pending,{insert=false}={}){
  if(pending){for(const item of document.querySelectorAll('[data-storage-action]'))item.disabled=true;if(insert&&$('dialog').open&&!$('dialogBody').querySelector('[data-storage-pending-status]'))$('dialogBody').prepend(el('p','',{role:'status','data-storage-pending-status':'true'}));}
  for(const status of document.querySelectorAll('[data-storage-pending-status]'))status.textContent=storagePendingText(pending);
  for(const refresh of document.querySelectorAll('[data-storage-refresh]'))refresh.disabled=Boolean(pending);
- // A wait can be cancelled, but an already-started provider disconnect cannot.
- for(const cancel of document.querySelectorAll('[data-storage-cancel-wait]'))cancel.remove();
- const status=$('dialogBody').querySelector('[data-storage-pending-status]');
- if(status&&syncQueueUI.waiting){const cancel=button('Keep connection',()=>{if(syncQueueUI.cancelWait())cancel.disabled=true;});cancel.dataset.storageCancelWait='true';status.after(cancel);}
 }
 const storageActionUI=new StorageActionUI(pending=>{updateStorageActionStatus(pending,{insert:Boolean(pending)});/* the panel says at once what is happening */if(pending)void renderStorage().catch(report);});
 function storageButton(text,fn,klass=''){const b=button(text,async()=>{if(updateRequired()){blockedEdit();return;}if(storageActionUI.pending){toast('A storage action is already in progress.');return;}return fn();},klass);b.dataset.storageAction='true';b.disabled=Boolean(storageActionUI.pending);return b;}
@@ -1852,7 +1847,7 @@ function recordingsBeside(){
  return recordingsJob=syncDriveRecordings().then(()=>{recordingsTries=0;},error=>{console.error(error);if(recordingsTries<6)setTimeout(()=>void recordingsBeside(),15000*2**recordingsTries++);}).finally(()=>{recordingsJob=null;if(recordingsAgain){recordingsAgain=false;void recordingsBeside();}});
 }
 async function syncDriveRecordings(){
- if(globalThis.somWeb||embedded||syncStop())return;
+ if(globalThis.somWeb||embedded||syncStop()||(await activeStorage())?.provider!=='google')return;
  let failure;
  for(const doc of await library.list()){
   if(doc.type!=='notebook'||doc.trashed||doc.deleted||doc.course||!await notebookLock.canRead(doc.id))continue;
@@ -1951,9 +1946,10 @@ async function renderStorage(){
 }
 async function disconnectStorage(provider){
  await storageActionUI.run('Logging out of '+providerName(provider),async()=>{
-  const hold=syncQueueUI.pause();let disconnected=false,kept=false;
-  try{if(!await syncQueueUI.waitForActive(hold,()=>updateStorageActionStatus(storageActionUI.pending))){kept=true;toast('You are still signed in.');return;}cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;await forgetWelcome(library);if(current)await reconcileDriveView();await refreshLibrary();}
-  finally{syncQueueUI.finish(hold,disconnected||kept);if(disconnected||kept)scheduleSync(true);else syncSchedule.say('Sync paused');}
+  const hold=syncQueueUI.pause();let disconnected=false;
+  // Logging out stops all sync, also one that is under way. What it had not sent yet is on this device and goes after the next sign-in.
+  try{sync.stop();standaloneCloud.stopTransfers(provider);await syncQueueUI.settled(3000);cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;await forgetWelcome(library);if(current)await reconcileDriveView();await refreshLibrary();}
+  finally{sync.go();syncQueueUI.finish(hold,disconnected);if(disconnected)scheduleSync(true);else syncSchedule.say('Sync paused');}
  }).finally(renderStorage);
  // Signed out with nothing left: from the beginning. The web app closes here and asks who comes next.
  if(!globalThis.somWeb&&!globalThis.notebooksQuiet&&!await activeStorage().catch(()=>null)&&await isNew(library)){accountView?.close({focus:false});await showWelcome();}
