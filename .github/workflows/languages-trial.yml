@@ -5,7 +5,6 @@ on:
     branches: [claude/every-language]
     paths: ['trial/**', '.github/workflows/languages-trial.yml']
 permissions: {contents: read}
-concurrency: {group: languages-trial, cancel-in-progress: true}
 jobs:
   sound:
     runs-on: ubuntu-24.04
@@ -37,26 +36,11 @@ jobs:
           P
       - uses: actions/upload-artifact@v4
         with: {name: sound, path: sound, retention-days: 5}
-  mucs:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - uses: actions/cache@v4
-        id: made
-        with: {path: sound, key: languages-mucs-1}
-      - if: steps.made.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p raw/mucs/x sound; curl -fL --retry 3 -o t.tgz https://www.openslr.org/resources/104/Hindi-English_test.tar.gz 2>&1 | tr '\r' '\n' | awk 'NR%60==0'; ls -la t.tgz; tar xzf t.tgz -C raw/mucs/x; find raw/mucs | head -8
-          sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy; ONLY=mucs python3 trial/make.py sound raw; ls sound
-      - uses: actions/upload-artifact@v4
-        with: {name: sound-mucs, path: sound, retention-days: 5}
   probe:
     needs: sound
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy: {fail-fast: false, max-parallel: 12, matrix: {names: '${{ fromJSON(needs.sound.outputs.shards) }}'}}
+    strategy: {fail-fast: false, max-parallel: 8, matrix: {names: '${{ fromJSON(needs.sound.outputs.shards) }}'}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}

@@ -25,7 +25,6 @@ def fleurs(n=10):
         for r in csv.reader(open(f'{cache}/fleurs/{code}.tsv',encoding='utf-8'),delimiter='\t',quoting=csv.QUOTE_NONE):rows.setdefault(r[0],(r[1],r[2]))
         data[code]=rows
     both=sorted(set(data['en_us'])&set(data['hi_in']),key=int);random.Random(7).shuffle(both);print('fleurs pairs',len(both))
-    tar={c:{os.path.basename(m.name):m for m in (t:=tarfile.open(f'{cache}/fleurs/{c}.tar.gz')).getmembers()} for c in ()}
     opened={c:tarfile.open(f'{cache}/fleurs/{c}.tar.gz') for c in data};names={c:{os.path.basename(m.name):m for m in t.getmembers()} for c,t in opened.items()}
     def turn(code,i):
         f,text=data[code][i];p='/tmp/f.wav';open(p,'wb').write(opened[code].extractfile(names[code][f]).read());return {'lang':code[:2],'text':text,'english':data['en_us'][i][1],'pcm':pcm(p)}
