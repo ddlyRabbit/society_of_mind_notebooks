@@ -10,30 +10,21 @@
  "sets": [
   {
    "names": "say-en-hi-0 say-en-hi-1 say-hi-en-0 say-hi-en-1 say-turns-0 say-turns-1 say-turns2-0 say-turns2-1 say-sentence-0 say-sentence-1 say-sentence2-0 say-sentence2-1 say-one-hindi-0 say-one-hindi-1 say-one-english-0 say-one-english-1 say-hindi-0 say-hindi-1 say-english-0 say-english-1",
-   "shards": 3
+   "shards": 2
   },
   {
-   "names": "fleurs-mix-0 fleurs-mix-1 fleurs-mix-2 fleurs-mix-3 fleurs-mix-4 fleurs-mix-5 fleurs-mix-6 fleurs-mix-7 fleurs-mix-8 fleurs-mix-9 fleurs-en-0 fleurs-en-1 fleurs-en-2 fleurs-en-3 fleurs-hi-0 fleurs-hi-1 fleurs-hi-2 fleurs-hi-3",
-   "shards": 3
+   "names": "fleurs-mix-0 fleurs-mix-1 fleurs-mix-2 fleurs-mix-3 fleurs-mix-4 fleurs-mix-5 fleurs-mix-6 fleurs-mix-7 fleurs-mix-8 fleurs-mix-9 fleurs-en-0 fleurs-en-1 fleurs-hi-0 fleurs-hi-1",
+   "shards": 2
   },
   {
-   "names": "mucs-0 mucs-1 mucs-2 mucs-3 mucs-4 mucs-5 mucs-6 mucs-7",
-   "shards": 1
+   "names": "mucs-0 mucs-1 mucs-2 mucs-3 ami-0 ami-1 ami-2 india-0 india-1 india-2 india-3 india-4 india-5 india-6 india-7"
   },
   {
-   "names": "ami-0 india-0 india-1 india-2 india-3",
+   "names": "ami-0 ami-1 ami-2 india-0 india-1 india-2 india-3 india-4 india-5 india-6 india-7",
    "versions": [
-    "ac4b5b535258a2e2539f386c2b0b1bc23d74a898",
-    "here"
-   ]
-  },
-  {
-   "names": "ami-1 ami-2 india-4 india-5 india-6 india-7",
-   "versions": [
-    "ac4b5b535258a2e2539f386c2b0b1bc23d74a898",
-    "here"
+    "ac4b5b535258a2e2539f386c2b0b1bc23d74a898"
    ]
   }
  ],
- "try": 3
+ "try": 4
 }
