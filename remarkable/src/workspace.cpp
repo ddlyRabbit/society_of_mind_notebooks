@@ -260,7 +260,9 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
   QVariantMap m{{"id",s["id"].toString()},{"title",title},{"participants",participants},{"transcript",transcript},{"partialAudio",latest["partialAudio"].toBool()},{"y",y},{"name",s["title"].toString()},{"when",when}};
   for(auto k:{"keyPoints","actions","questions"}){QStringList list;for(auto row:latest[k].toArray())list.append(row.toObject()["text"].toString());m[k]=list;}
   out.append(m);
- }return out;
+ }
+ // From the top of the page down.
+ std::stable_sort(out.begin(),out.end(),[](const QVariant &a,const QVariant &b){return a.toMap()["y"].toDouble()<b.toMap()["y"].toDouble();});return out;
 }
 void Workspace::addMeeting(const QString &page){
  if(!editable()||isPdf()||isCourse())return;auto d=docs_.value(active_);auto pages=d["pages"].toArray();if(indexOf(pages,page)<0)return;

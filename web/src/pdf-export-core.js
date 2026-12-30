@@ -194,8 +194,10 @@ export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flat
   if(!isEditableText(o))throw Error('Unsupported editable text object');
   if(![o.x,o.y,o.w,o.h,o.fontSize].every(finite)||o.w<=0||o.h<=0||o.x<0||o.y<0||o.x+o.w>1.000001||o.y+o.h>1.000001)throw Error('Invalid text geometry for export.');
   const standard=fontFor(o);let font=fonts.get(standard);if(!font){font=await pdf.embedFont(standard);fonts.set(standard,font);}
-  const size=Math.max(1,o.fontSize*Math.min(g.viewW,g.viewH)*(o.fontFamily==='calibri'?.9:1)),pad=Math.max(2/Math.min(2,2400/Math.max(g.viewW,g.viewH)),size*.22),lineHeight=size*1.35;
-  const w=o.w*g.viewW,h=o.h*g.viewH,lines=wrapText(o.text,font,size,Math.max(size*.25,w-pad*2)),rect=bounds([{x:o.x,y:o.y},{x:o.x+o.w,y:o.y+o.h}].map(p=>XY(p,g)),0,g);
+  const w=o.w*g.viewW,h=o.h*g.viewH,full=Math.max(1,o.fontSize*Math.min(g.viewW,g.viewH)*(o.fontFamily==='calibri'?.9:1));let size=full,pad,lineHeight,lines;
+  // This font may wrap to more lines than the one on the page: a little smaller, so that the last lines stay in the box.
+  for(;;size*=.97){pad=Math.max(2/Math.min(2,2400/Math.max(g.viewW,g.viewH)),size*.22);lineHeight=size*1.35;lines=wrapText(o.text,font,size,Math.max(size*.25,w-pad*2));if(pad+(lines.length-1)*lineHeight+size<=h+1||size<full*.72)break;}
+  const rect=bounds([{x:o.x,y:o.y},{x:o.x+o.w,y:o.y+o.h}].map(p=>XY(p,g)),0,g);
   const color=join(rgb(o.color)),direction={0:[1,0,0,1],90:[0,1,-1,0],180:[-1,0,0,-1],270:[0,-1,1,0]}[g.rotation],linesOps=[];
   for(let i=0;i<lines.length;i++){
    if(pad+i*lineHeight+size>h+1)break;
