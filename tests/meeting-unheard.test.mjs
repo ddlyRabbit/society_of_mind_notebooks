@@ -51,6 +51,15 @@ test('A few words that the engine takes for another language, unsure, do not bre
  const x=room(EN.slice(0,2).map(t=>['en',4,t])),r=await hearEverything(x.samples,async p=>{const a=await x.hear(p);return x.asked.length===1?{...a,languageConfidence:.8}:x.asked.length===2?{...a,languageCode:'hi',languageConfidence:.6,segments:a.segments.map(s=>({...s,languageCode:'hi',text:'नॉट पार्टिकुलरली गुड फॉर द एंड ऑफ द ईयर'}))}:a;});
  assert.deepEqual(said(r),EN.slice(0,2));assert.deepEqual(r.segments.map(s=>s.languageCode),['en','en']);
 });
+test('A part that lost words when it was heard on its own is taken apart further, or keeps the words it had',async()=>{
+ // Heard whole, all is there, spelled by sound. The first half on its own drops its first sentence and says its words last for all of it.
+ for(const better of [true,false]){
+  const turns=[['en',3,EN[0],{pause:.5}],['hi',6,HI[0]],['en',6,EN[1],{pause:.7}]],x=room(turns,{engine:{spells:true},pause:.9});let halves=0;
+  const r=await hearEverything(x.samples,async p=>{const a=await x.hear(p),[from,to]=x.asked.at(-1);if(from===0&&to<12&&to>5)return {...a,languageConfidence:.99,segments:[{...a.segments.at(-1),start:0,end:p.length/R}]};
+   if(!better&&from===0&&to<5){halves++;return {...a,segments:[]};}return a;});
+  assert.deepEqual(said(r),better?[EN[0],HI[0],EN[1]]:[EN[0],'SOUND '+HI[0],EN[1]],String(better));if(!better)assert.ok(halves);
+ }
+});
 test('It ends: never more than the limit, never an endless hunt, and a stop is a stop',async()=>{
  const deaf={samples:new Float32Array(30*R).fill(.1)};let n=0;const hear=async p=>{n++;return {segments:[],voice:Array.from({length:Math.ceil(p.length/512)},(_,i)=>i%40<8?.01:.99),silence:false,languageCode:'en',languageConfidence:.5};};
  const r=await hearEverything(deaf.samples,hear);assert.deepEqual(r.segments,[]);assert.ok(n<=1+UNHEARD.again,String(n));

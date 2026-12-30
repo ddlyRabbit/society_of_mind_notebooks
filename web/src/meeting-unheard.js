@@ -14,17 +14,19 @@ export const UNHEARD=Object.freeze({
  known:.85,        // below this a part's language is a guess, and no reason to take the piece apart
  words:.6,         // below this the engine was guessing at the words
  slow:5,           // letters a second; the slowest speakers say about eight
+ fewer:.75,        // a part heard on its own with fewer letters than this share of what was there before has lost some
  again:8,          // the most a piece is heard again, in all its parts
 });
 const DENSE=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u; // a letter is a syllable or a word
 const words=t=>String(t||'').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)||[];
 const mean=(rows,key)=>{let sum=0,n=0;for(const r of rows)if(Number.isFinite(r[key])){const w=Math.max(1,r.text.length);sum+=r[key]*w;n+=w;}return n?sum/n:null;};
+const letters=t=>(t.match(/[\p{L}\p{M}\p{N}]/gu)||[]).length,lettersOf=rows=>rows.reduce((n,s)=>n+letters(s.text),0);
 const voicedIn=(voice,a,b)=>{let n=0;for(let i=Math.max(0,Math.floor(a*RATE/FRAME));i<voice.length&&i*FRAME/RATE<b;i++)if(voice[i]>=UNHEARD.speech)n++;return n*FRAME/RATE;};
 /** Words that may stand for the time they are said to take. */
 export function trusted(s,voice){
  if(Number.isFinite(s.tokenConfidence)&&s.tokenConfidence<UNHEARD.words)return false;
- const spoken=voicedIn(voice,s.start,s.end),letters=(s.text.match(/[\p{L}\p{M}\p{N}]/gu)||[]).length;
- return spoken<3||letters/spoken>=UNHEARD.slow||DENSE.test(s.text);
+ const spoken=voicedIn(voice,s.start,s.end);
+ return spoken<3||letters(s.text)/spoken>=UNHEARD.slow||DENSE.test(s.text);
 }
 /** Stretches of speech that no trusted words lie over, with the quiet around them: [{start,end,speech}] in seconds. */
 export function unheard(voice,segments,duration){
@@ -65,14 +67,15 @@ const known=r=>new Set(r.languageCode&&!(r.languageConfidence<UNHEARD.known)?[r.
  */
 export async function hearEverything(samples,hear,{check=()=>{}}={}){
  let left=UNHEARD.again;const used=[];
- async function listen(from,to,depth){
+ // least: letters that were heard here before, when this was part of something longer.
+ async function listen(from,to,depth,least=0){
   const part=samples.subarray(from,to),duration=part.length/RATE,r=await hear(part);await check();
   const voice=r.voice,plain={first:r,segments:r.segments,languages:known(r),answers:[r],good:believable(r)};
   if(r.silence||!voice||voice.length!==Math.ceil(part.length/FRAME)||depth>4||left<=0)return plain;
-  const all=voicedIn(voice,0,duration),gaps=unheard(voice,r.segments,duration),missing=gaps.reduce((n,g)=>n+g.speech,0),doubt=r.languageConfidence!=null&&r.languageConfidence<(duration<10?UNHEARD.sureShort:UNHEARD.sure);
+  const all=voicedIn(voice,0,duration),gaps=unheard(voice,r.segments,duration),missing=gaps.reduce((n,g)=>n+g.speech,0),short=lettersOf(r.segments)<least*UNHEARD.fewer,doubt=short||r.languageConfidence!=null&&r.languageConfidence<(duration<10?UNHEARD.sureShort:UNHEARD.sure);
   if(!gaps.length&&!doubt)return plain;
   // Most of it is there: only what is missing is heard again.
-  if(gaps.length&&missing<=all*.6){
+  if(gaps.length&&!short&&missing<=all*.6){
    let rows=r.segments;const answers=[r],languages=known(r);
    for(const g of [...gaps].sort((a,b)=>b.speech-a.speech)){
     if(left<=0)break;left--;
@@ -88,12 +91,14 @@ export async function hearEverything(samples,hear,{check=()=>{}}={}){
   }
   // Two languages in one piece, most likely: each side of its longest pause on its own.
   const cut=left>=2?longestPause(voice,duration):null;if(cut==null)return plain;left-=2;
-  const middle=from+Math.round(cut*RATE),before=await listen(from,middle,depth+1),after=await listen(middle,to,depth+1);
+  const mine=(a,b)=>r.segments.filter(s=>(s.start+s.end)/2>=a&&(s.start+s.end)/2<b),was=[mine(0,cut),mine(cut,Infinity)],middle=from+Math.round(cut*RATE);
+  const before=await listen(from,middle,depth+1,lettersOf(was[0])),after=await listen(middle,to,depth+1,lettersOf(was[1]));
   // One language after all: the whole piece had more to go by than its halves.
-  if(!gaps.length&&[...before.languages,...after.languages].every(l=>l===r.languageCode))return plain;
-  const mine=(a,b)=>r.segments.filter(s=>(s.start+s.end)/2>=a&&(s.start+s.end)/2<b),kept=before.good&&after.good?[]:[r];
-  return {first:r,segments:[...(before.good?before.segments:mine(0,cut)),...(after.good?shift(after.segments,cut):mine(cut,Infinity))],languages:new Set([...before.languages,...after.languages]),
-   answers:[...kept,...(before.good?before.answers:[]),...(after.good?after.answers:[])],good:plain.good||before.good||after.good};
+  if(!gaps.length&&!short&&[...before.languages,...after.languages].every(l=>l===r.languageCode))return plain;
+  // A side that is still short of words after all that keeps the words it had, though they are spelled by sound.
+  const better=(side,k)=>side.good&&lettersOf(side.segments)>=lettersOf(was[k])*UNHEARD.fewer,first=better(before,0),second=better(after,1);
+  return {first:r,segments:[...(first?before.segments:was[0]),...(second?shift(after.segments,cut):was[1])],languages:new Set([...before.languages,...after.languages]),
+   answers:[...(first&&second?[]:[r]),...(first?before.answers:[]),...(second?after.answers:[])],good:plain.good||first||second};
  }
  const heard=await listen(0,samples.length,0);used.push(...heard.answers);
  return {segments:heard.segments,first:heard.first,answers:used,again:UNHEARD.again-left};

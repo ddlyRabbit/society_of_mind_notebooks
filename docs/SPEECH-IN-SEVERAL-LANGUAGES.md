@@ -10,7 +10,7 @@ The speech model writes a piece of sound of up to 30 seconds in the one language
 - words the engine was very unsure of, or far too few for their time,
 - doubt about the language of the whole piece.
 
-What is missing is then heard once more on its own. If that is most of the piece, or the language is in doubt, the piece is cut at its longest pause and each side is heard. That goes on within the parts, at most eight more hearings for one piece. New words are kept only if the engine is sure of them and they are not there already. A piece in one language shows none of the signs and is heard once.
+What is missing is then heard once more on its own. If that is most of the piece, or the language is in doubt, the piece is cut at its longest pause and each side is heard. That goes on within the parts, at most eight more hearings for one piece. New words are kept only if the engine is sure of them and they are not there already. A side that comes back with far fewer letters than were there before has lost a sentence: it is taken apart further, or keeps the words it had. A piece in one language shows none of the signs and is heard once.
 
 After that Gemma translates each paragraph that is not in English. A device without it keeps the words that were spoken.
 
