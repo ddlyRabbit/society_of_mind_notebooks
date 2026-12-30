@@ -218,7 +218,7 @@ jobs:
       - name: A recording becomes a transcript and notes
         timeout-minutes: 60
         if: ${{ !cancelled() && matrix.part == 'notes' }}
-        run: node tests/android-journey.cjs record-while-busy meeting restart reopen
+        run: node tests/android-journey.cjs record-while-busy meeting two-languages restart reopen
       # Turned off, the models are gone; a meeting still gets its transcript and goes
       # to a stand-in Google Drive. Turned on again, they come back.
       - name: Local AI off

@@ -1,0 +1,5 @@
+hindi.ogg: one sentence from the FLEURS dataset by Google Research (hi_in), CC BY 4.0,
+https://huggingface.co/datasets/google/fleurs. Changes: cut at the pauses, made evenly loud, encoded as Opus.
+लेकिन उन पक्षियों के बारे में बहुत सी चीजें हैं जो अभी भी डायनासोर जैसे दिखते हैं।
+"But there are a lot of things about birds that still look like a dinosaur."
+Public licensed speech, not an app user's recording.

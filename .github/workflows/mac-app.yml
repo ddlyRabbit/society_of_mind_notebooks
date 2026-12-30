@@ -118,7 +118,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           brew install espeak-ng ffmpeg > /dev/null 2>&1; bash ../tests/make-meeting-audio.sh "$AUDIO"
-          node tests/journey.cjs meeting reopen
+          node tests/journey.cjs meeting two-languages reopen
       - name: The microphone, with the app's window put away
         timeout-minutes: 15
         if: ${{ !cancelled() }}

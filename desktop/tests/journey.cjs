@@ -47,6 +47,7 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='handwriting')await J.handwriting(page,{elsewhere:true});
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{notes});
+   else if(step==='two-languages')await J.twoLanguages(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO.replace(/\.wav$/,'-two-languages.wav'));},{notes});
    // The microphone hears the sound file, once from its start.
    // On a Mac the window can be put away while the recording goes on.
    else if(step==='record-hidden')await J.meeting(page,async page=>{
