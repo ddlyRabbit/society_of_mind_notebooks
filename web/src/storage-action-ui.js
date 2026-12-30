@@ -18,12 +18,12 @@ export class StorageActionUI {
  }
 }
 
-// Cancels scheduled UI work; deliberately does not claim to abort a provider
-// transfer that has already started. Durable data and its binding are untouched.
+// Cancels scheduled UI work. A transfer that has already started is ended by the
+// sync engine and cloud.js. Durable data and its binding are untouched.
 export class StorageSyncQueueUI {
  constructor(cancelScheduled=()=>{}){this.cancelScheduled=cancelScheduled;this.hold=null;this.active=new Set();}
  get paused(){return Boolean(this.hold);}
- pause(){const token={pending:true,waiting:false,cancelled:false,cancel:null};this.hold=token;this.cancelScheduled();return token;}
+ pause(){const token={pending:true};this.hold=token;this.cancelScheduled();return token;}
  finish(token,disconnected){if(this.hold!==token)return false;token.pending=false;if(disconnected)this.hold=null;return true;}
  retry(){if(this.hold?.pending)return false;this.hold=null;return true;}
  // Track only promises explicitly started by the app UI. Their settlement is
@@ -33,15 +33,9 @@ export class StorageSyncQueueUI {
   const promise=Promise.resolve(operation());this.active.add(promise);
   const settled=()=>this.active.delete(promise);promise.then(settled,settled);return promise;
  }
- get waiting(){return Boolean(this.hold?.waiting);}
- async waitForActive(token,onChange=()=>{}){
-  if(this.hold!==token||!token.pending)return false;
-  if(!this.active.size)return true;
-  token.waiting=true;let cancel;
-  const cancelled=new Promise(resolve=>{cancel=()=>resolve(false);});token.cancel=cancel;onChange();
-  try{return await Promise.race([Promise.allSettled([...this.active]).then(()=>!token.cancelled),cancelled]);}
-  finally{token.waiting=false;token.cancel=null;onChange();}
+ /** True once everything that was under way has ended, false when that takes longer than limit milliseconds. */
+ async settled(limit){
+  if(!this.active.size)return true;let timer;const late=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),limit);});
+  try{return await Promise.race([Promise.allSettled([...this.active]).then(()=>true),late]);}finally{clearTimeout(timer);}
  }
- cancelWait(){const token=this.hold;if(!token?.waiting||!token.cancel)return false;token.cancelled=true;token.cancel();return true;}
-
 }
