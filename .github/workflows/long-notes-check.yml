@@ -11,16 +11,18 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: {part: [new, others]}
+      matrix: {part: [new, others, before]}
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: |
           python -m pip install playwright PyMuPDF==1.26.6 pillow
           python -m playwright install --with-deps chromium
           npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
+      - if: matrix.part == 'before'
+        run: git checkout 39d9479 -- web && python tests/long-typed-notes-browser.py
       - if: matrix.part == 'new'
         run: mkdir -p shots && SHOTS="$PWD/shots" python tests/long-typed-notes-browser.py
       - if: matrix.part == 'new' && always()

@@ -1584,9 +1584,12 @@ async function appendPage(afterId=current?.pages.at(-1)?.id){
  if(current?.id!==doc.id)return null;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===openId));continuous.prepare(current,pageIndex,pdf,zoom);scheduleSync();return current.pages.find(p=>!before.has(p.id))?.id||null;
 }
 /** The page after this one, made when there is none. clear: one with nothing on it yet, and Undo takes back one made for that. */
-async function pageAfter(id,clear=false){
- const doc=current,i=doc?.pages.findIndex(p=>p.id===id)??-1;if(i<0||doc.type!=='notebook')return null;const next=doc.pages[i+1]?.id;
- if(next&&!(clear&&(await thingsOn(doc,next)).length))return next;const made=await appendPage(id);if(made&&clear)editOrder.note({addedPage:made},doc.id,id);return made;
+async function pageAfter(id,clear=false,owner=current?.id){
+ // The last words of a note may be saved when another notebook is already open.
+ const open=current?.id===owner,doc=open?current:await library.get(owner),i=doc?.pages.findIndex(p=>p.id===id)??-1;if(i<0||doc.type!=='notebook')return null;const next=doc.pages[i+1]?.id;
+ if(next&&!(clear&&(await thingsOn(doc,next)).length))return next;
+ if(!open){if(doc.course)return null;const had=new Set(doc.pages.map(p=>p.id)),updated=await library.addPage(doc.id,doc.pages[i].template,id,{paper:withoutBackground(doc.pages[i].paper)});return updated.pages.find(p=>!had.has(p.id))?.id||null;}
+ const made=await appendPage(id);if(made&&clear)editOrder.note({addedPage:made},doc.id,id);return made;
 }
 let growing=false;
 function growNotebook(pageId){if(growing||current?.type!=='notebook'||current.pages.at(-1)?.id!==pageId)return;growing=true;void appendPage().catch(report).finally(()=>{growing=false;});}

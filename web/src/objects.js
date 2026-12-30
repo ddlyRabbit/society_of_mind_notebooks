@@ -786,9 +786,9 @@ export class ObjectEditor {
    const [W,H]=this.sizeOf(doc,page),{first,rest}=this.measure(c=>fillPage(c,note,words,W,H)),height=text=>this.measure(c=>textLayout(c,{...note,text},W,H).requiredHeight)+.004;
    // Empty lines at the end need no page of their own.
    if(!(note.table?rest:rest.trim())){parts.push({note,page,text:first,h:height(first)});break;}
-   const after=doc.pages[doc.pages.findIndex(p=>p.id===page)+1]?.id,follows=after&&doc.objects?.find(x=>x.pageId===after&&x.kind==='text'&&Math.abs(x.x-kept.x)<.002&&Math.abs(x.w-kept.w)<.002&&x.y<.02&&x.table?.widths.length===kept.table?.widths.length),next=first||note.y>.02?await this.nextPage(page,!follows):null;
+   const after=doc.pages[doc.pages.findIndex(p=>p.id===page)+1]?.id,follows=after&&doc.objects?.find(x=>x.pageId===after&&x.kind==='text'&&Math.abs(x.x-kept.x)<.002&&Math.abs(x.w-kept.w)<.002&&x.y<.02&&x.table?.widths.length===kept.table?.widths.length),next=first||note.y>.02?await this.nextPage(page,!follows,e.doc):null;
    if(!next){
-    const [text,more]=headOf(words,note.table),h=height(text),y=Math.max(0,Math.min(note.y,1-h));lost=Boolean(more.trim());cut=y+h>1.0001;parts.push({note:{...note,y},page,text,h,moved:y!==note.y});break;
+    const [text,more]=headOf(words,note.table),h=height(text),y=Math.max(0,Math.min(note.y,1-h));lost=Boolean(more.trim());cut=h-.004>1;parts.push({note:{...note,y},page,text,h,moved:y!==note.y});break;
    }
    parts.push({note,page,text:first,h:first?height(first):0});doc=await this.library.get(e.doc);
    if(follows&&next===follows.pageId){note=follows;words=rest+'\n'+follows.text;}else{const {id,pageId,...fresh}=kept;note={...fresh,y:.004};words=rest;}
