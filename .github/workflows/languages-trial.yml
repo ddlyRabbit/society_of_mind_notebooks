@@ -1,0 +1,67 @@
+name: Languages trial
+# Only for this branch: what the speech model hears when a meeting changes its language. Goes before the merge.
+on:
+  push:
+    branches: [claude/every-language]
+    paths: ['trial/**', '.github/workflows/languages-trial.yml']
+permissions: {contents: read}
+concurrency: {group: languages-trial, cancel-in-progress: true}
+jobs:
+  sound:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs: {shards: '${{ steps.list.outputs.shards }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/cache@v4
+        id: made
+        with: {path: sound, key: "languages-sound-${{ hashFiles('trial/make.py', 'trial/sets.py') }}"}
+      - uses: actions/cache@v4
+        if: steps.made.outputs.cache-hit != 'true'
+        with: {path: raw, key: languages-raw-1}
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q piper-tts numpy
+          mkdir -p raw/voices raw/fleurs raw/mucs
+          [ -f raw/voices/hi_IN-priyamvada-medium.onnx ] || python3 -m piper.download_voices --data-dir raw/voices en_US-ryan-medium en_US-lessac-medium hi_IN-pratham-medium hi_IN-priyamvada-medium
+          for c in hi_in en_us; do [ -f raw/fleurs/$c.tar.gz ] || { curl -fsSL -o raw/fleurs/$c.tsv https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/test.tsv; curl -fsSL -o raw/fleurs/$c.tar.gz https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/audio/test.tar.gz; }; done
+          [ -d raw/mucs/x ] || { curl -fsSL --retry 2 -o raw/mucs/t.tgz https://www.openslr.org/resources/104/Hindi-English_test.tar.gz && mkdir -p raw/mucs/x && tar xzf raw/mucs/t.tgz -C raw/mucs/x && rm raw/mucs/t.tgz; } || echo '::warning::no MUCS'
+          find raw/mucs | head -8; python3 trial/make.py sound raw
+      - id: list
+        run: |
+          ls sound; python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import glob,json,os
+          n=sorted(os.path.basename(f)[:-5] for f in glob.glob('sound/*.json'));k=16
+          print('shards='+json.dumps([' '.join(n[i::k]) for i in range(k)]))
+          P
+      - uses: actions/upload-artifact@v4
+        with: {name: sound, path: sound, retention-days: 5}
+  probe:
+    needs: sound
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy: {fail-fast: false, max-parallel: 12, matrix: {names: '${{ fromJSON(needs.sound.outputs.shards) }}'}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {name: sound, path: sound}
+      - uses: actions/cache@v4
+        with: {path: models, key: languages-speech-model}
+      - uses: actions/cache@v4
+        with: {path: lab, key: "languages-lab-${{ hashFiles('trial/lab.cpp', 'trial/patch.py', 'trial/CMakeLists.txt', 'scripts/whisper-one-listen.py') }}"}
+      - run: |
+          mkdir -p models out; cd models
+          [ -f s.ggml ] || curl -fsSL -o s.ggml https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml
+          [ -f v.bin ] || curl -fsSL -o v.bin https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin
+          sha256sum s.ggml v.bin; cd ..
+          if [ ! -x lab/lab ]; then
+           mkdir -p src lab; curl -fsSL https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/96ec4d9823e9d0211944172da35f9f29134af990 | tar xz -C src; W=$(ls -d src/whisper*)
+           python3 scripts/whisper-one-listen.py $W; python3 trial/patch.py $W; cmake -S trial -B b -DWHISPER_SOURCE=$PWD/$W -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build b -j4 --target lab | tail -1; cp b/lab lab/
+          fi
+          python3 trial/probe.py lab/lab models/s.ggml models/v.bin sound out ${{ matrix.names }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "probe-${{ strategy.job-index }}", path: out, retention-days: 5}
