@@ -34,7 +34,7 @@ const PIECE_MS=CHUNK_MS-250,SHARED_MS=110;
 // timer, the pieces, the notes and the longest length all leave a pause out. Two sources share one clock, and it stands
 // still when the last of them has stopped.
 class RecordingClock{
- constructor(){this.base=monotonic();this.held=null;this.on=new Set();}
+ constructor(){this.base=monotonic();this.held=0;this.on=new Set();}
  now(){return this.held??Math.max(0,Math.min(MAX_RECORD_MS,Math.round(monotonic()-this.base)));}
  run(source){this.on.add(source);if(this.held!==null){this.base=monotonic()-this.held;this.held=null;}}
  hold(source){this.on.delete(source);if(!this.on.size)this.held=this.now();}

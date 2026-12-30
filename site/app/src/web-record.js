@@ -97,16 +97,18 @@ export async function sentSoFar(scope,id){await send();const all=await audio.lis
 const live=()=>{const a=activeCapture();return a&&!a.invalidated&&!a.capture.closed?a.capture:null;};
 let sound=null,wake=null,quietSince=0,notice='';
 function level(stream){
- if(sound?.stream!==stream){void sound?.context.close().catch(()=>{});sound=null;const C=globalThis.AudioContext||globalThis.webkitAudioContext;if(!C||!stream)return 0;
-  const context=new C(),analyser=context.createAnalyser();analyser.fftSize=1024;context.createMediaStreamSource(stream).connect(analyser);void context.resume().catch(()=>{});sound={stream,context,analyser,data:new Uint8Array(1024)};}
+ if(sound?.stream!==stream){const C=globalThis.AudioContext||globalThis.webkitAudioContext;
+  // After a pause it goes on with what it had: opening the sound anew costs Firefox a second of the recording.
+  if(!C||!stream||sound&&sound.context.state!=='running'){void sound?.context.close().catch(()=>{});sound=null;}if(!C||!stream)return 0;
+  const context=sound?.context||new C(),analyser=context.createAnalyser(),source=context.createMediaStreamSource(stream);sound?.source.disconnect();analyser.fftSize=1024;source.connect(analyser);void context.resume().catch(()=>{});sound={stream,context,source,analyser,data:new Uint8Array(1024)};}
  if(!sound)return 0;sound.analyser.getByteTimeDomainData(sound.data);let top=0;for(const v of sound.data)top=Math.max(top,Math.abs(v-128));return Math.min(1,Math.sqrt(top/90));
 }
 export function meter(){const box=el('span',null,'web-meter'),bar=el('i');box.setAttribute('role','img');box.setAttribute('aria-label','Microphone level');box.append(bar);const note=el('p',notice||(handheld()?'Keep the screen on. Locking it can stop the recording.':''),'web-note muted');note.setAttribute('role','status');const wrap=el('div',null,'web-live');wrap.append(box,note);start();return wrap;}
 /** Firefox takes a second or more to get its sound going, and what is recorded until then is lost while the timer runs.
- * There the level is opened first, and recording starts once sound comes in. */
+ * There the level is opened first, and recording starts once sound comes in. A muted microphone waits no longer than this. */
 export async function ready(stream){
- if(!/Firefox\//.test(navigator.userAgent))return;level(stream);start();const c=sound?.context;
- for(const end=performance.now()+2500;c&&performance.now()<end&&!(c.state==='running'&&c.currentTime>0);)await new Promise(r=>setTimeout(r,20));
+ if(!/Firefox\//.test(navigator.userAgent))return;level(stream);start();const s=sound,heard=new Float32Array(1024);
+ for(const end=performance.now()+2500;s&&performance.now()<end;await new Promise(r=>setTimeout(r,20))){s.analyser.getFloatTimeDomainData(heard);if(heard.some(v=>v))return;}
 }
 const say=text=>{notice=text;for(const n of document.querySelectorAll('.web-note'))if(n.textContent!==text)n.textContent=text;};
 let running=false;

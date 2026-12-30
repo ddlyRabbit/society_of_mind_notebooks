@@ -494,7 +494,7 @@ function pushMeetings(page,top,bottom){
  if(moved)continuous.relayout(null);
 }
 async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.delete(key);const v=continuous.insets.get(key);if(v&&current?.id===doc&&canEditWorkspace())await moveBlock({sectionId:key.slice(8)},{pageId:v.pageId,y:v.y},from);}}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:async id=>{const i=current?.pages.findIndex(p=>p.id===id)??-1;if(i<0||current.type!=='notebook')return null;if(i===current.pages.length-1)await appendPage();return current.pages[i+1]?.id||null;},roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
 let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
@@ -1581,6 +1581,14 @@ keepCaretInView({area:$('pageArea')});
 async function appendPage(afterId=current?.pages.at(-1)?.id){
  const doc=current,openId=currentPage()?.id,before=new Set(doc.pages.map(p=>p.id)),anchor=doc.pages.find(p=>p.id===afterId)||doc.pages[0],options={paper:withoutBackground(anchor?.paper)},updated=doc.course?await courses.addPage(doc.id,anchor?.context,afterId,anchor?.template,options):await library.addPage(doc.id,anchor?.template,afterId,options);
  if(current?.id!==doc.id)return null;current=updated;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===openId));continuous.prepare(current,pageIndex,pdf,zoom);scheduleSync();return current.pages.find(p=>!before.has(p.id))?.id||null;
+}
+/** The page after this one, made when there is none. clear: one with nothing on it yet, and Undo takes back one made for that. */
+async function pageAfter(id,clear=false,owner=current?.id){
+ // The last words of a note may be saved when another notebook is already open.
+ const open=current?.id===owner,doc=open?current:await library.get(owner),i=doc?.pages.findIndex(p=>p.id===id)??-1;if(i<0||doc.type!=='notebook')return null;const next=doc.pages[i+1]?.id;
+ if(next&&!(clear&&(await thingsOn(doc,next)).length))return next;
+ if(!open){if(doc.course)return null;const had=new Set(doc.pages.map(p=>p.id)),updated=await library.addPage(doc.id,doc.pages[i].template,id,{paper:withoutBackground(doc.pages[i].paper)});return updated.pages.find(p=>!had.has(p.id))?.id||null;}
+ const made=await appendPage(id);if(made&&clear)editOrder.note({addedPage:made},doc.id,id);return made;
 }
 let growing=false;
 function growNotebook(pageId){if(growing||current?.type!=='notebook'||current.pages.at(-1)?.id!==pageId)return;growing=true;void appendPage().catch(report).finally(()=>{growing=false;});}
