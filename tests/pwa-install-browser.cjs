@@ -1,5 +1,8 @@
 // Actual Chromium local application entry point, with synthetic browser prompt
 // objects ONLY for deterministic gesture/outcome testing. No real account.
+// The app itself has no install button: browsers offer the install on their own, from the
+// manifest and the worker checked here. The button's code is still among the app's files, so
+// it is given a button on the app's own page.
 const assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'../web');
@@ -21,7 +24,7 @@ const server=http.createServer((req,res)=>{
  const browser=await chromium.launch(launch),profile=fs.mkdtempSync(path.join(os.tmpdir(),'som-pwa-installability-'));let persistent=null;
  const init=(kind='fallback')=>async context=>{
   await context.addInitScript(kind=>{
-   if(location.protocol.startsWith('http'))localStorage.setItem('som-notebooks-tour-v1',JSON.stringify({status:'done',step:0}));
+   if(location.protocol.startsWith('http')){globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');};
    window.promptCalls=0;window.testNativeCalls=[];
    // Block a genuine browser-generated event in deterministic capability
    // fixture tests; leave our synthetic later dispatch unaffected.
@@ -30,24 +33,25 @@ const server=http.createServer((req,res)=>{
      if(!navigator.userActivation.isActive)throw Error('No genuine click');window.promptCalls++;return Promise.resolve({});
    }:undefined});
    if(kind==='standalone'){const real=matchMedia.bind(window);window.matchMedia=q=>q==='(display-mode: standalone)'?{matches:true,addEventListener(){}}:real(q);}
-   if(kind==='native'){window.Capacitor={isNativePlatform:()=>true,Plugins:{WorkspaceNative:{openExternalLink:async x=>window.testNativeCalls.push(x.url)}}};}
+   if(kind==='native'){window.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{WorkspaceNative:{openExternalLink:async x=>window.testNativeCalls.push(x.url)}}};}
   },kind);
   await context.route(/https:\/\/(?!127\.0\.0\.1)/,r=>r.abort());
  };
+ // A button of our own at the top of the library, wired by the app's module.
+ const mount=async page=>{await page.waitForFunction(()=>Boolean(document.querySelector('#newNotebook')?.onclick));assert.equal(await page.locator('#installNotebooksApp').count(),0);
+  await page.evaluate(async()=>{const {mountWebInstall}=await import('/src/pwa-install.js'),b=document.createElement('button');b.id='installNotebooksApp';b.type='button';b.textContent='Install app';b.style.cssText='position:fixed;z-index:9;left:0;bottom:0';document.body.append(b);mountWebInstall(b,'Notebooks');});return page.locator('#installNotebooksApp');};
  try{
   // CDP installability must run in an ordinary temporary browser profile,
   // not Playwright's off-the-record context (Chromium correctly rejects PWA
   // installation in incognito). The exact empty-error assertion stays.
   const context=persistent=await chromium.launchPersistentContext(profile,{...launch,viewport:{width:360,height:780}});await init()(context);
   const page=await context.newPage();page.setDefaultTimeout(12000);await page.goto(base+'/');
-  const install=page.locator('#installNotebooksApp'),nav=page.locator('#notebooksHomeNav');
-  await install.waitFor({state:'visible'});
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   for(const width of [320,360,800,1366]){
    await page.setViewportSize({width,height:780});
-   assert.ok(await nav.evaluate(e=>e.scrollWidth<=e.clientWidth));
-   assert.equal(await nav.getByRole('link',{name:'Society of Mind | Learn',exact:true}).getAttribute('href'),'https://learn.societyofmind.co/');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#library').scrollWidth<=document.querySelector('#library').clientWidth+1),'nothing hides sideways at '+width);
   }
+  const install=await mount(page);await install.waitFor({state:'visible'});
   // Explicit click with no browser install capability: show manual instructions;
   // closing them leaves the button accessible and never changes install state.
   await install.click();assert.match(await page.locator('dialog.pwa-install-help').innerText(),/Chrome menu/);
@@ -84,10 +88,10 @@ const server=http.createServer((req,res)=>{
   await offer('accepted');await install.click();await install.waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>promptCalls),2);
   // Actual offline cold reload through worker, then actual notebook open proves
   // the shell was installed, without claiming a real OS app installation.
-  offline=true;await context.setOffline(true);await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  offline=true;await context.setOffline(true);await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller&&Boolean(document.querySelector('#newNotebook')?.onclick));
   for(const runtime of runtimes)assert.ok(await page.evaluate(async p=>(await fetch(p)).ok,runtime),'Public runtime cached after explicit use');
   await page.locator('#newNotebook').waitFor({state:'visible'});await page.locator('#newNotebook').click();
-  await page.getByRole('button',{name:'Create',exact:true}).click();await page.locator('#editor').waitFor({state:'visible'});await nav.waitFor({state:'hidden'});
+  await page.locator('#editor').waitFor({state:'visible'});await page.waitForFunction(()=>document.querySelector('#pageFrame').dataset.pageReady==='true');
   offline=false;await context.setOffline(false);await context.close();persistent=null;
   for(const kind of ['api','standalone','native','installed-event','safari','edge','android','ios']){
    const options={viewport:{width:390,height:800}};
@@ -96,10 +100,9 @@ const server=http.createServer((req,res)=>{
    if(kind==='android')options.userAgent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/141.0.0.0 Mobile Safari/537.36';
    if(kind==='ios')options.userAgent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1';
    const c=await browser.newContext(options);await init(kind)(c);
-   const p=await c.newPage();await p.goto(base+'/');const b=p.locator('#installNotebooksApp');
-   await p.waitForFunction(()=>document.querySelector('#notebooksHomeNav')&&!document.querySelector('#notebooksHomeNav').hidden);
+   const p=await c.newPage();await p.goto(base+'/');const b=await mount(p);
    if(kind==='native'||kind==='standalone'){await b.waitFor({state:'hidden'});if(kind==='native'){
-     await p.getByRole('link',{name:'Society of Mind | Learn',exact:true}).click();assert.deepEqual(await p.evaluate(()=>testNativeCalls),['https://learn.societyofmind.co/']);
+     assert.deepEqual(await p.evaluate(()=>testNativeCalls),[]);
      assert.equal(await p.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())),false);
    }} else {
     await b.waitFor({state:'visible'});
@@ -110,8 +113,10 @@ const server=http.createServer((req,res)=>{
    await c.close();
   }
   const frameContext=await browser.newContext();await init()(frameContext);const framePage=await frameContext.newPage();
-  await framePage.goto(base+'/frame');await framePage.frameLocator('iframe').locator('#notebooksHomeNav').waitFor({state:'hidden'});
+  await framePage.goto(base+'/frame');const inner=framePage.frameLocator('iframe').locator('#library');await inner.waitFor({state:'attached'});
+  const frame=framePage.frames().find(f=>/embed=1/.test(f.url()));assert.equal(await frame.evaluate(async()=>{const {mountWebInstall}=await import('/src/pwa-install.js'),b=document.createElement('button');document.body.append(b);mountWebInstall(b,'Notebooks');return b.hidden;}),true,'no install inside another page');
+  assert.equal(await frame.evaluate(async()=>!!(await navigator.serviceWorker.getRegistration())),false);
   await frameContext.close();
-  console.log('PASS: Notebooks actual Chromium home/editor, real installability manifest+SW/offline reopen, 4 viewport sizes, prompt fixture acceptance/dismissal, feature-detected install fixture, installed/native/embedded suppression, native fixed HTTPS link and 4 manual browser instructions.');
+  console.log('PASS: Notebooks actual Chromium home/editor, real installability manifest+SW/offline reopen, 4 viewport sizes, prompt fixture acceptance/dismissal, feature-detected install fixture, installed/native/embedded suppression and 4 manual browser instructions.');
  }finally{await persistent?.close();await browser.close();fs.rmSync(profile,{recursive:true,force:true});server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});

@@ -3,6 +3,7 @@ No credential/provider code executes, no real account or external network."""
 import functools,http.server,os,threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from ui_flow import returning,open_account
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*_):pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(Path(__file__).resolve().parent.parent/'web')))
@@ -14,46 +15,51 @@ async function delayed(label){window.actionCalls.push(label);return new Promise(
 export async function listConnections(){return structuredClone(rows);}
 export async function connect(provider,mode){await delayed('connect:'+provider);rows.push({provider,mode,accountId:'dummy-'+provider});}
 export async function disconnect(provider){await delayed('disconnect:'+provider);rows=rows.filter(c=>c.provider!==provider);}
-export async function listPrivate(){window.syncStarts++;if(window.holdSync){window.holdSync=false;await new Promise(resolve=>{window.releaseSync=()=>{window.releaseSync=null;resolve();};});}return [];}
+// The yes to the terms is looked up in the same place; only the rest is a sync.
+export async function listPrivate(provider,prefix=''){if(String(prefix).startsWith('accepted/'))return [];window.syncStarts++;if(window.holdSync){window.holdSync=false;await new Promise(resolve=>{window.releaseSync=()=>{window.releaseSync=null;resolve();};});}return [];}
+export const driveName=(title,ending)=>title+ending,lookAfresh=()=>{},accountPhotoLink=async()=>'',anyNews=async()=>true,mayHoldNotebooks=async()=>false,arrangePrivate=async()=>{},removePrivate=async()=>{},uploadPrivate=async()=>({}),readPrivate=async()=>{throw Error('Nothing is stored here');};
 '''
+AGREED="async()=>{const {TEXTS}=await import('/src/agreement.js');localStorage.setItem('som-agreed',JSON.stringify({'dummy-google':Object.fromEntries(Object.entries(TEXTS).map(([k,v])=>[k,v.version]))}));}"
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM','/tmp/chromium'),args=['--no-sandbox'])
     for mobile in [False,True]:
-        page=browser.new_page(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile)
+        page=returning(browser.new_context(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile)).new_page();page.set_default_timeout(15000)
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         # This dummy exercises the installed-native storage action UI. The new
         # standalone web provider is deliberately disabled unless configured.
-        page.add_init_script("window.Capacitor={isNativePlatform:()=>true,getPlatform:()=>('android'),Plugins:{WorkspaceNative:{addListener:async()=>({remove:async()=>{}}),takeIncomingShare:async()=>({})}}};")
+        page.add_init_script("window.Capacitor={isNativePlatform:()=>true,getPlatform:()=>('android'),Plugins:{WorkspaceNative:{addListener:async()=>({remove:async()=>{}}),takeIncomingShare:async()=>({}),updateInfo:async()=>({status:'unconfigured'}),getSecret:async()=>({value:null}),setSecret:async()=>{},deleteSecret:async()=>{}}}};")
         page.route('**/*',lambda r: r.fulfill(content_type='text/javascript',body=fixture) if r.request.url==base+'src/cloud.js' else r.continue_() if r.request.url.startswith(base) else r.abort())
-        page.goto(base);page.wait_for_function("Boolean(document.querySelector('#cloudOpen')?.onclick)")
+        page.goto(base);page.wait_for_function("Boolean(document.querySelector('#cloudOpen')?.onclick)");page.evaluate(AGREED)
         def click(locator): locator.tap() if mobile else locator.click()
-        def text(name):return page.get_by_role('button',name=name,exact=True)
-        def open_storage():click(page.locator('#cloudOpen'));page.get_by_role('heading',name='Storage connections',exact=True).wait_for()
-        def close_dialog():click(text('Close dialog'))
-        def held(label):page.wait_for_function('Boolean(window.releaseAction)');assert page.evaluate('actionCalls.at(-1)')==label;assert page.locator('#cloudOpen').get_attribute('aria-busy')=='true'
+        panel=page.locator('#storagePanel')
+        def choice(name):return panel.get_by_role('button',name=name,exact=True)
+        def leave():click(page.locator('#accountClose,#library.in-accounts #accountsMenu'))
+        def language():click(page.locator('#languageOpen'));return page.get_by_role('heading',name='Your language',exact=True)
+        calls=lambda:page.evaluate('actionCalls')
+        def held(label):page.wait_for_function('Boolean(window.releaseAction)');assert calls()[-1]==label;assert page.locator('#cloudOpen').get_attribute('aria-busy')=='true'
         def finished():page.wait_for_function("document.querySelector('#cloudOpen').getAttribute('aria-busy')==='false'")
-        open_storage();click(text('Connect with limited access').first);held('connect:google')
-        assert text('Connect with limited access').last.is_disabled();assert text('Allow whole-drive access…').last.is_disabled();page.locator('#dialogBody').get_by_text('Connecting Google Drive…',exact=True).wait_for()
-        close_dialog();open_storage();assert text('Refresh connections').is_disabled();assert text('Connect with limited access').count()==0
-        close_dialog();click(page.locator('#privacyOpen'));page.get_by_role('heading',name='Privacy & storage',exact=True).wait_for()
-        page.evaluate('releaseAction()');finished();assert page.get_by_role('heading',name='Privacy & storage',exact=True).is_visible();assert page.evaluate('actionCalls')==['connect:google']
-        close_dialog();open_storage();text('Disconnect').wait_for();click(text('Disconnect'));held('disconnect:google');assert text('Connect with limited access').is_disabled()
-        close_dialog();assert page.locator('#networkState').inner_text()=='Sync paused';count=page.evaluate('syncStarts');
-        if page.locator('#networkState').is_visible():click(page.locator('#networkState'));
-        page.wait_for_timeout(250);assert page.evaluate('syncStarts')==count;open_storage();assert text('Refresh connections').is_disabled();assert text('Disconnect').count()==0
-        page.evaluate('releaseAction()');finished();assert text('Refresh connections').is_enabled();click(text('Refresh connections'));text('Connect with limited access').first.wait_for();assert text('Disconnect').count()==0
+        open_account(page);click(choice('Google Drive'));held('connect:google')
+        # What is happening stands where the choices were, so nothing can be pressed twice, also after leaving and coming back.
+        panel.get_by_text('Connecting Google Drive…',exact=True).wait_for();assert panel.get_by_role('button').count()==0
+        leave();open_account(page);panel.get_by_text('Connecting Google Drive…',exact=True).wait_for();assert panel.get_by_role('button').count()==0
+        # Its end does not touch another dialog that was opened meanwhile.
+        other=language();other.wait_for();page.evaluate('releaseAction()');finished();assert other.is_visible() and calls()==['connect:google'];click(page.locator('#dialogClose'))
+        panel.get_by_text('Saved in Google Drive',exact=True).wait_for();assert choice('Google Drive').count()==0
+        # Logging out pauses sync, and the sync button does not start one.
+        network=page.locator('#networkState');page.wait_for_function("document.querySelector('#networkState').textContent!=='Syncing…'")
+        click(choice('Logout'));held('disconnect:google');panel.get_by_text('Logging out of Google Drive…').wait_for();assert panel.get_by_role('button').count()==0
+        assert network.inner_text()=='Sync paused';count=page.evaluate('syncStarts');click(network)
+        page.wait_for_timeout(250);assert page.evaluate('syncStarts')==count and network.inner_text()=='Sync paused'
+        page.evaluate('releaseAction()');finished();choice('Google Drive').wait_for();assert choice('Logout').count()==0
         # Native/provider cancellation is a dummy rejected promise only; the lock
-        # unlocks in finally, and the original dialog refreshes safely.
-        click(text('Connect with limited access').first);held('connect:google');page.evaluate("rejectAction('User cancelled the dummy action')");finished();text('Connect with limited access').first.wait_for();page.wait_for_function("!document.querySelector('#dialogBody [data-storage-action]')?.disabled")
-        # Explicit whole-drive confirmation still works after a cancelled action.
-        click(text('Allow whole-drive access…').last);click(text('Continue'));held('connect:microsoft');page.evaluate('releaseAction()');finished();text('Disconnect').wait_for();assert page.evaluate('actionCalls')==['connect:google','disconnect:google','connect:google','connect:microsoft']
-        # Explicitly hold a dummy app-owned sync promise. Disconnect must not
-        # start until it settles. A user may keep the existing connection.
-        page.evaluate('holdSync=true');click(text('Sync now'));page.wait_for_function('Boolean(window.releaseSync)');click(text('Disconnect'));page.locator('#dialogBody').get_by_text('finishing active app sync before disconnect',exact=False).wait_for();assert page.evaluate('actionCalls.at(-1)')=='connect:microsoft';assert text('Connect with limited access').is_disabled()
-        close_dialog();open_storage();text('Keep connection').wait_for();click(text('Keep connection'));finished();text('Refresh connections').wait_for();click(text('Refresh connections'));text('Disconnect').wait_for();assert page.evaluate('actionCalls.at(-1)')=='connect:microsoft';assert page.evaluate('Boolean(window.releaseSync)');page.evaluate('releaseSync()');page.wait_for_timeout(300)
-        # Retrying disconnect with a second held sync waits for true promise settlement.
-        page.evaluate('holdSync=true');click(text('Sync now'));page.wait_for_function('Boolean(window.releaseSync)');click(text('Disconnect'));text('Keep connection').wait_for();close_dialog();click(page.locator('#privacyOpen'));page.get_by_role('heading',name='Privacy & storage',exact=True).wait_for();page.evaluate('releaseSync()');held('disconnect:microsoft');assert page.get_by_role('heading',name='Privacy & storage',exact=True).is_visible();assert page.locator('[data-storage-pending-status]').count()==0
-        # A failed disconnect keeps UI queue paused until the user explicitly retries.
-        close_dialog();page.evaluate("rejectAction('Dummy disconnect cancelled')");finished();assert page.locator('#networkState').inner_text()=='Sync paused';count=page.evaluate('syncStarts');page.wait_for_timeout(2000);assert page.evaluate('syncStarts')==count;open_storage();click(text('Resume sync'));page.wait_for_function('(n)=>syncStarts>n',arg=count)
-        assert not errors,errors;page.close();print('PASS storage action lifecycle '+('touch mobile' if mobile else 'desktop'),flush=True)
+        # unlocks in finally, and the choice is there again.
+        click(choice('Google Drive'));held('connect:google');page.evaluate("rejectAction('User cancelled the dummy action')");finished();page.locator('#toast',has_text='User cancelled the dummy action').wait_for();choice('Google Drive').wait_for();assert choice('Google Drive').is_enabled() and choice('Logout').count()==0
+        click(choice('Google Drive'));held('connect:google');page.evaluate('releaseAction()');finished();choice('Logout').wait_for();assert calls()==['connect:google','disconnect:google','connect:google','connect:google']
+        page.wait_for_function("document.querySelector('#networkState').textContent!=='Syncing…'")
+        # Explicitly hold a dummy app-owned sync promise. Logging out must not start until it settles.
+        page.evaluate('holdSync=true');click(network);page.wait_for_function('Boolean(window.releaseSync)');click(choice('Logout'));panel.get_by_text('Logging out of Google Drive…').wait_for();page.wait_for_timeout(500);assert calls()[-1]=='connect:google' and page.evaluate('Boolean(window.releaseSync)') and network.inner_text()=='Sync paused'
+        other=language();other.wait_for();page.evaluate('releaseSync()');held('disconnect:google');assert other.is_visible();assert page.locator('#dialog [data-storage-pending-status]').count()==0;click(page.locator('#dialogClose'))
+        # A failed logout keeps sync paused, and the account connected, until the user explicitly retries.
+        page.evaluate("rejectAction('Dummy disconnect cancelled')");finished();choice('Logout').wait_for();assert network.inner_text()=='Sync paused';count=page.evaluate('syncStarts');page.wait_for_timeout(2000);assert page.evaluate('syncStarts')==count;click(network);page.wait_for_function('(n)=>syncStarts>n',arg=count)
+        assert not errors,errors;page.context.close();print('PASS storage action lifecycle '+('touch mobile' if mobile else 'desktop'),flush=True)
     browser.close()

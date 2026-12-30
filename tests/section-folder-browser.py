@@ -1,79 +1,78 @@
-"""Actual Notebooks app entry point: flat folders, mixed pages, anchored search.
-Local IndexedDB and real Chromium; no production cloud account."""
+"""Actual Notebooks app entry point: folders, a notebook with ink and an older notebook's task list in it, anchored search.
+Local IndexedDB and real Chromium; no production cloud account.
+
+Task lists are no longer made in the app, so the one here is stored the way earlier versions stored it. It must still
+open, take a new task, be found, be moved and be exported, with the writing beside it untouched."""
 import os, functools, threading, http.server
 import fitz
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from ui_flow import returning, open_library, page_ready, save_pdf
 root=Path(__file__).resolve().parent.parent/'web'
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(root)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:%s/'%server.server_address[1]
+SNAPSHOT="""async()=>{const {Library}=await import('/src/library.js'),{InkStore}=await import('/src/ink.js');const l=await new Library().open(),i=await InkStore.open();try{const id=await l.cacheState('resume:library'),d=await l.get(id);if(!d)return null;return {id,title:d.title,sections:d.sections,pages:d.pages.map(p=>p.id),folderId:d.folderId||null,ink:await Promise.all(d.pages.map(p=>i.operationIds(id,p.id)))};}finally{l.db.close();i.close?.();}}"""
+TASKS="""async id=>{const {Library}=await import('/src/library.js'),l=await new Library().open(),a={binding:null,lockTokens:[]};try{const d=await l.get(id),made=await l.createSection(id,{title:'Robotics checklist',type:'task-tracker',afterPageId:d.pages.at(-1).id,replacePlaceholder:false},a),s=made.sections.find(s=>s.type==='task-tracker');await l.putSectionRecord(id,s.id,'blockLayout','position',{pageId:d.pages[0].id,y:0},a);return s.id;}finally{l.db.close();}}"""
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM','/tmp/chromium'),args=['--no-sandbox'])
     for mobile in [False,True]:
-        ctx=browser.new_context(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile,device_scale_factor=2 if mobile else 1,color_scheme='dark' if mobile else 'light')
-        page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(url)
-        page.wait_for_function("Boolean(document.querySelector('#foldersOpen')?.onclick)")
-        def ready():page.locator('#pageFrame[data-page-ready=true]').wait_for()
-        def library():
-            if not page.locator('#folderFilter').is_visible():page.locator('#libraryToggle').click()
-        def select_folder(label):page.locator('#folderFilter').select_option(label=label)
-        def snapshot():
-            return page.evaluate("""async()=>{const {Library}=await import('/src/library.js'),{InkStore}=await import('/src/ink.js');const l=await new Library().open(),i=await InkStore.open();const id=await l.cacheState('resume:library');const d=await l.get(id);return {id,sections:d.sections,pages:d.pages,folderId:d.folderId,ink:await Promise.all(d.pages.map(p=>i.operationIds(id,p.id)))}}""")
-        page.locator('#foldersOpen').click();page.get_by_label('New folder name').fill('Research folder');page.get_by_role('button',name='Create folder',exact=True).click()
-        page.get_by_role('heading',name='Folders',exact=True).wait_for();page.locator('#dialogBody').get_by_text('Research folder',exact=True).wait_for();page.get_by_role('button',name='Done',exact=True).click()
-        select_folder('Research folder');page.locator('#newNotebook').click()
-        ready();assert not page.locator('#dialog').is_visible()
-        before=snapshot();assert len(before['pages'])==1 and before['sections'][0]['placeholder'] and before['folderId']
-        first_page=before['pages'][0]['id']
-        page.locator('#addSection').click();page.get_by_role('button',name='Task Tracker',exact=True).click();page.get_by_label('Section name').fill('Robotics checklist');page.get_by_role('button',name='Use template').click()
-        ready();page.get_by_label('Task title',exact=True).wait_for()
-        page.get_by_label('Task title',exact=True).fill('Calibrate sensors')
-        page.get_by_role('button',name='Add task',exact=True).click()
+        ctx=returning(browser.new_context(viewport={'width':393,'height':852} if mobile else {'width':1280,'height':920},is_mobile=mobile,has_touch=mobile,device_scale_factor=2 if mobile else 1,color_scheme='dark' if mobile else 'light',accept_downloads=True))
+        page=ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.set_default_timeout(15000)
+        page.goto(url);page.wait_for_function("Boolean(document.querySelector('#newNotebook')?.onclick)")
+        snapshot=lambda:page.evaluate(SNAPSHOT)
+        def until(check,what):
+            for _ in range(80):
+                now=snapshot()
+                if now and check(now):return now
+                page.wait_for_timeout(100)
+            raise AssertionError((what,now,errors))
+        folder=lambda name:page.locator('#folderColumn .folder-row',has_text=name)
+        listed=lambda:sorted(t.strip() for t in page.locator('#documents .document strong').all_inner_texts())
+        def tracker():return next(s for s in snapshot()['sections'] if s['type']=='task-tracker')
+        # One press makes a folder, and its name is typed where it stands.
+        open_library(page);page.locator('.folder-new').click();name=page.locator('#folderHead input');name.fill('Research folder');name.press('Enter');folder('Research folder').wait_for()
+        # One press makes a notebook in the open folder and asks nothing.
+        page.locator('#newNotebook').click();page_ready(page);assert not page.locator('#dialog').is_visible()
+        page.locator('#docName').fill('Geometry diary');page.locator('#docName').press('Enter')
+        before=until(lambda s:s['folderId'] and s['title']=='Geometry diary','the notebook is in the folder');assert not any(before['ink']),before
+        r=page.locator('#inkCanvas').bounding_box();x=r['x']+r['width']*.2;y=r['y']+200;page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+20,steps=5);page.mouse.up()
+        written=until(lambda s:s['ink'][0],'ink is stored')
+        # The task list of an older notebook opens on its page and takes a task.
+        section=page.evaluate(TASKS,before['id']);page.reload();page_ready(page)
+        page.get_by_label('Task title',exact=True).fill('Calibrate sensors');page.get_by_role('button',name='Add task',exact=True).click()
         page.locator('.som-tracker-row').get_by_text('Calibrate sensors',exact=True).wait_for()
-        after=snapshot();assert len(after['pages'])==1 and after['pages'][0]['id']==first_page
-        assert after['sections'][0]['records']['tasks']
-        page.locator('#addSection').click();page.get_by_role('button',name='Handwritten',exact=True).click();page.get_by_label('Section name').fill('Geometry diary');page.get_by_role('button',name='Use template').click()
-        page.wait_for_function("document.querySelector('#pageLabel').textContent==='2 / 2' && document.querySelector('#pageFrame').dataset.pageReady==='true'")
-        r=page.locator('#inkCanvas').bounding_box();x=r['x']+r['width']*.2;y=r['y']+r['height']*.3;page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+20,steps=5);page.mouse.up()
-        
-        for _ in range(40):
-            if snapshot()['ink'][1]:break
-            page.wait_for_timeout(50)
-        else:raise AssertionError('Ink did not commit')
-        before_reorder=snapshot();assert len(before_reorder['sections'])==2 and before_reorder['ink'][1]
-        page.locator('#sectionOptions').click();page.get_by_role('button',name='Move earlier').click();page.wait_for_function("document.querySelector('#sectionPicker').options[0]?.textContent.includes('Geometry diary')&&!document.querySelector('#dialog').open");ready()
-        reordered=snapshot();assert reordered['sections'][0]['title']=='Geometry diary' and reordered['ink'][0]==before_reorder['ink'][1]
-        library();page.locator('#searchContent').click();page.get_by_label('Search term').fill('Robotics checklist');page.get_by_role('button',name='Search',exact=True).click()
-        hit=page.locator('.content-search-result').filter(has_text='Robotics checklist').first
-        try:hit.wait_for(timeout=10000)
+        after=until(lambda s:any(x['id']==section and (x.get('records') or {}).get('tasks') for x in s['sections']),'the task is stored')
+        assert after['id']==before['id'] and after['pages'][:len(before['pages'])]==before['pages'] and after['ink'][0]==written['ink'][0],after
+        # It moves down the page; the task and the writing stay what they were.
+        place=lambda s:next(x for x in s['sections'] if x['id']==section)['records']['blockLayout']['position']
+        start=place(after);page.locator('.block-grip').first.focus();page.keyboard.press('ArrowDown')
+        moved=until(lambda s:place(s)!=start,'the list moved');assert place(moved)['y']>start['y'] or place(moved)['pageId']!=start['pageId'],moved
+        assert moved['ink']==after['ink'] and moved['pages']==after['pages'] and tracker()['records']['tasks']==next(s for s in after['sections'] if s['id']==section)['records']['tasks']
+        # Search looks inside, and a result opens the place it was found.
+        open_library(page);page.locator('#search').fill('Calibrate');hit=page.locator('#insideResults .content-search-result').first
+        try:hit.wait_for()
         except Exception:
-            print('SEARCH DEBUG',page.locator('#dialogBody').inner_text(),snapshot(),errors,flush=True)
-            print('PAGE TEXT',page.evaluate("""async()=>{const {Library}=await import('/src/library.js'),{pageText}=await import('/src/search-content.js'),l=await new Library().open(),d=await l.get(await l.cacheState('resume:library'));return d.pages.map(p=>pageText(d,p,[]))}"""),flush=True);raise
-        hit.click();page.get_by_text('Calibrate sensors',exact=True).wait_for()
-        assert (snapshot()['pages'][-1]['id'])==first_page
-        page.reload();ready();page.get_by_text('Calibrate sensors',exact=True).wait_for()
-        page.locator('#exportPDF').click();page.get_by_role('button',name='Prepare PDF',exact=True).click()
-        page.get_by_role('button',name='Save PDF',exact=True).wait_for()
-        with page.expect_download() as info:page.get_by_role('button',name='Save PDF',exact=True).click()
-        exported=fitz.open(info.value.path());assert len(exported)==3 and 'Calibrate sensors' in exported[-1].get_text(),[p.get_text() for p in exported];exported.close()
-        library();select_folder('Research folder');page.locator('#newNotebook').click()
-        page.wait_for_function("document.querySelector('#pageLabel').textContent==='1 / 1'&&document.querySelector('#pageFrame').dataset.pageReady==='true'")
-        for _ in range(40):
-            second=snapshot()
-            if second['id']!=after['id'] and second['folderId']==after['folderId']:break
-            page.wait_for_timeout(50)
-        else:raise AssertionError(second)
-        library();select_folder('Research folder');page.locator('#folderMove').click()
-        for checkbox in page.locator('#dialogBody input[type=checkbox]').all():checkbox.check()
-        page.get_by_label('Move to folder').select_option(label='Unfiled');page.get_by_role('button',name='Move selected',exact=True).click()
-        page.get_by_text('No documents yet.',exact=True).wait_for()
-        page.locator('#foldersOpen').click();page.get_by_role('button',name='Remove folder',exact=True).click();page.get_by_role('button',name='Remove folder',exact=True).click();page.get_by_role('button',name='Done',exact=True).click()
-        select_folder('Unfiled');assert page.locator('button.document').count()==2
+            print('SEARCH DEBUG',page.locator('#insideResults').inner_text(),snapshot(),errors,flush=True);raise
+        hit.click();page.locator('.som-tracker-row').get_by_text('Calibrate sensors',exact=True).wait_for();assert snapshot()['id']==before['id']
+        open_library(page);page.locator('#search').fill('')
+        page.reload();page_ready(page);page.locator('.som-tracker-row').get_by_text('Calibrate sensors',exact=True).wait_for();assert snapshot()['ink']==after['ink']
+        exported=fitz.open(save_pdf(page));text=[q.get_text() for q in exported];assert any('Calibrate sensors' in t for t in text),text;exported.close()
+        # A second notebook goes into the same folder.
+        open_library(page);folder('Research folder').click();page.locator('#newNotebook').click()
+        until(lambda s:s['id']!=before['id'] and s['folderId']==before['folderId'],'the second notebook is in the folder');page_ready(page)
+        page.locator('#docName').fill('Second');page.locator('#docName').press('Enter');until(lambda s:s['title']=='Second','named')
+        open_library(page);folder('Research folder').click();page.locator('#documents .document',has_text='Second').wait_for();assert listed()==['Geometry diary','Second'],listed()
+        # Both are taken out of it, and then deleting the folder deletes nothing else.
+        for title in ['Geometry diary','Second']:
+            page.locator('#documents .document',has_text=title).click(button='right');page.get_by_role('menuitem',name='No folder').click();page.locator('#documents .document',has_text=title).wait_for(state='detached')
+        assert listed()==[]
+        page.locator('#folderHead button').last.click();page.get_by_role('menuitem',name='Delete folder').click();ask=page.locator('#dialog[open]');ask.get_by_text('There are no notebooks in it.').wait_for()
+        assert folder('Research folder').count()==1,'not without a yes';ask.get_by_role('button',name='Delete',exact=True).click();folder('Research folder').wait_for(state='detached')
+        folder('All notes').click();page.locator('#documents .document',has_text='Second').wait_for();assert listed()==['Geometry diary','Second'],listed()
         assert not errors,errors
-        print('PASS actual '+('touch mobile' if mobile else 'desktop')+' folder creation/one-tap notebook/untouched replacement/task record/ink preservation/section reorder/anchored search/reload/bulk move/folder delete',flush=True)
+        print('PASS actual '+('touch mobile' if mobile else 'desktop')+' folder creation/one-press notebook/older task list opens, takes a task and moves/ink preservation/anchored search/reload/export/moved out/folder delete',flush=True)
         ctx.close()
     browser.close()
