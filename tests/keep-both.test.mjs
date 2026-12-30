@@ -33,3 +33,14 @@ test('a long text is quick',()=>{const long=Array.from({length:3000},(_,i)=>'wor
 test('rows keep what else they carry',()=>{const r=(text,owner)=>({text,...(owner?{owner}:{})}),key=x=>x.text;
  assert.deepEqual(mergeRows([r('A','Mira'),r('B')],[r('A','Mira'),r('B2')],[r('A','Mira'),r('B'),r('C')],{key}),{rows:[r('A','Mira'),r('B2'),r('C')],both:false});
  assert.deepEqual(mergeRows([r('A'),r('B')],[r('A2'),r('B')],[r('A'),r('B'),r('C')],{key}),{rows:[r('A2'),r('B'),r('C')],both:false});});
+test('a box that was open while it became newer: only what was changed in it is put onto the newer one',async()=>{
+ const {ObjectEditor}=await import('../web/src/objects.js'),put=(e,mine,now)=>ObjectEditor.prototype.overNewer(e,mine,now),look={color:'#000000',fontSize:.02,fontFamily:'sans',align:'left',bold:false,italic:false,x:.1,y:.1,w:.5};
+ const was={text:'Buy bred',...look};
+ assert.deepEqual(put({was,stored:was},{...was,text:'Buy bred and milk'},{...was,text:'Buy bread',color:'#cc0000',x:.2,h:.1}).out,{...was,text:'Buy bread and milk',color:'#cc0000',x:.2});
+ assert.deepEqual(put({was,stored:was},{...was,x:.3,bold:true},{...was,x:.2,y:.4}).out,{...was,x:.3,bold:true},'moved here: it stays where it was put');
+ // Saved once with newer words added; what is typed next is added to those.
+ const more={...was,text:'Buy bread'};assert.equal(put({was,stored:more,ahead:['text']},{...was,text:'Buy bred today'},more).out.text,'Buy bread today');
+ const cells=rows=>rows.map(r=>r.join('\t')).join('\n'),grid=(rows,widths=[.5,.5],caption='')=>({...look,text:cells(rows),table:{widths},caption}),t=grid([['Day','Who'],['Mon','Asha']]);
+ assert.deepEqual(put({was:t,stored:t},grid([['Day','Who'],['Mon','Asha'],['Tue','Tom']]),grid([['Day','Who'],['Mon','Mira']],[.4,.6],'Shifts')),{out:grid([['Day','Who'],['Mon','Mira'],['Tue','Tom']],[.4,.6],'Shifts'),both:false});
+ assert.deepEqual(put({was:t,stored:t},{...t,caption:'Mine'},grid([['Day','Who','Where']],[.3,.3,.4])).out,grid([['Day','Who','Where']],[.3,.3,.4],'Mine'));
+});
