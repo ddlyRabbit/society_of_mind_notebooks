@@ -31,7 +31,7 @@ jobs:
         run: |
           ls sound; python3 - >> "$GITHUB_OUTPUT" <<'P'
           import glob,json,os
-          n=sorted(os.path.basename(f)[:-5] for f in glob.glob('sound/*.json'));k=16
+          n=sorted(os.path.basename(f)[:-5] for f in glob.glob('sound/*.json'));k=20
           print('shards='+json.dumps([' '.join(n[i::k]) for i in range(k)]))
           P
       - uses: actions/upload-artifact@v4
@@ -40,7 +40,7 @@ jobs:
     needs: sound
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy: {fail-fast: false, max-parallel: 8, matrix: {names: '${{ fromJSON(needs.sound.outputs.shards) }}'}}
+    strategy: {fail-fast: false, max-parallel: 10, matrix: {names: '${{ fromJSON(needs.sound.outputs.shards) }}'}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
