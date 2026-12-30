@@ -1,0 +1,76 @@
+name: Edits that meet, tried on a branch
+on:
+  push:
+    branches: [claude/keep-newer-corrections]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: {fail-fast: false, matrix: {app: [before, now, now-again, web]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: npm test
+        if: matrix.app == 'now'
+      - run: node scripts/pwa-shell-assets.mjs --check
+      - run: |
+          python -m pip install playwright PyMuPDF==1.26.6
+          python -m playwright install --with-deps chromium
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT=$PWD/desktop/node_modules/playwright-core" >> "$GITHUB_ENV"
+          mkdir -p /tmp/shots; echo SHOTS=/tmp/shots >> "$GITHUB_ENV"
+      - if: matrix.app == 'before'
+        run: |
+          git worktree add /tmp/before origin/main
+          WEB=/tmp/before/web node tests/notes-arrive-ui.cjs
+      - if: startsWith(matrix.app, 'now')
+        run: node tests/notes-arrive-ui.cjs
+      - if: ${{ !cancelled() && startsWith(matrix.app, 'now') }}
+        run: node tests/meeting-card-browser.cjs
+      - if: ${{ !cancelled() && matrix.app == 'now' }}
+        run: |
+          export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM"; failed=
+          for t in ui-smoke expanded-ui object-browser touch-ui tool-tabs-browser everyday-ui android-meeting-ui; do echo "== $t"; python tests/$t.py || failed="$failed $t"; done
+          for t in extra-space-browser carry-browser found-by-use-browser page-export-browser web-meetings-ui; do echo "== $t"; node tests/$t.cjs || failed="$failed $t"; done
+          test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
+      - if: matrix.app == 'web'
+        run: node site-src/app/build.mjs && test -s site/app/src/keep-both.js
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: {name: 'shots-${{ matrix.app }}', path: /tmp/shots}
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {app: [before, now]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - run: |
+          set -euo pipefail
+          s="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; [[ -x "$s" ]] || s="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$s" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0'
+      - run: npm ci && (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
+      - if: matrix.app == 'before'
+        run: git checkout -q origin/main -- web
+      - run: npx cap sync android
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cd android && ./gradlew assembleDebug
+      - run: mkdir -p /tmp/shots && sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg && bash tests/make-meeting-audio.sh /tmp/meeting.wav
+      - run: bash tests/android-emulator.sh start
+      - run: adb install -r android/app/build/outputs/apk/debug/app-debug.apk && node tests/android-journey.cjs first edits-meet
+        timeout-minutes: 15
+      - if: always()
+        run: bash tests/android-emulator.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'android-${{ matrix.app }}', path: /tmp/shots}
