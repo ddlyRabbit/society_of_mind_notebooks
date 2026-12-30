@@ -1,8 +1,8 @@
-export const meta={title:'Your data in Notebooks: where it lives and who can see it',description:'Notes stay on your device, with no server of ours. See exactly what leaves the device, when, and where it goes.'};
+export const meta={title:'Your data in Notebooks: where it lives and who can see it',description:'Notes are on your device, and in your own Google Drive if you connect it. See exactly what leaves the device, when, and where it goes.'};
 const row=(a,b,c)=>`<tr><th scope="row">${a}</th><td data-l="When">${b}</td><td data-l="Where it goes">${c}</td></tr>`;
 const f3=l=>`<div class="facts">${l.filter(Boolean).map(([h,t])=>`<div><h3>${h}</h3><p>${t}</p></div>`).join('')}</div>`;
 export const body=({facts})=>`
-<section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>Your notes stay home</h1><p class="lede">We run no server for your notes. No ads, no tracking.</p></div></section>
+<section class="sheet pagehead"><canvas class="ink" data-ink="home" aria-hidden="true"></canvas><div class="wrap"><h1>On your device. In your own Drive if you connect it.</h1><p class="lede">Connect Google Drive, and copies of your notes, PDFs and meeting audio go there. We run no server for your notes. No ads, no tracking.</p></div></section>
 
 <section class="band"><div class="wrap"><div class="head"><h2>What leaves the device</h2><p class="lede">The whole list.</p></div>
 <table class="fold"><thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Where it goes</th></tr></thead><tbody>

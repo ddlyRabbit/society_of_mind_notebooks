@@ -83,3 +83,24 @@ test('temporary provider failure preserves same-account offline cache, known rev
  fault=Error('Your connected private workspace is no longer visible. Restore access to the original folder; no replacement was created.');await assert.rejects(d.sync.sync('google'),/no longer visible/);assert.deepEqual(await d.pdfs.visibleCatalog(),[]);await assert.rejects(d.pdfs.open(context(m,a),{online:false}),/unavailable/);
  fault=null;await d.sync.sync('google');assert.equal((await d.pdfs.open(context(m,a),{online:false})).document.id,opened.document.id);
 });
+// With the app's own Drive code, where a PDF's records are packed into one file and an unchanged one is not listed again.
+test('a course PDF stays through syncs that change nothing, and notes written on it reach the other device',async()=>{
+ const {createRequire}=await import('node:module'),{makeDrive}=createRequire(import.meta.url)('./drive-stand-in.cjs'),before=globalThis.Capacitor;
+ const root={id:'root-1',name:'Society of Mind Notebooks',mimeType:'application/vnd.google-apps.folder',parents:['my-drive'],appProperties:{soMWorkspacePrivateV1:'1'},modifiedTime:'',data:''},saved={provider:'google',mode:'selected',accountId:'person-1',folderId:'root-1',accessToken:'stand-in',expiresAt:Date.now()+1e11},drive=makeDrive([root]);
+ globalThis.Capacitor={Plugins:{CapacitorHttp:{request:drive.request},WorkspaceNative:{getSecret:async({key})=>({value:/google/.test(key)?JSON.stringify(saved):null}),setSecret:async()=>{},deleteSecret:async()=>{}}}};
+ try{
+  const make=async name=>{const cloud=await import(`../web/src/cloud.js?course=${name}`);cloud.configureCloudForTests({});return {...await device('course-stays-'+name,{adapter:cloud}),cloud};};
+  const x=await make('x'),y=await make('y'),bytes=await pdf('Lecture'),a=await asset('slides','Lecture notes',bytes),m=await envelope('Robotics',[a]),record=await coursePdfRecord('person-1',a),options={accountId:'person-1'};
+  await x.cloud.uploadPrivate('google',record.originalPath,bytes,options);await x.cloud.uploadPrivate('google',record.eventPath,record.eventBytes,options);await x.cloud.uploadPrivate('google','courses/v1/'+m.courseHash+'/manifest.json',enc.encode(JSON.stringify(m)),options);
+  for(let i=1;i<=4;i++)for(const [n,d] of [['x',x],['y',y]]){await d.sync.sync('google');assert.deepEqual((await d.pdfs.visibleCatalog()).map(c=>[c.courseTitle,c.assets.length]),[['Robotics',1]],n+' after sync '+i);}
+  const opened=await x.pdfs.open(context(m,a)),strokeId=crypto.randomUUID();assert.deepEqual(opened.bytes,bytes);
+  x.ink.queue({id:strokeId,doc:inkDocumentId(opened.document),page:'pdf-1',time:Date.now(),kind:'add',stroke:{id:strokeId,tool:'pen',color:'#123456',width:.01,points:[{x:.1,y:.2,pressure:.7}]}});
+  await x.library.update(record.docId,{pages:[{id:'pdf-1'}]});
+  for(let i=0;i<2;i++)for(const d of [x,y])await d.sync.sync('google');
+  assert.equal((await x.ink.pendingPages()).length,0,'nothing waits any more');assert.deepEqual(y.ink.remote.map(o=>o.id),[strokeId]);assert.equal((await y.library.get(record.docId)).pages.length,1);
+  for(const d of [x,y]){await d.sync.sync('google');assert.equal((await d.pdfs.visibleCatalog()).length,1);}
+  // Removed in Learn, it still goes.
+  await x.cloud.uploadPrivate('google','courses/v1/'+m.courseHash+'/removed.json',enc.encode('{}'),options);
+  for(const d of [x,y]){await d.sync.sync('google');assert.deepEqual(await d.pdfs.visibleCatalog(),[]);}
+ }finally{globalThis.Capacitor=before;}
+});

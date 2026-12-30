@@ -1,5 +1,6 @@
 // Additive section metadata: legacy readers understand the ordinary page events
 // and ignore the versioned extension. Never replace, erase or rename page IDs.
+import {mergePoints,mergeRows,mergeText} from './keep-both.js';
 export const DEFAULT_SECTION='section-default';
 export const SECTION_TEMPLATES=Object.freeze([
  ['handwritten','Handwritten'],['meeting','Meeting'],['voice','Personal Voice Note'],
@@ -31,6 +32,39 @@ export function cleanRecord(value){
  if(encoder.encode(JSON.stringify(result)).length>64*1024)throw Error('Section record exceeds 64 KiB; split into smaller records.');
  return result;
 }
+// What people type into a meeting. Two devices can change one of these while neither sees the other. A write therefore
+// says what stood in the fields it changed (was), and every device puts the changes together in the same order.
+// An older app ignores `was` and takes the last write, as before.
+const TYPED=new Set(['meetingSummary','meetingText','meetingInfo']),WORDS=new Set(['text','title','participants']),LISTS=['keyPoints','actions','questions'];
+const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null),plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+/** The fields of prior that next changes, as they were; null for one that was not there. Null when nothing changed. */
+export function changedFrom(prior,next){
+ const a=cleanRecord(prior),b=cleanRecord(next),was={};for(const k of new Set([...Object.keys(a),...Object.keys(b)]))if(!same(a[k],b[k]))was[k]=a[k]??null;return Object.keys(was).length?was:null;
+}
+const listOf=v=>Array.isArray(v)?v:[],withWords=v=>v.every(x=>plain(x)&&typeof x.text==='string');
+function mergeField(k,was,now,mine,deep=false){
+ if(same(now,was)||same(now,mine))return mine;if(same(mine,was))return now;
+ if([was??'',now??'',mine??''].every(v=>typeof v==='string')&&WORDS.has(k)&&!deep)return mergeText(was??'',now??'',mine??'').text;
+ if([now,mine].every(Array.isArray)){const all=[listOf(was),now,mine];if(all.every(withWords))return mergePoints(...all).rows;if(all.flat().every(x=>typeof x==='string'))return mergeRows(...all).rows;}
+ if([now,mine].every(plain)){const out={};for(const n of new Set([...Object.keys(now),...Object.keys(mine)])){const v=mergeField(n,was?.[n],now[n],mine[n],true);if(v!==undefined)out[n]=v;}return out;}
+ return mine;
+}
+/** One write onto the newest record. was: what the writer had in the fields that changed. */
+export function putTogether(now,value,was){
+ const out={...now},had=k=>Object.hasOwn(was,k)?was[k]:value[k];
+ for(const k of Object.keys(was)){const v=mergeField(k,was[k],now[k],value[k]);if(v===undefined)delete out[k];else out[k]=v;}
+ if(LISTS.some(k=>Array.isArray(value[k]))){
+  const anew=Object.hasOwn(was,'generatedAt'),newer=!same(now.generatedAt,value.generatedAt),kept=now.editedParts||(anew&&(now.edited||now.pasted)?LISTS:[]);
+  for(const k of LISTS){
+   // Written anew here while someone edited the old one there: their list stays theirs, and a pasted one gets what they added.
+   if(anew)out[k]=!kept.includes(k)||same(now[k],had(k))?value[k]:value.pasted?mergeField(k,had(k),now[k],value[k]):now[k];
+   // Edited here while it was written anew there: the list that was edited stays as it was edited, unless theirs was edited or pasted too.
+   else if(newer&&Object.hasOwn(was,k)&&!now.pasted&&!kept.includes(k))out[k]=value[k];
+  }
+  const parts=[...new Set([...kept.filter(k=>!anew||same(out[k],now[k])),...(value.editedParts||[])])];if(parts.length){out.editedParts=parts;out.edited=true;}
+ }
+ return out;
+}
 export const cleanRecordKey=key=>{if(typeof key!=='string'||!/^[-\w]{1,90}$/.test(key)||reserved.has(key))throw Error('Invalid section record key');return key;};
 export function cleanSectionOperation(raw){
  if(!raw||raw.v!==1)throw Error('Unsupported section metadata version');
@@ -42,7 +76,7 @@ export function cleanSectionOperation(raw){
  if(op==='create'){out.pageId=assertId(raw.pageId);out.afterId=raw.afterId==null?null:assertId(raw.afterId);out.placeholder=raw.placeholder===true;}
  else if(op==='assign')out.pageId=assertId(raw.pageId);
  else if(op==='move'){out.targetId=assertId(raw.targetId);if(!['before','after'].includes(raw.direction)||out.targetId===id)throw Error('Invalid section order');out.direction=raw.direction;}
- else if(op==='record'||op==='delete-record'){out.collection=cleanRecordKey(raw.collection);out.recordId=cleanRecordKey(raw.recordId);if(op==='record'){if(raw.value===null||raw.value===undefined)throw Error('A section record cannot be null');out.value=cleanRecord(raw.value);}}
+ else if(op==='record'||op==='delete-record'){out.collection=cleanRecordKey(raw.collection);out.recordId=cleanRecordKey(raw.recordId);if(op==='record'){if(raw.value===null||raw.value===undefined)throw Error('A section record cannot be null');out.value=cleanRecord(raw.value);if(raw.was!=null){if(!plain(raw.was))throw Error('Invalid section record history');out.was=cleanRecord(raw.was);}}}
  else if(!['replace','rename','convert'].includes(op))throw Error('Invalid section operation');
  return out;
 }
@@ -108,7 +142,7 @@ export function reduceSections(doc,events){
    const key=JSON.stringify([o.id,o.collection,o.recordId]);
    const c=s.records[o.collection]||(s.records[o.collection]={});
    if(o.op==='delete-record'){removedRecords.set(key,true);delete c[o.recordId];}
-   else if(!removedRecords.has(key))c[o.recordId]=o.value;
+   else if(!removedRecords.has(key)){const now=c[o.recordId];c[o.recordId]=o.was&&now&&TYPED.has(o.collection)&&!Object.keys({...now,...o.value,...o.was}).every(k=>same(now[k],Object.hasOwn(o.was,k)?o.was[k]:o.value[k]))?putTogether(now,o.value,o.was):o.value;}
   }
  }
  if(doc.type!=='notebook')return doc;
@@ -141,6 +175,8 @@ export function meetingNotes(doc,section,{maxPages=6}={}){
  }
  return out;
 }
+/** What a write of this record should say it changed; null where the last write simply stands. */
+export const recordHistory=(collection,prior,value)=>TYPED.has(collection)&&plain(prior)&&plain(value)?changedFrom(prior,value):null;
 export function sectionForPage(doc,pageId){return sectionsFor(doc).find(s=>s.pageIds.includes(pageId));}
 export function recordCurrent(doc,sectionId,collection,recordId){return sectionsFor(doc).find(s=>s.id===sectionId)?.records?.[collection]?.[recordId]??null;}
 export function recordMatches(actual,expected){return expected===undefined||JSON.stringify(cleanRecord(actual))===JSON.stringify(cleanRecord(expected));}
