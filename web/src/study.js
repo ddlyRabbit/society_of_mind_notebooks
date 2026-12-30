@@ -165,14 +165,16 @@ export function createStudyUI({library,modal,close,report,getCurrent,getPage,onC
   const toggle=node('label',null,{class:'study-pin'});toggle.append(pin,node('span','Pin to top of library'));
   modal('Organize document',node('p','Folders and searchable tags are private and sync with the document.',{class:'muted'}),field('Folder',folder),field('Tags',tags),toggle,actions(btn('Cancel',close),btn('Save',async()=>{await changed(await library.organizeStudy(doc.id,cleanOrganization({folder:folder.value,tags:tags.value,pinned:pin.checked})));close();},'primary')));
  }
- return {showSources:run(showSources),showAdd:run(showAdd),showOrganize:run(showOrganize)};
+ /** Keeps the link as a source of the document, without a form. */
+ async function keep(link){if(!canEdit())throw Error('Workspace is read-only.');const doc=await live();await changed(await library.addStudyReference(doc.id,cleanReference({id:crypto.randomUUID(),pageId:getPage?.()?.id||null,...link})));}
+ return {keep,showSources:run(showSources),showAdd:run(showAdd),showOrganize:run(showOrganize)};
 }
 
 // Compose a preview for a user-initiated share from another app. The source remains
 // staged in a private temporary file until the user explicitly confirms.
 // The host handles the actual PDF/image import and releases the transfer by
 // using the existing readTransfer utility.
-export async function installIncomingShares({native,dialog,modal,close,report,getCurrent,onText,onPdf,onImage}){
+export async function installIncomingShares({native,dialog,modal,close,report,getCurrent,onText,onPdf,onImage,textAction='Attach to document',textNote=()=>''}){
  if(!['android','ios'].includes(globalThis.Capacitor?.getPlatform?.())||!native?.takeIncomingShare)return;
  let reading=false,active=false,processing=false;
  const make=(name,text)=>{const n=document.createElement(name);n.textContent=text;return n;};
@@ -188,10 +190,10 @@ export async function installIncomingShares({native,dialog,modal,close,report,ge
    const text=share.kind==='text'?{...sharedText(share.text),title:share.title||''}:null;
    const summary=make('p',share.kind==='text'?(text.url||text.excerpt).slice(0,400):share.name||'Shared file');
    summary.className='study-excerpt';
-   const explanation=make('p',getCurrent()||share.kind==='pdf'?'This item stays local until you choose to sync the document to your own storage.':'Open a notebook or PDF before attaching this item, then share it again.');
+   const explanation=make('p',getCurrent()||share.kind==='pdf'?(text&&textNote())||'This item stays local until you choose to sync the document to your own storage.':'Open a notebook or PDF before attaching this item, then share it again.');
    const row=make('div','');row.className='form-actions';
    const cancel=make('button','Cancel');cancel.type='button';cancel.onclick=close;
-   const accept=make('button',share.kind==='pdf'?'Import PDF':'Attach to document');accept.type='button';accept.className='primary';
+   const accept=make('button',share.kind==='pdf'?'Import PDF':text?textAction:'Attach to document');accept.type='button';accept.className='primary';
    accept.disabled=share.kind!=='pdf'&&!getCurrent();
    if((share.kind==='image'&&!onImage)||(share.kind==='text'&&!onText)||(share.kind==='pdf'&&!onPdf))accept.disabled=true;
    let handled=false;

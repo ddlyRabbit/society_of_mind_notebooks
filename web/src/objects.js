@@ -1,6 +1,7 @@
 import {projectPageCleanup} from './page-cleanup.js';
 import {sha256} from './library.js';
 import {listMark,parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
+import {sharedText,openReference} from './study.js';
 import {openCamera} from './camera.js';
 import {ObjectHistory} from './object-history.js';
 import {MAX_AUDIO_BYTES,SHORT_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
@@ -533,14 +534,18 @@ export class ObjectEditor {
   const other=objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y);if(other){this.selected=other.id;this.positionSelection(other);return;}
   const x=clamp(p.x-.01,0,.9);this.openText({...createTextObject('',this.newStyle()),x,y:clamp(p.y-.012,.013,.96),w:Math.min(.55,1-x),h:.035});
  }
- async phoneText(p){
+ async phoneText(p,text=''){
   if(!this.canEdit()||this.editing)return;
   // A full line by default. Leave existing material in place and use the closest empty line.
   const w=.88,h=.055,near=clamp(p.y-.014,.055,.89),taken=this.taken();
   let pos=findPlacement(taken,w,h,{near,gap:.012})||findPlacement(taken,.52,h,{near,gap:.012});
   // On a full page the rest moves down for it.
   if(!pos){const y=await this.roomAt(this.pageId,p.y,h+.024);if(y==null||this.editing)return;pos={x:.06,y:Math.min(.98-h,y+.012),w,h};}
-  this.openText({...createTextObject('',this.newStyle()),...pos});
+  this.openText({...createTextObject(text,this.newStyle()),...pos});
+ }
+ /** A link or passage shared from another app, on the open page and saved at once. */
+ async placeShared({title='',excerpt='',url=''}){
+  await this.commitText();await this.phoneText({x:.06,y:.06},[title.replace(/\s+/g,' ').trim(),excerpt,url].filter(Boolean).map(plainInlineText).join('\n'));await this.commitText();
  }
  addText(text='',opts={}){
   if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
@@ -553,7 +558,10 @@ export class ObjectEditor {
   const edit=this.editing={object:{...object},original:object.id?object:null,doc:doc.id,page:page.id,box,lines,timer:0,saving:null};
   if(!object.table){for(const line of numberLines(object.text.split('\n').map(parseLine)))lines.append(this.lineNode(line.text,line));if(this.pending&&!object.text)this.styleLine(lines.firstChild,this.pending);this.renumber();}this.pending=null;
   const remove=formButton('×',()=>{edit.removed=true;void this.commitText();},'remove');remove.setAttribute('aria-label',object.table?'Delete table':'Delete text box');remove.addEventListener('pointerdown',e=>e.stopPropagation());
-  box.append(grip,remove,lines,side);this.frame.append(box);this.frame.classList.add('typing');if(object.table)this.openTable(edit,at);this.placeText();this.paint();this.showStyle();
+  box.append(grip,remove,lines,side);
+  // iPhone and iPad: a link shared onto a page opens from its box.
+  const link=globalThis.Capacitor?.getPlatform?.()==='ios'&&!object.table?sharedText(stripInline(object.text)).url:'';
+  if(link){const open=formButton('Open link',()=>void openReference({kind:'web',url:link}).catch(this.report),'open-link');open.addEventListener('pointerdown',e=>e.stopPropagation());box.append(open);}this.frame.append(box);this.frame.classList.add('typing');if(object.table)this.openTable(edit,at);this.placeText();this.paint();this.showStyle();
   // A box that grows makes way for itself among the meetings below it.
   new ResizeObserver((_,ro)=>{if(this.editing!==edit)ro.disconnect();else this.onGrow(edit.page,edit.object.y,edit.object.y+box.offsetHeight/Math.max(1,this.frame.clientHeight));}).observe(box);
   const drag=(node,move)=>node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const r=this.frame.getBoundingClientRect(),from={...edit.object},sx=e.clientX,sy=e.clientY;node.setPointerCapture(e.pointerId);const on=m=>{move(edit.object,from,(m.clientX-sx)/r.width,(m.clientY-sy)/r.height);this.placeText();},off=()=>{node.removeEventListener('pointermove',on);node.removeEventListener('pointerup',off);node.removeEventListener('pointercancel',off);this.saveSoon();};node.addEventListener('pointermove',on);node.addEventListener('pointerup',off);node.addEventListener('pointercancel',off);});
