@@ -1,0 +1,12 @@
+{
+ "sound": [],
+ "versions": [
+  "here"
+ ],
+ "sets": [
+  {
+   "names": "espeak-m-two-languages espeak-m"
+  }
+ ],
+ "try": 9
+}
