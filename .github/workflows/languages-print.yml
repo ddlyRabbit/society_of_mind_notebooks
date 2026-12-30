@@ -1,0 +1,16 @@
+name: Languages print
+on:
+  push:
+    branches: [claude/every-language]
+    paths: ['trial/print.txt']
+permissions: {contents: read, actions: read}
+jobs:
+  print:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          read run pattern < trial/print.txt; mkdir got flat; gh run download "$run" -R "$GITHUB_REPOSITORY" -p "$pattern" -D got || true
+          find got -name '*.json' -exec cp {} flat \; ; tar czf - -C flat . | base64 -w 4000 | sed 's/^/@@/'
