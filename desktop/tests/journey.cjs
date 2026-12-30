@@ -19,7 +19,9 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    if(step==='drive'||step==='drive-agreed'){keepDrive=await require('../../tests/drive-stand-in.cjs').onComputer(app,drive);await J.connectDrive(page,{agreed:step==='drive-agreed',empty:emptyDrive});}
    else if(step==='web-meetings')await J.webMeetings(page);
    // Words that change while someone has them open. The news is written beside the open page, as in tests/android-journey.cjs.
-   else if(step==='edits-meet'){const E=require('../../tests/edits-meet.cjs'),name='Edits that meet',bad=[];await E.makeHere(page,name);await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await page.waitForTimeout(1500);await page.reload();await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await J.open(page,name);await page.locator('.meeting-bar').first().waitFor();await page.waitForTimeout(1000);
+   else if(step==='edits-meet'){const E=require('../../tests/edits-meet.cjs'),name='Edits that meet',bad=[];await E.makeHere(page,name);
+    // The card looks for news all the time instead of every other second, so that it does in the very moment something is saved.
+    await page.addInitScript(()=>{const every=window.setInterval;window.setInterval=(f,ms,...x)=>every(f,ms===1800?4:ms,...x);});await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await page.waitForTimeout(1500);await page.reload();await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);await J.open(page,name);await page.locator('.meeting-bar').first().waitFor();await page.waitForTimeout(1000);
     await E.editsMeet(page,name,async(what,test)=>{try{await test();J.log('PASS',what);}catch(e){bad.push(what);J.log('FAIL',what,String(e.message).split('\n').slice(0,6).join(' '));await J.shot(page,what.replace(/\W+/g,'-').slice(0,60));}},E.putHere(page,name));assert.deepEqual(bad,[]);}
    else if(step==='sync'){await J.synced(page);J.log('files in Drive',(await keepDrive()).length);}
    else if(step==='create-notes'){await J.createNotes(page);await keepDrive();}
