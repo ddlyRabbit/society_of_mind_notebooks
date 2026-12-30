@@ -125,7 +125,7 @@ async function start(key,id,arrived=false){
  // Signing out inside the app ends here: back to the sign-in screen, with nothing open.
  const gone=async work=>{try{return await work;}catch(e){/* that folder is gone from Drive: the next visit looks for it afresh */if(/workspace is no longer visible|workspace folder changed/i.test(e?.message)){folderGone=true;const v=remembered();if(v?.id===id)save({...v,folder:null});}throw e;}};
  const downloads=new URL('../download',document.baseURI).href,W=await import('./web-record.js');W.watch();
- globalThis.somWeb=Object.freeze({account:key,/* through the sign-in, not just back in the tab */arrived,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,link:fetchLink,
+ globalThis.somWeb=Object.freeze({account:key,/* through the sign-in, not just back in the tab */arrived,CLOSED:W.CLOSED,part:W.part,partDone:W.partDone,rescue:W.rescue,plain:W.plain,meter:W.meter,ready:W.ready,attach:W.attach,sentSoFar:W.sentSoFar,holdRecording:W.holdRecording,recordingElsewhere:W.recordingElsewhere,whatNext:x=>W.whatNext(downloads,x),noInkText:W.noInkText,link:fetchLink,
   drive:Object.freeze({...drive,adapter:Object.freeze({...drive.adapter,connect:(...a)=>gone(drive.adapter.connect(...a)),listPrivate:(...a)=>gone(drive.adapter.listPrivate(...a)),disconnect:()=>signOut(id),deleteAgreement:()=>takeBack(key)})})});
  $('appBody').hidden=false;
  await import('./app.js');globalThis.somWebReady();

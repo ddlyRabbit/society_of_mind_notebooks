@@ -1,15 +1,48 @@
 name: Firefox start trial
-on: {push: {branches: [claude/firefox-start]}}
-permissions: {contents: read}
+on:
+  push:
+    branches: [claude/firefox-start]
+permissions:
+  contents: read
 jobs:
-  start:
-    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04], sound: [card]}}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  voice:
+    runs-on: ubuntu-24.04
     steps:
-      - {uses: actions/checkout@v4, with: {persist-credentials: false}}
-      - {uses: actions/setup-node@v4, with: {node-version: 22}}
-      - {run: 'npm init -y && npm install --no-save --no-package-lock playwright@latest && npx playwright install --with-deps firefox chromium', working-directory: trial}
-      - if: matrix.sound == 'card'
-        run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet && pactl set-default-source quiet.monitor && pactl info
-      - {run: 'paplay --help >/dev/null; (while true; do head -c 3000000 /dev/urandom | paplay --raw --rate=48000 --channels=1 --volume=9000; done) & node start.mjs firefox real; node start.mjs firefox fake; node start.mjs chromium real', working-directory: trial}
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -yq ffmpeg >/dev/null
+          bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: talk, path: '${{ runner.temp }}/talk.wav'}
+  web:
+    needs: voice
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, chromium]
+        part: [record]
+        mic: ['', '1']
+        exclude: [{engine: chromium, mic: '1'}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 && npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site-src
+      - name: Point the names at this machine
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
+          if [ "$RUNNER_OS" = macOS ]; then sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$RUNNER_TEMP/c.pem"; exit 0; fi
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - uses: actions/download-artifact@v4
+        with: {name: talk, path: '${{ runner.temp }}'}
+      - name: Give the test machine a sound card
+        if: matrix.part == 'record' && runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet && pactl set-default-source quiet.monitor
+      - run: |
+          if [ -n "$REAL_MIC" ]; then (for i in $(seq 40); do timeout 60 paplay "$VOICE"; done) & fi
+          node site-src/app/check/record.mjs ${{ matrix.engine }}
+        env: {REAL_MIC: '${{ matrix.mic }}', VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}

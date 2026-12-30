@@ -44,7 +44,7 @@ class WebCapture{
  elapsed(){return this.clock.now();}
  status(){return {state:this.state,startedAt:this.startedAt,elapsedMs:this.elapsed(),reason:this.reason,background:false,mime:this.mime,bitrate:48000};}
  emit(){this.onState?.(this.status());}
- async start(){if(this.closed)throw Error('Recording closed');this.begin();}
+ async start(){if(this.closed)throw Error('Recording closed');await globalThis.somWeb?.ready(this.stream);if(!this.closed)this.begin();}
  begin(){
   if(this.closed||this.elapsed()>=MAX_RECORD_MS||this.index>4095)throw Error('Recording duration or chunk limit');
   const settings=recorderSettings(),rec=new MediaRecorder(this.stream,settings),mime=audioMime(rec.mimeType||settings.mimeType),index=this.index,start=this.elapsed(),parts=[],before=this.pending;
@@ -73,7 +73,7 @@ class WebCapture{
  finishStopped(){this.clock.hold(this);this.closed=true;this.state='interrupted';this.reason=this.endReason?.[1]||'Microphone capture ended';this.stopTracks();this.emit();}
  async end(state,reason=''){if(this.closed){await this.pending;return;}this.restartEpoch++;this.endReason=[state,reason];if(this.rec&&this.rec.state!=='inactive'){const prior=this.rec;const done=new Promise(ok=>prior.addEventListener('stop',ok,{once:true}));prior.stop();await done;await this.pending;}else{this.clock.hold(this);this.state=state;this.reason=reason;if(state!=='paused'){this.closed=true;this.stopTracks();}this.emit();await this.pending;}}
  async pause(){if(this.state==='recording'){await this.end('paused');if(this.keepTracksOnPause){for(const t of this.stream.getAudioTracks())t.enabled=false;}else this.stopTracks();}} // paused microphone is released, never hidden capture
- async resume(){if(this.state!=='paused'||this.closed)return;if(this.keepTracksOnPause){await this.authorize?.();if(this.closed||this.stream.getAudioTracks().some(t=>t.readyState!=='live'))throw Error('Selected recording source ended');for(const t of this.stream.getAudioTracks())t.enabled=true;this.begin();return;}this.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,sampleRate:{ideal:16000}},video:false});try{await this.authorize?.();}catch(e){this.stopTracks();throw e;}if(this.closed){this.stopTracks();throw Error('Recording authorization changed');}for(const t of this.stream.getAudioTracks())t.addEventListener('ended',()=>this.stop('interrupted',(this.source==='remote'?'Shared audio access ended':'Microphone access ended')).catch(()=>{}),{once:true});this.begin();}
+ async resume(){if(this.state!=='paused'||this.closed)return;if(this.keepTracksOnPause){await this.authorize?.();if(this.closed||this.stream.getAudioTracks().some(t=>t.readyState!=='live'))throw Error('Selected recording source ended');for(const t of this.stream.getAudioTracks())t.enabled=true;this.begin();return;}this.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,sampleRate:{ideal:16000}},video:false});try{await this.authorize?.();}catch(e){this.stopTracks();throw e;}if(this.closed){this.stopTracks();throw Error('Recording authorization changed');}for(const t of this.stream.getAudioTracks())t.addEventListener('ended',()=>this.stop('interrupted',(this.source==='remote'?'Shared audio access ended':'Microphone access ended')).catch(()=>{}),{once:true});await globalThis.somWeb?.ready(this.stream);if(!this.closed)this.begin();}
  async stop(state='stopped',reason=''){return this.end(state,reason);}
 }
 // Separate real audio tracks, shared monotonic timeline, never mix or replay

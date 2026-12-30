@@ -52,6 +52,9 @@ const EDITS={
   // Every second is drafted (web-record.js) in case the tab closes.
   ["bytesSoFar+=event.data.size;parts.push(event.data);","bytesSoFar+=event.data.size;parts.push(event.data);globalThis.somWeb?.part({id:this.id,index,startMs:start,mime,...(this.source?{source:this.source}:{})},event.data);"],
   ["await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);","await this.store.put(this.scope,this.id,row,bytes);await this.onChunk?.(row);globalThis.somWeb?.partDone(this.id,index);"],
+  // Firefox: no recording, and no timer, before sound comes in.
+  ["async start(){if(this.closed)throw Error('Recording closed');this.begin();}","async start(){if(this.closed)throw Error('Recording closed');await globalThis.somWeb?.ready(this.stream);if(!this.closed)this.begin();}"],
+  ["{once:true});this.begin();}\n async stop(","{once:true});await globalThis.somWeb?.ready(this.stream);if(!this.closed)this.begin();}\n async stop("],
   ['const {scope,id,consent,docId,sectionId,journal}=options;','const {scope,id,consent,docId,sectionId,journal}=options;let over;globalThis.somWeb?.holdRecording(id,new Promise(r=>over=r));options={...options,onState:s=>{if(!["starting","recording","paused"].includes(s.state))over();return hooks.onState?.(s);},onChunk:c=>hooks.onChunk?.(c)};'],
   ['export async function beginCapture(options){','export async function beginCapture(options){const hooks=options;']],
  // Only Chromium browsers can share a tab's sound.

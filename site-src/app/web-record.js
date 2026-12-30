@@ -102,6 +102,12 @@ function level(stream){
  if(!sound)return 0;sound.analyser.getByteTimeDomainData(sound.data);let top=0;for(const v of sound.data)top=Math.max(top,Math.abs(v-128));return Math.min(1,Math.sqrt(top/90));
 }
 export function meter(){const box=el('span',null,'web-meter'),bar=el('i');box.setAttribute('role','img');box.setAttribute('aria-label','Microphone level');box.append(bar);const note=el('p',notice||(handheld()?'Keep the screen on. Locking it can stop the recording.':''),'web-note muted');note.setAttribute('role','status');const wrap=el('div',null,'web-live');wrap.append(box,note);start();return wrap;}
+/** Firefox takes a second or more to get its sound going, and what is recorded until then is lost while the timer runs.
+ * There the level is opened first, and recording starts once sound comes in. */
+export async function ready(stream){
+ if(!/Firefox\//.test(navigator.userAgent))return;level(stream);start();const c=sound?.context;
+ for(const end=performance.now()+2500;c&&performance.now()<end&&!(c.state==='running'&&c.currentTime>0);)await new Promise(r=>setTimeout(r,20));
+}
 const say=text=>{notice=text;for(const n of document.querySelectorAll('.web-note'))if(n.textContent!==text)n.textContent=text;};
 let running=false;
 function start(){if(running)return;running=true;const draw=()=>{const c=live();if(!c){running=false;void sound?.context.close().catch(()=>{});sound=null;notice='';void wake?.release().catch(()=>{});wake=null;return;}
