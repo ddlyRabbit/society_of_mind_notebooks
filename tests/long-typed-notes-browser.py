@@ -7,7 +7,7 @@ import functools, http.server, os, re, tempfile, threading
 from pathlib import Path
 import fitz
 from playwright.sync_api import sync_playwright
-from ui_flow import returning,new_notebook,page_ready,tab
+from ui_flow import returning,new_notebook,open_library,page_ready,tab
 root=Path(__file__).resolve().parent.parent
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a):pass
@@ -57,6 +57,7 @@ with sync_playwright() as p:
         page.evaluate('painted.clear()')
         with page.expect_download(timeout=180000) as d:save.click()
         out=os.path.join(tempfile.mkdtemp(),'note.pdf');d.value.save_as(out);page.wait_for_timeout(400);return out
+    # extra: a notebook's name is printed above its first page.
     def everywhere(name,lines,extra=0):
         why=missing(lines,screen());check(name+': on the screen',not why,why)
         for kind in ('flattened','editable'):
@@ -67,7 +68,7 @@ with sync_playwright() as p:
     words=lambda d:[l for o in sorted((o for o in d['objects'] if o['kind']=='text'),key=lambda o:(d['pages'].index(o['pageId']) if o['pageId'] in d['pages'] else 0,o['y'])) for l in o['text'].split('\n')]
     # A notebook: more than two pages of words.
     new_notebook(page,'Long note');lines=note(150);before=page.evaluate(STORED);write(lines,.3);shot('notebook');now=page.evaluate(STORED)
-    check('notebook: every line is kept, in order',words(now)==lines,(len(words(now)),len(now['pages'])));everywhere('notebook of 150 lines',lines)
+    check('notebook: every line is kept, in order',words(now)==lines,(len(words(now)),len(now['pages'])));everywhere('notebook of 150 lines',lines,extra=1)
     page.evaluate("document.querySelector('#pageArea').scrollTop=0");page.wait_for_timeout(700);page_ready(page);tab(page,'insert');page.locator('#insertText').click();page.locator('#undo').click();page.wait_for_timeout(1200);gone=page.evaluate(STORED)
     check('notebook: one Undo takes the note and its new pages back',not gone['objects'] and len(gone['pages'])==len(before['pages']),(len(gone['objects']),len(gone['pages']),len(before['pages'])))
     page.locator('#redo').click();page.wait_for_timeout(1500);again=page.evaluate(STORED);check('notebook: Redo brings all of it',words(again)==lines,len(words(again)))
@@ -76,7 +77,8 @@ with sync_playwright() as p:
     # The page after this one is in use: the note goes on a page between them.
     new_notebook(page,'Page in use')
     page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open();let d=(await l.list()).find(x=>x.title==='Page in use');if(d.pages.length<2)d=await l.addPage(d.id,'ruled',d.pages[0].id);await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");page.reload();page_ready(page);page.wait_for_timeout(600)
-    lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId']) for o in now['objects'] if t in o['text']];check('a page in use is not written over',not set(at('Already here'))&set(at('Line 0')) and max(at('Line 0'))<at('Already here')[0],(at('Already here'),at('Line 0')))
+    open_library(page);page.locator('#documents .document',has_text='Page in use').first.click();page.wait_for_function("document.querySelector('#docName').value==='Page in use'");page_ready(page);page.wait_for_timeout(600)
+    lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId']) for o in now['objects'] if t in o['text']];check('a page in use is not written over',not set(at('Already here'))&set(at('Line 0')) and bool(at('Already here')) and max(at('Line 0'))<at('Already here')[0],(at('Already here'),at('Line 0')))
     # A PDF page has an end.
     blank=os.path.join(tempfile.mkdtemp(),'Blank.pdf');d=fitz.open();d.new_page(width=595,height=842);d.save(blank)
     page.locator('#pdfInput').set_input_files(blank);page.wait_for_function("document.querySelector('#docSub').textContent.includes('PDF')");page_ready(page);page.wait_for_timeout(800)
