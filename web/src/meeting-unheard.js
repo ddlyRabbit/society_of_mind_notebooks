@@ -9,7 +9,9 @@ export const UNHEARD=Object.freeze({
  speech:.5,        // chance of speech from which a moment counts as such
  least:.8,         // seconds of speech without words that are worth hearing again
  unsureLeast:2,    // the same, for words that are there but unsure
- sure:.985,        // a piece in one language is surer of it than this
+ sure:.985,        // a piece in one language is surer of it than this,
+ sureShort:.9,     // or than this when it is shorter than ten seconds, with less to go by
+ known:.85,        // below this a part's language is a guess, and no reason to take the piece apart
  words:.6,         // below this the engine was guessing at the words
  slow:5,           // letters a second; the slowest speakers say about eight
  again:8,          // the most a piece is heard again, in all its parts
@@ -55,6 +57,7 @@ function believable(r){
  return !(sure<.55)&&!(none>.6);
 }
 const shift=(rows,by,from=-Infinity,to=Infinity)=>rows.map(s=>({...s,start:Math.min(to,Math.max(from,s.start+by)),end:Math.min(to,Math.max(from,s.end+by))})).filter(s=>s.end>s.start);
+const known=r=>new Set(r.languageCode&&!(r.languageConfidence<UNHEARD.known)?[r.languageCode]:[]);
 /**
  * Hear one piece of at most half a minute, and once more whatever of it was not written down.
  * hear(samples) gives {segments:[{text,start,end,…}],voice:[chance of speech, every 512 samples],silence,languageCode,
@@ -64,13 +67,13 @@ export async function hearEverything(samples,hear,{check=()=>{}}={}){
  let left=UNHEARD.again;const used=[];
  async function listen(from,to,depth){
   const part=samples.subarray(from,to),duration=part.length/RATE,r=await hear(part);await check();
-  const voice=r.voice,plain={first:r,segments:r.segments,languages:new Set([r.languageCode]),answers:[r],good:believable(r)};
+  const voice=r.voice,plain={first:r,segments:r.segments,languages:known(r),answers:[r],good:believable(r)};
   if(r.silence||!voice||voice.length!==Math.ceil(part.length/FRAME)||depth>4||left<=0)return plain;
-  const all=voicedIn(voice,0,duration),gaps=unheard(voice,r.segments,duration),missing=gaps.reduce((n,g)=>n+g.speech,0),doubt=r.languageConfidence!=null&&r.languageConfidence<UNHEARD.sure;
+  const all=voicedIn(voice,0,duration),gaps=unheard(voice,r.segments,duration),missing=gaps.reduce((n,g)=>n+g.speech,0),doubt=r.languageConfidence!=null&&r.languageConfidence<(duration<10?UNHEARD.sureShort:UNHEARD.sure);
   if(!gaps.length&&!doubt)return plain;
   // Most of it is there: only what is missing is heard again.
   if(gaps.length&&missing<=all*.6){
-   let rows=r.segments;const answers=[r],languages=new Set([r.languageCode]);
+   let rows=r.segments;const answers=[r],languages=known(r);
    for(const g of [...gaps].sort((a,b)=>b.speech-a.speech)){
     if(left<=0)break;left--;
     // The engine wants a second of sound at least.

@@ -47,6 +47,10 @@ test('The same words are not written twice when only their times were off',async
 test('Doubt about one language only does not cost the piece its context',async()=>{
  const x=room(EN.map(t=>['en',6,t])),r=await hearEverything(x.samples,async p=>{const a=await x.hear(p);return x.asked.length===1?{...a,languageConfidence:.95}:{...a,segments:a.segments.map(s=>({...s,text:'worse words, though as many of them as there were before'}))};});assert.deepEqual(said(r),EN);assert.equal(x.asked.length,3);
 });
+test('A few words that the engine takes for another language, unsure, do not break up a piece',async()=>{
+ const x=room(EN.slice(0,2).map(t=>['en',4,t])),r=await hearEverything(x.samples,async p=>{const a=await x.hear(p);return x.asked.length===1?{...a,languageConfidence:.8}:x.asked.length===2?{...a,languageCode:'hi',languageConfidence:.6,segments:a.segments.map(s=>({...s,languageCode:'hi',text:'नॉट पार्टिकुलरली गुड फॉर द एंड ऑफ द ईयर'}))}:a;});
+ assert.deepEqual(said(r),EN.slice(0,2));assert.deepEqual(r.segments.map(s=>s.languageCode),['en','en']);
+});
 test('It ends: never more than the limit, never an endless hunt, and a stop is a stop',async()=>{
  const deaf={samples:new Float32Array(30*R).fill(.1)};let n=0;const hear=async p=>{n++;return {segments:[],voice:Array.from({length:Math.ceil(p.length/512)},(_,i)=>i%40<8?.01:.99),silence:false,languageCode:'en',languageConfidence:.5};};
  const r=await hearEverything(deaf.samples,hear);assert.deepEqual(r.segments,[]);assert.ok(n<=1+UNHEARD.again,String(n));
