@@ -5,7 +5,7 @@ out,cache=sys.argv[1],sys.argv[2];os.makedirs(out,exist_ok=True);R=16000
 def pcm(path):
     b=subprocess.run(['ffmpeg','-v','error','-i',path,'-ar','16000','-ac','1','-f','s16le','-'],stdout=subprocess.PIPE,check=True).stdout;return np.frombuffer(b,'<i2').astype('f4')/32768
 def trim(x):
-    w=320;e=[np.abs(x[i:i+w]).max() for i in range(0,len(x)-w,w)];k=[i for i,v in enumerate(e) if v>.01];return x[max(0,k[0]-2)*w:(k[-1]+3)*w]
+    x=x/max(1e-6,np.abs(x).max())*.6;w=320;e=[np.abs(x[i:i+w]).max() for i in range(0,len(x)-w,w)];k=[i for i,v in enumerate(e) if v>.01];return x[max(0,k[0]-2)*w:(k[-1]+3)*w]
 def save(name,turns,pauses,kind):
     x=[np.zeros(int(.3*R),'f4')];at=.3;rows=[]
     for i,t in enumerate(turns):
@@ -50,7 +50,7 @@ def mucs(n=12):
         x=pcm(wavs[rec]);a,b=run[0][0],run[-1][1];y=x[int(a*R):int(b*R)];(np.clip(y/max(.05,np.abs(y).max())*.6,-1,1)*32767).astype('<i2').tofile(f'{out}/mucs-{k}.raw')
         json.dump({'name':f'mucs-{k}','kind':'mucs','turns':[{'lang':'mix','text':text[u],'start':p-a,'end':q-a} for p,q,u in run],'seconds':b-a},open(f'{out}/mucs-{k}.json','w'),ensure_ascii=False);k+=1
         if k>=n:break
-for f in (mucs,) if os.environ.get('ONLY') else (synthetic,fleurs):
+for f in [globals()[n] for n in os.environ['ONLY'].split()]:
     print(f.__name__,time.strftime('%T'),flush=True)
     try:f()
     except Exception as e:

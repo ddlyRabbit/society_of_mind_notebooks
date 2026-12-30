@@ -15,7 +15,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/cache@v4
         id: made
-        with: {path: sound, key: "languages-sound-${{ hashFiles('trial/make.py', 'trial/sets.py') }}"}
+        with: {path: sound, key: "languages-sound-${{ hashFiles('trial/make.py', 'trial/sets.py', 'trial/run.txt') }}"}
       - uses: actions/cache@v4
         if: steps.made.outputs.cache-hit != 'true'
         with: {path: raw, key: languages-raw-2}
@@ -26,7 +26,7 @@ jobs:
           mkdir -p raw/voices raw/fleurs raw/mucs
           [ -f raw/voices/hi_IN-priyamvada-medium.onnx ] || python3 -m piper.download_voices --data-dir raw/voices en_US-ryan-medium en_US-lessac-medium hi_IN-pratham-medium hi_IN-priyamvada-medium
           for c in hi_in en_us; do [ -f raw/fleurs/$c.tar.gz ] || { curl -fsSL -o raw/fleurs/$c.tsv https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/test.tsv; curl -fsSL -o raw/fleurs/$c.tar.gz https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/audio/test.tar.gz; }; done
-          python3 trial/make.py sound raw
+          ONLY="$(cat trial/run.txt)" python3 trial/make.py sound raw
       - id: list
         run: |
           ls sound; python3 - >> "$GITHUB_OUTPUT" <<'P'
