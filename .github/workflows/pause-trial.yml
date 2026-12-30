@@ -1,0 +1,95 @@
+name: Pause trial
+on:
+  push:
+    branches: [claude/pause-stops-clock]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy: {fail-fast: false, matrix: {code: [fixed, before]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --prefix desktop --ignore-scripts --no-audit --no-fund && node desktop/node_modules/playwright-core/cli.js install --with-deps chromium
+      - if: matrix.code == 'before'
+        run: git checkout origin/main -- web/src/meeting-capture.js
+      - run: mkdir shots; for x in web online old; do SHOTS=$PWD/shots PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/recording-pause-browser.cjs $x || bad=1; done; exit ${bad:-0}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'web-${{ matrix.code }}', path: shots}
+  desktop:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-24.04, windows-2025], code: [fixed, before]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: cd desktop && npm ci --no-audit --no-fund && node node_modules/electron/install.js
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yq --no-install-recommends xvfb && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && sudo chown root desktop/node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 desktop/node_modules/electron/dist/chrome-sandbox
+      - if: matrix.code == 'before'
+        run: git checkout origin/main -- web/src/meeting-capture.js
+      - run: |
+          mkdir shots; export PROFILE="$RUNNER_TEMP/pause" SHOTS="$PWD/shots" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core"; go=; [ "$RUNNER_OS" = Linux ] && go="xvfb-run -a -s '-screen 0 1360x900x24'"
+          eval "$go node tests/recording-pause-browser.cjs desktop"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'desktop-${{ matrix.os }}-${{ matrix.code }}', path: shots}
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --ignore-scripts && npm test
+  voice:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -yq ffmpeg >/dev/null
+          bash site-src/app/check/voice.sh "$PWD/site-src/app/check/talk.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: talk, path: '${{ runner.temp }}/talk.wav'}
+  webapp:
+    needs: voice
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        part: [record]
+        exclude: [{engine: webkit, part: record}]
+        include: [{engine: webkit, part: record, os: macos-15}]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright@latest @axe-core/playwright@4.10.2 && npx playwright install --with-deps ${{ matrix.engine }}
+        working-directory: site-src
+      - name: Point the names at this machine
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem" -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth 2>/dev/null
+          if [ "$RUNNER_OS" = macOS ]; then sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$RUNNER_TEMP/c.pem"; exit 0; fi
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - uses: actions/download-artifact@v4
+        with: {name: talk, path: '${{ runner.temp }}'}
+      - name: Give the test machine a sound card
+        if: matrix.part == 'record' && runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -yq pulseaudio pulseaudio-utils >/dev/null && pulseaudio --start --exit-idle-time=-1 && pactl load-module module-null-sink sink_name=quiet && pactl set-default-sink quiet
+      - run: node site-src/app/check/${{ matrix.part }}.mjs ${{ matrix.engine }}
+        env: {VOICE: '${{ runner.temp }}/talk.wav', OUT: '${{ runner.temp }}/out', CERT: '${{ runner.temp }}/c.pem', KEY: '${{ runner.temp }}/k.pem'}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'app-${{ matrix.engine }}', path: '${{ runner.temp }}/out'}
