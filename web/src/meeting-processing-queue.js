@@ -13,7 +13,7 @@ import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {stayAwake} from './stay-awake.js';
 import {afterHands} from './hands.js';
 import {logWork,noteTextBackend,lastTextBackend} from './speed-log.js';
-import {phraseClips,meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
+import {meetingWindowPlans,newWindowCheckpoint,assembleMeetingWindow,stageWindowSegments,validateStagedWindow} from './meeting-asr-window.js';
 
 const stopError=()=>new DOMException('Local meeting processing cancelled','AbortError');
 const signalCheck=signal=>{if(signal?.aborted)throw stopError();};
@@ -22,21 +22,6 @@ const queued=s=>['queued','running'].includes(s);
 async function localOrigin(){try{return localStorage.getItem('som-meeting-device');}catch{return null;}}
 function display(detail){try{globalThis.window?.dispatchEvent(new CustomEvent('som-meeting-processing',{detail}));}catch{}}
 
-// Two joined 15 s clips share one language decision, so a change of language
-// between them writes the second one in the wrong script. Keep the joined
-// result only when it is confidently the user's own language.
-export function needsClipLanguages(window,data,language){return window.clips.length>1&&!data.silence&&(data.segments||[]).some(s=>s.languageCode!==language||!(s.languageConfidence>=.95));}
-// A clip in another language that the engine is not sure about usually holds a
-// switch between two languages. Its phrases are then heard one at a time.
-export const mixedClip=(data,language)=>!data.silence&&(data.segments||[]).some(s=>s.languageCode&&s.languageCode!==language&&s.languageConfidence<.99);
-export async function transcribeByClip(window,{transcribe,load,language,phrases=phraseClips}){
- const parts=[];for(const clip of window.clips){
-  const bytes=await load(clip);let data=await transcribe(bytes);
-  if(language&&mixedClip(data,language)){const pieces=await phrases(bytes);if(pieces.length>1){const heard=[];for(const p of pieces)heard.push({p,d:await transcribe(p.bytes)});data={...data,segments:heard.flatMap(({p,d})=>(d.segments||[]).map(s=>({...s,start:s.start+p.offset,end:s.end+p.offset})))};}}
-  parts.push({clip,data});
- }
- return {...parts[0].data,silence:parts.every(p=>p.data.silence),segments:parts.flatMap(({clip,data})=>(data.segments||[]).map(s=>({...s,start:s.start+(clip.startMs-window.startMs)/1000,end:s.end+(clip.startMs-window.startMs)/1000})))};
-}
 export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSelector=meetingSpeechSelector,getAIStatus=getMeetingAIStatus,withText=withMeetingText,language=NOTES_LANGUAGE,getOrigin=localOrigin,onStatus=display,decodeWindowClip}={}){
  const pending=new Map();let active=null,activePromise=null,scheduled=null;
  const keyFor=(scope,id)=>scope+'/'+id;
@@ -151,7 +136,6 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
     await guard(job,true);try{await job.journal.putRecords(rows);}catch(e){signalCheck(signal);await guard(job,true);return false;}
     await guard(job,true);return true;
    };
-   let mixed=false; // once a recording switches language, treat every clip on its own
    for(const window of windows){
     const anchor=window.clips[0],id=chunkId(job.recordingId,anchor.index),fresh=await read(job);
     let checkpoint=fresh[TRANSCRIPT_STATE]?.[id];const expected=newWindowCheckpoint(job.recordingId,window),whole=!checkpoint&&typeof job.journal.putRecords==='function';
@@ -161,10 +145,8 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
      emit(job,{stage:'Transcribing locally',completed,total:chunks.length});
      if(!Array.isArray(checkpoint.pendingSegments)){
       const bytes=await assembleMeetingWindow(window,{load:loadClip,authorize:()=>guard(job),signal,...(decodeWindowClip?{decode:decodeWindowClip}:{})});
-      let part=0;const byClip=()=>transcribeByClip(window,{language,load:loadClip,transcribe:async clip=>{await guard(job);const heard=await speech.transcribe(chosen.pack,clip,'auto',{suggest:true});part+=(window.clips.length-part)*.3;emit(job,{stage:'Transcribing locally',completed:completed+part,total:chunks.length});return heard;}});
-      await afterHands({signal});const asked=clock();let data;try{data=mixed&&window.clips.length>1?await byClip():await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
+      await afterHands({signal});const asked=clock();let data;try{data=await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
       catch(e){signalCheck(signal);await guard(job);const other=selector.fallbacks(chosen.pack).find(p=>selector.packs[p]);if(!other)throw e;const failed=chosen.pack;speech.stop();chosen=await resolveEngine(job,selector,other,signal,[failed]);speech=chosen.engine;await speech.resetSpeakers();data=await speech.transcribe(chosen.pack,bytes,'auto',{suggest:true});}
-      if(!mixed&&needsClipLanguages(window,data,language)){mixed=true;data=await byClip();}
       heardMs+=clock()-asked;heardOn=data.backend||heardOn;heardFor+=window.clips.reduce((n,c)=>n+(c.durationMs||0),0)/1000;
       await guard(job,true);const staged={...checkpoint,...stageWindowSegments(job.recordingId,window,data),pack:chosen.pack};
       if(whole){if(await putWhole(window,id,staged)){completed+=window.clips.length;emit(job,{stage:'Transcribing locally',completed,total:chunks.length});continue;}await put(job,TRANSCRIPT_STATE,id,expected,null);}

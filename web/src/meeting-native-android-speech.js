@@ -2,7 +2,7 @@ import {suggestSpeakers} from './meeting-model.js';
 // Exact selected transcription model; one pack includes its verified Silero
 // helper. Native candidate capability is not installed/device runtime proof.
 import {mergeUtteranceSegments} from './meeting-language.js';
-import {applySustainedSwitch} from './meeting-sustained-switch.js';
+import {hearEverything} from './meeting-unheard.js';
 import {noteSpeechChip} from './speed-log.js';
 export const ANDROID_NATIVE_SPEECH_PACK='native-thewhisper-turbo-q5_0';
 export const ANDROID_NATIVE_MODEL_BYTES=574040862;
@@ -56,16 +56,11 @@ function validateResult(r,duration){
   const noSpeech=Number.isFinite(v.noSpeech)&&v.noSpeech>.55;
   return {text:v.text.trim().slice(0,1400),start:Math.min(duration,v.start),end:Math.min(duration,v.end),speaker:'Unknown speaker',speakerSuggested:false,
    languageUncertain:!!v.languageUncertain||r.vadSegments===0||v.end===v.start||v.text.length>1400||lowToken||repetition||noSpeech||!languageCode||languageConfidence==null||languageConfidence<.7,
-   ...(languageCode?{languageCode}:{}),...(languageConfidence==null?{}:{languageConfidence})};
+   ...(languageCode?{languageCode}:{}),...(languageConfidence==null?{}:{languageConfidence}),...(Number.isFinite(v.tokenConfidence)?{tokenConfidence:v.tokenConfidence}:{}),...(Number.isFinite(v.noSpeech)?{noSpeech:v.noSpeech}:{})};
  }).filter(v=>v.text);
  const probability=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
- const probabilities=Array.isArray(r.vadProbabilities)&&r.vadProbabilities.length===Math.ceil(Math.round(duration*16000)/512)&&r.vadProbabilities.every(probability)?r.vadProbabilities:null;
- const exactTimeline=probabilities&&Math.abs(Math.max(...probabilities)-r.vadMax)<=.000001;
- const qualityAvailable=r.sustainedSwitchVerified===true&&r.qualityAvailable===true&&exactTimeline&&languageCode&&languageConfidence!=null&&probability(r.meanTokenPosterior)&&probability(r.noSpeechProbability)&&probability(r.repeatedTrigramRatio);
- return {segments,languageCode,languageConfidence,probabilities:exactTimeline?probabilities:null,
-  qualityAvailable:!!qualityAvailable,meanTokenPosterior:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.meanTokenPosterior:undefined,
-  noSpeechProbability:qualityAvailable&&r.repeatedTrigramRatio<=.25?r.noSpeechProbability:undefined,
-  repeatedTrigramRatio:qualityAvailable?r.repeatedTrigramRatio:undefined,tokenCount:qualityAvailable&&Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?r.tokenCount:undefined,silence:r.silence,backend:r.backend};
+ const voice=Array.isArray(r.vadProbabilities)&&r.vadProbabilities.length===Math.ceil(Math.round(duration*16000)/512)&&r.vadProbabilities.every(probability)&&Math.abs(Math.max(...r.vadProbabilities)-r.vadMax)<=.000001?r.vadProbabilities:null;
+ return {segments,languageCode,languageConfidence,voice,silence:r.silence,backend:r.backend};
 }
 // The phone has one speech engine. Asking it whether it is installed while it transcribes another meeting
 // gets no answer, and between two clips the question would make it load again. An engine at work is an answer.
@@ -124,21 +119,10 @@ export class NativeAndroidSpeech{
   if(!(samples instanceof Float32Array)||!samples.length||samples.length>16000*301)throw Error('Invalid bounded speech recording');
   let all=[],silence=true,backend='native-cpu';
   const decodeWindow=async part=>{this.assert();const r=await this.request('transcribe',pack,{pcm16:encodeSpeechPCM(part),language:'auto'});const v=validateResult(r,part.length/16000);backend=v.backend;return v;};
-  const probeWindow=async part=>{
-   this.assert();if(part.length!==8*16000||typeof this.plugin.probeLanguage!=='function')throw Error('Actual eight-second native language probe unavailable');
-   const r=await this.request('probeLanguage',pack,{pcm16:encodeSpeechPCM(part)});
-   if(r?.pack!==ANDROID_NATIVE_SPEECH_PACK||r.vadVerified!==true||r.vadVersion!==VAD_VERSION||r.vadModelSHA256!==ANDROID_NATIVE_VAD_SHA||r.probeSamples!==128000||
-     !/^[a-z]{2,3}$/.test(r.languageCode||'')||typeof r.languageConfidence!=='number'||!Number.isFinite(r.languageConfidence)||r.languageConfidence<0||r.languageConfidence>1)throw Error('Unverified actual native language posterior');
-   return {languageCode:r.languageCode,languageConfidence:r.languageConfidence};
-  };
   for(const {offset,part} of wholeWindows(samples)){
-   const whole=await decodeWindow(part);silence=silence&&whole.silence===true;
-   // Shared conservative policy alone proposes at most one sustained split.
-   // Missing runtime receipt, actual frame/quality metadata or either actual
-   // posterior never triggers a speculative decode or a fallback model.
-   const result=await applySustainedSwitch({samples:part,probabilities:whole.probabilities,whole,probe:probeWindow,decode:decodeWindow,
-    qualityAvailable:this.switchVerified&&whole.qualityAvailable&&typeof this.plugin.probeLanguage==='function',check:()=>this.assert()});
-   const segs=result.segments;
+   // Speech in a second language, or any other that the engine left out, is heard again on its own.
+   const heard=await hearEverything(part,decodeWindow,{check:()=>this.assert()});silence=silence&&heard.answers.every(a=>a.silence);
+   const segs=heard.segments.map(({tokenConfidence,noSpeech,...row})=>row);
    if(offset===0&&part.length===samples.length)all=segs;
    else{
     const zero=segs.filter(s=>s.end===s.start).map(s=>({...s,start:s.start+offset/16000,end:s.end+offset/16000,languageUncertain:true}));

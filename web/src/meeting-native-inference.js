@@ -6,7 +6,7 @@ import {readingRequest,readingText} from './phone-gemma.js';
 import {suggestSpeakers} from './meeting-model.js';
 import {patience} from './patience.js';
 import {repeatedTrigramRatio} from './meeting-vad.js';
-import {applySustainedSwitch} from './meeting-sustained-switch.js';
+import {hearEverything} from './meeting-unheard.js';
 // Independent native Apple qualification; no activation from another backend.
 import {splitSpeechUtterances,mergeUtteranceSegments,canonicalSpeechWindows} from './meeting-language.js';
 export const APPLE_SELECTED_SPEECH='native-thewhisper-turbo-q5_0';
@@ -50,28 +50,23 @@ export class NativeSpeech {
   // native call is bounded to 2.56 MB base64 PCM; no full meeting transfer.
   const check=()=>!this.closed&&!this.signal?.aborted;
   const selected=pack===APPLE_SELECTED_SPEECH;
+  const probability=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
   const decodePart=async part=>{
    if(!check())throw cancelled();const r=await this.call('transcribePCM',{pack,language:'auto',pcmBase64:pcmBase64(part)}),duration=part.length/16000;
    if(r?.modelId!==pack||selected&&r.vadVerified!==true||!['native-metal-selected','native-gpu','native-cpu','native-silence-check'].includes(r.backend)||!Array.isArray(r.segments)||r.segments.length>512||r.backend==='native-metal-selected'&&r.metalBackendSelected!==true)throw Error('Unverified native inference response');
-   const clean=r.segments.map(s=>{if(typeof s?.text!=='string'||!s.text.trim()||s.text.length>4000||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<0||s.end<s.start||s.end>duration+.001)throw Error('Invalid native transcript segment');return {text:s.text.trim(),start:s.start,end:s.end,...(selected?{speaker:'Unknown speaker',speakerSuggested:false,languageUncertain:s.languageUncertain===true}:{})};});
+   const clean=r.segments.map(s=>{if(typeof s?.text!=='string'||!s.text.trim()||s.text.length>4000||!Number.isFinite(s.start)||!Number.isFinite(s.end)||s.start<0||s.end<s.start||s.end>duration+.001)throw Error('Invalid native transcript segment');return {text:s.text.trim(),start:s.start,end:s.end,...(selected?{speaker:'Unknown speaker',speakerSuggested:false,languageUncertain:s.languageUncertain===true,...(probability(s.tokenConfidence)?{tokenConfidence:s.tokenConfidence}:{}),...(probability(s.noSpeech)?{noSpeech:s.noSpeech}:{})}:{})};});
    const repetition=selected?repeatedTrigramRatio(clean.map(x=>x.text).join(' ')):null;const repeated=selected&&repetition>.25;
-   const probability=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1;
-   const quality=selected&&r.qualityAvailable===true&&/^[a-z]{2,3}$/.test(r.languageCode||'')&&[r.languageConfidence,r.meanTokenPosterior,r.noSpeechProbability].every(probability);
-   const decorated=selected?clean.map(x=>({...x,languageUncertain:x.languageUncertain||repeated,...(quality?{languageCode:r.languageCode,languageConfidence:r.languageConfidence}: {})})):suggestSpeakers(part,16000,clean,this.tracker);
-   return {segments:decorated,backend:r.backend,silence:r.silence===true,vadProbabilities:r.vadProbabilities,qualityAvailable:quality,...(quality?{languageCode:r.languageCode,languageConfidence:r.languageConfidence,meanTokenPosterior:r.meanTokenPosterior,noSpeechProbability:r.noSpeechProbability,repeatedTrigramRatio:repetition,...(Number.isSafeInteger(r.tokenCount)&&r.tokenCount>0&&r.tokenCount<=100000?{tokenCount:r.tokenCount}:{})}:{})};
+   const language=selected&&/^[a-z]{2,3}$/.test(r.languageCode||'')&&probability(r.languageConfidence)?{languageCode:r.languageCode,languageConfidence:r.languageConfidence}:{};
+   const quality=!!language.languageCode&&r.qualityAvailable===true&&[r.meanTokenPosterior,r.noSpeechProbability].every(probability);
+   const decorated=selected?clean.map(x=>({...x,languageUncertain:x.languageUncertain||repeated,...language})):suggestSpeakers(part,16000,clean,this.tracker);
+   const voice=Array.isArray(r.vadProbabilities)&&r.vadProbabilities.every(probability)?r.vadProbabilities:null;
+   return {segments:decorated,backend:r.backend,silence:r.silence===true,voice,...language,...(quality?{meanTokenPosterior:r.meanTokenPosterior,noSpeechProbability:r.noSpeechProbability}:{})};
   };
   for(const {offsetSamples:offset,samples:part} of (selected?canonicalSpeechWindows(samples):splitSpeechUtterances(samples))){
-   const whole=await decodePart(part);silence=silence&&whole.silence;
-   let rows=whole.segments,acceptedBackends=[whole.backend];
-   if(selected&&!whole.silence&&whole.qualityAvailable&&typeof this.api.probeLanguagePCM==='function'){
-    const sideBackends=[];
-    const result=await applySustainedSwitch({samples:part,probabilities:whole.vadProbabilities,whole,qualityAvailable:true,check,
-     probe:async samples=>{const r=await this.call('probeLanguagePCM',{pack,pcmBase64:pcmBase64(samples)});if(r?.modelId!==pack)throw Error('Native language probe model changed');return {languageCode:r.languageCode,languageConfidence:r.languageConfidence};},
-     decode:async samples=>{const r=await decodePart(samples);if(!r.qualityAvailable)throw Error('Native side quality evidence missing');sideBackends.push(r.backend);return r;}});
-    if(!check())throw cancelled();
-    if(result.accepted){rows=result.segments;acceptedBackends=sideBackends;}
-   }
-   for(const backend of acceptedBackends)if(backend!=='native-silence-check')backends.add(backend);
+   // Speech in a second language, or any other that the engine left out, is heard again on its own.
+   const heard=selected?await hearEverything(part,decodePart):null,answers=heard?heard.answers:[await decodePart(part)];if(!check())throw cancelled();
+   silence=silence&&answers.every(a=>a.silence);const rows=heard?heard.segments.map(({tokenConfidence,noSpeech,...row})=>row):answers[0].segments;
+   for(const {backend} of answers)if(backend!=='native-silence-check')backends.add(backend);
    segments=mergeUtteranceSegments(segments,rows,offset/16000,part.length/16000);
   }
   const backend=backends.size>1?'native-mixed':backends.values().next().value||'native-silence-check';

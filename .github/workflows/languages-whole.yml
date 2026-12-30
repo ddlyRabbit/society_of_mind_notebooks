@@ -17,14 +17,22 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'P'
           import json
           c=json.load(open('trial/whole.json'));out=[]
-          for v in c['versions']:
-           for s in c['sets']:
+          for s in c['sets']:
+           for v in s.get('versions',c['versions']):
             n=s['names'].split();k=s.get('shards',1)
             for i in range(k):out.append({'version':v,'names':' '.join(n[i::k]),'words':s.get('words',True)})
           print('jobs='+json.dumps(out))
           P
+  real:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy; mkdir sound; ONLY=ami python3 trial/make.py sound raw; ls -la sound
+      - uses: actions/upload-artifact@v4
+        with: {name: sound-ami, path: sound, retention-days: 5}
   whole:
-    needs: plan
+    needs: [plan, real]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy: {fail-fast: false, max-parallel: 10, matrix: {job: '${{ fromJSON(needs.plan.outputs.jobs) }}'}}
@@ -41,7 +49,7 @@ jobs:
         run: |
           (cd app/desktop; [ -x native-bin/som-desktop-text-avx2 ] || for x in speech-portable speech-avx2 text-avx2; do python3 scripts/build-native.py --private-tester --jobs 4 --only $x 2>&1 | tail -1; done; ls -la native-bin)
           mkdir -p m out sound; [ -f models/s.ggml ] && cp models/s.ggml m/thewhisper-turbo-q5_0.ggml && cp models/v.bin m/ggml-silero-v6.2.0.bin
-          for r in $(python3 -c "import json;print(' '.join(json.load(open('trial/whole.json'))['sound']))"); do gh run download $r -R "$GITHUB_REPOSITORY" -p 'sound*' -D got-$r; find got-$r -type f -exec cp {} sound/ \; ; done
+          for r in $(python3 -c "import json;print(' '.join(json.load(open('trial/whole.json'))['sound']))") $GITHUB_RUN_ID; do gh run download $r -R "$GITHUB_REPOSITORY" -p 'sound*' -D got-$r; find got-$r -type f -exec cp {} sound/ \; ; done
           node trial/whole.mjs app m sound out ${{ matrix.job.words && '--words' || '' }} ${{ matrix.job.names }}
       - if: always()
         run: tar czf - -C out . | base64 -w 4000 | sed 's/^/@@/'

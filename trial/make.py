@@ -63,6 +63,23 @@ def india(n=8):
             except Exception as e:print('skip',e);continue
             turns.append({'lang':'en','text':r['sentence'],'pcm':x})
         save(f'india-{j}',turns,[.5]*6,'india')
+def ami():
+    # Real meetings, one microphone on the table: the AMI corpus (CC BY 4.0). The pieces go back to the times they have there.
+    import urllib.request,urllib.parse
+    for k,(m,a,b) in enumerate((('ES2004a',300,560),('IS1009a',200,460),('TS3003a',300,560))):
+        rows=[]
+        for at in range(0,400,100):
+            u='https://datasets-server.huggingface.co/filter?'+urllib.parse.urlencode({'dataset':'edinburghcstr/ami','config':'sdm','split':'test','where':f'"meeting_id"=\'{m}\' AND "begin_time">{a} AND "end_time"<{b}','orderby':'"begin_time"','offset':at,'length':100})
+            try:more=json.load(urllib.request.urlopen(u,timeout=180))['rows']
+            except Exception as e:print('ami',m,at,e);break
+            rows+=[r['row'] for r in more]
+            if len(more)<100:break
+        x=np.zeros(int((b-a)*R),'f4');turns=[]
+        for r in rows:
+            try:urllib.request.urlretrieve(r['audio'][0]['src'],'/tmp/a.wav');y=pcm('/tmp/a.wav')
+            except Exception as e:print('skip',e);continue
+            i=int((r['begin_time']-a)*R);y=y[:len(x)-i];x[i:i+len(y)]=y;turns.append({'lang':'en','text':r['text'],'start':r['begin_time']-a,'end':r['end_time']-a})
+        x=x/max(1e-6,np.percentile(np.abs(x),99.9))*.6;(np.clip(x,-1,1)*32767).astype('<i2').tofile(f'{out}/ami-{k}.raw');json.dump({'name':f'ami-{k}','kind':'ami','turns':turns,'seconds':b-a},open(f'{out}/ami-{k}.json','w'));print('ami',m,len(turns))
 for f in [globals()[n] for n in os.environ['ONLY'].split()]:
     print(f.__name__,time.strftime('%T'),flush=True)
     try:f()
