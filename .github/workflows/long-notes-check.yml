@@ -1,0 +1,42 @@
+# Temporary: runs on this branch only and is taken out before it is merged.
+name: Long typed notes check
+on:
+  push:
+    branches: [claude/long-typed-notes]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: {part: [new, before]}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          python -m pip install playwright PyMuPDF==1.26.6 pillow
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
+      - if: matrix.part == 'before'
+        run: git checkout 39d9479 -- web && python tests/long-typed-notes-browser.py
+      - if: matrix.part == 'new'
+        run: mkdir -p shots && SHOTS="$PWD/shots" python tests/long-typed-notes-browser.py
+      - if: matrix.part == 'new' && always()
+        run: |
+          python - <<'P'
+          import glob,base64,io
+          from PIL import Image
+          for f in sorted(glob.glob('shots/*.png')):
+              if any(k in f for k in ('notebook.png','pdf.png','pdf-too-long.png','phone.png','lines-flattened-1','lines-flattened-3','page-flattened-1')):
+                  i=Image.open(f).convert('L');i.thumbnail((640,760));b=io.BytesIO();i.save(b,'JPEG',quality=45);print('PICTURE',f.replace(' ','-').replace(',',''),base64.b64encode(b.getvalue()).decode())
+          P
+      - if: matrix.part == 'others'
+        run: |
+          export CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null; npm ci --prefix desktop --ignore-scripts --no-audit --no-fund >/dev/null; node scripts/pwa-shell-assets.mjs --check
+          bad=0; node --test --test-reporter=tap tests/*.test.mjs > units.txt 2>&1 || bad=1; grep -E '^not ok|^# (pass|fail)' units.txt || true
+          for t in "python tests/object-browser.py" "node tests/carry-browser.cjs" "node tests/extra-space-browser.cjs" "node tests/notes-arrive-ui.cjs" "python tests/ui-smoke.py"; do echo "== $t"; timeout 400 $t > out.txt 2>&1 && echo "OK $t" || { echo "BAD $t"; bad=1; }; tail -25 out.txt; done; exit $bad

@@ -32,16 +32,21 @@ def bands(pdf):
     return total
 with sync_playwright() as p:
     browser=p.chromium.launch(**({'executable_path':os.environ['CHROMIUM']} if os.getenv('CHROMIUM') else {}),args=['--no-sandbox'])
-    context=returning(browser.new_context(viewport={'width':1280,'height':920},accept_downloads=True,service_workers='block'));context.add_init_script(SPY)
-    page=context.new_page();page.set_default_timeout(20000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto(f'http://127.0.0.1:{server.server_address[1]}/');box=page.locator('.text-box .text-lines')
+    errors=[];phone=False
+    def start(**device):
+        global page,box
+        context=returning(browser.new_context(**device,accept_downloads=True,service_workers='block'));context.add_init_script(SPY)
+        page=context.new_page();page.set_default_timeout(20000);page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto(f'http://127.0.0.1:{server.server_address[1]}/');box=page.locator('.text-box .text-lines')
+    start(viewport={'width':1280,'height':920})
     def shot(name):
         if shots:page.screenshot(path=os.path.join(shots,name+'.png'))
     def write(lines,at):
-        page.evaluate("document.querySelector('#pageArea').scrollTop=0");page.wait_for_timeout(300);page_ready(page);tab(page,'insert');page.locator('#insertText').click()
+        page.evaluate("document.querySelector('#pageArea').scrollTop=0");page.wait_for_timeout(300);page_ready(page);tab(page,'insert')
+        if not phone:page.locator('#insertText').click()
         # Low on the page: bring that spot into view first.
         page.evaluate("at=>{const a=document.querySelector('#pageArea'),r=document.querySelector('#inkCanvas').getBoundingClientRect(),b=a.getBoundingClientRect();a.scrollTop+=r.top+at*r.height-(b.top+b.height*.6);}",at);page.wait_for_timeout(500)
-        r=page.locator('#inkCanvas').bounding_box();page.mouse.click(r['x']+120,r['y']+at*r['height']);box.wait_for()
+        r=page.locator('#inkCanvas').bounding_box();x,y=r['x']+120,r['y']+at*r['height'];page.touchscreen.tap(x,y) if phone else page.mouse.click(x,y);box.wait_for()
         page.evaluate("t=>{const d=new DataTransfer();d.setData('text/plain',t);document.querySelector('.text-box .text-lines').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));}",'\n'.join(lines))
         page.wait_for_timeout(300);page.keyboard.press('Escape');box.wait_for(state='detached',timeout=60000);page.wait_for_timeout(700)
     def reopen(title):
@@ -75,11 +80,11 @@ with sync_playwright() as p:
     words=lambda d:[l for o in sorted((o for o in d['objects'] if o['kind']=='text'),key=lambda o:(d['pages'].index(o['pageId']) if o['pageId'] in d['pages'] else 0,o['y'])) for l in o['text'].split('\n')]
     def a_notebook():
         # A notebook: more than two pages of words.
-        new_notebook(page,'Long note');lines=note(150);before=page.evaluate(STORED);write(lines,.3);shot('notebook');now=page.evaluate(STORED)
+        new_notebook(page,'Long note');lines=note(200);before=page.evaluate(STORED);write(lines,.3);shot('notebook');now=page.evaluate(STORED)
         check('notebook: every line is kept, in order',words(now)==lines,(len(words(now)),len(now['pages'])))
         page.evaluate("document.querySelector('#pageArea').scrollTop=0");page.wait_for_timeout(700);page_ready(page);tab(page,'insert');page.locator('#insertText').click();page.locator('#undo').click();page.wait_for_timeout(1200);gone=page.evaluate(STORED)
         check('notebook: one Undo takes the note and its new pages back',not gone['objects'] and len(gone['pages'])==len(before['pages']),(len(gone['objects']),len(gone['pages']),len(before['pages'])))
-        page.locator('#redo').click();page.wait_for_timeout(1500);again=page.evaluate(STORED);check('notebook: Redo brings all of it',words(again)==lines,len(words(again)));everywhere('notebook of 150 lines',lines,extra=1)
+        page.locator('#redo').click();page.wait_for_timeout(1500);again=page.evaluate(STORED);check('notebook: Redo brings all of it',words(again)==lines,len(words(again)));everywhere('notebook of 200 lines',lines,extra=1)
     def more_than_one_holds():
         # More than one note can hold.
         notebook('Very long note');lines=[f'Line {i:04d} with some more words on it' for i in range(1,601)];write(lines,.1);now=page.evaluate(STORED);check('notebook: 21,000 characters are all kept',words(now)==lines,(len(words(now)),len(now['pages'])))
@@ -95,7 +100,12 @@ with sync_playwright() as p:
         lines=note(90);write(lines,.5);said=page.evaluate("document.querySelector('#toast').textContent");now=page.evaluate(STORED);shot('pdf-too-long')
         check('PDF: a note longer than the page is kept whole',words(now)==lines,len(words(now)));check('PDF: and it says that its end is not shown','longer than the page' in said,said)
         page.locator('#undo').click();page.wait_for_timeout(900);lines=note(20);write(lines,.85);shot('pdf');now=page.evaluate(STORED);check('PDF: every line is kept',words(now)==lines,words(now)[-1:]);everywhere('PDF, 20 lines low on the page',lines)
-    for part in (a_notebook,more_than_one_holds,a_page_in_use,a_pdf):
+    def a_phone():
+        # The layout of the Android app on a phone, whose lines are larger.
+        global phone
+        phone=True;start(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,user_agent='Mozilla/5.0 (Linux; Android 16; CPH2653) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36')
+        new_notebook(page,'On a phone');lines=note(200);write(lines,.2);shot('phone');now=page.evaluate(STORED);check('phone: every line is kept, in order',words(now)==lines,(len(words(now)),len(now['pages'])));everywhere('phone, 200 lines',lines,extra=1)
+    for part in (a_notebook,more_than_one_holds,a_page_in_use,a_pdf,a_phone):
         try:part()
         except Exception as e:check(part.__name__.replace('_',' '),False,str(e)[:300])
     check('no page errors',not errors,errors);browser.close()
