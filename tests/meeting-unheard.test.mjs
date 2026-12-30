@@ -60,6 +60,12 @@ test('A part that lost words when it was heard on its own is taken apart further
   assert.deepEqual(said(r),better?[EN[0],HI[0],EN[1]]:[EN[0],'SOUND '+HI[0],EN[1]],String(better));if(!better)assert.ok(halves);
  }
 });
+test('One long line over both languages does not count against either of them',async()=>{
+ for(const weak of [false,true]){
+  const x=room([['en',9,EN[0]+' '+EN[1]],['hi',6,HI[0]]]),r=await hearEverything(x.samples,async p=>{const a=await x.hear(p),n=x.asked.length;if(n===1)return {...a,languageConfidence:.8,segments:[{...a.segments[0],start:0,end:p.length/R}]};return weak&&a.languageCode==='hi'?{...a,segments:a.segments.map(s=>({...s,tokenConfidence:.3}))}:a;});
+  assert.deepEqual(said(r),weak?[EN[0]+' '+EN[1]]:[EN[0]+' '+EN[1],HI[0]],String(weak));
+ }
+});
 test('It ends: never more than the limit, never an endless hunt, and a stop is a stop',async()=>{
  const deaf={samples:new Float32Array(30*R).fill(.1)};let n=0;const hear=async p=>{n++;return {segments:[],voice:Array.from({length:Math.ceil(p.length/512)},(_,i)=>i%40<8?.01:.99),silence:false,languageCode:'en',languageConfidence:.5};};
  const r=await hearEverything(deaf.samples,hear);assert.deepEqual(r.segments,[]);assert.ok(n<=1+UNHEARD.again,String(n));

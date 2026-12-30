@@ -91,12 +91,19 @@ export async function hearEverything(samples,hear,{check=()=>{}}={}){
   }
   // Two languages in one piece, most likely: each side of its longest pause on its own.
   const cut=left>=2?longestPause(voice,duration):null;if(cut==null)return plain;left-=2;
-  const mine=(a,b)=>r.segments.filter(s=>(s.start+s.end)/2>=a&&(s.start+s.end)/2<b),was=[mine(0,cut),mine(cut,Infinity)],middle=from+Math.round(cut*RATE);
-  const before=await listen(from,middle,depth+1,lettersOf(was[0])),after=await listen(middle,to,depth+1,lettersOf(was[1]));
+  // What was there before on each side. Words said to lie on both sides count for each by their time.
+  const inside=(s,a,b)=>Math.max(0,Math.min(s.end,b)-Math.max(s.start,a))/Math.max(.01,s.end-s.start),had=(a,b)=>r.segments.reduce((n,s)=>n+letters(s.text)*inside(s,a,b),0);
+  const sides=[[0,cut],[cut,duration]],was=sides.map(([a,b])=>r.segments.filter(s=>(s.start+s.end)/2>=a&&(s.start+s.end)/2<(b===duration?Infinity:b))),middle=from+Math.round(cut*RATE);
+  const before=await listen(from,middle,depth+1,had(...sides[0])),after=await listen(middle,to,depth+1,had(...sides[1]));
   // One language after all: the whole piece had more to go by than its halves.
   if(!gaps.length&&!short&&[...before.languages,...after.languages].every(l=>l===r.languageCode))return plain;
   // A side that is still short of words after all that keeps the words it had, though they are spelled by sound.
-  const better=(side,k)=>side.good&&lettersOf(side.segments)>=lettersOf(was[k])*UNHEARD.fewer,first=better(before,0),second=better(after,1);
+  const enough=(side,k)=>side.good&&lettersOf(side.segments)>=had(...sides[k])*UNHEARD.fewer;let first=enough(before,0),second=enough(after,1);
+  // Words that lie on both sides cannot be kept for one of them. Then it is the parts together or the whole.
+  if(first!==second&&r.segments.some(s=>sides.every(([a,b])=>inside(s,a,b)>.15))){
+   const sum=(before.good?lettersOf(before.segments):0)+(after.good?lettersOf(after.segments):0);if(sum<lettersOf(r.segments)*UNHEARD.fewer)return plain;
+   if(!before.good)before.segments=[];if(!after.good)after.segments=[];first=second=true;
+  }
   return {first:r,segments:[...(first?before.segments:was[0]),...(second?shift(after.segments,cut):was[1])],languages:new Set([...before.languages,...after.languages]),
    answers:[...(first&&second?[]:[r]),...(first?before.answers:[]),...(second?after.answers:[])],good:plain.good||first||second};
  }
