@@ -64,7 +64,9 @@ with sync_playwright() as p:
             last=at
         return page.evaluate('[...painted]')
     def pdf(editable=False):
-        tab(page,'page');page.locator('#exportPDF').click();dialog=page.locator('#dialog');save=page.get_by_role('button',name='Save PDF',exact=True);save.wait_for()
+        # On a phone, pressing the open tab again folds the tools away.
+        page.locator('#exportPDF').is_visible() or tab(page,'page')
+        page.locator('#exportPDF').click();dialog=page.locator('#dialog');save=page.get_by_role('button',name='Save PDF',exact=True);save.wait_for()
         if editable:page.evaluate("""()=>{for(const s of document.querySelectorAll('#dialog select'))for(const o of s.options)if(o.value==='editable'){s.value=o.value;s.dispatchEvent(new Event('change',{bubbles:true}));return;}const r=document.querySelector('#dialog input[value=editable]');if(!r)throw Error('No editable choice');r.click();}""")
         page.evaluate('painted.clear()')
         with page.expect_download(timeout=180000) as d:save.click()
