@@ -1,0 +1,31 @@
+name: Android logout trial
+on:
+  push:
+    branches: [claude/logout-stops-sync]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - run: |
+          s="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$s" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' | tail -2
+      - run: npm ci && npx cap sync android
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cd android && ./gradlew -q assembleDebug
+      - run: |
+          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
+          mkdir -p /tmp/shots; head -c 100000 /dev/zero > /tmp/meeting.wav; bash tests/android-emulator.sh start
+      - run: adb install -r android/app/build/outputs/apk/debug/app-debug.apk && node tests/android-journey.cjs first logout-while-sending
+      - if: always()
+        run: bash tests/android-emulator.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots, path: /tmp/shots}
