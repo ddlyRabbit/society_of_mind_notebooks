@@ -55,6 +55,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    else if(step==='drive-without-ai'){
     fs.copyFileSync(path.join(__dirname,'fixtures/web-meetings.json'),DRIVE);keepDrive=await Drive.onPhone(page,DRIVE);await J.connectDrive(page);await J.webMeetings(page);await J.driveWithoutAI(page,pick,keepDrive);
    }
+   else if(step==='logout-while-sending'){keepDrive??=await Drive.onPhone(page,DRIVE);await J.logoutWhileSending(page);}
    // One press on Share, and Android's own menu is there with the notebook as a PDF.
    else if(step==='share'){
     const exports=()=>adb('shell','run-as',APP,'find','cache/exports','-name','*.pdf').split('\n').map(x=>x.trim()).filter(Boolean),title=await page.locator('#docName').inputValue();let before=[];try{before=exports();}catch{}

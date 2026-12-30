@@ -228,7 +228,7 @@ jobs:
       - name: Meetings into and out of Drive without it
         if: matrix.part == 'drive'
         timeout-minutes: 100
-        run: node tests/android-journey.cjs drive-without-ai
+        run: node tests/android-journey.cjs drive-without-ai logout-while-sending
       - name: Local AI on again
         if: ${{ !cancelled() && matrix.part == 'drive' }}
         timeout-minutes: 30
