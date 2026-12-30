@@ -82,7 +82,7 @@ export class SyncEngine {
   // Course manifests are authoritative membership, not independent copies.
   // On removal or missing original, exclude that canonical PDF from both
   // incoming/outgoing sync without deleting its previously saved local ink.
-  const courseRegistry=binding.provider==='google'&&this.coursePdfs?await this.coursePdfs.refreshInventory(binding,[...allEntries.values()]):null;
+  const courseRegistry=binding.provider==='google'&&this.coursePdfs?await this.coursePdfs.refreshInventory(binding,[...allEntries.values()],backend.quietRecord):null;
   const canSyncDoc=id=>!isCoursePdfId(id)||(binding.provider==='google'&&!!courseRegistry?.allowed.has(id));
   if(courseRegistry?.changed)stats.courseCatalogChanged=true;if(courseRegistry?.issues.length)stats.coursePdfIssues=courseRegistry.issues.length;
   const snapshot=await this.library.syncSnapshot(key);states=snapshot.states;
