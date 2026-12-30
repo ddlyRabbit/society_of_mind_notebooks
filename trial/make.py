@@ -50,6 +50,19 @@ def mucs(n=12):
         x=pcm(wavs[rec]);a,b=run[0][0],run[-1][1];y=x[int(a*R):int(b*R)];(np.clip(y/max(.05,np.abs(y).max())*.6,-1,1)*32767).astype('<i2').tofile(f'{out}/mucs-{k}.raw')
         json.dump({'name':f'mucs-{k}','kind':'mucs','turns':[{'lang':'mix','text':text[u],'start':p-a,'end':q-a} for p,q,u in run],'seconds':b-a},open(f'{out}/mucs-{k}.json','w'),ensure_ascii=False);k+=1
         if k>=n:break
+def india(n=8):
+    # English spoken by people from India, from Common Voice (CC0).
+    import urllib.request,urllib.parse
+    base='https://datasets-server.huggingface.co/filter?'+urllib.parse.urlencode({'dataset':'WillHeld/accented_common_voice','config':'default','split':'train','where':'"accents"=\'India and South Asia (India, Pakistan, Sri Lanka)\'','length':100});rows=json.load(urllib.request.urlopen(base,timeout=120))['rows'];print('india',len(rows));random.Random(3).shuffle(rows);k=0
+    for j in range(n):
+        turns=[]
+        while len(turns)<6 and k<len(rows):
+            r=rows[k]['row'];k+=1
+            try:
+                urllib.request.urlretrieve(r['audio'][0]['src'],'/tmp/i.mp3');x=trim(pcm('/tmp/i.mp3'))
+            except Exception as e:print('skip',e);continue
+            turns.append({'lang':'en','text':r['sentence'],'pcm':x})
+        save(f'india-{j}',turns,[.5]*6,'india')
 for f in [globals()[n] for n in os.environ['ONLY'].split()]:
     print(f.__name__,time.strftime('%T'),flush=True)
     try:f()

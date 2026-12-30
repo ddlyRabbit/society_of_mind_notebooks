@@ -14,8 +14,16 @@ jobs:
         with: {persist-credentials: false}
       - id: p
         run: echo "shards=$(cat trial/shards.json)" >> "$GITHUB_OUTPUT"
+  india:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy; mkdir sound; ONLY=india python3 trial/make.py sound raw; ls sound
+      - uses: actions/upload-artifact@v4
+        with: {name: sound-india, path: sound, retention-days: 5}
   probe:
-    needs: plan
+    needs: [plan, india]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy: {fail-fast: false, max-parallel: 10, matrix: {names: '${{ fromJSON(needs.plan.outputs.shards) }}'}}
@@ -28,7 +36,7 @@ jobs:
         with: {path: lab, key: "languages-lab-${{ hashFiles('trial/lab.cpp', 'trial/patch.py', 'trial/CMakeLists.txt', 'trial/one-listen-old.py') }}"}
       - env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          mkdir sound; for r in 52737423168 52736352699; do gh run download $r -R "$GITHUB_REPOSITORY" -p 'sound*' -D got-$r; find got-$r -type f -exec cp {} sound/ \; ; done
+          mkdir sound; for r in 52737423168 52736352699 $GITHUB_RUN_ID; do gh run download $r -R "$GITHUB_REPOSITORY" -p 'sound*' -D got-$r; find got-$r -type f -exec cp {} sound/ \; ; done
           mkdir -p models out; cd models
           [ -f s.ggml ] || curl -fsSL -o s.ggml https://huggingface.co/akabhinav32/thewhisper-large-v3-turbo-ggml-q5_0/resolve/23edfd6d5eaa275b68b95945aac82b7671e000d2/thewhisper-turbo-q5_0.ggml
           [ -f v.bin ] || curl -fsSL -o v.bin https://huggingface.co/ggml-org/whisper-vad/resolve/c5c26827b67dfd053856f92e824e14fdcc123daf/ggml-silero-v6.2.0.bin
@@ -37,6 +45,6 @@ jobs:
            mkdir -p src lab; curl -fsSL https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/96ec4d9823e9d0211944172da35f9f29134af990 | tar xz -C src; W=$(ls -d src/whisper*)
            python3 trial/one-listen-old.py $W; python3 trial/patch.py $W; cmake -S trial -B b -DWHISPER_SOURCE=$PWD/$W -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build b -j4 --target lab | tail -1; cp b/lab lab/
           fi
-          python3 trial/probe.py lab/lab models/s.ggml models/v.bin sound out ${{ matrix.names }}
+          python3 trial/$(cat trial/run.txt) lab/lab models/s.ggml models/v.bin sound out ${{ matrix.names }}
       - if: always()
         run: tar czf - -C out . | base64 -w 4000 | sed 's/^/@@/'

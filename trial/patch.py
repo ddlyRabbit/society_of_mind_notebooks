@@ -32,6 +32,8 @@ int whisper_lang_auto_detect(
 # trial: whisper_full can go on from what is already heard
 sub("    bool som_heard = false;\n","    bool som_heard = getenv(\"SOM_KEEP\") && getenv(\"SOM_KEEP\")[0] == '1';\n")
 sub("        // if only 100ms left, then stop\n        if (seek + delta_min >= seek_end) {","        if (getenv(\"SOM_KEEP\") && getenv(\"SOM_KEEP\")[0] == '1' && seek > seek_start) {\n            break;\n        }\n        // if only 100ms left, then stop\n        if (seek + delta_min >= seek_end) {")
+sub("    bool som_heard = getenv","    state->exp_n_audio_ctx = params.audio_ctx; // som_first\n    bool som_heard = getenv")
+sub("        som_heard = params.audio_ctx == 0 || params.audio_ctx == whisper_n_audio_ctx(ctx);\n","        som_heard = true;\n")
 f.write_text(s)
 h=r/'include/whisper.h';t=h.read_text();o="    WHISPER_API int whisper_lang_auto_detect(\n";assert t.count(o)==1
 h.write_text(t.replace(o,"    WHISPER_API void whisper_som_range(struct whisper_context * ctx, int from, int n);\n    WHISPER_API int whisper_som_probs(struct whisper_context * ctx, int from, int n, int n_threads, float * probs);\n"+o))
