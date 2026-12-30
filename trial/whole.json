@@ -1,42 +1,25 @@
 {
  "sound": [
   "52737423168",
+  "52736352699",
   "52753468227",
-  "52755109896"
+  "52755109896",
+  "52750189505"
  ],
  "versions": [
   "here"
  ],
  "sets": [
   {
-   "names": "a1-antique-0 a1-smoke-0 a1-cabbage-0 a1-hospital-0 a1-en-hi-cabbage-antique a1-hi-en-antique-cabbage a1-en-hi-hospital-smoke a1-hi-en-smoke-hospital a1-en-hi-cabbage-smoke a1-hi-en-antique-hospital",
-   "versions": [
-    "ac4b5b535258a2e2539f386c2b0b1bc23d74a898",
-    "here"
-   ]
+   "names": "india-0 india-1 india-2 india-3 india-4 india-5 india-6 india-7 a1-en-hi-cabbage-smoke a1-hi-en-smoke-hospital a1-en-hi-cabbage-antique"
   },
   {
-   "names": "india-0 india-1 india-2 india-3",
-   "versions": [
-    "ac4b5b535258a2e2539f386c2b0b1bc23d74a898",
-    "here"
-   ]
-  },
-  {
-   "names": "a1-en-hi-cabbage-antique a1-hi-en-smoke-hospital say-en-hi-0 say-hi-en-1 say-turns-0 say-one-hindi-1 say-sentence-0 say-english-0",
-   "versions": [
-    "here"
-   ],
-   "words": false,
+   "names": "fleurs-mix-0 fleurs-mix-1 fleurs-mix-2 fleurs-mix-3 fleurs-mix-4 fleurs-mix-5 fleurs-mix-6 fleurs-mix-7 fleurs-mix-8 fleurs-mix-9 fleurs-en-0 fleurs-en-1",
    "shards": 2
   },
   {
-   "names": "a1-en-hi-cabbage-antique say-en-hi-0 say-turns-0 say-one-hindi-1",
-   "versions": [
-    "ac4b5b535258a2e2539f386c2b0b1bc23d74a898"
-   ],
-   "words": false
+   "names": "say-en-hi-0 say-hi-en-1 say-turns-0 say-turns2-1 say-sentence-0 say-sentence2-1 say-one-hindi-0 say-one-english-1"
   }
  ],
- "try": 7
+ "try": 8
 }
