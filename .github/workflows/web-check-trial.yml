@@ -8,7 +8,7 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: {fail-fast: false, matrix: {round: [1,2,3,4,5]}}
+    strategy: {fail-fast: false, matrix: {round: [1,2,3,4,5,6]}}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -46,17 +46,3 @@ jobs:
         run: |
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
           CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" node tests/notes-arrive-ui.cjs
-      - name: Old format probe
-        if: ${{ !cancelled() && matrix.round == 1 }}
-        run: |
-          export CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')"
-          python - <<'P'
-          s=open('tests/web-disabled-meeting-proof.py').read()
-          i=s.index("await l.putSectionRecord(doc.id,s.id,c2.TRANSCRIPT_BLOCKS");j=s.index("await l.putSectionRecord(doc.id,s.id,m.SUMMARY",i);s=s[:i]+s[j:]
-          i=s.index("{recordingId:rid,schema:c2");j=s.index(",auth);return",i);s=s[:i]+"{recordingId:rid,method:'local-extractive',overview:[{id:'fixture-transcript',quote:'Historic summary retained.',startMs:0,audioSource:'microphone'}],decisions:[],actions:[],questions:[]}"+s[j:]
-          i=s.index("   stored=page.evaluate(snapshot);card.locator('.meeting-listen')");s=s[:i]+"""   card.locator('summary',has_text='Transcript').click();page.wait_for_timeout(800);print('OLD FORMAT',repr(card.inner_text()),flush=True);b.close();break
-          finally:server.shutdown()
-          """.replace('          finally','finally')
-          open('tests/probe.py','w').write(s)
-          P
-          python tests/probe.py .

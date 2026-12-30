@@ -57,6 +57,8 @@ with sync_playwright() as p:
         click(choice('Google Drive'));held('connect:google');page.evaluate('releaseAction()');finished();choice('Logout').wait_for();assert calls()==['connect:google','disconnect:google','connect:google','connect:google']
         page.wait_for_function("document.querySelector('#networkState').textContent!=='Syncing…'")
         # Explicitly hold a dummy app-owned sync promise. Logging out must not start until it settles.
+        # Not checked here: the text tells people to choose Keep connection, but the account panel has no such button.
+        # The waiting that the button would end has its own test in storage-action-ui.test.mjs.
         page.evaluate('holdSync=true');click(network);page.wait_for_function('Boolean(window.releaseSync)');click(choice('Logout'));panel.get_by_text('finishing active app sync before disconnect').wait_for();page.wait_for_timeout(500);assert calls()[-1]=='connect:google' and page.evaluate('Boolean(window.releaseSync)') and network.inner_text()=='Sync paused'
         other=language();other.wait_for();page.evaluate('releaseSync()');held('disconnect:google');assert other.is_visible();assert page.locator('#dialog [data-storage-pending-status]').count()==0;click(page.locator('#dialogClose'))
         # A failed logout keeps sync paused, and the account connected, until the user explicitly retries.

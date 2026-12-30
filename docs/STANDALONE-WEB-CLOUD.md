@@ -149,9 +149,10 @@ immutable uploads, disconnect, other account, reload/reconnect, separate local
 account bindings, and no OAuth token in storage. Unconfigured web performs no
 provider requests. `node tests/web-google-whole-drive-browser.cjs` uses
 the actual desktop and touch-mobile storage UI with synthetic provider routes.
-It verifies separate modal consent/no OAuth on cancel, scope-exact full
-connection, private owned PDF copies and independent accounts, reconnect to
-limited only after disconnect, no token persistence, unverified option hidden.
+It verifies that whole-drive access is not offered however the site is
+configured, that only the limited scope is requested and a broader grant is
+refused, private owned PDF copies and independent accounts, and no token
+persistence.
 
 Still needed before runtime config or claiming public web provider readiness:
 actual approved domain and OAuth origin, public identifier verification,
