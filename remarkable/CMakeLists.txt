@@ -63,6 +63,8 @@ if(BUILD_TESTING)
   find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
   add_executable(open-next-test tests/open-next.cpp src/inkcanvas.cpp src/drive.cpp src/drivesession.cpp src/linuxpen.cpp)
   target_link_libraries(open-next-test PRIVATE som_remarkable_core Qt6::Quick Qt6::Test OpenSSL::Crypto)
+  add_executable(meeting-place-test tests/meeting-place.cpp src/inkcanvas.cpp src/drive.cpp src/drivesession.cpp src/linuxpen.cpp)
+  target_link_libraries(meeting-place-test PRIVATE som_remarkable_core Qt6::Quick Qt6::Test OpenSSL::Crypto)
   # Fixture transport is compile-time isolated and never linked into som-notebooks.
   add_executable(drive-test tests/drive-test.cpp src/drive.cpp src/drivesession.cpp)
   target_compile_definitions(drive-test PRIVATE SOM_DRIVE_TEST)
