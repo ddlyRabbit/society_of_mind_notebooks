@@ -6,7 +6,7 @@
 #include <algorithm>
 InkCanvas::InkCanvas(QQuickItem *p):QQuickPaintedItem(p){
  setAcceptedMouseButtons(Qt::LeftButton);setAcceptTouchEvents(false);setAntialiasing(true);
- connect(this,&InkCanvas::paperChanged,this,[this]{cacheDirty_=true;update();});
+ connect(this,&InkCanvas::paperChanged,this,[this]{cacheDirty_=true;repaint();});
 }
 void InkCanvas::setStrokes(const QVariantList &s){
  if(strokes_==s)return;
@@ -15,22 +15,22 @@ void InkCanvas::setStrokes(const QVariantList &s){
  const bool append=s.size()>strokes_.size()&&std::equal(strokes_.cbegin(),strokes_.cend(),s.cbegin());
  if(!append)cacheDirty_=true;
  strokes_=s;emit strokesChanged();
- if(append&&active_==false&&!previewDamage().isEmpty()&&!cacheDirty_)update(previewDamage());else update();
+ if(append&&active_==false&&!previewDamage().isEmpty()&&!cacheDirty_)repaint(previewDamage());else repaint();
 }
 void InkCanvas::appendStroke(const QVariantMap &stroke){
  strokes_.append(stroke);
  emit strokesChanged();
  const auto damage=previewDamage();
- if(!active_&&!damage.isEmpty()&&!cacheDirty_)update(damage);
- else update();
+ if(!active_&&!damage.isEmpty()&&!cacheDirty_)repaint(damage);
+ else repaint();
 }
-void InkCanvas::setObjects(const QVariantList &s){if(objects_==s)return;objects_=s;cacheDirty_=true;emit objectsChanged();update();}
-void InkCanvas::setBackgroundImage(const QImage &s){if(background_.cacheKey()==s.cacheKey())return;background_=s;cacheDirty_=true;emit backgroundChanged();update();}
+void InkCanvas::setObjects(const QVariantList &s){if(objects_==s)return;objects_=s;cacheDirty_=true;emit objectsChanged();repaint();}
+void InkCanvas::setBackgroundImage(const QImage &s){if(background_.cacheKey()==s.cacheKey())return;background_=s;cacheDirty_=true;emit backgroundChanged();repaint();}
 void InkCanvas::beginStylus(QPointF p,qreal pressure,qreal tilt){if(!active_)start(p,pressure,true,tilt);}
 void InkCanvas::moveStylus(QPointF p,qreal pressure,qreal tilt){if(active_&&tablet_)sample(p,pressure,true,tilt);}
 void InkCanvas::endStylus(){if(active_&&tablet_)finish();}
-void InkCanvas::cancelStylus(){auto dirty=previewDamage();bool erase=activeTool_=="erase",fallback=previewFallback_;active_=false;pending_.clear();erased_.clear();clearPreview();if(erase){cacheDirty_=true;update();}else if(fallback)update();else if(!dirty.isEmpty())update(dirty);}
-void InkCanvas::setGaps(const QVariantList &s){if(gaps_==s)return;gaps_=s;emit gapsChanged();update();}
+void InkCanvas::cancelStylus(){auto dirty=previewDamage();bool erase=activeTool_=="erase",fallback=previewFallback_;active_=false;pending_.clear();erased_.clear();clearPreview();if(erase){cacheDirty_=true;repaint();}else if(fallback)repaint();else if(!dirty.isEmpty())repaint(dirty);}
+void InkCanvas::setGaps(const QVariantList &s){if(gaps_==s)return;gaps_=s;emit gapsChanged();placeParts();update();}
 double InkCanvas::gapHeight()const{double h=0;for(const auto &g:gaps_)h+=g.toMap()["h"].toDouble();return h;}
 QList<InkCanvas::Part> InkCanvas::parts()const{
  QList<Part> out;const double tall=sheetHeight();double from=0,by=0;
@@ -40,9 +40,22 @@ QList<InkCanvas::Part> InkCanvas::parts()const{
 double InkCanvas::toSheet(double y)const{const auto all=parts();for(const auto &p:all)if(y<p.to+p.by||&p==&all.last())return qMax(p.from,y-p.by);return y;}
 double InkCanvas::fromSheet(double y)const{const auto all=parts();for(const auto &p:all)if(y<p.to||&p==&all.last())return y+p.by;return y;}
 bool InkCanvas::inGap(double y)const{const auto all=parts();for(int i=0;i+1<all.size();i++)if(y>=all[i].to+all[i].by&&y<all[i+1].from+all[i+1].by)return true;return false;}
-QRect InkCanvas::onScreen(const QRectF &sheet)const{
- QRectF out;for(const auto &p:parts()){const auto part=sheet.intersected(QRectF(0,p.from,width(),p.to-p.from));if(!part.isEmpty())out=out.united(part.translated(0,p.by));}
- return out.toAlignedRect().intersected(boundingRect().toAlignedRect());
+class SheetPart:public QQuickPaintedItem{
+public:
+ double from=0;explicit SheetPart(InkCanvas *sheet):QQuickPaintedItem(sheet),sheet_(sheet){setAntialiasing(true);setZ(-1);}
+ void paint(QPainter *p)override{p->translate(0,-from);sheet_->draw(p);}
+private:InkCanvas *sheet_;
+};
+void InkCanvas::placeParts(){
+ QList<Part> all;if(!gaps_.isEmpty())for(const auto &p:parts())if(p.to-p.from>=.5)all.append(p);
+ while(shown_.size()>all.size())delete shown_.takeLast();while(shown_.size()<all.size())shown_.append(new SheetPart(this));
+ for(int i=0;i<all.size();i++){auto *part=static_cast<SheetPart*>(shown_[i]);part->from=all[i].from;part->setPosition({0,all[i].from+all[i].by});part->setSize({width(),all[i].to-all[i].from});part->update();}
+ setFlag(ItemHasContents,gaps_.isEmpty());
+}
+void InkCanvas::geometryChange(const QRectF &now,const QRectF &was){QQuickPaintedItem::geometryChange(now,was);if(now.size()!=was.size())placeParts();}
+void InkCanvas::repaint(const QRect &sheet){
+ if(gaps_.isEmpty()){if(sheet.isEmpty())update();else update(sheet);return;}
+ for(auto *item:shown_){auto *part=static_cast<SheetPart*>(item);if(sheet.isEmpty()){part->update();continue;}const auto here=QRectF(sheet).translated(0,-part->from).toAlignedRect().intersected(part->boundingRect().toAlignedRect());if(!here.isEmpty())part->update(here);}
 }
 QSize InkCanvas::rasterSize()const{
  QSize pixels(qMax(1,int(width())),qMax(1,int(sheetHeight()+.001)));
@@ -52,12 +65,12 @@ QSize InkCanvas::rasterSize()const{
 QRect InkCanvas::previewDamage()const{
  if(previewBounds_.isEmpty()||previewPixels_.isEmpty())return {};
  qreal sx=width()/previewPixels_.width(),sy=sheetHeight()/previewPixels_.height();
- return onScreen(QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy));
+ return QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy).toAlignedRect().intersected(QRectF(0,0,width(),sheetHeight()).toAlignedRect());
 }
 void InkCanvas::clearPreview(){preview_=QImage();pencil_.reset();previewBounds_=QRect();previewPixels_=QSize();previewFallback_=false;}
 QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &pixels){
  const auto pos=[&](const QVariantMap &m){return QPointF(m.value("x").toDouble()*pixels.width(),m.value("y").toDouble()*pixels.height());};
- const auto screen=[&](const QRect &part){const double sx=width()/pixels.width(),sy=sheetHeight()/pixels.height();return onScreen(QRectF(part.x()*sx,part.y()*sy,part.width()*sx,part.height()*sy));};
+ const auto screen=[&](const QRect &part){const double sx=width()/pixels.width(),sy=sheetHeight()/pixels.height();return QRectF(part.x()*sx,part.y()*sy,part.width()*sx,part.height()*sy).toAlignedRect().intersected(QRectF(0,0,width(),sheetHeight()).toAlignedRect());};
  if(activeTool_=="pencil"){
   // The same line the page will keep, so nothing changes when the pen is lifted.
   if(!pencil_||pencil_->page()!=pixels){clearPreview();previewPixels_=pixels;pencil_=std::make_unique<Graphite::Line>(activeWidth_,pixels,activeColor_);}
@@ -100,7 +113,8 @@ QRect InkCanvas::stampPreview(const QVariantMap &point,const QVariantMap *previo
  }
  return screen(dirty);
 }
-void InkCanvas::paint(QPainter *p){
+void InkCanvas::paint(QPainter *p){draw(p);}
+void InkCanvas::draw(QPainter *p){
  const QSize pixels=rasterSize();const QSizeF dim(pixels);
  if(cacheDirty_||settled_.size()!=pixels){
   settled_=QImage(pixels,QImage::Format_RGB32);settled_.fill(Qt::white);cachedStrokeCount_=0;
@@ -114,16 +128,13 @@ void InkCanvas::paint(QPainter *p){
   for(int i=cachedStrokeCount_;i<strokes_.size();i++)PagePaint::stroke(c,dim,strokes_[i].toMap());
   cachedStrokeCount_=strokes_.size();
  }
- const double tall=sheetHeight();bool preview=active_&&!pending_.isEmpty()&&activeTool_!="erase";
- if(preview){
+ const double tall=sheetHeight();p->drawImage(QRectF(0,0,width(),tall),settled_);
+ if(active_&&!pending_.isEmpty()&&activeTool_!="erase"){
   // Responsive preview rasterizes only the new segment on sample. All exact
   // normalized points survive; final persistence/export still uses PagePaint.
   if(!previewFallback_&&(previewPixels_!=pixels||preview_.isNull()&&!pencil_)){
    clearPreview();QVariantMap previous;for(int i=0;i<pending_.size();i++){auto m=pending_[i].toMap();stampPreview(m,i?&previous:nullptr,pixels);if(previewFallback_||pencil_)break;previous=m;}
   }
- }
- const auto sheet=[&]{
-  p->drawImage(QRectF(0,0,width(),tall),settled_);if(!preview)return;
   if(previewFallback_)PagePaint::stroke(*p,QSizeF(width(),tall),{{"tool",activeTool_},{"color",activeColor_.name()},{"width",activeWidth_},{"points",pending_}});
   else if(const QImage &line=pencil_?pencil_->image():preview_;!line.isNull()){
    const qreal sx=width()/pixels.width(),sy=tall/pixels.height();
@@ -131,10 +142,7 @@ void InkCanvas::paint(QPainter *p){
    p->drawImage(QRectF(previewBounds_.x()*sx,previewBounds_.y()*sy,previewBounds_.width()*sx,previewBounds_.height()*sy),line);
    p->restore();
   }
- };
- if(gaps_.isEmpty()){sheet();return;}
- // Cut where a meeting stands: every part of the sheet in its own place.
- for(const auto &part:parts()){if(part.to-part.from<.01)continue;p->save();p->setClipRect(QRectF(0,part.from+part.by,width(),part.to-part.from),Qt::IntersectClip);p->translate(0,part.by);sheet();p->restore();}
+ }
 }
 void InkCanvas::start(QPointF p,double pressure,bool stylus,double tilt){
  if(!editable_||width()<=0||sheetHeight()<=0||inGap(p.y()))return;
@@ -146,7 +154,7 @@ void InkCanvas::sample(QPointF p,double pressure,bool stylus,double tilt){
   const auto distance=[&](QPointF a,QPointF b){QPointF ab=b-a,ap=p-a;double den=QPointF::dotProduct(ab,ab),t=den?qBound(0.,QPointF::dotProduct(ap,ab)/den,1.):0.;auto d=p-(a+t*ab);return std::hypot(d.x(),d.y());};
   bool changed=false;
   for(auto v:strokes_){auto s=v.toMap();auto id=s["id"].toString();if(erased_.contains(id))continue;auto points=s["points"].toList();QPointF prev;for(int i=0;i<points.size();i++){auto m=points[i].toMap();QPointF cur(m["x"].toDouble()*width(),m["y"].toDouble()*tall);if(distance(i?prev:cur,cur)<qMax(10.,width()*.012)){erased_.append(id);cacheDirty_=true;changed=true;break;}prev=cur;}}
-  if(changed)update();
+  if(changed)repaint();
  }else if(pending_.size()<250000){
   const double stored=stylus?(.4+1.2*qBound(0.,pressure,1.))/1.6:1./1.6;
   QVariantMap point{{"x",x},{"y",y},{"pressure",stored}};
@@ -155,16 +163,16 @@ void InkCanvas::sample(QPointF p,double pressure,bool stylus,double tilt){
    point["tilt"]=qRound(100*qBound(0.,tilt,1.));
   }
   const bool hadPrevious=!pending_.isEmpty();QVariantMap previous=hadPrevious?pending_.last().toMap():QVariantMap();
-  pending_.append(point);if(previewFallback_){update();return;}const auto pixels=rasterSize();
-  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_.isNull()&&!pencil_&&hadPrevious)){clearPreview();update();return;}
-  const auto dirty=stampPreview(point,hadPrevious?&previous:nullptr,pixels);if(!dirty.isEmpty())update(dirty);else if(!pencil_)update();
+  pending_.append(point);if(previewFallback_){repaint();return;}const auto pixels=rasterSize();
+  if((!previewPixels_.isEmpty()&&previewPixels_!=pixels)||(preview_.isNull()&&!pencil_&&hadPrevious)){clearPreview();repaint();return;}
+  const auto dirty=stampPreview(point,hadPrevious?&previous:nullptr,pixels);if(!dirty.isEmpty())repaint(dirty);else if(!pencil_)repaint();
  }
 }
 void InkCanvas::finish(){
  if(!active_)return;active_=false;const auto dirty=previewDamage();const bool fallback=previewFallback_;
  if(activeTool_=="erase"){if(!erased_.isEmpty())emit erasureFinished(erased_);cacheDirty_=true;}
  else if(!pending_.isEmpty())emit strokeFinished({{"tool",activeTool_},{"color",activeColor_.name()},{"width",activeWidth_},{"points",pending_}});
- pending_.clear();erased_.clear();clearPreview();if(activeTool_=="erase"||cacheDirty_||fallback||dirty.isEmpty())update();else update(dirty);
+ pending_.clear();erased_.clear();clearPreview();if(activeTool_=="erase"||cacheDirty_||fallback||dirty.isEmpty())repaint();else repaint(dirty);
 }
 bool InkCanvas::event(QEvent *e){
  if(e->type()==QEvent::TabletPress||e->type()==QEvent::TabletMove||e->type()==QEvent::TabletRelease){

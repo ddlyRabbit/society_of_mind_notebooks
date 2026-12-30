@@ -42,7 +42,7 @@ signals:
  void strokesChanged();void objectsChanged();void backgroundChanged();void toolChanged();void colorChanged();void paperChanged();void mouseDrawingChanged();void rawInputChanged();void editableChanged();void widthFactorChanged();void gapsChanged();
  void strokeFinished(const QVariantMap &stroke);void erasureFinished(const QStringList &ids);
 protected:
- bool event(QEvent *)override;
+ bool event(QEvent *)override;void geometryChange(const QRectF &now,const QRectF &was)override;
  void mousePressEvent(QMouseEvent *)override;void mouseMoveEvent(QMouseEvent *)override;void mouseReleaseEvent(QMouseEvent *)override;
 private:
  QVariantList strokes_,pending_,objects_; QImage background_,settled_,preview_; QRect previewBounds_; QSize previewPixels_; int cachedStrokeCount_=0; QVariantMap paperMeta_; QVariantList gaps_; bool cacheDirty_=true,previewFallback_=false;QString tool_="pen",paper_="ruled";QColor color_="#000000";
@@ -55,6 +55,8 @@ private:
  QRect stampPreview(const QVariantMap &point,const QVariantMap *previous,const QSize &size);
  QRect previewDamage()const;
  struct Part{double from,to,by;}; // of the sheet, and how much lower it stands on the screen
- QList<Part> parts()const;QRect onScreen(const QRectF &sheet)const;double sheetHeight()const{return height()-gapHeight();}
+ QList<Part> parts()const;double sheetHeight()const{return height()-gapHeight();}
+ // A cut sheet is shown by one item for each part of it, so that a long meeting between them takes no picture of its size.
+ friend class SheetPart;QList<QQuickPaintedItem*> shown_;void placeParts();void draw(QPainter *);void repaint(const QRect &sheet={});
  void clearPreview();
 };
