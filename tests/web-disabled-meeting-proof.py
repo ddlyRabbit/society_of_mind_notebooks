@@ -6,7 +6,7 @@ can still be played and read."""
 import functools,http.server,threading,os,sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-from ui_flow import returning,new_notebook,page_ready,tab
+from ui_flow import returning,new_notebook,open_library,page_ready,tab
 root=Path(sys.argv[1]).resolve()/'web'
 class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*args):pass
@@ -42,8 +42,9 @@ try:
    assert page.evaluate(snapshot)==before
    # Only a press asks for the microphone. It is refused here, and no empty recording stays behind.
    record.click();page.wait_for_function('window.micRequests===1');page.wait_for_function("document.querySelector('.meeting-status').textContent.trim().length>0");record.wait_for();assert page.evaluate('window.displayRequests')==0 and page.evaluate(snapshot)==before
-   new_notebook(page,'Made elsewhere');page.evaluate(seed);page.reload();page_ready(page)
-   card=page.locator('.meeting-workspace').first;print('CARD',page.locator('#docName').input_value(),page.locator('#pageArea').inner_text()[:600],page.evaluate(snapshot),errors,flush=True);card.locator('.meeting-recording').wait_for();no_ai()
+   open_library(page);page.locator('#newNotebook').click();page.wait_for_function("document.querySelector('#docName')?.value==='Untitled notebook'");page_ready(page);page.locator('#docName').fill('Made elsewhere');page.locator('#docName').press('Enter');page.locator('#documents .document',has_text='Made elsewhere').wait_for(state='attached')
+   page.evaluate(seed);page.reload();page_ready(page)
+   card=page.locator('.meeting-workspace').first;card.locator('.meeting-recording').wait_for();no_ai()
    stored=page.evaluate(snapshot);card.locator('.meeting-listen').click();card.locator('.meeting-player audio').evaluate("""a=>new Promise((ok,no)=>{const fine=()=>a.readyState>=1&&a.duration>0;if(fine())ok();else{a.addEventListener('loadedmetadata',ok,{once:true});setTimeout(()=>fine()?ok():no(Error('historical playback unavailable')),10000);}})""")
    card.locator('summary',has_text='Transcript').click();card.locator('.meeting-transcript p',has_text='Historic transcript retained.').wait_for()
    card.get_by_role('textbox',name='Key points',exact=True).get_by_text('Historic summary retained.').wait_for();no_ai();assert page.evaluate(snapshot)==stored,'reading a meeting changes nothing in it'
