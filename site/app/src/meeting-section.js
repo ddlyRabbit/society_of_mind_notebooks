@@ -1,3 +1,4 @@
+import {mergeText,BOTH_KEPT} from './keep-both.js';
 import {summaryEditor,speakerDialog} from './meeting-editor.js';
 import {speakerOf,labelledText,suggestions,betterSuggestions} from './meeting-details.js';
 import {SPEAKERS} from './meeting-speakers.js';
@@ -62,10 +63,18 @@ export async function mount(root,ctx){
  const get=(col,id)=>records[col]?.[id];const items=col=>Object.entries(records[col]||{});
  const save=async(col,id,value,expected=get(col,id)??null)=>{await assert(true);if(disposed)throw Error('Notebook closed');const kept=await ctx.putRecord(col,validId(id),value,expected);if(disposed)return;records[col]??={};records[col][id]=structuredClone(kept??value);};
  const refreshRecords=async()=>{await assert(true);await ctx.refresh?.();await assert(true);records=structuredClone(ctx.records||records);};
+ /** Saves what change(newest) makes of the newest record. When a newer one turns out to be there, it is made of that one. */
+ async function saveOver(col,id,change){
+  for(let tries=0;;tries++){
+   const now=get(col,id),next=change(now);if(!next)return now;
+   try{await save(col,id,next,now??null);return get(col,id);}
+   catch(e){if(tries>2||!/^Record changed elsewhere/.test(e?.message||''))throw e;await refreshRecords();if(mark(records)!==drawn)owed=true;}
+  }
+ }
  const report=e=>{if(!disposed&&!signal?.aborted)status.textContent=globalThis.somWeb.plain(e).slice(0,220);};
  async function act(fn,{rendered=true}={}){if(busy||disposed)return;busy=true;status.textContent='';try{await fn();}catch(error){report(error);}finally{busy=false;if(rendered&&!disposed)render();}}
  const wrap=el('section',null,'meeting-workspace'+(card?' meeting-card':'')),status=el('p','','meeting-status'),body=el('div',null,'meeting-body');
- status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({defaults:()=>meetingInfo(records),get:()=>get(MEETING_INFO,HEADER),save:value=>save(MEETING_INFO,HEADER,value),canWrite:()=>ctx.canWrite(),signal,report});
+ status.setAttribute('role','status');status.setAttribute('aria-live','polite');const header=mountMeetingHeader({defaults:()=>meetingInfo(records),get:()=>get(MEETING_INFO,HEADER),save:change=>saveOver(MEETING_INFO,HEADER,change),note:text=>{status.textContent=text;},canWrite:()=>ctx.canWrite(),signal,report});
  const title=el('h3',ctx.section.title,'meeting-title');
  if(card){const sheet=el('div',null,'meeting-sheet'),head=el('header',null,'meeting-head');title.prepend(badge());head.append(title,header.element);sheet.append(head,body);wrap.append(sheet);}else wrap.append(title,header.element,body);
  root.replaceChildren(wrap);header.sync();
@@ -414,11 +423,24 @@ export async function mount(root,ctx){
   if(!all.length){d.append(aiStatus.available&&!writes()?summaryHelp():el('p',sessionList().length?'The summary appears here when your notes are ready.':'Record a meeting to get a summary.','muted'));return d;}
   if(all.some(x=>x.partialAudio))d.append(el('p','Part of this recording is missing.','muted'));
   const shown=all[0];
-  summaryEditor(shown,{parent:d,card,editable:ctx.canWrite(),report,save:async(next,expected)=>{
-   await save(SUMMARY,shown.recordingId,next,expected);
+  summaryEditor(shown,{parent:d,card,editable:ctx.canWrite(),report,save:async change=>{
+   await saveOver(SUMMARY,shown.recordingId,change);
    drawn=mark(records);
-  }});
+  },note:text=>{status.textContent=text;}});
   return d;
+ }
+ // The words each line was drawn with. Leaving a line saves what someone typed, measured against those, onto the newest
+ // words; a line that was only looked at saves nothing. What could not be saved stays on the page.
+ const lineWas=new WeakMap(),unsaved=new Map();let lineJobs=Promise.resolve();
+ function drawLine(p,text,was=text){if(p.textContent!==text)p.textContent=text;lineWas.set(p,was);}
+ function leaveLine(p,id){
+  const was=lineWas.get(p),value=normalizeText(p.textContent,6000),there=()=>{const line=body.querySelector('p[data-block="'+CSS.escape(id)+'"]');return line!==document.activeElement?line:null;};
+  if(!value||value===normalizeText(was,6000)){unsaved.delete(id);drawLine(p,get(TRANSCRIPT_BLOCKS,id)?.text??was);return;}
+  lineWas.set(p,value);
+  lineJobs=lineJobs.then(async()=>{
+   let both=false;const now=await saveOver(TRANSCRIPT_BLOCKS,id,old=>{if(!old)throw Error('This line was removed elsewhere.');const merged=mergeText(was,old.text,value);both=merged.both;return merged.text===old.text?null:{...old,text:merged.text,edited:true};});
+   unsaved.delete(id);const line=there();if(line)drawLine(line,now.text);drawn=mark(records);if(both)status.textContent=BOTH_KEPT;
+  }).catch(e=>{unsaved.set(id,{value,was});const line=there();if(line)drawLine(line,value,was);report(e);});
  }
  function renderTranscript(){
   const sessions=finished().map(s=>({s,blocks:sortedRecords(records,TRANSCRIPT_BLOCKS,s.id)})).filter(x=>x.blocks.length),copy=sessions.length?[button('Copy transcript',()=>void act(copyTranscript,{rendered:false}))]:[];if(copy[0])copy[0].title='Copy it with the instructions, ready to paste into ChatGPT or Claude';
@@ -430,9 +452,9 @@ export async function mount(root,ctx){
   const text=el('div',null,'meeting-transcript'),offset=new Map();let elapsed=0;for(const s of finished()){offset.set(s.id,elapsed);elapsed+=s.elapsedMs||0;}
   for(const {s,blocks} of sessions){
    for(const b of blocks){
-    const p=el('p',b.text);p.dataset.block=b.id;if(b.untranslated){p.title='This part could not be translated.';p.classList.add('meeting-untranslated');}
+    const p=el('p'),waits=unsaved.get(b.id);drawLine(p,waits?.value??b.text,waits?.was??b.text);p.dataset.block=b.id;if(b.untranslated){p.title='This part could not be translated.';p.classList.add('meeting-untranslated');}
     if(ctx.canWrite()){p.contentEditable='plaintext-only';p.spellcheck=false;p.setAttribute('role','textbox');p.setAttribute('aria-multiline','true');p.setAttribute('aria-label','Transcript at '+clock(offset.get(s.id)+b.startMs));
-     p.onblur=()=>{const value=normalizeText(p.textContent,6000),old=get(TRANSCRIPT_BLOCKS,b.id);if(!old||!value||value===old.text){if(!value)p.textContent=old?.text||'';return;}void save(TRANSCRIPT_BLOCKS,b.id,{...old,text:value,edited:true}).then(()=>{drawn=mark(records);}).catch(e=>{p.textContent=old.text;report(e);});};}
+     p.onblur=()=>leaveLine(p,b.id);}
     const line=el('div',null,'meeting-line'),at=button(clock(offset.get(s.id)+b.startMs),()=>void play(body.querySelector('.meeting-recording'),{id:s.id,ms:b.startMs}).catch(report),{disabled:!hasAudio(s)});at.className='meeting-time';at.title='Play from here';const who=speakerOf(b,records),words=el('div',null,'spoken-words');
     if(ctx.canWrite()){
      const label=button(who.name||'Unassigned',()=>editSpeaker(b));
