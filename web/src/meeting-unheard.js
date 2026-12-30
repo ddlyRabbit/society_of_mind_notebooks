@@ -12,7 +12,7 @@ export const UNHEARD=Object.freeze({
  sure:.985,        // a piece in one language is surer of it than this
  words:.6,         // below this the engine was guessing at the words
  slow:5,           // letters a second; the slowest speakers say about eight
- again:6,          // the most a piece is heard again, in all its parts
+ again:8,          // the most a piece is heard again, in all its parts
 });
 const DENSE=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u; // a letter is a syllable or a word
 const words=t=>String(t||'').normalize('NFC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)||[];
@@ -54,7 +54,7 @@ function believable(r){
  const sure=mean(r.segments,'tokenConfidence')??r.meanTokenPosterior,none=mean(r.segments,'noSpeech')??r.noSpeechProbability;
  return !(sure<.55)&&!(none>.6);
 }
-const shift=(rows,by,from=-Infinity,to=Infinity)=>rows.map(s=>({...s,start:Math.min(to,Math.max(from,s.start+by)),end:Math.min(to,Math.max(from,s.end+by))}));
+const shift=(rows,by,from=-Infinity,to=Infinity)=>rows.map(s=>({...s,start:Math.min(to,Math.max(from,s.start+by)),end:Math.min(to,Math.max(from,s.end+by))})).filter(s=>s.end>s.start);
 /**
  * Hear one piece of at most half a minute, and once more whatever of it was not written down.
  * hear(samples) gives {segments:[{text,start,end,…}],voice:[chance of speech, every 512 samples],silence,languageCode,
