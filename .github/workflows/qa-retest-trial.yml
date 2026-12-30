@@ -1,0 +1,23 @@
+name: QA retest trial
+on:
+  push:
+    branches: [claude/qa-retest]
+permissions:
+  contents: read
+concurrency: {group: 'qa-retest-${{ github.ref }}', cancel-in-progress: true}
+jobs:
+  axe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/axe" --no-save --package-lock=false --ignore-scripts axe-core@4
+          python -m pip install playwright && python -m playwright install --with-deps chromium
+          export CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" AXE="$RUNNER_TEMP/axe/node_modules/axe-core/axe.min.js"
+          git worktree add /tmp/before f0b6b40
+          echo "#### before"; WEB=/tmp/before/web node tests/axe-scan.cjs; echo "#### now"; WEB=web node tests/axe-scan.cjs
