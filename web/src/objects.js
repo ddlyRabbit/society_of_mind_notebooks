@@ -8,6 +8,7 @@ import {ObjectHistory} from './object-history.js';
 import {MAX_AUDIO_BYTES,SHORT_AUDIO_MS,finalizeRecording,recorderOptions} from './audio.js';
 import {stayAwake} from './stay-awake.js';
 import {FONTS,DEFAULT_FONT,ensureFonts} from './fonts.js';
+import {pageGeometry} from './paper.js';
 import {MAX_IMAGE_BYTES,MAX_IMAGE_INPUT_BYTES,MAX_IMAGE_PIXELS,MAX_PHOTO_PIXELS,MAX_CAPTION,imageInfo,validateAsset,objectGeometry} from './object-model.js';
 // What someone sets on a text box by hand; its height follows from the words.
 const SPOT=['x','y','w'],OWN=['color','fontSize','fontFamily','align','bold','italic',...SPOT];
@@ -173,6 +174,17 @@ export function splitOverflow(ctx,object,width,height){
  const first=[...paras.slice(0,para),...(same.length?[part(rowsSource(same))]:[])].join('\n');
  const rest=[part(rowsSource(rows.slice(cut).filter(r=>r.para===para))),...paras.slice(para+1)].join('\n');
  return {first,rest};
+}
+// One note stores this many characters at most.
+const MAX_WORDS=16000;
+/** The beginning of a text that one note can hold, up to the end of a line or a word, and what comes after it. */
+function headOf(text,table){
+ if(text.length<=MAX_WORDS)return [text,''];const line=text.lastIndexOf('\n',MAX_WORDS),space=text.lastIndexOf(' ',MAX_WORDS),at=line>0?line:!table&&space>0?space:MAX_WORDS;return [text.slice(0,at),text.slice(at)];
+}
+/** As much of a text as a note shows before its page ends, and the rest. A first part that is empty: nothing fits here. */
+export function fillPage(ctx,object,text,width,height){
+ const [head,more]=headOf(text,object.table),split=splitOverflow(ctx,{...object,text:head},width,height);if(split)return {first:split.first,rest:split.rest+more};
+ return {first:head,rest:object.table?more.replace(/^\n/,''):more.replace(/^[\n ]/,'')};
 }
 /** The caption under a table or picture, centred and wrapped to its width. */
 export function captionLayout(ctx,o,width,height){
@@ -710,15 +722,16 @@ export class ObjectEditor {
  setTextColor(color){this.textColor=color;if(!this.editing)return false;this.editing.object.color=color;this.placeText();this.saveSoon();return true;}
  placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,actual=o.fontSize*Math.min(w,h),expand=!o.table&&document.body.classList.contains('phone-paper')&&actual<14,size=expand?16:actual;
   e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
+ /** Every word in the open box: a note that is too long for one box goes on in others when it is closed. */
  readText(){
-  const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td)))).slice(0,16000);
+  const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td))));
   const out=[],nodes=[...lines.children];for(const [i,line] of this.numbered().entries()){const parts=this.readStyled(nodes[i],{plain:false}).split('\n');for(const part of parts){const text=line.level?plainInlineText(stripInline(part)):part;out.push(text.trim()?formatLine({...line,text}):'');}}
-  return out.join('\n').slice(0,16000);
+  return out.join('\n');
  }
  saveSoon(){const e=this.editing;if(!e)return;clearTimeout(e.timer);e.timer=setTimeout(()=>void this.saveText().catch(this.report),1200);}
  measure(fn){const c=this.canvas.getContext('2d');c.save();try{return fn(c);}finally{c.restore();}}
  /** The open box as it stands on the screen. */
- openState(){const e=this.editing,o=e.object;return {text:this.readText(),...Object.fromEntries(OWN.map(k=>[k,o[k]])),...(o.table?{table:o.table,caption:(e.caption?.textContent||'').replace(/\s+/g,' ').trim()}:{})};}
+ openState(){const e=this.editing,o=e.object;return {text:this.readText().slice(0,MAX_WORDS),...Object.fromEntries(OWN.map(k=>[k,o[k]])),...(o.table?{table:o.table,caption:(e.caption?.textContent||'').replace(/\s+/g,' ').trim()}:{})};}
  /** What was changed in the open box, put onto the box as it is stored now: it may have become newer meanwhile. */
  overNewer(e,mine,now){
   const {was,stored}=e,out={...mine},as=(k,v)=>JSON.stringify(v[k]);let both=false;const words=(k,merge)=>{if((now[k]||'')===(stored[k]||'')&&!e.ahead?.includes(k))return;const r=merge(was[k]||'',now[k]||'',mine[k]||'');out[k]=r.text;both||=r.both;};
@@ -745,27 +758,16 @@ export class ObjectEditor {
  async commitText(){
   const e=this.editing;if(!e||e.closing)return e?.closing;clearTimeout(e.timer);
   e.closing=(async()=>{
-   let updated=null;const text=this.readText(),o=e.object,empty=e.removed||!o.table&&!text.trim();
+   let updated=null;const whole=this.readText(),text=whole.slice(0,MAX_WORDS),tail=whole.slice(MAX_WORDS),o=e.object,empty=e.removed||!o.table&&!text.trim();
    try{
     // Opening a note to read it must not rewrite it, its height or its pages.
-    if(o.id&&!e.removed&&!e.saving&&JSON.stringify(e.was)===JSON.stringify(this.openState())){queueMicrotask(()=>this.onClosed());return;}
+    if(o.id&&!e.removed&&!e.saving&&!tail&&JSON.stringify(e.was)===JSON.stringify(this.openState())){queueMicrotask(()=>this.onClosed());return;}
     await this.saveText();updated=e.updated?await this.library.get(e.doc)||e.updated:null;
     // Words emptied here go, unless newer ones came in that nobody here has seen.
     if(empty){const now=o.id&&(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id);if(now&&!e.removed&&e.stored&&now.text!==e.stored.text)updated=await this.library.get(e.doc);else if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
     else{
      // What was stored may hold more than the box shows, when something newer came in while it was open.
-     const kept={...o,text,...updated?.objects.find(x=>x.id===o.id)},split=this.measure(c=>splitOverflow(c,kept,this.canvas.width,this.canvas.height));
-     if(split&&kept.y>.02||split?.first){
-      const next=await this.nextPage(e.page);
-      if(next){
-       const doc=await this.library.get(e.doc),existing=(doc.objects||[]).find(x=>x.pageId===next&&x.kind==='text'&&Math.abs(x.x-kept.x)<.002&&Math.abs(x.w-kept.w)<.002&&x.y<.02&&x.table?.widths.length===kept.table?.widths.length);
-       const body=split.rest+(existing?'\n'+existing.text:''),value={...kept,text:body,y:.004},h=Math.min(.99,this.measure(c=>textLayout(c,value,this.canvas.width,this.canvas.height).requiredHeight)+.004);
-       if(existing)updated=await this.library.updateObject(e.doc,existing.id,{text:body,x:existing.x,y:existing.y,w:existing.w,h:Math.min(1-existing.y,h)});
-       else{const {id,pageId,...fresh}=value;updated=await this.library.addObject(e.doc,next,{...fresh,h});}
-       if(split.first)updated=await this.library.updateObject(e.doc,o.id,{text:split.first});else updated=await this.library.removeObject(e.doc,o.id);
-      }
-     }
-     const saved=updated?.objects.find(x=>x.id===o.id);if(updated)this.history.record(e.doc,e.page,e.original,saved||null);
+     const kept={...o,text,...updated?.objects.find(x=>x.id===o.id)};updated=await this.flow(e,kept,kept.text+tail)||updated;
     }
     if(updated&&empty&&e.original&&!updated.objects.some(x=>x.id===o.id))this.history.record(e.doc,e.page,e.original,null);
    }catch(error){this.report(error);}
@@ -774,5 +776,36 @@ export class ObjectEditor {
    if(updated)await this.onChange(updated);else this.onClosed();
   })();return e.closing;
  }
+ /** The pixels a page is measured in, at the width of the open one. */
+ sizeOf(doc,id){const {width,height}=this.canvas,at=x=>{const g=pageGeometry(doc?.pages.find(p=>p.id===x));return g.height/g.width;};return id===this.pageId||at(id)===at(this.pageId)?[width,height]:[width,Math.round(width*at(id))];}
+ /** A note that was just closed goes on over as many pages as its words need, as one step for Undo. Where no page can
+  * follow, as in a PDF, it moves up as far as it must, and what still does not fit is kept and said. */
+ flow(e,kept,words){return this.together(async()=>{
+  const parts=[];let doc=await this.library.get(e.doc),note=kept,cut=false,lost=false;
+  for(let page=e.page;;){
+   const [W,H]=this.sizeOf(doc,page),{first,rest}=this.measure(c=>fillPage(c,note,words,W,H)),height=text=>this.measure(c=>textLayout(c,{...note,text},W,H).requiredHeight)+.004;
+   // Empty lines at the end need no page of their own.
+   if(!(note.table?rest:rest.trim())){parts.push({note,page,text:first,h:height(first)});break;}
+   const after=doc.pages[doc.pages.findIndex(p=>p.id===page)+1]?.id,follows=after&&doc.objects?.find(x=>x.pageId===after&&x.kind==='text'&&Math.abs(x.x-kept.x)<.002&&Math.abs(x.w-kept.w)<.002&&x.y<.02&&x.table?.widths.length===kept.table?.widths.length),next=first||note.y>.02?await this.nextPage(page,!follows,e.doc):null;
+   if(!next){
+    const [text,more]=headOf(words,note.table),h=height(text),y=Math.max(0,Math.min(note.y,1-h));lost=Boolean(more.trim());cut=h-.004>1;parts.push({note:{...note,y},page,text,h,moved:y!==note.y});break;
+   }
+   parts.push({note,page,text:first,h:first?height(first):0});doc=await this.library.get(e.doc);
+   if(follows&&next===follows.pageId){note=follows;words=rest+'\n'+follows.text;}else{const {id,pageId,...fresh}=kept;note={...fresh,y:.004};words=rest;}
+   page=next;
+  }
+  // From the last page back to the first, so that no word is ever in no place.
+  let updated=null;const done=[];
+  for(const p of [...parts].reverse()){
+   const {id,pageId,...fresh}=p.note,h=Math.min(1-p.note.y,Math.max(.02,p.h));if(id===kept.id&&parts.length===1&&!p.moved&&p.text===kept.text)continue;
+   if(!id)updated=await this.library.addObject(e.doc,p.page,{...fresh,text:p.text,h});
+   else if(!p.text)updated=await this.library.removeObject(e.doc,id);
+   else updated=await this.library.updateObject(e.doc,id,{text:p.text,...(id!==kept.id||p.moved?{x:p.note.x,y:p.note.y,w:p.note.w,h}:{})});
+   if(id!==kept.id)done.push([p.page,id?p.note:null,id?updated.objects.find(x=>x.id===id):updated.objects.at(-1)]);
+  }
+  const now=updated||await this.library.get(e.doc);this.history.record(e.doc,e.page,e.original,now?.objects.find(x=>x.id===kept.id)||null);for(const [page,before,after] of done)this.history.record(e.doc,page,before,after);
+  if(lost)this.toast('A note here can hold 16,000 characters. What came after that was not kept.');else if(cut)this.toast('This note is longer than the page. All of it is kept, but its end can’t be shown here or in a PDF. Make it shorter, wider or smaller.');
+  return updated;
+ });}
  async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
 }

@@ -290,7 +290,7 @@ Window {
             return null;
         let canvas = item.inkTarget;
         let local = canvas.mapFromItem(win.contentItem, normalized.x * win.width, normalized.y * win.height);
-        if (local.x < 0 || local.y < 0 || local.x > canvas.width || local.y > canvas.height)
+        if (local.x < 0 || local.y < 0 || local.x > canvas.width || local.y > canvas.height || canvas.inGap(local.y))
             return null;
         return {
             canvas: canvas,
@@ -1670,16 +1670,193 @@ Window {
                     property alias inkTarget: canvas
                     property var meetings: workspace.meetingBlocks(pageId)
                     width: pages.width
-                    height: pageColumn.implicitHeight
-                    Column {
+                    height: canvas.height + 4
+                    // A meeting stands where it was put: the page is cut there and goes on below it.
+                    function place() {
+                        const cuts = [];
+                        let above = 0;
+                        for (let i = 0; i < cards.count; i++) {
+                            const card = cards.itemAt(i);
+                            if (!card)
+                                return;
+                            card.y = card.modelData.y * canvas.sheet + above;
+                            above += card.height;
+                            cuts.push({
+                                y: card.modelData.y,
+                                h: card.height
+                            });
+                        }
+                        canvas.gaps = cuts;
+                    }
+                    Item {
                         id: pageColumn
                         width: parent.width
-                        spacing: 4
+                        height: canvas.height
+                        InkCanvas {
+                            id: canvas
+                            objectName: "inkCanvas"
+                            width: pageColumn.width
+                            readonly property real sheet: width * pageItem.paperHeight / pageItem.paperWidth
+                            height: sheet + gapHeight
+                            onSheetChanged: pageItem.place()
+                            tool: win.tool
+                            color: win.inkColor
+                            widthFactor: win.lineFactor(win.lineStep)
+                            paper: pageItem.templateName
+                            paperWidth: pageItem.paperWidth
+                            paperHeight: pageItem.paperHeight
+                            paperMeta: JSON.parse(pageItem.paperJson)
+                            editable: workspace.editable
+                            mouseDrawing: win.desktopProbe
+                            rawInput: penInput.available
+                            function refresh() {
+                                strokes = workspace.strokes(pageItem.pageId);
+                                objects = workspace.pageObjects(pageItem.pageId);
+                            }
+                            Component.onCompleted: {
+                                refresh();
+                                if (workspace.isPdf)
+                                    backgroundImage = workspace.pdfImage(pageItem.pageId, width, sheet);
+                            }
+                            onStrokeFinished: function (stroke) {
+                                win.selectedPage = pageItem.pageId;
+                                workspace.addStroke(pageItem.pageId, stroke);
+                            }
+                            onErasureFinished: function (ids) {
+                                win.selectedPage = pageItem.pageId;
+                                workspace.erase(pageItem.pageId, ids);
+                            }
+                            Connections {
+                                target: workspace
+                                function onStrokeAppended(page, stroke) {
+                                    if (page === pageItem.pageId)
+                                        canvas.appendStroke(stroke);
+                                }
+                                function onInkChanged(page) {
+                                    if (page === pageItem.pageId)
+                                        canvas.strokes = workspace.strokes(page);
+                                }
+                                function onChanged() {
+                                    canvas.refresh();
+                                    // Made anew only when something in it changed: what is unfolded stays so.
+                                    const now = workspace.meetingBlocks(pageItem.pageId);
+                                    if (JSON.stringify(now) !== JSON.stringify(pageItem.meetings))
+                                        pageItem.meetings = now;
+                                }
+                            }
+                            // Hold a finger on empty paper, then drag: down for room, up to close what is empty. Nothing moves
+                            // until it is let go; a band shows how much, which suits the paper screen.
+                            Item {
+                                id: gap
+                                objectName: "gap_" + pageItem.pageId
+                                property bool on: false
+                                property var at: ({})
+                                property real from: 0
+                                property int rows: 0
+                                readonly property bool blocked: win.penDown || penInput.inProximity
+                                onBlockedChanged: if (blocked) stop()
+                                function stop() {
+                                    held.stop();
+                                    if (!on)
+                                        return;
+                                    on = false;
+                                    rows = 0;
+                                    win.spacing = false;
+                                }
+                                function begin(y) {
+                                    if (blocked || pages.moving || !workspace.editable || workspace.isPdf || canvas.inGap(y))
+                                        return;
+                                    const found = workspace.spaceAt(pageItem.pageId, canvas.toSheet(y) / canvas.sheet);
+                                    if (found.row === undefined)
+                                        return;
+                                    at = found;
+                                    from = canvas.toSheet(y);
+                                    rows = 0;
+                                    on = true;
+                                    win.spacing = true;
+                                    win.selectedPage = pageItem.pageId;
+                                }
+                                function move(y) {
+                                    const most = Math.floor(.9 / at.row);
+                                    rows = Math.max(-Math.min(at.up, most), Math.min(most, Math.round((canvas.toSheet(y) - from) / (at.row * canvas.sheet))));
+                                }
+                                function finish() {
+                                    const n = rows, line = at.line;
+                                    stop();
+                                    if (n)
+                                        workspace.space(pageItem.pageId, line, n);
+                                }
+                                visible: on
+                                x: 0
+                                width: canvas.width
+                                y: on ? canvas.fromSheet((rows < 0 ? at.edge + rows * at.row : at.line) * canvas.sheet) : 0
+                                height: on ? Math.max(3, Math.abs(rows) * at.row * canvas.sheet) : 0
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: win.tint
+                                    border.color: win.accent
+                                    border.width: Math.max(2, Math.round(2 * win.u))
+                                }
+                                Copy {
+                                    anchors.centerIn: parent
+                                    visible: Math.abs(gap.rows) > 1
+                                    text: gap.rows > 0 ? "+ " + gap.rows + " lines" : "− " + -gap.rows + " lines"
+                                    font.bold: true
+                                }
+                            }
+                            Timer {
+                                id: held
+                                interval: 420
+                                onTriggered: if (finger.active) gap.begin(finger.point.position.y)
+                            }
+                            PointHandler {
+                                id: finger
+                                acceptedDevices: PointerDevice.TouchScreen
+                                enabled: workspace.editable && !workspace.isPdf
+                                onActiveChanged: {
+                                    if (active && !gap.blocked)
+                                        held.restart();
+                                    else if (!active) {
+                                        held.stop();
+                                        if (gap.on)
+                                            gap.finish();
+                                    }
+                                }
+                                onPointChanged: {
+                                    if (!active)
+                                        return;
+                                    if (gap.on)
+                                        gap.move(point.position.y);
+                                    else if (Math.hypot(point.position.x - point.pressPosition.x, point.position.y - point.pressPosition.y) > 10 * win.u)
+                                        held.stop();
+                                }
+                            }
+                            PointHandler {
+                                id: stylus
+                                acceptedDevices: PointerDevice.Stylus | PointerDevice.Airbrush | PointerDevice.Puck
+                                enabled: workspace.editable && !penInput.available
+                                onActiveChanged: {
+                                    win.penDown = active;
+                                    if (active) {
+                                        win.selectedPage = pageItem.pageId;
+                                        canvas.beginStylus(point.position, point.pressure);
+                                    } else
+                                        canvas.endStylus();
+                                }
+                                onPointChanged: if (active)
+                                    canvas.moveStylus(point.position, point.pressure)
+                            }
+                        }
                         Repeater {
+                            id: cards
+                            onItemAdded: Qt.callLater(pageItem.place)
+                            onItemRemoved: Qt.callLater(pageItem.place)
                             model: pageItem.meetings
                             delegate: Frame {
                                 required property var modelData
+                                objectName: "meetingCard"
                                 width: pageColumn.width
+                                onHeightChanged: pageItem.place()
                                 ColumnLayout {
                                     width: parent.width
                                     Copy {
@@ -1748,156 +1925,6 @@ Window {
                                         wrapMode: Text.Wrap
                                     }
                                 }
-                            }
-                        }
-                        InkCanvas {
-                            id: canvas
-                            objectName: "inkCanvas"
-                            width: pageColumn.width
-                            height: width * pageItem.paperHeight / pageItem.paperWidth
-                            tool: win.tool
-                            color: win.inkColor
-                            widthFactor: win.lineFactor(win.lineStep)
-                            paper: pageItem.templateName
-                            paperWidth: pageItem.paperWidth
-                            paperHeight: pageItem.paperHeight
-                            paperMeta: JSON.parse(pageItem.paperJson)
-                            editable: workspace.editable
-                            mouseDrawing: win.desktopProbe
-                            rawInput: penInput.available
-                            function refresh() {
-                                strokes = workspace.strokes(pageItem.pageId);
-                                objects = workspace.pageObjects(pageItem.pageId);
-                            }
-                            Component.onCompleted: {
-                                refresh();
-                                if (workspace.isPdf)
-                                    backgroundImage = workspace.pdfImage(pageItem.pageId, width, height);
-                            }
-                            onStrokeFinished: function (stroke) {
-                                win.selectedPage = pageItem.pageId;
-                                workspace.addStroke(pageItem.pageId, stroke);
-                            }
-                            onErasureFinished: function (ids) {
-                                win.selectedPage = pageItem.pageId;
-                                workspace.erase(pageItem.pageId, ids);
-                            }
-                            Connections {
-                                target: workspace
-                                function onStrokeAppended(page, stroke) {
-                                    if (page === pageItem.pageId)
-                                        canvas.appendStroke(stroke);
-                                }
-                                function onInkChanged(page) {
-                                    if (page === pageItem.pageId)
-                                        canvas.strokes = workspace.strokes(page);
-                                }
-                                function onChanged() {
-                                    canvas.refresh();
-                                    pageItem.meetings = workspace.meetingBlocks(pageItem.pageId);
-                                }
-                            }
-                            // Hold a finger on empty paper, then drag: down for room, up to close what is empty. Nothing moves
-                            // until it is let go; a band shows how much, which suits the paper screen.
-                            Item {
-                                id: gap
-                                objectName: "gap_" + pageItem.pageId
-                                property bool on: false
-                                property var at: ({})
-                                property real from: 0
-                                property int rows: 0
-                                readonly property bool blocked: win.penDown || penInput.inProximity
-                                onBlockedChanged: if (blocked) stop()
-                                function stop() {
-                                    held.stop();
-                                    if (!on)
-                                        return;
-                                    on = false;
-                                    rows = 0;
-                                    win.spacing = false;
-                                }
-                                function begin(y) {
-                                    if (blocked || pages.moving || !workspace.editable || workspace.isPdf)
-                                        return;
-                                    const found = workspace.spaceAt(pageItem.pageId, y / canvas.height);
-                                    if (found.row === undefined)
-                                        return;
-                                    at = found;
-                                    from = y;
-                                    rows = 0;
-                                    on = true;
-                                    win.spacing = true;
-                                    win.selectedPage = pageItem.pageId;
-                                }
-                                function move(y) {
-                                    const most = Math.floor(.9 / at.row);
-                                    rows = Math.max(-Math.min(at.up, most), Math.min(most, Math.round((y - from) / (at.row * canvas.height))));
-                                }
-                                function finish() {
-                                    const n = rows, line = at.line;
-                                    stop();
-                                    if (n)
-                                        workspace.space(pageItem.pageId, line, n);
-                                }
-                                visible: on
-                                x: 0
-                                width: canvas.width
-                                y: on ? (rows < 0 ? at.edge + rows * at.row : at.line) * canvas.height : 0
-                                height: on ? Math.max(3, Math.abs(rows) * at.row * canvas.height) : 0
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: win.tint
-                                    border.color: win.accent
-                                    border.width: Math.max(2, Math.round(2 * win.u))
-                                }
-                                Copy {
-                                    anchors.centerIn: parent
-                                    visible: Math.abs(gap.rows) > 1
-                                    text: gap.rows > 0 ? "+ " + gap.rows + " lines" : "− " + -gap.rows + " lines"
-                                    font.bold: true
-                                }
-                            }
-                            Timer {
-                                id: held
-                                interval: 420
-                                onTriggered: if (finger.active) gap.begin(finger.point.position.y)
-                            }
-                            PointHandler {
-                                id: finger
-                                acceptedDevices: PointerDevice.TouchScreen
-                                enabled: workspace.editable && !workspace.isPdf
-                                onActiveChanged: {
-                                    if (active && !gap.blocked)
-                                        held.restart();
-                                    else if (!active) {
-                                        held.stop();
-                                        if (gap.on)
-                                            gap.finish();
-                                    }
-                                }
-                                onPointChanged: {
-                                    if (!active)
-                                        return;
-                                    if (gap.on)
-                                        gap.move(point.position.y);
-                                    else if (Math.hypot(point.position.x - point.pressPosition.x, point.position.y - point.pressPosition.y) > 10 * win.u)
-                                        held.stop();
-                                }
-                            }
-                            PointHandler {
-                                id: stylus
-                                acceptedDevices: PointerDevice.Stylus | PointerDevice.Airbrush | PointerDevice.Puck
-                                enabled: workspace.editable && !penInput.available
-                                onActiveChanged: {
-                                    win.penDown = active;
-                                    if (active) {
-                                        win.selectedPage = pageItem.pageId;
-                                        canvas.beginStylus(point.position, point.pressure);
-                                    } else
-                                        canvas.endStylus();
-                                }
-                                onPointChanged: if (active)
-                                    canvas.moveStylus(point.position, point.pressure)
                             }
                         }
                     }
