@@ -213,7 +213,7 @@ async function driveWithoutAI(page,pick,keepDrive){
  * asked of Drive, the notebook stays here, and after the next sign-in Drive has it, whole and once. */
 async function logoutWhileSending(page){
  const name='Written while sending',panel=page.locator('#storagePanel'),here=()=>page.evaluate(async n=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).filter(d=>d.title===n).length;}finally{l.db.close();}},name);
- if(!/Saved in Google Drive/.test(await panel.textContent()))await connectDrive(page);await synced(page);
+ if(!/Saved in Google Drive/.test(await panel.textContent()))await connectDrive(page,{empty:await page.evaluate(()=>!globalThis.standInDrive.files.length)});await synced(page);
  await page.evaluate(()=>{const d=globalThis.standInDrive,real=d.request;globalThis.heldUpload=new Promise(begun=>{d.request=async a=>{const out=await real(a);if(a.method==='POST'&&a.url.includes('/upload/')){begun();await new Promise(go=>globalThis.letGo=go);}return out;};});globalThis.answerAgain=()=>{d.request=real;globalThis.letGo?.();};});
  await notebook(page,name);await page.evaluate(()=>globalThis.heldUpload);log('  a notebook is on its way');await account(page);await shot(page,'logout-sending');
  const began=Date.now();await panel.getByRole('button',{name:'Logout',exact:true}).click();await panel.getByRole('button',{name:'Google Drive',exact:true}).waitFor({timeout:15000});log('PASS logged out in',Date.now()-began,'ms, with the upload unanswered');assert.doesNotMatch(await panel.textContent(),/Keep connection|finishing/i);
