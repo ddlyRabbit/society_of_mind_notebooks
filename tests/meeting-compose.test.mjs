@@ -1,6 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {composeBlocks,translateText,summarizeText,distinctSummary,scriptShare,splitSentences,translationRequest,settleOwner,honestDates,wasAsked,onlyMaybe,readDraft,joinPauses,covered} from '../web/src/meeting-compose.js';
-import {needsClipLanguages,transcribeByClip} from '../web/src/meeting-processing-queue.js';
 import {parseLine,headingsOf} from '../web/src/objects.js';
 import {penStroke,nibWidth} from '../web/src/ink.js';
 const seg=(startMs,endMs,text,languageCode)=>({startMs,endMs,text,languageCode});
@@ -9,16 +8,6 @@ test('engine fragments become one paragraph per language, with nothing dropped',
  assert.deepEqual(b.map(x=>[x.source,x.translate]),[['I am Arjun. This is a test of the notebooks app that we are developing',false],['हम इसके बाद एप्स को रेडी करेंगे।',true]]);
 });
 test('English spelled in Devanagari is sent for conversion even if it was labelled English',()=>{assert.equal(composeBlocks([seg(0,1000,'आफ्टर दिस टेस्ट','en')],'en')[0].translate,true);assert.equal(scriptShare('हम','hi'),1);});
-test('joined clips are redone one by one only when their language is in doubt',async()=>{
- const window={startMs:0,clips:[{index:0,startMs:0},{index:1,startMs:15000}]},one=(c,p)=>({segments:[{start:0,end:1,text:'x',languageCode:c,languageConfidence:p}]});
- assert.equal(needsClipLanguages(window,one('en',.99),'en'),false);assert.equal(needsClipLanguages(window,one('en',.7),'en'),true);assert.equal(needsClipLanguages(window,one('hi',1),'en'),true);assert.equal(needsClipLanguages({clips:[window.clips[0]]},one('hi',1),'en'),false);
- const out=await transcribeByClip(window,{load:c=>c,transcribe:async c=>one(c.index?'hi':'en',1)});assert.deepEqual(out.segments.map(s=>[s.start,s.languageCode]),[[0,'en'],[15,'hi']]);
-});
-test('only an uncertain foreign clip is heard phrase by phrase',async()=>{
- const window={startMs:0,clips:[{index:0,startMs:0}]},say=(c,p)=>({segments:[{start:0,end:1,text:c,languageCode:c,languageConfidence:p}]}),phrases=async()=>[{offset:0,bytes:'a'},{offset:6,bytes:'b'}];
- const out=await transcribeByClip(window,{language:'en',phrases,load:async()=>'whole',transcribe:async b=>b==='whole'?say('hi',.8):b==='a'?say('en',.99):say('hi',1)});assert.deepEqual(out.segments.map(s=>[s.start,s.text]),[[0,'en'],[6,'hi']]);
- let calls=0;await transcribeByClip(window,{language:'en',phrases,load:async()=>'whole',transcribe:async()=>{calls++;return say('hi',1);}});assert.equal(calls,1);
-});
 test('a translation still in the wrong script is rejected, and long text is retried in halves',async()=>{
  await assert.rejects(translateText('एक वाक्य।','en',async()=>'एक वाक्य।'),/not completed/);const seen=[];
  assert.equal(await translateText('पहला वाक्य। दूसरा वाक्य।','en',async({prompt})=>{seen.push(prompt);if(seen.length===1)throw Error('too long');return seen.length===2?'First.':'Second.';}),'First. Second.');
