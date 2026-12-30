@@ -721,7 +721,7 @@ export class ObjectEditor {
  openState(){const e=this.editing,o=e.object;return {text:this.readText(),...Object.fromEntries(OWN.map(k=>[k,o[k]])),...(o.table?{table:o.table,caption:(e.caption?.textContent||'').replace(/\s+/g,' ').trim()}:{})};}
  /** What was changed in the open box, put onto the box as it is stored now: it may have become newer meanwhile. */
  overNewer(e,mine,now){
-  const {was,stored}=e,out={...mine},as=(k,v)=>JSON.stringify(v[k]);let both=false;const words=(k,merge)=>{if((now[k]||'')===(stored[k]||''))return;const r=merge(was[k]||'',now[k]||'',mine[k]||'');out[k]=r.text;both||=r.both;};
+  const {was,stored}=e,out={...mine},as=(k,v)=>JSON.stringify(v[k]);let both=false;const words=(k,merge)=>{if((now[k]||'')===(stored[k]||'')&&!e.ahead?.includes(k))return;const r=merge(was[k]||'',now[k]||'',mine[k]||'');out[k]=r.text;both||=r.both;};
   for(const k of OWN.filter(k=>!SPOT.includes(k)))if(as(k,mine)===as(k,was))out[k]=now[k];
   if(SPOT.every(k=>mine[k]===was[k]))for(const k of SPOT)out[k]=now[k];
   if(!mine.table){words('text',mergeText);return {out,both};}
@@ -739,7 +739,8 @@ export class ObjectEditor {
    const now=e.was&&o.id?(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id):null,{out,both}=now?this.overNewer(e,mine,now):{out:mine},next={...o,...out};
    const need=this.measure(c=>textLayout(c,next,W,H).requiredHeight)+.004,patch={...out,h:Math.min(1-next.y,Math.max(.02,need)),...(o.table?this.withCaption({...next,h:Math.min(1-next.y,need)},out.caption):{})};let updated;
    if(o.id)updated=await this.library.updateObject(e.doc,o.id,patch);else{updated=await this.library.addObject(e.doc,e.page,{...o,...patch});o.id=updated.objects.at(-1).id;}
-   e.was=mine;e.stored=updated.objects.find(x=>x.id===o.id)||patch;e.updated=updated;if(both)this.toast(BOTH_KEPT);this.onSaved(updated);return updated;
+   // Where more was stored than the box shows, the next save must add to that as well.
+   e.ahead=['text','caption'].filter(k=>(out[k]||'')!==(mine[k]||''));e.was=mine;e.stored=updated.objects.find(x=>x.id===o.id)||patch;e.updated=updated;if(both)this.toast(BOTH_KEPT);this.onSaved(updated);return updated;
   };e.saving=(e.saving||Promise.resolve()).catch(()=>{}).then(run);return e.saving;}
  async commitText(){
   const e=this.editing;if(!e||e.closing)return e?.closing;clearTimeout(e.timer);
