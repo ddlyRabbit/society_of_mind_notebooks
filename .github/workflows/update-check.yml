@@ -1,0 +1,85 @@
+# For one release: the version people have now, with notes in it, updated to the one about to go out.
+name: Update check, for a while
+on: {push: {branches: [claude/update-check]}}
+permissions: {contents: read, actions: read}
+env: {GH_TOKEN: '${{ github.token }}', REPO: '${{ github.repository }}'}
+jobs:
+  ids:
+    runs-on: ubuntu-24.04
+    outputs: {ubuntu: '${{ steps.x.outputs.ubuntu }}', windows: '${{ steps.x.outputs.windows }}', mac: '${{ steps.x.outputs.mac }}', commit: '${{ steps.x.outputs.commit }}'}
+    steps:
+      - {uses: actions/checkout@v4, with: {persist-credentials: false}}
+      - {id: x, run: 'cat ids.env | tee -a "$GITHUB_OUTPUT"'}
+  ubuntu:
+    needs: ids
+    if: needs.ids.outputs.ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, PROFILE: /home/runner/p, SHOTS: /home/runner/shots}
+    steps:
+      - {uses: actions/checkout@v4, with: {persist-credentials: false}}
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - {uses: actions/download-artifact@v4, with: {name: ubuntu-deb, path: new, run-id: '${{ needs.ids.outputs.ubuntu }}', github-token: '${{ github.token }}'}}
+      - run: |
+          set -euo pipefail; mkdir -p "$SHOTS" old; (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); sudo apt-get update -qq && sudo apt-get install -yq xvfb
+          gh release download notebooks-ubuntu-1.0.12 -R "$REPO" -p '*.deb' -D old; sudo apt-get install -y ./old/*.deb; dpkg -s som-notebooks | grep Version
+          cd desktop; xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs seed
+          sudo apt-get install -y ../new/*.deb; dpkg -s som-notebooks | grep Version
+          xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept edits-meet
+          PROFILE=/home/runner/link xvfb-run -a -s '-screen 0 1360x900x24' node tests/live-link.cjs
+          PROFILE=/home/runner/pause PLAYWRIGHT="$PWD/node_modules/playwright-core" xvfb-run -a -s '-screen 0 1360x900x24' node ../tests/recording-pause-browser.cjs desktop
+  windows:
+    needs: ids
+    if: needs.ids.outputs.windows
+    strategy: {fail-fast: false, matrix: {include: [{os: windows-2025, arch: x64}, {os: windows-11-arm, arch: arm64}]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env: {PROFILE: 'D:\p', SHOTS: 'D:\shots'}
+    defaults: {run: {shell: bash, working-directory: desktop}}
+    steps:
+      - {uses: actions/checkout@v4, with: {persist-credentials: false}}
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - {uses: actions/download-artifact@v4, with: {name: windows-installer, path: new, run-id: '${{ needs.ids.outputs.windows }}', github-token: '${{ github.token }}'}}
+      - {uses: actions/download-artifact@v4, with: {name: windows-store, path: store, run-id: '${{ needs.ids.outputs.windows }}', github-token: '${{ github.token }}'}}
+      - name: Notes in 1.0.11, then the new version over it
+        run: |
+          set -euo pipefail; mkdir -p "$SHOTS" ../old; npm ci --no-audit --no-fund --ignore-scripts; gh release download notebooks-windows-1.0.11 -R "$REPO" -p '*.exe' -D ../old
+          app="$LOCALAPPDATA\\Programs\\som-notebooks\\Notebooks.exe"; ver() { powershell -NoProfile -Command "(Get-Item '$app').VersionInfo.ProductVersion"; }; quit() { powershell -NoProfile -Command "Stop-Process -Name Notebooks -ErrorAction SilentlyContinue; exit 0"; }
+          "$(ls ../old/*.exe)" //S; for i in $(seq 90); do [ -f "$app" ] && break; sleep 2; done; sleep 12; quit; ver
+          SOM_DESKTOP_EXECUTABLE="$app" node tests/journey.cjs seed; SOM_DESKTOP_EXECUTABLE="$app" node tests/windows.cjs place
+          "$(ls ../new/*.exe)" //S; sleep 15; quit; ver; [ "$(ver | tr -d '\r')" != "$(basename "$(ls ../old/*.exe)" | sed -E 's/Notebooks-(.*)-windows.exe/\1/')" ]
+          SOM_DESKTOP_EXECUTABLE="$app" node tests/journey.cjs kept
+      - name: The Store's copy finds the notes of the copy from the website
+        run: |
+          set -euo pipefail; bundle="$(cygpath -w "$(ls "$PWD"/../store/*.msixbundle)")"; kit="$(ls -d '/c/Program Files (x86)/Windows Kits/10/bin/'10.*/${{ matrix.arch }} | sort -V | tail -1)"
+          powershell -NoProfile -Command "\$ErrorActionPreference='Stop'; \$c=New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject 'CN=1A1F780D-D927-4D1C-B862-98E9199A0A45' -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}'); Export-Certificate -Cert \$c -FilePath D:\\test.cer | Out-Null; Import-Certificate D:\\test.cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null; & '$(cygpath -w "$kit/signtool.exe")' sign /fd SHA256 /sha1 \$c.Thumbprint '$bundle'; Add-AppxPackage '$bundle'; Get-AppxPackage SocietyofMind.SoMNotebooks | Format-List Name,Version"
+          node tests/store.cjs
+  mac:
+    needs: ids
+    if: needs.ids.outputs.mac
+    runs-on: macos-26
+    timeout-minutes: 30
+    env: {SOM_DESKTOP_EXECUTABLE: /Applications/Notebooks.app/Contents/MacOS/Notebooks, PROFILE: /tmp/p, SHOTS: /tmp/shots}
+    steps:
+      - {uses: actions/checkout@v4, with: {persist-credentials: false}}
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - {uses: actions/download-artifact@v4, with: {name: mac-app, path: new, run-id: '${{ needs.ids.outputs.mac }}', github-token: '${{ github.token }}'}}
+      - run: |
+          set -euo pipefail; mkdir -p "$SHOTS" old; (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); gh release download notebooks-mac-1.0.12 -R "$REPO" -p '*.dmg' -D old
+          put() { hdiutil attach -nobrowse -mountpoint /tmp/disk "$1" >/dev/null; ditto /tmp/disk/Notebooks.app /tmp/next.app; hdiutil detach /tmp/disk >/dev/null; if [ -d /Applications/Notebooks.app ]; then mv /Applications/Notebooks.app /tmp/before.app; fi; mv /tmp/next.app /Applications/Notebooks.app; defaults read /Applications/Notebooks.app/Contents/Info CFBundleShortVersionString; }
+          put old/*.dmg; cd desktop; node tests/journey.cjs seed; put ../new/*.dmg; node tests/journey.cjs kept edits-meet; PROFILE=/tmp/pause PLAYWRIGHT="$PWD/node_modules/playwright-core" node ../tests/recording-pause-browser.cjs desktop
+  android:
+    needs: ids
+    if: needs.ids.outputs.commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - {uses: actions/checkout@v4, with: {fetch-depth: 0, persist-credentials: false}}
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - {uses: actions/setup-java@v4, with: {distribution: temurin, java-version: '21'}}
+      - run: |
+          set -euo pipefail; "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
+          for x in old:notebooks-android-1.0.8 new:${{ needs.ids.outputs.commit }}; do n=${x%%:*}; git worktree add -q /tmp/$n ${x#*:}; (cd /tmp/$n && npm ci --no-audit --no-fund && npx cap sync android && cd android && ./gradlew -q assembleDebug -PsomNativeSpeech=off && cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" /tmp/$n.apk); done; ls -l /tmp/*.apk
+          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); mkdir -p /tmp/shots; head -c 100000 /dev/zero > /tmp/meeting.wav; bash tests/android-emulator.sh start
+      - run: |
+          set -euo pipefail; adb install -r /tmp/old.apk; node tests/android-journey.cjs seed-older; adb install -r /tmp/new.apk; node tests/android-journey.cjs updated kept edits-meet
