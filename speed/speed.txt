@@ -1,0 +1,11 @@
+home Performance 99, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.7 s CLS 0 TBT 80 ms size Total size was 198 KiB
+how-it-works Performance 86, Accessibility 100, Best Practices 100, SEO 100 | LCP 4.2 s CLS 0 TBT 30 ms size Total size was 629 KiB
+    largest-contentful-paint 4.2 s ""
+privacy Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.4 s CLS 0 TBT 0 ms size Total size was 72 KiB
+download Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.5 s CLS 0 TBT 0 ms size Total size was 72 KiB
+pricing Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.4 s CLS 0 TBT 0 ms size Total size was 68 KiB
+source-code Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.4 s CLS 0 TBT 0 ms size Total size was 70 KiB
+remarkable Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.6 s CLS 0 TBT 10 ms size Total size was 94 KiB
+android Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.5 s CLS 0 TBT 0 ms size Total size was 122 KiB
+linux Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.7 s CLS 0 TBT 0 ms size Total size was 103 KiB
+meeting-notes Performance 100, Accessibility 100, Best Practices 100, SEO 100 | LCP 1.7 s CLS 0 TBT 0 ms size Total size was 118 KiB
