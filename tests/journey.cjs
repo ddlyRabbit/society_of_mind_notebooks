@@ -176,7 +176,7 @@ async function connectDrive(page,{agreed=false,empty=false}={}){
  await account(page);await page.locator('#storagePanel').getByRole('button',{name:'Google Drive'}).click();
  if(agreed){
   // The yes given on another device is in the person's Drive, so nobody is asked twice.
-  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('.agreement').count(),0);log('PASS connected without asking again');await synced(page);await noSecondSet(page,{agreed});return;
+  await page.locator('#storagePanel',{hasText:'Saved in Google Drive'}).waitFor({state:'attached',timeout:60000});assert.equal(await page.locator('dialog[open] .agreement').count(),0);log('PASS connected without asking again');await synced(page);await noSecondSet(page,{agreed});return;
  }
  // Two empty boxes at the first sign-in; ticking both goes on by itself.
  const boxes=page.locator('.agreement input');await boxes.first().waitFor({timeout:60000});assert.equal(await boxes.count(),2);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.agreement input')].filter(x=>x.checked).length),0);for(let i=0;i<2;i++)await boxes.nth(i).click();log('PASS terms and privacy, one box each');
@@ -209,6 +209,19 @@ async function driveWithoutAI(page,pick,keepDrive){
    const live=files.filter(f=>!f.trashed),named=live.map(f=>f.name);for(const title of [name,'Meeting from Chrome','Meeting from Firefox'])assert.equal(named.filter(n=>n===title+'.som').length,1,title+' in '+named.join(', '));assert.ok(!live.some(f=>/^[mif]\//.test(Buffer.from(/^wk1-([\w-]+)-/.exec(f.name)?.[1]||'','base64url').toString())),'small files are left in Drive');
    log('PASS the recording is in Drive:',sound.length,'pieces,',files.length,'files in all');return;}if(i>60)throw Error('The recording did not reach Drive: '+sound.length+' of '+s.chunks);await page.waitForTimeout(2000);}
 }
+/** Logging out while a notebook is on its way to Drive, and Drive has not answered. It is over at once: nothing more is
+ * asked of Drive, the notebook stays here, and after the next sign-in Drive has it, whole and once. */
+async function logoutWhileSending(page){
+ const name='Written while sending',panel=page.locator('#storagePanel'),here=()=>page.evaluate(async n=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).filter(d=>d.title===n).length;}finally{l.db.close();}},name);
+ if(!/Saved in Google Drive/.test(await panel.textContent()))await connectDrive(page,{empty:await page.evaluate(()=>!globalThis.standInDrive.files.length)});await synced(page);
+ await page.evaluate(()=>{const d=globalThis.standInDrive,real=d.request;globalThis.heldUpload=new Promise(begun=>{d.request=async a=>{const out=await real(a);if(a.method==='POST'&&a.url.includes('/upload/')){begun();await new Promise(go=>globalThis.letGo=go);}return out;};});globalThis.answerAgain=()=>{d.request=real;globalThis.letGo?.();};});
+ await notebook(page,name);await page.evaluate(()=>globalThis.heldUpload);log('  a notebook is on its way');await account(page);await shot(page,'logout-sending');
+ const began=Date.now();await panel.getByRole('button',{name:'Logout',exact:true}).click();await panel.getByRole('button',{name:'Google Drive',exact:true}).waitFor({timeout:15000});log('PASS logged out in',Date.now()-began,'ms, with the upload unanswered');assert.doesNotMatch(await panel.textContent(),/Keep connection|finishing/i);
+ const asked=()=>page.evaluate(()=>globalThis.standInDrive.calls.length),after=await asked();await page.waitForTimeout(6000);assert.equal(await asked(),after,'Drive is left alone once logged out');assert.equal(await here(),1,'the notebook is still on the device');await shot(page,'logout-done');log('PASS nothing more is asked of Drive, and the notebook is still here');
+ await page.evaluate(()=>globalThis.answerAgain());await connectDrive(page,{agreed:true});await synced(page);assert.equal(await here(),1);
+ const files=await page.evaluate(async()=>Promise.all(globalThis.standInDrive.files.filter(f=>!f.trashed&&f.appProperties?.somHash).map(async f=>({name:f.name,whole:[...new Uint8Array(await crypto.subtle.digest('SHA-256',Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))))].map(x=>x.toString(16).padStart(2,'0')).join('')===f.appProperties.somHash}))));
+ assert.equal(files.filter(f=>f.name===name+'.som').length,1,files.map(f=>f.name).join());assert.ok(files.every(f=>f.whole),'a file in Drive is not whole');log('PASS signed in again: the notebook is in Drive, whole and once, among',files.length);
+}
 /** Asks for a sync and waits until there is nothing left to send. */
 async function synced(page,{minutes=5}={}){
  const until=Date.now()+minutes*60000,text=()=>page.locator('#networkState').textContent();await page.evaluate(()=>document.querySelector('#networkState').click());await page.waitForTimeout(1500);
@@ -222,4 +235,4 @@ async function createNotes(page,{name='Recorded on the phone',minutes=60}={}){
  for(;;){s=await meetingState(page,name);const now=JSON.stringify(s.sessions);if(now!==last){last=now;log('  '+now);}if(s.summary)break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+now);if(Date.now()-started>minutes*60000)throw Error('Notes took too long '+now);await page.waitForTimeout(1000);}
  checkNotes(s);assert.equal(s.transcript,before.transcript,'the transcript is not made again');log('PASS notes written on the computer in',Math.round((Date.now()-started)/1000),'s',JSON.stringify(s.summary));await page.waitForTimeout(800);await shot(page,'from-phone-notes');await synced(page);
 }
-module.exports={tab,updated,handwritingElsewhere,recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
+module.exports={tab,updated,handwritingElsewhere,recordWhileBusy,speechArrives,installAI,localAIOff,localAIOn,aiText,meetingState,connectDrive,webMeetings,driveWithoutAI,logoutWhileSending,synced,createNotes,reopened,account,skipTour,LINES,INK,log,shot,firstStart,notebook,open,seed,kept,state,handwriting,meeting,ready,library};
