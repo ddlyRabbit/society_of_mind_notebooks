@@ -4,7 +4,7 @@ const KEY='som-notebooks-tour-v2';
 export const TOUR=[
  {title:'Write anywhere',text:'Pick the pen, or click Text and type. Insert adds tables, pictures and photos.',tab:'draw',targets:['#pen','.bar-tabs']},
  {title:'Record a meeting',text:'Add meeting, then Record. The transcript and summary are made on this device.',tab:'insert',targets:['.meeting-bar','#addMeeting']},
- {title:'Your library',text:'Folders, notebooks and PDFs. Google Drive and Export all are under Account.',drawer:true,targets:['.columns']}];
+ {title:'Your library',text:'Folders, notebooks and PDFs. Google Drive and Export all are under Account.',drawer:true,targets:['#accountButton','.columns']}];
 export function createTour({showTab=()=>{},showDrawer=()=>{},ended=()=>{},steps:source=TOUR}={}){
  let steps;
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;},button=(text,cls,fn)=>{const b=make('button',cls,text);b.type='button';b.onclick=fn;return b;};
