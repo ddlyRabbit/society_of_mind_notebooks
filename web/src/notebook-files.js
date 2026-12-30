@@ -125,7 +125,12 @@ export function notebookFiles(backend,{scope,name='som-notebook-files-v1'}){
  }
  async function flush(){let written=0;const ids=new Set([...loose.keys(),...waiting.keys(),...[...packed].filter(([,m])=>m.size>1).map(([id])=>id)]);await each([...ids],4,async id=>{written+=await write(id);});
   if(done.size)await shelf.settle(scope,[...done].filter(([id])=>packed.get(id)?.size).map(([id,events])=>[id,{files:filesKey(packed.get(id)),events}]));opened.clear();done.clear();return {written};}
- return {packs:true,list,read:readRecord,upload,uploadAll,flush,isQuiet:id=>quiet.has(id),
+ /** A record of a notebook that isQuiet() keeps out of the list, exactly as its file in Drive holds it. */
+ async function quietRecord(path){
+  const id=notebookOf(path);if(id===null||!quiet.has(id))return null;
+  for(const e of packed.get(id)?.values()||[])for(const [p,hash,size] of await shelf.index(scope,e.path+'|'+e.hash)||[])if(p===path)return {path,hash,size};return null;
+ }
+ return {packs:true,list,read:readRecord,upload,uploadAll,flush,quietRecord,isQuiet:id=>quiet.has(id),
   /** Every file as it stands in Drive after flush(). heavy: a notebook whose latest changes wait in a second file. */
   standing:()=>[...standing.values()],latest:path=>{const m=PACKED.exec(path),all=m&&[...(packed.get(m[1])?.values()||[])];return !!all&&all.length>1&&all.reduce((a,b)=>b.size>a.size?b:a).path!==path;},
   /** This device already took this record in, from a file since replaced. */

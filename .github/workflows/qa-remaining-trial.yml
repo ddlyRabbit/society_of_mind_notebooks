@@ -1,0 +1,54 @@
+name: QA findings, tried on a branch
+on:
+  push:
+    branches: [claude/qa-remaining]
+permissions:
+  contents: read
+concurrency: {group: 'qa-remaining-${{ github.ref }}', cancel-in-progress: true}
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy: {fail-fast: false, matrix: {app: [before, now, others]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts
+      - run: |
+          python -m pip install playwright PyMuPDF==1.26.6
+          python -m playwright install --with-deps chromium
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT=$PWD/desktop/node_modules/playwright-core" >> "$GITHUB_ENV"
+          mkdir -p /tmp/shots; echo SHOTS=/tmp/shots >> "$GITHUB_ENV"
+      - name: The old app, which must fail
+        if: matrix.app == 'before'
+        run: |
+          git worktree add /tmp/before origin/main; ln -s "$PWD/node_modules" /tmp/before/node_modules; ln -s "$PWD/desktop/node_modules" /tmp/before/desktop/node_modules
+          cp tests/offline-edits.test.mjs tests/course-pdfs.test.mjs tests/bulk-export.test.mjs /tmp/before/tests/; cp desktop/tests/mac-layer.test.cjs /tmp/before/desktop/tests/
+          (cd /tmp/before && node --test tests/course-pdfs.test.mjs tests/bulk-export.test.mjs desktop/tests/mac-layer.test.cjs; node --test tests/offline-edits.test.mjs) || true
+          WEB=/tmp/before/web node tests/qa-findings-ui.cjs
+      - if: matrix.app == 'now'
+        run: node scripts/pwa-shell-assets.mjs --check && npm test
+      - if: ${{ !cancelled() && matrix.app == 'now' }}
+        run: node --test desktop/tests/*.test.cjs
+      - if: ${{ !cancelled() && matrix.app == 'now' }}
+        run: node tests/qa-findings-ui.cjs
+      - if: ${{ !cancelled() && matrix.app == 'now' }}
+        run: python tests/tour-ui.py
+      - if: ${{ !cancelled() && matrix.app == 'now' }}
+        run: node tests/notes-arrive-ui.cjs
+      - if: ${{ matrix.app == 'others' }}
+        run: |
+          export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM" NODE_PATH="$RUNNER_TEMP/browser/node_modules"; failed=
+          for t in ui-smoke expanded-ui object-browser touch-ui tool-tabs-browser everyday-ui android-meeting-ui section-folder-browser file-drop-browser account-view-browser course-pdfs-browser theme-palette-browser storage-action-ui-browser link-capture-browser lock-ui; do echo "== $t"; python tests/$t.py || failed="$failed $t"; done
+          for t in "section-action-readiness-browser.py ."; do python tests/$t || failed="$failed $t"; done
+          for t in folders-browser welcome-browser toolbar-browser pencil-browser meeting-card-browser extra-space-browser carry-browser found-by-use-browser page-export-browser web-meetings-ui recording-pause-browser obsidian-guide-browser; do echo "== $t"; node tests/$t.cjs || failed="$failed $t"; done
+          node tests/web-google-drive-disabled-browser.cjs . || failed="$failed web-google-drive-disabled"; node tests/web-google-whole-drive-browser.cjs || failed="$failed whole-drive"
+          test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: {name: 'shots-${{ matrix.app }}', path: /tmp/shots}

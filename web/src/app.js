@@ -713,7 +713,7 @@ async function duplicateStructure(folder,original=''){
 function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
  const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdForMenu(b,at=>folderMenu(id,at));b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
- const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn');column.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));if(canDelete())column.append(button('+ New folder',createFolder,'folder-new'));
+ const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn'),choices=$('folderList');choices.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));column.replaceChildren(choices,...(canDelete()?[button('+ New folder',createFolder,'folder-new')]:[]));
  if(android)$('folderPicker').querySelector('span').textContent=column.querySelector('[aria-selected=true] span').textContent;
  const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
  // A name or password being typed survives a sync; a button just pressed does not keep the old row.
@@ -794,7 +794,7 @@ const saveDrawer=()=>{try{localStorage.setItem(DRAWER_KEY,JSON.stringify({open:d
 let openingLast=!embedded;
 function showDrawer(){
  const wide=wideEnough.matches,empty=document.body.classList.contains('library-empty')&&!openingLast,shown=wide?drawer.open||empty:drawer.over||empty,library=$('library');if(shown&&!library.classList.contains('open'))accountView?.close({focus:false});
- document.body.classList.toggle('drawer-beside',wide&&shown);library.classList.toggle('open',shown);library.style.setProperty('--drawer',Math.min(drawer.width,Math.max(300,Math.min(900,innerWidth*(wide?.5:1))))+'px');$('closeLibrary').hidden=wide||empty;$('libraryToggle').setAttribute('aria-expanded',String(shown));
+ document.body.classList.toggle('drawer-beside',wide&&shown);library.classList.toggle('open',shown);const most=Math.round(Math.max(300,Math.min(900,innerWidth*(wide?.5:1)))),now=Math.min(drawer.width,most),edge=$('drawerEdge');library.style.setProperty('--drawer',now+'px');for(const [k,v] of [['valuemin',300],['valuemax',most],['valuenow',now],['valuetext',now+' pixels']])edge.setAttribute('aria-'+k,v);$('closeLibrary').hidden=wide||empty;$('libraryToggle').setAttribute('aria-expanded',String(shown));
 }
 /** Lay everything out in its final place at once, then glide there from where it was. */
 function slideDrawer(change){
@@ -1015,6 +1015,8 @@ function nativeToolAction(action){if(!canEditWorkspace()||!pencilReady||current=
 // The colours of Apple's pencil palette, as Apple documents them.
 const toolColors={pen:'#000000',highlighter:'#ffcc00'};
 function selectTool(id){
+ // The pencil has a button on phones and tablets only. Elsewhere nothing could show that it is the tool in hand.
+ if(id==='pencil'&&!android)id='pen';
  if(!drawAvailable&&!['objects','pan'].includes(id))return;
  if(!canEditWorkspace()&&!['pan','objects'].includes(id)){blockedEdit();return;}
  if(activePointer!==null||drawing)return;
@@ -1719,9 +1721,9 @@ async function exportLibrary(){
   };
   const about=exportSize(list).replace(/^./,c=>c.toUpperCase());exportStatus(about);
   const now=new Date(),day=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
-  const r=await exportEverything({docs:list,folderName:d=>folderUI.folderFor(d)||null,render,original:async d=>d.type==='pdf'?await library.bytes(d.id):null,native,signal,name:'Notebooks '+day+'.zip',onProgress:(n,total,title)=>exportStatus(n<total?about+' · '+(n+1)+' of '+total+' · '+title:'Choose where to save the zip…')});
+  const r=await exportEverything({docs:list,folderName:d=>folderUI.folderFor(d)||null,render,original:async d=>d.type==='pdf'?await library.bytes(d.id):null,mayExport:async d=>{const live=await library.get(d.id);return !!live&&!live.deleted&&!live.trashed&&await notebookLock.canRead(d.id);},native,signal,name:'Notebooks '+day+'.zip',onProgress:(n,total,title)=>exportStatus(n<total?about+' · '+(n+1)+' of '+total+' · '+title:'Choose where to save the zip…')});
   exportJob=null;const names=a=>a.slice(0,4).join(', ')+(a.length>4?' and '+(a.length-4)+' more':''),notes=[];
-  if(r.unmarked.length)notes.push('Without your marks: '+names(r.unmarked)+'.');if(r.failed.length)notes.push('Could not export: '+names(r.failed)+'.');if(locked.length)notes.push(locked.length+' locked, left out.');
+  if(r.unmarked.length)notes.push('Without your marks: '+names(r.unmarked)+'.');if(r.failed.length)notes.push('Could not export: '+names(r.failed)+'.');if(locked.length)notes.push(locked.length+' locked, left out.');if(r.leftOut)notes.push(r.leftOut+' locked or removed during the export, left out.');
   exportStatus(r.cancelled?'Export cancelled.':['Exported '+r.count+(r.count===1?' document.':' documents.'),...notes].join(' '));
  }catch(e){exportJob=null;exportStatus(signal.aborted?'Export stopped.':e?.name==='TooLargeError'?e.message+' Export notebooks one at a time instead.':String(e?.message||'The export failed.').replace(/^Error invoking remote method '[^']*': (?:Error: )?/,''));}
 }
@@ -2015,12 +2017,9 @@ async function showWelcome(){
   }:null});
 }
 const mobileTour=()=>[
- {title:'Your notebook',text:'Tap the title to rename it. Scroll with one finger to move through the pages.',targets:['#titleBlock']},
- {title:'Write and format',text:'Tap to type. Hold an item to move it, or hold blank paper to insert. Tap Aa to format.'+(drawAvailable?' Write with your pen.':''),tab:'insert',targets:['[data-show=insert]']},
- {title:'Add a meeting',text:'Choose Meeting from Insert, then Record. You can edit the transcript and summary right on the page.',targets:['#phoneAdd','#addMeeting','[data-show=insert]']},
- {title:'Your library',text:'Choose a folder from All notes in portrait. Import brings in PDFs, scans and links.',drawer:true,targets:['.columns']},
- {title:'Use a folder again',text:'Hold a folder and duplicate its structure: the original template, or the notebooks and headings as they are now. Your notes stay out of the copy.',drawer:true,targets:['#folderColumn','#folderPicker','.columns']},
- {title:'Keep it safe',text:'Open Accounts to connect Drive, manage local AI or export your notebooks.',drawer:true,targets:['#accountsMenu']}
+ {title:'Write anywhere',text:'Tap to type'+(drawAvailable?', or write with your pen':'')+'. Hold blank paper to insert something there.',tab:'insert',targets:['[data-show=insert]']},
+ {title:'Record a meeting',text:'Insert, Meeting, Record. The transcript and summary appear on the page.',targets:['#phoneAdd','#addMeeting','[data-show=insert]']},
+ {title:'Your library',text:'Folders, notebooks and PDFs. Google Drive and Export all are under Accounts.',drawer:true,targets:['#accountsMenu','.columns']}
 ];
 const tour=createTour({steps:android?mobileTour:TOUR,
  showTab:name=>{if(android)bar.classList.remove('tools-folded');showTab(name);},
