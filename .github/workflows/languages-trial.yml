@@ -19,7 +19,7 @@ jobs:
         with: {path: sound, key: "languages-sound-${{ hashFiles('trial/make.py', 'trial/sets.py') }}"}
       - uses: actions/cache@v4
         if: steps.made.outputs.cache-hit != 'true'
-        with: {path: raw, key: languages-raw-1}
+        with: {path: raw, key: languages-raw-2}
       - if: steps.made.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
@@ -27,8 +27,7 @@ jobs:
           mkdir -p raw/voices raw/fleurs raw/mucs
           [ -f raw/voices/hi_IN-priyamvada-medium.onnx ] || python3 -m piper.download_voices --data-dir raw/voices en_US-ryan-medium en_US-lessac-medium hi_IN-pratham-medium hi_IN-priyamvada-medium
           for c in hi_in en_us; do [ -f raw/fleurs/$c.tar.gz ] || { curl -fsSL -o raw/fleurs/$c.tsv https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/test.tsv; curl -fsSL -o raw/fleurs/$c.tar.gz https://huggingface.co/datasets/google/fleurs/resolve/main/data/$c/audio/test.tar.gz; }; done
-          [ -d raw/mucs/x ] || { curl -fsSL --retry 2 -o raw/mucs/t.tgz https://www.openslr.org/resources/104/Hindi-English_test.tar.gz && mkdir -p raw/mucs/x && tar xzf raw/mucs/t.tgz -C raw/mucs/x && rm raw/mucs/t.tgz; } || echo '::warning::no MUCS'
-          find raw/mucs | head -8; python3 trial/make.py sound raw
+          python3 trial/make.py sound raw
       - id: list
         run: |
           ls sound; python3 - >> "$GITHUB_OUTPUT" <<'P'
@@ -38,6 +37,21 @@ jobs:
           P
       - uses: actions/upload-artifact@v4
         with: {name: sound, path: sound, retention-days: 5}
+  mucs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/cache@v4
+        id: made
+        with: {path: sound, key: languages-mucs-1}
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p raw/mucs/x sound; curl -fL --retry 3 -o t.tgz https://www.openslr.org/resources/104/Hindi-English_test.tar.gz 2>&1 | tr '\r' '\n' | awk 'NR%60==0'; ls -la t.tgz; tar xzf t.tgz -C raw/mucs/x; find raw/mucs | head -8
+          sudo apt-get install -y -qq ffmpeg >/dev/null; pip install -q numpy; ONLY=mucs python3 trial/make.py sound raw; ls sound
+      - uses: actions/upload-artifact@v4
+        with: {name: sound-mucs, path: sound, retention-days: 5}
   probe:
     needs: sound
     runs-on: ubuntu-24.04

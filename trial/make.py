@@ -1,4 +1,4 @@
-import json,os,sys,subprocess,wave,csv,random,re,tarfile,io,glob
+import json,os,sys,time,subprocess,wave,csv,random,re,tarfile,io,glob
 import numpy as np
 sys.path.insert(0,os.path.dirname(__file__));from sets import SETS,PAUSE
 out,cache=sys.argv[1],sys.argv[2];os.makedirs(out,exist_ok=True);R=16000
@@ -51,7 +51,8 @@ def mucs(n=12):
         x=pcm(wavs[rec]);a,b=run[0][0],run[-1][1];y=x[int(a*R):int(b*R)];(np.clip(y/max(.05,np.abs(y).max())*.6,-1,1)*32767).astype('<i2').tofile(f'{out}/mucs-{k}.raw')
         json.dump({'name':f'mucs-{k}','kind':'mucs','turns':[{'lang':'mix','text':text[u],'start':p-a,'end':q-a} for p,q,u in run],'seconds':b-a},open(f'{out}/mucs-{k}.json','w'),ensure_ascii=False);k+=1
         if k>=n:break
-for f in (synthetic,fleurs,mucs):
+for f in (mucs,) if os.environ.get('ONLY') else (synthetic,fleurs):
+    print(f.__name__,time.strftime('%T'),flush=True)
     try:f()
     except Exception as e:
         import traceback;traceback.print_exc()
