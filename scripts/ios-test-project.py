@@ -11,6 +11,9 @@ text = (root / 'App.xcodeproj/project.pbxproj').read_text()
 for old, new, times in [
     ('PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks;', f'PRODUCT_BUNDLE_IDENTIFIER = {app_id};', 2),
     ('PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.meeting-status;', f'PRODUCT_BUNDLE_IDENTIFIER = {app_id}.meeting-status;', 2),
+    ('PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.share;', f'PRODUCT_BUNDLE_IDENTIFIER = {app_id}.share;', 2),
+    ('INFOPLIST_FILE = ShareLink/Info.plist;', 'INFOPLIST_FILE = ShareLink/Test-Info.plist;', 2),
+    ('CODE_SIGN_ENTITLEMENTS = ShareLink/ShareLink.entitlements;', 'CODE_SIGN_ENTITLEMENTS = ShareLink/Test.entitlements;', 2),
     ('INFOPLIST_FILE = App/Info.plist;', 'INFOPLIST_FILE = App/Test-Info.plist;', 2),
     ('CODE_SIGN_ENTITLEMENTS = App/App.entitlements;', 'CODE_SIGN_ENTITLEMENTS = App/Test.entitlements;', 2)]:
     assert text.count(old) == times, (old, text.count(old))
@@ -25,6 +28,13 @@ info['GIDClientID'] = client
 for kind in info['CFBundleURLTypes']:
     kind['CFBundleURLSchemes'] = ['com.googleusercontent.apps.' + client.removesuffix('.apps.googleusercontent.com') if s.startswith('com.googleusercontent.apps.') else s for s in kind['CFBundleURLSchemes']]
 (root / 'App/Test-Info.plist').write_bytes(plistlib.dumps(info))
-key = 'com.apple.developer.kernel.increased-memory-limit'
-assert plistlib.loads((root / 'App/App.entitlements').read_bytes()).get(key) is True
-(root / 'App/Test.entitlements').write_bytes(plistlib.dumps({key: True} if more else {}))
+share = plistlib.loads((root / 'ShareLink/Info.plist').read_bytes())
+share['CFBundleDisplayName'] = 'Notebooks Test'
+(root / 'ShareLink/Test-Info.plist').write_bytes(plistlib.dumps(share))
+# The group is how the Share menu's part hands a link to the app. A free account may have one.
+key, groups = 'com.apple.developer.kernel.increased-memory-limit', 'com.apple.security.application-groups'
+real, own = {key: True, groups: ['group.co.societyofmind.notebooks']}, {groups: ['group.' + app_id]}
+assert plistlib.loads((root / 'App/App.entitlements').read_bytes()) == real
+assert plistlib.loads((root / 'ShareLink/ShareLink.entitlements').read_bytes()) == {groups: real[groups]}
+(root / 'App/Test.entitlements').write_bytes(plistlib.dumps({key: True, **own} if more else own))
+(root / 'ShareLink/Test.entitlements').write_bytes(plistlib.dumps(own))

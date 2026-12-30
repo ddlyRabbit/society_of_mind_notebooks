@@ -52,3 +52,5 @@ __pycache__/
 /ios/App/Test.xcodeproj/
 /ios/App/App/Test-Info.plist
 /ios/App/App/Test.entitlements
+/ios/App/ShareLink/Test-Info.plist
+/ios/App/ShareLink/Test.entitlements

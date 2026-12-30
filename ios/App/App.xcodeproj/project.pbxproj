@@ -39,6 +39,10 @@
         C1AA00000000000000000004 /* MeetingLiveSurface.swift in App Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000002; };
         C1AA00000000000000000005 /* MeetingStatusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000006; };
         C1AA00000000000000000015 /* MeetingLiveAttributes.swift in Widget Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000001; };
+        C1AA00000000000000000031 /* SharedLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000030; };
+        C1AA00000000000000000032 /* SharedLinks.swift in Share Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000030; };
+        C1AA00000000000000000034 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000033; };
+        C1AA00000000000000000038 /* ShareLink.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000037; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
         C1AA00000000000000000011 /* MeetingStatus.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = C1AA00000000000000000007; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -73,15 +77,21 @@
         C1AA00000000000000000020 /* GaplessAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GaplessAudio.swift; sourceTree = "<group>"; };
         C1AA00000000000000000002 /* MeetingLiveSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLiveSurface.swift; sourceTree = "<group>"; };
         C1AA00000000000000000006 /* MeetingStatusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingStatusWidget.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000030 /* SharedLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLinks.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000033 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+        C1AA00000000000000000035 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        C1AA00000000000000000036 /* ShareLink.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareLink.entitlements; sourceTree = "<group>"; };
+        C1AA00000000000000000037 /* ShareLink.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = ShareLink.appex; sourceTree = BUILT_PRODUCTS_DIR; };
         C1AA00000000000000000014 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
         C1AA00000000000000000007 /* MeetingStatus.appex */ = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = MeetingStatus.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXContainerItemProxy section */
         C1AA00000000000000000012 = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = C1AA0000000000000000000C; remoteInfo = MeetingStatus; };
+        C1AA0000000000000000003F = {isa = PBXContainerItemProxy; containerPortal = 504EC2FC1FED79650016851F; proxyType = 1; remoteGlobalIDString = C1AA0000000000000000003D; remoteInfo = ShareLink; };
 /* End PBXContainerItemProxy section */
 /* Begin PBXCopyFilesBuildPhase section */
-        C1AA00000000000000000010 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (C1AA00000000000000000011,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+        C1AA00000000000000000010 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (C1AA00000000000000000011,C1AA00000000000000000038,); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXCopyFilesBuildPhase section */
 /* Begin PBXFrameworksBuildPhase section */
 		504EC3011FED79650016851F /* Frameworks */ = {
@@ -96,6 +106,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
         C1AA0000000000000000000A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        C1AA0000000000000000003A = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -105,6 +116,7 @@
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
                 C1AA00000000000000000008 /* MeetingStatus */,
+                C1AA00000000000000000039 /* ShareLink */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -114,6 +126,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
                 C1AA00000000000000000007 /* MeetingStatus.appex */,
+                C1AA00000000000000000037 /* ShareLink.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -132,6 +145,7 @@
                 C1AA00000000000000000022 /* ModelDownloads.swift */,
                 C1AA00000000000000000024 /* NeuralSpeech.swift */,
                 C1AA0000000000000000002C /* OnScreen.swift */,
+                C1AA00000000000000000030 /* SharedLinks.swift */,
                 C1AA0000000000000000002A /* NotebooksMenu.swift */,
                 C1AA00000000000000000026 /* speech.program */,
                 C1AA00000000000000000028 /* speech.map */,
@@ -153,6 +167,7 @@
 			sourceTree = "<group>";
 		};
         C1AA00000000000000000008 = {isa = PBXGroup; children = (C1AA00000000000000000006,C1AA00000000000000000014,); path = MeetingStatus; sourceTree = "<group>"; };
+        C1AA00000000000000000039 = {isa = PBXGroup; children = (C1AA00000000000000000033,C1AA00000000000000000035,C1AA00000000000000000036,); path = ShareLink; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -169,6 +184,7 @@
 			);
 			dependencies = (
                 C1AA00000000000000000013,
+                C1AA00000000000000000040,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -182,6 +198,7 @@
 			productType = "com.apple.product-type.application";
 		};
         C1AA0000000000000000000C /* MeetingStatus */ = {isa = PBXNativeTarget; buildConfigurationList = C1AA0000000000000000000D; buildPhases = (C1AA00000000000000000009,C1AA0000000000000000000A,C1AA0000000000000000000B,); buildRules = (); dependencies = (); name = MeetingStatus; productName = MeetingStatus; productReference = C1AA00000000000000000007; productType = "com.apple.product-type.app-extension"; };
+        C1AA0000000000000000003D /* ShareLink */ = {isa = PBXNativeTarget; buildConfigurationList = C1AA0000000000000000003E; buildPhases = (C1AA0000000000000000003B,C1AA0000000000000000003A,C1AA0000000000000000003C,); buildRules = (); dependencies = (); name = ShareLink; productName = ShareLink; productReference = C1AA00000000000000000037; productType = "com.apple.product-type.app-extension"; };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -219,6 +236,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
                 C1AA0000000000000000000C /* MeetingStatus */,
+                C1AA0000000000000000003D /* ShareLink */,
 			);
 		};
 /* End PBXProject section */
@@ -242,6 +260,7 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
         C1AA0000000000000000000B = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        C1AA0000000000000000003C = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -261,6 +280,7 @@
                 C1AA00000000000000000023 /* ModelDownloads.swift in Sources */,
                 C1AA00000000000000000025 /* NeuralSpeech.swift in Sources */,
                 C1AA0000000000000000002D /* OnScreen.swift in Sources */,
+                C1AA00000000000000000031 /* SharedLinks.swift in Sources */,
                 C1AA0000000000000000002B /* NotebooksMenu.swift in Sources */,
                 FAAAAAAA0000000000000001 /* MeetingInferenceNative.swift in Sources */,
                 DDDDDDDD0000000000000009 /* MembershipNative.swift in Sources */,
@@ -269,10 +289,12 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
         C1AA00000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C1AA00000000000000000005,C1AA00000000000000000015,); runOnlyForDeploymentPostprocessing = 0; };
+        C1AA0000000000000000003B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C1AA00000000000000000034,C1AA00000000000000000032,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
         C1AA00000000000000000013 = {isa = PBXTargetDependency; target = C1AA0000000000000000000C; targetProxy = C1AA00000000000000000012; };
+        C1AA00000000000000000040 = {isa = PBXTargetDependency; target = C1AA0000000000000000003D; targetProxy = C1AA0000000000000000003F; };
 /* End PBXTargetDependency section */
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -453,6 +475,8 @@
 		};
         C1AA0000000000000000000E /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = MeetingStatus/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/../../Frameworks",); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.meeting-status; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
         C1AA0000000000000000000F /* Release */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = MeetingStatus/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 16.1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/../../Frameworks",); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.meeting-status; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+        C1AA00000000000000000041 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareLink/ShareLink.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = ShareLink/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 15.0; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/../../Frameworks",); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.share; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+        C1AA00000000000000000042 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareLink/ShareLink.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; INFOPLIST_FILE = ShareLink/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 15.0; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)","@executable_path/../../Frameworks",); MARKETING_VERSION = 1.0.0; PRODUCT_BUNDLE_IDENTIFIER = co.societyofmind.notebooks.share; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -475,6 +499,7 @@
 			defaultConfigurationName = Release;
 		};
         C1AA0000000000000000000D = {isa = XCConfigurationList; buildConfigurations = (C1AA0000000000000000000E,C1AA0000000000000000000F,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        C1AA0000000000000000003E = {isa = XCConfigurationList; buildConfigurations = (C1AA00000000000000000041,C1AA00000000000000000042,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */

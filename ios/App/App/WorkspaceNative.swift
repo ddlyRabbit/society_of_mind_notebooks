@@ -74,16 +74,22 @@ public class WorkspaceNative: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         NotificationCenter.default.addObserver(self,selector:#selector(invalidatePreparedExports),name:UIApplication.willResignActiveNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(cancelMeetingAudio),name:UIApplication.didEnterBackgroundNotification,object:nil)
         NotificationCenter.default.addObserver(self,selector:#selector(shareArrived),name:IncomingFiles.arrived,object:nil)
+        for name in [SharedLinks.arrived,UIApplication.didBecomeActiveNotification]{NotificationCenter.default.addObserver(self,selector:#selector(linkArrived),name:name,object:nil)}
+        SharedLinks.listen()
     }
     @objc private func shareArrived(){notifyListeners("incomingShare",data:[:])}
+    @objc private func linkArrived(){fileQueue.async{if SharedLinks.waiting(){self.shareArrived()}}}
     /// Every iPad here writes with an Apple Pencil; an iPhone never does.
     @objc func stylusSupport(_ call:CAPPluginCall){
         DispatchQueue.main.async{call.resolve(["supported":UIDevice.current.userInterfaceIdiom == .pad])}
     }
-    /// A PDF or picture that another app opened in Notebooks. It waits here until the person says yes on the page.
+    /// A PDF or picture that another app opened in Notebooks, or a link from the Share menu. It waits here until the person says yes on the page.
     @objc func takeIncomingShare(_ call:CAPPluginCall){
         fileQueue.async{
-            guard let source=IncomingFiles.shared.next() else{call.resolve([:]);return}
+            guard let source=IncomingFiles.shared.next() else{
+                if let link=SharedLinks.next(){call.resolve(["kind":"text","text":link.text,"title":link.title])}else{call.resolve([:])}
+                return
+            }
             defer{IncomingFiles.shared.forget(source)}
             var token:String?
             do{

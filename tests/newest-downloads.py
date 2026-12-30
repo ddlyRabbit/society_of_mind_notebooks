@@ -9,6 +9,7 @@ class Stand:
     def android(self,v,b=None,**k):b=b or v.encode();self.add('notebooks-android-'+v,{f'Notebooks-{v}.apk':b,'notebooks-update.json':json.dumps({'apkUrl':f'https://x/Notebooks-{v}.apk','sha256':h(b)}).encode()},**k)
     def ubuntu(self,v,**k):b=b'deb'+v.encode();f=f'Notebooks-{v}-ubuntu-amd64.deb';self.add('notebooks-ubuntu-'+v,{f:b,'SHA256SUMS':f'{h(b)}  {f}\n'.encode()},**k)
     def mac(self,v,**k):b=b'dmg'+v.encode();f=f'Notebooks-{v}-mac-apple-silicon.dmg';self.add('notebooks-mac-'+v,{f:b,'SHA256SUMS':f'{h(b)}  {f}\n'.encode()},**k)
+    def windows(self,v,**k):b=b'exe'+v.encode();f=f'Notebooks-{v}-windows.exe';self.add('notebooks-windows-'+v,{f:b,'SHA256SUMS':f'{h(b)} *{f}\n'.encode()},**k)
     def tablet(self,v,**k):f={n:(n+v).encode() for n in N.KITS};self.add('remarkable-v'+v,{**f,'SHA256SUMS':''.join(f'{h(b)}  {n}\n' for n,b in f.items()).encode()},**k)
     def releases(self):return [r for r in self.rel.values()]
     def fetch(self,tag,name,folder):p=Path(folder)/name;p.write_bytes(self.rel[tag]['files'][name]);return p
@@ -41,6 +42,8 @@ g.android('1.0.11');g.rel['notebooks-android-1.0.11']['files']['Notebooks-1.0.11
 del g.rel['notebooks-android-1.0.10'];refused(g,'older')
 # The Mac joins later, at an address of its own.
 g.android('1.0.10');g.mac('1.0.7');N.main(g);assert g.now()['mac']=='1.0.7' and g.public('Notebooks-mac-apple-silicon.dmg')==b'dmg1.0.7' and g.top=='notebooks-android-1.0.10'
+# So does Windows. Its address is not the one of the reMarkable's installer for Windows.
+g.windows('1.0.11');N.main(g);assert g.now()['windows']=='1.0.11' and g.public('Notebooks-windows.exe')==b'exe1.0.11' and g.public('Notebooks-Windows-x64.zip').startswith(b'Notebooks-Windows') and g.top=='notebooks-android-1.0.10'
 # An upload that was cut off last time is cleared away.
 g.android('1.0.12');g.rel[N.CHANNEL]['files']['Notebooks.apk.new']=b'half';N.main(g);assert g.public('Notebooks.apk')==b'1.0.12' and 'Notebooks.apk.new' not in g.rel[N.CHANNEL]['files']
 print('PASS fixed download addresses: newest public version, checksums, no step back, only what changed')
