@@ -3,7 +3,7 @@
 name: iPhone test copy
 on:
   pull_request:
-    paths: ["scripts/install-on-iphone.sh", "scripts/ios-test-project.py", "ios/App/App.xcodeproj/**", "ios/App/App/*.plist", "ios/App/App/*.entitlements", ".github/workflows/ios-test-copy.yml"]
+    paths: ["scripts/install-on-iphone.sh", "scripts/ios-test-project.py", "ios/App/App.xcodeproj/**", "ios/App/App/*.plist", "ios/App/App/*.entitlements", "ios/App/ShareLink/**", ".github/workflows/ios-test-copy.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,10 +32,13 @@ jobs:
           app=ios/App/DerivedData/test-copy/Build/Products/Release-iphoneos/App.app
           python3 - "$app" <<'PY'
           import pathlib,plistlib,sys
-          app=pathlib.Path(sys.argv[1]);own=plistlib.loads((app/'Info.plist').read_bytes());status=plistlib.loads(next((app/'PlugIns').glob('*.appex/Info.plist')).read_bytes())
+          app=pathlib.Path(sys.argv[1]);own=plistlib.loads((app/'Info.plist').read_bytes());status,share=[plistlib.loads((app/'PlugIns'/(n+'.appex')/'Info.plist').read_bytes()) for n in ('MeetingStatus','ShareLink')]
           assert own['CFBundleIdentifier']=='co.societyofmind.notebooks.test' and own['CFBundleDisplayName']=='Notebooks Test',own
           assert status['CFBundleIdentifier']=='co.societyofmind.notebooks.test.meeting-status',status
-          assert status['CFBundleVersion']==own['CFBundleVersion'],(status['CFBundleVersion'],own['CFBundleVersion'])
+          assert share['CFBundleIdentifier']=='co.societyofmind.notebooks.test.share' and share['CFBundleDisplayName']=='Notebooks Test',share
+          assert status['CFBundleVersion']==share['CFBundleVersion']==own['CFBundleVersion'],(status['CFBundleVersion'],share['CFBundleVersion'],own['CFBundleVersion'])
+          group='com.apple.security.application-groups';both=[plistlib.loads(pathlib.Path('ios/App',f).read_bytes())[group] for f in ('App/Test.entitlements','ShareLink/Test.entitlements')]
+          assert both==[['group.co.societyofmind.notebooks.test']]*2,both
           PY
           git diff --exit-code
       # With no Apple account and no iPhone, it has to say what is missing.

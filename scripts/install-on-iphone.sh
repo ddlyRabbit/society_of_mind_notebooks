@@ -87,8 +87,8 @@ while IFS=$'\t' read -r udid mode pair model os; do
       say 'This Apple account does not allow the extra memory. Building without it: handwriting and summaries may not start on a device with 8 GB.'
       memory=no; python3 scripts/ios-test-project.py "$id" no
       build "${sign[@]}" </dev/null || { grep -E 'error:' "$log" | sort -u | head -12; stop "It did not build. The whole record is in $log"; }
-    elif grep -q 'Failed Registering Bundle Identifier\|cannot be registered' "$log"; then
-      # Another Apple team already holds the plain ID, so this Mac's team gets one of its own.
+    elif grep -q 'Failed Registering Bundle Identifier\|cannot be registered\|Application Group with Identifier .* is not available' "$log"; then
+      # Another Apple team already holds the plain ID or its group, so this Mac's team gets one of its own.
       id="co.societyofmind.notebooks.test.$(printf %s "$team" | tr '[:upper:]' '[:lower:]')"; python3 scripts/ios-test-project.py "$id" "$memory"
       build "${sign[@]}" </dev/null || { grep -E 'error:' "$log" | sort -u | head -12; stop "It did not build. The whole record is in $log"; }
     else grep -E 'error:' "$log" | sort -u | head -12; stop "It did not build. The whole record is in $log"; fi

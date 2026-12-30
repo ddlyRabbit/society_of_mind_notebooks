@@ -1,5 +1,5 @@
 'use strict';
-// node tests/ios-journey.cjs seed|update|kept|speech|install|handwriting|meeting|restart|reopen …
+// node tests/ios-journey.cjs seed|update|kept|share|speech|install|handwriting|meeting|restart|reopen …
 // The shared journey on the app that tests/ios-journey.sh built, in the booted Simulator.
 const {execFileSync}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 process.env.SHOTS??='/tmp/shots';const J=require('./journey.cjs'),{Page,files}=require('./ios-page.cjs'),APP='co.societyofmind.notebooks',MEMO='/tmp/journey-seed.json',BUILT='/tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app',SIM=process.env.SIM||'booted';
@@ -14,6 +14,17 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
    else if(step==='update'){sim('terminate',SIM,APP);sim('install',SIM,BUILT);await start();}
    else if(step==='kept')await J.kept(page,JSON.parse(fs.readFileSync(MEMO,'utf8')));
    else if(step==='restart')await start();
+   // Share in Safari, then Notebooks: once while the app is closed, and once while it waits behind Safari. Needs tests/ios-share.sh.
+   else if(step==='share'){
+    const run=execFileSync('sh',['-c','ls /tmp/share-ui/Build/Products/*.xctestrun'],{encoding:'utf8'}).trim(),dialog=page=>page.locator('#dialog'),body=()=>page.evaluate(()=>{const d=document.querySelector('#dialog');return d.open?d.innerText+' | '+[...d.querySelectorAll('input,textarea')].map(x=>x.value).join(' | '):'';});
+    const share=async(url,name)=>{const to=process.env.SHOTS+'/'+name;fs.mkdirSync(to,{recursive:true});sim('openurl',SIM,url);await sleep(8000);execFileSync('xcodebuild',['test-without-building','-xctestrun',run,'-destination','id='+SIM],{stdio:'inherit',timeout:900000,env:{...process.env,TEST_RUNNER_SHOTS:to}});};
+    const onPage=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).flatMap(d=>(d.objects||[]).filter(o=>o.kind==='text'&&o.text.includes('https://')).map(o=>o.text));}finally{l.db.close();}});
+    const kept=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).flatMap(d=>(d.study?.references||[]).map(r=>[d.title,r.kind,r.title,r.url]));}finally{l.db.close();}});
+    const asked=()=>page.getByRole('heading',{name:'Shared to Notebooks'}).waitFor({timeout:30000});
+    sim('terminate',SIM,APP);await share('https://example.com/','closed');await start();await asked();await picture(process.env.SHOTS+'/shared-link.png');assert.match(await body(),/https:\/\/example\.com/);
+    await page.getByRole('button',{name:'Add to page'}).click();for(let n=0;n<40&&!(await onPage()).length;n++)await sleep(250);const now=await kept(),text=await onPage();J.log('  in the notebook:',JSON.stringify(now),JSON.stringify(text));assert.deepEqual(now.map(r=>r.slice(1)),[['web','Example Domain','https://example.com/']]);assert.deepEqual(text,['Example Domain\nhttps://example.com/']);await picture(process.env.SHOTS+'/shared-link-kept.png');
+    await share('https://www.iana.org/help/example-domains','behind');sim('launch',SIM,APP);await asked();assert.match(await body(),/iana\.org\/help\/example-domains/);await page.getByRole('button',{name:'Cancel',exact:true}).click();
+    await start();await sleep(3000);assert.equal(await body(),'','it came twice');assert.equal((await kept()).length,1);J.log('PASS a link shared in Safari arrives in the notebook');}
    else if(step==='speech')await J.speechArrives(page);
    else if(step==='install')await J.installAI(page);
    else if(step==='local-ai-off')await J.localAIOff(page,async()=>{const home=sim('get_app_container',SIM,APP,'data'),kept=()=>execFileSync('find',[home,'-type','f','-size','+1000k'],{encoding:'utf8'});const left=kept();J.log('  on the device:',left.replaceAll(home,'').trim().replace(/\n/g,' '));assert.doesNotMatch(left,/gemma/i);assert.match(left,/whisper/i);});
@@ -35,7 +46,7 @@ const sim=(...a)=>execFileSync('xcrun',['simctl',...a],{encoding:'utf8',timeout:
     await bar.getByRole('button',{name:'● Record',exact:true}).waitFor({timeout:60000});await press('● Record');await bar.locator('.meeting-live').waitFor({timeout:60000});await sleep(10000);await picture(process.env.SHOTS+'/recording.png');
     sim('launch',SIM,'com.apple.mobilesafari');await sleep(4000);await picture(process.env.SHOTS+'/recording-away.png');await sleep(16000);sim('launch',SIM,APP);await sleep(15000);await press('Stop');await bar.getByRole('button',{name:'● Resume',exact:true}).waitFor({timeout:30000});
     let c=await chunks();for(let n=0;n<30&&(c.at(-1)?.[1]??0)+(c.at(-1)?.[2]??0)<40000;n++){await sleep(1000);c=await chunks();}/* they are brought into the notebook after Stop */J.log('  pieces',JSON.stringify(c));assert.ok(c.length>=3&&c.every((x,i)=>!i||Math.abs(x[1]-c[i-1][1]-c[i-1][2])<=1),'a gap between pieces');assert.ok(c.at(-1)[1]+c.at(-1)[2]>40000,'it stopped while away');J.log('PASS a recording without gaps, also while another app was in front');
-    const from=Date.now();for(;;){const m=await J.meetingState(page,name),said=m?.transcript||'';if(m?.sessions.every(x=>x[1]==='complete')&&said){J.log('  transcript:',said);assert.ok(/cafe|bank|oven|printer|mondays/i.test(said),'Other words were heard');break;}if(Date.now()-from>600000)throw Error('No transcript: '+JSON.stringify(m)+await bar.textContent());await sleep(3000);}J.log('PASS what was recorded here was transcribed here');
+    const from=Date.now();for(;;){const m=await J.meetingState(page,name),said=m?.transcript||'';/* with Gemma here, the summary comes after the transcript and is not waited for */if(said&&(m.sessions.every(x=>x[1]==='complete')||/Summarize \d+%/.test(await bar.textContent()))){J.log('  transcript:',said);assert.ok(/cafe|bank|oven|printer|mondays/i.test(said),'Other words were heard');break;}if(Date.now()-from>600000)throw Error('No transcript: '+JSON.stringify(m)+await bar.textContent());await sleep(3000);}J.log('PASS what was recorded here was transcribed here');
    }
    else if(step==='reopen')await J.reopened(page);
    else throw Error('Unknown step '+step);
