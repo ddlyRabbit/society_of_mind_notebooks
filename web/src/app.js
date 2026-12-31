@@ -626,7 +626,9 @@ async function moveToFolder(docId,folderId){
  if(folderId){const folder=folderUI.folders().find(f=>f.id===folderId&&f.scope===folderScope(binding));if(!folder)throw Error('This folder is in a different storage account.');await folderUI.materialize(folder);}
  await library.setDocumentFolder(docId,folderId||null,{binding,lockTokens:doc.lockTokens||[]});await refreshLibrary();scheduleSync();
 }
-async function fileIntoOpenFolder(docId){if(!openFolder||embedded)return;await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(docId,openFolder);}
+/** Nothing new goes into a folder whose password was not typed: nobody would see it again. It goes to All notes, and is said. */
+function leaveLockedFolder(){if(!openFolder||!folderLocks.locked(openFolder))return;const name=folderList().find(f=>f.id===openFolder)?.name||'This folder';openFolder='';renderLibrary();toast('“'+name+'” is locked. This is in All notes.');}
+async function fileIntoOpenFolder(docId){leaveLockedFolder();if(!openFolder||embedded)return;await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(docId,openFolder);}
 async function createFolder(){
  const active=await activeStorage(),binding=active&&active.provider!=='native'?{provider:active.provider,accountId:active.accountId}:null,names=new Set(folderList().map(f=>f.name));let name='New folder',n=2;while(names.has(name))name='New folder '+n++;
  const folder=await library.changeFolder(binding,'create',{name});openFolder=folder.id;await refreshLibrary();scheduleSync();const field=$('folderHead').querySelector('input');field?.focus();field?.select();
@@ -750,7 +752,7 @@ function dragToFolder(node,doc){
   if(e.button!==0||!canDelete())return;const sx=e.clientX,sy=e.clientY;let ghost=null,over=null;
   const move=m=>{if(m.pointerId!==e.pointerId)return;if(!ghost){const dx=Math.abs(m.clientX-sx),dy=Math.abs(m.clientY-sy);if(dx<8&&(m.pointerType==='touch'||dy<8))return;ghost=el('div',doc.title,{class:'drag-ghost'});document.body.append(ghost);node.setPointerCapture?.(e.pointerId);}
    m.preventDefault();ghost.style.transform='translate('+(m.clientX+12)+'px,'+(m.clientY+8)+'px)';const hit=document.elementFromPoint(m.clientX,m.clientY)?.closest('[data-folder]')||null;if(hit!==over){over?.classList.remove('drop');over=hit;over?.classList.add('drop');}},
-  end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);if(!ghost)return;ghost.remove();over?.classList.remove('drop');node.dataset.dragged='1';setTimeout(()=>delete node.dataset.dragged,50);if(m.type==='pointerup'&&over)void moveToFolder(doc.id,over.dataset.folder).catch(report);};
+  end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);if(!ghost)return;ghost.remove();over?.classList.remove('drop');node.dataset.dragged='1';setTimeout(()=>delete node.dataset.dragged,50);if(m.type!=='pointerup'||!over)return;const id=over.dataset.folder;if(folderLocks.locked(id)){toast('“'+(folderList().find(f=>f.id===id)?.name||'This folder')+'” is locked.');return;}void moveToFolder(doc.id,id).catch(report);};
   window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
  });
 }
@@ -1244,6 +1246,7 @@ async function newNotebook(){
  if(!await checkNewWorkspace()||busy)return;await objectEditor.commitText();const style=lastPaper(),drive=embedded?(await cloud.listConnections()).find(c=>c.provider==='google'):null;if(embedded&&!drive){hostSend({type:'som-notebooks:connect'});return;}
  let d=embedded?await courses.createDriveNotebook('Untitled notebook',style,drive.accountId,{paper:newPaper(),pages:NEW_PAGES}):await library.createNotebook('Untitled notebook',style,{paper:newPaper(),pages:NEW_PAGES});
  if(!embedded){
+  leaveLockedFolder();
   // Establish the storage scope before a quick Record tap can create local-only audio.
   if(!openFolder){
    try{const target=await activeStorage();if(target?.provider==='google')await target.bind(d.id);}
