@@ -212,7 +212,7 @@ body.meeting-in-view .recording-indicator{display:none}
 .bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.bar>*{flex-shrink:0}
 @media(max-width:1480px){.bar button{padding:5px 4px}.bar .group:first-of-type button,.bar button.icon{min-width:30px}}
 
-#removePage,.page-inset .block-remove{position:absolute;right:6px;top:6px;z-index:4;min-height:32px;min-width:32px;padding:0;border:0;background:none;color:#5d5e68;font-size:18px;opacity:.35}#removePage:hover,#removePage:focus-visible,.page-inset .block-remove:hover,.page-inset .block-remove:focus-visible{opacity:1;background:#efeaf6}.page-inset .block-remove{top:14px;right:1.2%}
+#removePage,.page-inset .block-remove{position:absolute;right:6px;top:6px;z-index:4;min-height:32px;min-width:32px;padding:0;border:0;background:none;color:#5d5e68;font-size:18px;opacity:.75}#removePage:hover,#removePage:focus-visible,.page-inset .block-remove:hover,.page-inset .block-remove:focus-visible{opacity:1;background:#efeaf6}.page-inset .block-remove{top:14px;right:1.2%}
 
 /* A page can be shown in slices around a meeting; the frame spans the whole page. */
 .continuous-mode #pageFrame{background:none;pointer-events:none}.continuous-mode #pageFrame>*{pointer-events:auto}.continuous-mode #pageFrame>canvas{clip-path:var(--slice,none)}.continuous-mode #pageFrame>canvas:not(#inkCanvas),.continuous-mode #pageFrame>.object-selection,.continuous-mode #pageFrame>.search-hit-layer,.continuous-mode #pageFrame>#pageLoading{pointer-events:none}
