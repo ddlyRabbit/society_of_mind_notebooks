@@ -96,8 +96,8 @@ export function findPlacement(objects,w,h,{margin=.055,gap=.027,near=null}={}){
 function placeObject(doc,page,object,near=null,taken=(doc.objects||[]).filter(o=>o.pageId===page.id&&!o.paperBackground)){
  let geom=findPlacement(taken,object.w,object.h,{near}),shrank=false;
  if(!geom&&object.kind==='image'){let w=object.w,h=object.h;for(let i=0;i<4&&!geom;i++){w*=.84;h*=.84;if(w<.2||h<.065)break;geom=findPlacement(taken,w,h,{near});if(geom)shrank=true;}}
- // A full page still takes it, on top, where the person is looking.
- geom??={x:clamp(object.x,0,1-object.w),y:clamp(near??.1,0,1-object.h),w:object.w,h:object.h};return {value:{...object,...geom},shrank};
+ // A full page still takes it, on top, where the person is looking. fits: false says so.
+ const fits=!!geom;geom??={x:clamp(object.x,0,1-object.w),y:clamp(near??.1,0,1-object.h),w:object.w,h:object.h};return {value:{...object,...geom},shrank,fits};
 }
 export function objectAt(objects,x,y){return [...objects].reverse().find(o=>x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h)||null;}
 function font(ctx,o,size){ctx.font=(o.italic?'italic ':'')+(o.bold?'700 ':'400 ')+size+'px '+familyCss(o.fontFamily);}
@@ -252,8 +252,8 @@ function options(values,value){const select=html('select');for(const [v,label] o
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 const PICTURES='image/png,image/jpeg,.png,.jpg,.jpeg';
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,takenOn,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.holdCorner(this.outline.firstChild);this.watchPinch();
@@ -496,9 +496,11 @@ export class ObjectEditor {
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
   this.toast('Preparing image…');const image=await prepareImage(file),object=createImageObject(image,this.canvas.width/this.canvas.height);
   // Keep edits tied to the page selected when the import began.
-  const latest=await this.library.get(doc.id),{value,shrank}=placeObject(latest,page,object,y??this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
-  const updated=await this.library.addObject(doc.id,page.id,value,{bytes:image.bytes});
-  const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;await this.onChange(updated);this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
+  let latest=await this.library.get(doc.id),to=page.id,{value,shrank,fits}=placeObject(latest,page,object,y??this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
+  // A full page: on to the first one after it with room, as a voice note does. Where no page can follow, as in a PDF, it lies on top.
+  for(let i=0,at=page.id;!fits&&i<30;i++){at=await this.nextPage(at,false,doc.id);if(!at)break;latest=await this.library.get(doc.id);const spot=placeObject(latest,{id:at},object,null,await this.takenOn(latest,at));if(spot.fits){({value,shrank,fits}=spot);to=at;}}
+  const updated=await this.library.addObject(doc.id,to,value,{bytes:image.bytes});
+  const added=updated.objects.at(-1);this.history.record(doc.id,to,null,added);this.selected=added?.id;await this.onChange(updated);if(to!==page.id){this.toast('This page is full. The image is on page '+(updated.pages.findIndex(p=>p.id===to)+1)+'.');return;}this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
  }
  async undo(){return this.changeHistory(false);}
  async redo(){return this.changeHistory(true);}
