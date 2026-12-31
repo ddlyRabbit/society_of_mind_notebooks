@@ -1,0 +1,98 @@
+[
+ {
+  "app": "web-chromium-tab1",
+  "state": "stop",
+  "name": "edits in one tab show in the other",
+  "info": "locator.waitFor: Timeout 5000ms exceeded. Call log:   - waiting for locator('.text-box').first() to be visible "
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,1,[\"start ONE TWO\"]]"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error: This item changed on another device. Undo or redo was not applied.\\n    at ObjectHistory._operate (https://notebooks.societyofmind.co/app/src/object-history.js:31:37)\\n    at async ObjectEditor.changeHistory (https://notebooks.societyofmind.co/app/src/objects.js:505:146)\\n    at async EditOrder.\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"307:1 / 3\",\"now\":\"307:1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"307:1 / 3\",\"now\":\"307:1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Recording 0:09 Pause Stop"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the clock stands still while paused",
+  "info": "[\"Paused 0:09 Resume Stop Saved in your Google Drive.\",\"Paused 0:09 Resume Stop Saved in your Google Drive.\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "recording shown elsewhere",
+  "info": "● REC 00:00:18\nOpen\nPause\nStop\nFloat"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"730561d8-e9f3-4210-b916-a2047c3d7d40\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":2},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:24 PM\nTitle\nParticipants\n● Resume\nResume online meeting\nImport audio\n\nSaved in your Google Drive.\n\n▶ Play\nDec 31, 2026, 12:24 PM · 0:20\nDelete audio\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"d6be1e71-d375-4623-93df-cac20c66e02b\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"recording\"}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"d6be1e71-d375-4623-93df-cac20c66e02b\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":1},\"sessions\":[{\"state\":\"interrupted\"}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:24 PM\nTitle\nParticipants\n● Resume\nResume online meeting\nImport audio\n▶ Play\nDec 31, 2026, 12:24 PM · 0:11\nDelete audio\nThe page closed while recording. Everything up to then is saved.\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "audio",
+  "info": "[[3.463542,9.539977,false,null],[0,null,true,null]]"
+ }
+]
