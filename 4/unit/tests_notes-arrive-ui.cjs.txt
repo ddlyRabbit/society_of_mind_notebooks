@@ -1,0 +1,32 @@
+14:17:00 phone opened
+14:17:01 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+14:17:01 PASS terms and privacy, one box each
+14:17:01 PASS connected: Saved in Google DriveLogoutWithdraw consent
+14:17:03   Synced
+14:17:03 PASS the starters joined an empty Drive, in their order
+14:17:03 computer opened
+14:17:04 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+14:17:04 PASS connected without asking again
+14:17:05   Synced
+14:17:07 PASS with the notebook open
+14:17:10 PASS the other way round
+14:17:13 PASS with the notebook closed
+14:17:25 PASS while a text box is open, which stays as it is
+14:17:27 PASS a text box closed without a word lets the page catch up
+14:17:33 PASS while the transcript is being edited, as soon as that ends
+14:17:37 PASS when something is saved here in the same moment
+14:17:46 PASS a line that was only looked at takes the correction from another device
+14:17:52 PASS a line that was only looked at takes what the model wrote
+14:17:58 PASS two changes in one line both stand
+14:18:04 PASS the same word changed twice: both stay, and it is said
+14:18:09 PASS a correction that comes in the same moment, before the page knows
+14:18:15 PASS typing with nothing new elsewhere is saved as before
+14:18:23 PASS points typed while the summary changes elsewhere
+14:18:35 PASS a title that was only looked at, and one that is typed in
+14:18:36 PASS both devices end up with the same words
+14:18:38 PASS a text box that was only opened takes the newer words
+14:18:41 PASS a text box typed in while newer words come keeps both, and the newer color
+14:18:47 PASS the caption of a picture: only looked at, and typed in
+14:18:49 PASS first start: Getting started, This week, Meals and shopping, Quick notes, Daily journal, Reflections, Places and things, Books & learning
+14:18:49 PASS starting over
+PASS notes arrive

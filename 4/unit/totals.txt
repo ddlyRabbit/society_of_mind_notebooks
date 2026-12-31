@@ -1,0 +1,16 @@
+ℹ tests 543
+ℹ suites 0
+ℹ pass 543
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35764.378644
+npm test 0
+PASS tests/qa-dec31-ui.cjs
+PASS tests/folders-browser.cjs
+PASS tests/notes-arrive-ui.cjs
+PASS tests/page-export-browser.cjs
+PASS tests/ui-smoke.py
+PASS tests/section-folder-browser.py
+FAIL tests/long-typed-notes-browser.py

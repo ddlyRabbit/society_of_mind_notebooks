@@ -1,0 +1,6 @@
+PASS Export: name, contents, the page cut around the meeting, 8 sheets, no empty one
+PASS Share on Android: the same
+PASS notes that stay editable are where their paper is
+PASS Copy PDF in the Ubuntu and Mac apps: the same PDF as Save, and a word on where to paste it
+PASS one page: with its meeting, without the last one
+PASS Export all: the same PDF in the zip

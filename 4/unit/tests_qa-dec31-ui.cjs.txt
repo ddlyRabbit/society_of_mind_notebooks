@@ -1,0 +1,12 @@
+14:16:11 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+14:16:18 PASS typing on the last page is followed by another page
+14:16:26 PASS a full page sends the next picture to a page with room, where Undo takes it back
+14:16:29 PASS WebP and GIF pictures can be pasted
+14:16:32 PASS pages in Trash say which page they were
+14:16:37 PASS a search finds words with or without their accents
+14:16:37 PASS the Tab key shows the way through the title and the search box; a click changes nothing
+14:16:39 PASS Left and Right move the caret in a summary
+14:16:40 PASS a notebook made while a locked folder is chosen is in sight, and is said to be in All notes
+14:16:41 PASS dragging onto a locked folder says that it is locked, and moves nothing
+14:16:46 PASS a deleted folder with a password asks for it in Trash, and Restore brings both back
+PASS the findings of 31 December

@@ -1,0 +1,2 @@
+PASS actual desktop folder creation/one-press notebook/older task list opens, takes a task and moves/ink preservation/anchored search/reload/export/moved out/folder delete
+PASS actual touch mobile folder creation/one-press notebook/older task list opens, takes a task and moves/ink preservation/anchored search/reload/export/moved out/folder delete
