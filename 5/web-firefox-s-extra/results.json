@@ -1,0 +1,98 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link https://papers.example.test/moon.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link not a link",
+  "info": "{\"status\":\"That isn’t a web address.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link https://papers.example.test/page.html",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link ftp://x.test/a.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "formats",
+  "info": "[\"flattened\",\"editable\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF editable",
+  "info": "/tmp/qa-out/web-firefox-reading-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF flat",
+  "info": "/tmp/qa-out/web-firefox-reading-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF typed",
+  "info": "/tmp/qa-out/web-firefox-Typed_for_PDF-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a box can be dragged",
+  "info": "[{\"id\":\"605b1c2c-e23c-4169-bcbf-c99a8bb2d193\",\"page\":0,\"text\":\"drag me\",\"x\":0.20363637750799005,\"y\":0.21048193016205446,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "undo of the drag",
+  "info": "[[\"drag me\",0.08759839357429719]]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "\n"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "\n"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "[]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"a4949968-e728-40cf-90a6-4b7d4598ecac\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "typing goes on when the window changes",
+  "info": "[{\"id\":\"c4573178-1396-4d4f-a1aa-40c4fe2d85a6\",\"page\":0,\"text\":\"typed wide then narrow\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ }
+]
