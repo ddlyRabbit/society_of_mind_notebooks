@@ -1,0 +1,182 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link https://papers.example.test/moon.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link not a link",
+  "info": "{\"status\":\"That isn’t a web address.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link https://papers.example.test/page.html",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link ftp://x.test/a.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "formats",
+  "info": "[\"flattened\",\"editable\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF editable",
+  "info": "/tmp/qa-out/web-firefox-reading-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF flat",
+  "info": "/tmp/qa-out/web-firefox-reading-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF typed",
+  "info": "/tmp/qa-out/web-firefox-Typed_for_PDF-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a box can be dragged",
+  "info": "[{\"id\":\"c59b38ec-091f-4b9e-b78e-724b3b9bf11f\",\"page\":0,\"text\":\"drag me\",\"x\":0.20363637750799005,\"y\":0.21048193016205446,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "undo of the drag",
+  "info": "[[\"drag me\",0.08759839357429719]]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "kept words "
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "kept words "
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"kept words \"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"e59e1955-5647-47a0-a466-686308de6ba1\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "typing goes on when the window changes",
+  "info": "[{\"id\":\"777b19ba-4b53-410e-b7ce-ac774cbabc3d\",\"page\":0,\"text\":\"typed wide then narrow\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a page filled by typing is followed by another",
+  "info": "{\"pages\":3,\"on\":[0,1,1,1,1,1,1]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "buttons at the end",
+  "info": "[\"Delete this page\",\"Open page 2 for writing\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "pages after one stroke of the pen there",
+  "info": "4"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "pages and strokes",
+  "info": "[5,[1,1,1,1]]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "said",
+  "info": "Page moved to Trash."
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\nLeaves\nPage 1 · ruled\nRestore\nDelete for good\nPage 2 · ruled\nRestore\nDelete for good"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "two pages in Trash can be told apart",
+  "info": "[\"Page 1 · ruled\",\"Page 2 · ruled\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after one came back",
+  "info": "{\"pages\":4,\"place\":[0,2,3,4]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"The first sentence is here. T\",\"The first sentence is here. \",\"T\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "The first sentence is here. T"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after one redo",
+  "info": "The first sentence is here. "
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"The first sentence is here. \"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[1280,\"14.5\",\"none\"],[1000,\"14.5\",\"none\"],[760,\"14.5\",\"none\"],[520,\"14.5\",\"none\"]]"
+ }
+]
