@@ -1,0 +1,12 @@
+ℹ tests 539
+ℹ suites 0
+ℹ pass 539
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28022.063711
+npm test 0
+PASS tests/qa-findings-ui.cjs
+PASS tests/notes-arrive-ui.cjs
+PASS tests/edits-meet.cjs
