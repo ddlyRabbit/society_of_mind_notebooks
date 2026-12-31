@@ -1,0 +1,200 @@
+[
+ {
+  "app": "web-chromium-tab2",
+  "state": "note",
+  "name": "ink seen in the second tab after 4 s",
+  "info": "0"
+ },
+ {
+  "app": "web-chromium-tab2",
+  "state": "fail",
+  "name": "the other tab shows the new ink once it is looked at",
+  "info": "0"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO|from tab one\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,2,[\"start ONE TWO\",\"from tab one\"]]"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error: This item changed on another device. Undo or redo was not applied.\\n    at ObjectHistory._operate (https://notebooks.societyofmind.co/app/src/object-history.js:31:37)\\n    at async ObjectEditor.changeHistory (https://notebooks.societyofmind.co/app/src/objects.js:505:146)\\n    at async EditOrder.\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a stroke is saved",
+  "info": "1"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "and seen",
+  "info": "1951"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "three strokes",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "undo takes one away",
+  "info": "2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "redo brings it back",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "three quick undos",
+  "info": "0"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "three quick redos",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "strokes after one eraser sweep over two lines",
+  "info": "1"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "undo brings the erased ink back",
+  "info": "{\"strokes\":3,\"dots\":1951,\"now\":5087}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a single dot is kept",
+  "info": "1"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "20 short strokes in a row are all kept",
+  "info": "21"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "30 strokes with no pause are all kept",
+  "info": "30"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "what the lasso offers",
+  "info": "[]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "moved",
+  "info": "{\"before\":{\"id\":\"ff5459e3-c6e5-486a-adb4-7eab09ebad7a\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.3480000239549264,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},\"after\":{\"id\":\"ff5459e3-c6e5-486a-adb4-7eab09ebad7a\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.3480000239549264,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "the picked ink and words move together",
+  "info": "{\"b\":0.3480000239549264,\"a\":0.3480000239549264}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "one undo puts both back",
+  "info": "{\"y\":0.3480000239549264,\"was\":0.3480000239549264}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "pages before and after the first stroke",
+  "info": "[2,2]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "there is always a next page",
+  "info": "2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "ink lands under the pointer when zoomed in",
+  "info": "{\"want\":[0.4069364161849711,0.2571545380212592],\"got\":[{\"x\":0.4069366455078125,\"y\":0.2571563720703125,\"pressure\":0.625},{\"x\":0.6103973388671875,\"y\":0.2571563720703125,\"pressure\":0.625}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "Trash after a restart",
+  "info": "Trash\nSecret plan\nWhole document\nRestore\nDelete for good\nExport"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "the notebook cannot be read without the password",
+  "info": "{\"listed\":true,\"title\":\"Secret plan\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "it is not named in Trash while its folder is locked",
+  "info": "Trash\n\nTrash is empty."
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "after a restart it is locked",
+  "info": "Notebooks\nA\nNew notebook\nOpen PDF\nNo folder\nImport\nAll notes\n7\nAttic\nCellar\nHarbour\n+ New folder\nName\nCreated\nModified ↓\nZoom\n×\nPages\n×\nLasso\n×\nFast\n×\nDots\n×\nInk\n×\nTwo tabs\n×\nDraw\nInsert\nPage\nInk to t"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "nothing of it stays on screen",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the half-typed words are kept",
+  "info": "[\"persimmon\",\"half typed\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search “persimmon” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search “Left open” finds nothing of it",
+  "info": "Nothing found."
+ }
+]
