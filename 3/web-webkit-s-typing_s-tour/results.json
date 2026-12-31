@@ -1,0 +1,128 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "typed lines are saved",
+  "info": "[{\"id\":\"adb497a8-c06d-4a9e-b529-46262a6020bd\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.07210987951807231,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "typed lines are there after a restart",
+  "info": "[{\"id\":\"adb497a8-c06d-4a9e-b529-46262a6020bd\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.07210987951807231,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "words typed 1.2 s before the app closes are kept",
+  "info": "[{\"id\":\"7051ab8c-06c4-4eb7-bfed-bd885bbf5e58\",\"page\":0,\"text\":\"Half a sentence before the app\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "arrow keys move the caret in a text box",
+  "info": "abcXdef"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "text in other scripts is saved as typed",
+  "info": "Emoji 🏮🚲👩‍🚀 and 🇮🇳\nहिन्दी में एक पंक्ति\n中文笔记和标点。\n日本語のメモ\nעברית מימין\nالعربية من اليمين\nΕλληνικά, Русский, ąćęłńóśźż\n∑ ≤ ≥ √ π ∞ → “quotes” – dash"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF of other scripts",
+  "info": "/tmp/qa-out/web-webkit-Other_scripts-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "all 60 pasted lines (4670 characters) are kept",
+  "info": "{\"pages\":2,\"boxes\":1,\"length\":4670,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "all 260 pasted lines (20431 characters) are kept",
+  "info": "{\"pages\":6,\"boxes\":5,\"length\":20431,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "two boxes",
+  "info": "[{\"id\":\"12679eb0-8fe4-4f02-8f6b-169426389c30\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"0d32f56e-d26b-48e0-90b1-18b342e8f319\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "Ctrl+Z takes back the last box",
+  "info": "[{\"id\":\"12679eb0-8fe4-4f02-8f6b-169426389c30\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "Ctrl+Shift+Z brings it back",
+  "info": "[{\"id\":\"12679eb0-8fe4-4f02-8f6b-169426389c30\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"e73d6486-f0c6-4b46-855e-b6780eaef0f4\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "four quick undos take both back",
+  "info": "[]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "four quick redos bring both back",
+  "info": "[{\"id\":\"87e24b98-25d1-4634-a0f3-f27d9b7a3340\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"40e5d7c6-007b-4123-b4ef-e83dd0ce406d\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "lists stored",
+  "info": "- [ ] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a tap on a to-do box ticks it",
+  "info": "- [x] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a table with added rows is kept",
+  "info": "[{\"id\":\"731afef7-e7bf-495d-a93a-645d75941b6b\",\"page\":0,\"text\":\"Port\\tTide\\tc0\\nc1\\tc2\\tc3\\nc4\\tc5\\tc6\\nc7\\tc8\\tc9\\nc10\\tc11\\t\",\"x\":0.055,\"y\":0.21929622489959838,\"w\":0.8,\"h\":0.10838072289156629,\"table\":true,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "title \"a/b: *what?* <b>\"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "title \" xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "title \"  spaced  \"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "empty title",
+  "info": "{\"shown\":\"Untitled notebook\",\"toast\":\"\",\"titles\":[\"Untitled notebook\",\"Untitled notebook\",\"Untitled notebook\",\"Tables\",\"Lists\",\"Undo words\",\"Pasted 260\",\"Pasted 60\",\"Other scripts\",\"Arrow keys\",\"Closed at once\",\"Typed words\"]}"
+ },
+ {
+  "app": "web-webkit-iPhone15-phone",
+  "state": "note",
+  "name": "phone: things that reach past the window (393 wide)",
+  "info": "[\"bulletList:  358-399\",\"todoList:  400-441\",\"numberList:  442-483\",\"textSmaller: A− 484-522\",\"textSize:  523-558\",\"textLarger: A+ 559-597\",\"textFont: Calibri 598-696\",\"heading1: H1 697-738\",\"heading2: H2 739-780\",\"heading3: H3 781-822\"]"
+ }
+]
