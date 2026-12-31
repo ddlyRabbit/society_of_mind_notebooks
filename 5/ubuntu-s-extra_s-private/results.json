@@ -1,0 +1,80 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "formats",
+  "info": "[\"flattened\",\"editable\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF editable",
+  "info": "/tmp/qa-out/ubuntu-saved-1.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF flat",
+  "info": "/tmp/qa-out/ubuntu-saved-2.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF typed",
+  "info": "/tmp/qa-out/ubuntu-saved-3.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a box can be dragged",
+  "info": "[{\"id\":\"4f3051ee-151f-4ddb-bc3c-c874f0b66af3\",\"page\":0,\"text\":\"drag me\",\"x\":0.209749251497006,\"y\":0.21712267146486028,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "undo of the drag",
+  "info": "[[\"drag me\",0.08800000516809113]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "\n"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "\n"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "stored",
+  "info": "[]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"ba50522c-a802-4407-9342-760b8cb2f745\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "typing goes on when the window changes",
+  "info": "[{\"id\":\"e638fefc-fb38-47c0-a16e-4546ab3c4c6b\",\"page\":0,\"text\":\"typed wide then narrow\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "addresses asked for",
+  "info": "{\"https://redirector.gvt1.com/edgedl/chrome/dict/en-us-10-2.bdic\":4,\"https://rr1---sn-uphho-hqae.gvt1.com/edgedl/chrome/dict/en-us-10-2.bdic\":2}"
+ }
+]
