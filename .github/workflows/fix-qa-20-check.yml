@@ -94,7 +94,7 @@ jobs:
           pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav
           mkdir -p /tmp/dl; cd /tmp/dl
           curl -fsSLO "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; cp Notebooks-1.0.13-ubuntu-amd64.deb n.deb
-          sudo apt-get install -y ./n.deb > /dev/null; sudo cp -r /opt/Notebooks /opt/Notebooks-released
+          sudo apt-get install -y ./n.deb > /dev/null; sudo cp -a /opt/Notebooks /opt/Notebooks-released
       - name: The app as it is on this branch, in the installed one's place
         run: |
           r=/opt/Notebooks/resources; sudo rsync -a --exclude 'notebooks-sw*' --exclude '*.map' --exclude 'vendor/meeting-*' web/ $r/web/
