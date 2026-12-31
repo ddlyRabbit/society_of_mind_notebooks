@@ -1,0 +1,98 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "link https://papers.example.test/moon.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "link not a link",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "link https://papers.example.test/page.html",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "link ftp://x.test/a.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "formats",
+  "info": "[\"flattened\",\"editable\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "PDF editable",
+  "info": "/tmp/qa-out/web-chromium-reading-annotated.pdf"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "PDF flat",
+  "info": "/tmp/qa-out/web-chromium-reading-annotated.pdf"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "PDF typed",
+  "info": "/tmp/qa-out/web-chromium-Typed_for_PDF-annotated.pdf"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a box can be dragged",
+  "info": "[{\"id\":\"9fd8dded-cf75-4480-a4f4-0964eeeac95d\",\"page\":0,\"text\":\"drag me\",\"x\":0.20559971098265897,\"y\":0.21268141864268192,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "undo of the drag",
+  "info": "[[\"drag me\",0.08799999001878067]]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "kept words"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "kept words"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"kept words\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"12fe6d9a-129b-44d2-aa1b-b7b444c930e9\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.09000000000000001,\"y\":0.08799999001878067,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "typing goes on when the window changes",
+  "info": "[{\"id\":\"f7156e87-57fd-445c-9ccf-875f2b41678c\",\"page\":0,\"text\":\"typed wide then narrow\",\"x\":0.09000000000000001,\"y\":0.08799999001878067,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ }
+]
