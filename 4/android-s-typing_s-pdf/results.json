@@ -1,0 +1,194 @@
+[
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "typed lines are saved",
+  "info": "[{\"id\":\"ce7eceb9-d6f4-4b06-be07-4689dfb07f4e\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.16438784186813885,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "typed lines are there after a restart",
+  "info": "[{\"id\":\"ce7eceb9-d6f4-4b06-be07-4689dfb07f4e\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.16438784186813885,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "words typed 1.2 s before the app closes are kept",
+  "info": "[{\"id\":\"9f5c08c4-4fe1-48bb-9e01-40ea7121d308\",\"page\":0,\"text\":\"Half a sentence before the app\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in a text box",
+  "info": "abcXdef"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text in other scripts is saved as typed",
+  "info": "Emoji 🏮🚲👩‍🚀 and 🇮🇳\nहिन्दी में एक पंक्ति\n中文笔记和标点。\n日本語のメモ\nעברית מימין\nالعربية من اليمين\nΕλληνικά, Русский, ąćęłńóśźż\n∑ ≤ ≥ √ π ∞ → “quotes” – dash"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "PDF of other scripts",
+  "info": "/tmp/qa-out/android-Other_scripts.pdf"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "all 60 pasted lines (4670 characters) are kept",
+  "info": "{\"pages\":5,\"boxes\":5,\"length\":4670,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "all 260 pasted lines (20431 characters) are kept",
+  "info": "{\"pages\":21,\"boxes\":21,\"length\":20431,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "two boxes",
+  "info": "[{\"id\":\"aca82f3e-f7bb-477a-a36f-8f02d7449ea0\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},{\"id\":\"a7347ddb-3e1c-4a6e-88b7-420c9b1b86ee\",\"page\":0,\"text\":\"second\",\"x\":0.055,\"y\":0.28600000747979853,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "Ctrl+Z takes back the last box",
+  "info": "[{\"id\":\"aca82f3e-f7bb-477a-a36f-8f02d7449ea0\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "Ctrl+Shift+Z brings it back",
+  "info": "[{\"id\":\"aca82f3e-f7bb-477a-a36f-8f02d7449ea0\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},{\"id\":\"ff349fc5-2fe9-4a1e-a456-9ca0daf8f11d\",\"page\":0,\"text\":\"second\",\"x\":0.055,\"y\":0.28600000747979853,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "four quick undos take both back",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "four quick redos bring both back",
+  "info": "[{\"id\":\"46bf61fb-961f-4a4c-a850-1450f04f7097\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},{\"id\":\"06002e16-a77d-40ad-9e7c-9b97f9f4a5ef\",\"page\":0,\"text\":\"second\",\"x\":0.055,\"y\":0.28600000747979853,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "lists stored",
+  "info": "- [ ] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a tap on a to-do box ticks it",
+  "info": "- [x] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "table",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#insertTable')     - locator resolved to <button class=\"icon\" id=\"insertTable\" title=\"Insert table\" aria-label=\"Insert table\">…</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "title \"a/b: *what?* <b>\"",
+  "info": "{\"shown\":\"a/b: *what?* <b>\",\"length\":16,\"toast\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "title \" xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+  "info": "{\"shown\":\" xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"length\":180,\"toast\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "title \"  spaced  \"",
+  "info": "{\"shown\":\"  spaced  \",\"length\":10,\"toast\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "empty title",
+  "info": "{\"shown\":\"spaced\",\"toast\":\"\",\"titles\":[\"spaced\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"a/b: *what?* <b>\",\"Tables\",\"Lists\",\"Undo words\",\"Pasted 260\",\"Pasted 60\",\"Other scripts\",\"Arrow keys\",\"Closed at once\",\"Typed words\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "exported",
+  "info": "{\"f\":\"/tmp/qa-out/android-reading.pdf\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF statement.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF statement.pdf",
+  "info": "[\"console: Error: Input document to `PDFDocument.load` is encrypted. You can use `PDFDocument.load(..., { ignoreEncryption: true })` if you wish to load the document anyways.\\n    at workerHandle.onmessage (https://localhost/src/reader.js:84:178)\"]"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF turned.pdf",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF wide.pdf",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF locked.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF broken.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF empty.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF notpdf.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "several PDFs at once",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "300 pages",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ }
+]
