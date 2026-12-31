@@ -1,10 +1,11 @@
 // Find in the open notebook or PDF: one small box over the page. Typing marks
 // every match; Enter, Shift+Enter or the arrows step through them.
 import {extractPdfPage,searchRecognizer} from './search-content.js';
+import {unaccent} from './search-index.js';
 import {planTextRegions} from './page-cleanup.js';
 import {pageGeometry} from './paper.js';
 import {textLayout,captionLayout,rowWidth} from './objects.js';
-const MAX=2000,fold=t=>String(t).normalize('NFKC').toLocaleLowerCase();
+const MAX=2000,fold=t=>unaccent(String(t).normalize('NFKC').toLocaleLowerCase());
 /** Every place a word or phrase starts in a text. Spaces match any spacing. */
 export function occurrences(text,query){
  const q=fold(query).trim().replace(/\s+/g,' ');if(!q)return [];

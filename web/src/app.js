@@ -41,6 +41,7 @@ import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
+import {fold} from './search-index.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './objects.js';
 import {openPlan,closePlan,emptyAround} from './page-space.js';
@@ -772,17 +773,17 @@ function showCurrentInList(){
 function renderLibrary(){
  renderFolders();showSort();showExportSize();
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
- const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();list.parentElement.classList.toggle('searching',Boolean(q));
+ const q=fold($('search').value).trim(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();list.parentElement.classList.toggle('searching',Boolean(q));
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it, or hold it for the folders';if(canDelete())holdForMenu(b,at=>{if(!b.dataset.dragged)moveMenu(doc,at);});}b.onclick=safe(async()=>{if(b.dataset.dragged||b.dataset.held)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
  row.append(x);}list.append(row);};
  // Found by its name, folder or headings here. Words inside a notebook are found below, with their page.
- const named=d=>q&&d.title.toLowerCase().includes(q)?0:1;
+ const named=d=>q&&fold(d.title).includes(q)?0:1;
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,...(q.length>1?{objects:[]}:{}),study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder))).sort((a,b)=>named(a)-named(b))){
   card(doc,doc.title,()=>openDoc(doc.id));
  }
  if(!openFolder||q)for(const c of privateCourses){
   if(category&&category!=='@pinned'&&category!=='course-pdfs:'+c.courseHash)continue;
-  const rows=c.assets.map(a=>({a,doc:byId.get(a.docId)})).filter(({a,doc})=>doc&&(!category||category!=='@pinned'||doc.study?.pinned)&&(!q||(!doc.lockMasked&&(a.title.toLowerCase().includes(q)||c.courseTitle.toLowerCase().includes(q)))||matchesStudy(doc,q)));
+  const rows=c.assets.map(a=>({a,doc:byId.get(a.docId)})).filter(({a,doc})=>doc&&(!category||category!=='@pinned'||doc.study?.pinned)&&(!q||(!doc.lockMasked&&(fold(a.title).includes(q)||fold(c.courseTitle).includes(q)))||matchesStudy(doc,q)));
   if(!rows.length)continue;list.append(el('h3',c.courseTitle,{class:'course-section-title'}));
   for(const {a,doc} of rows)card(doc,doc.lockMasked?'Locked notebook':a.title,()=>openPrivatePdf({courseHash:c.courseHash,assetId:a.id}));
  }
