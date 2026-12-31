@@ -1,0 +1,122 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"301.71429443359375:1 / 3\",\"now\":\"301.71429443359375:1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"301.71429443359375:1 / 3\",\"now\":\"301.71429443359375:1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Recording 0:11 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the clock stands still while paused",
+  "info": "[\"Paused 0:12 Resume Stop\",\"Paused 0:12 Resume Stop\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "recording shown elsewhere",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"827ffd90-af94-4d04-a5bd-99206ee7c3e4\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":4},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 2:08 PM\n● Resume\nImport audio\nThis device cannot transcribe. That needs 6 GB of memory.\nPlay\nDec 31, 2026, 2:08 PM · 0:44\nNotes follow once transcription is ready here.\nSummary\nPaste summary\n\nThe summary appears here when your notes are ready.\n\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"07353121-378b-4f57-8510-64037668a1e4\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"recording\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"07353121-378b-4f57-8510-64037668a1e4\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"interrupted\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 2:09 PM\n● Resume\nImport audio\nThis device cannot transcribe. That needs 6 GB of memory.\nDec 31, 2026, 2:09 PM · 0:00\nRecording stopped before finalization; only completed chunks are available\nSummary\nPaste summary\n\nThe summary appears here when your notes are ready.\n\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "audio",
+  "info": "[[4.084051,12.16,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after 15 s dark",
+  "info": "● Recording 0:22 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "nothing is lost while the screen is off or the app is behind",
+  "info": "{\"id\":\"519099c0-3c56-40a2-b6ca-b7150752b036\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":3},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "asked",
+  "info": "Is this the right text?\n\nIt does not seem to be about this meeting.\n\nKey points\n\n- The second shop opens on the fourth of May\n\nCancel\nUse it anyway"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "summary on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 2:10 PM\n● Resume\nImport audio\nThis device cannot transcribe. That needs 6 GB of memory.\n\nSummary added: 2 key points, 2 action items, 1 open question.\n\nPlay\nDec 31, 2026, 2:10 PM · 0:07\nNotes follow once transcription is ready here.\nSummary\nPaste summary\nKey points\nThe second shop opens on the fourth of May\nThe oven is broken\nAction items\nMaya calls the bank by Friday\nTom sends the menu to the printer\nOpen questions\nClose on Mondays in winter?\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "lists",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in summary list Key points",
+  "info": "{\"text\":\"nd shop opens on the fourth of MayThe oven is broken abcXdef\",\"page\":\"658 1 / 3\",\"after\":\"658 1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in summary list Action items",
+  "info": "{\"text\":\" the bank by FridayTom sends the menu to the printer abcXdef\",\"page\":\"747 1 / 3\",\"after\":\"747 1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in summary list Open questions",
+  "info": "{\"text\":\"Close on Mondays in winter? abcXdef\",\"page\":\"811 1 / 3\",\"after\":\"811 1 / 3\"}"
+ }
+]
