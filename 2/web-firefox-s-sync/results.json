@@ -1,0 +1,104 @@
+[
+ {
+  "app": "web-firefox-A",
+  "state": "pass",
+  "name": "words and ink arrive",
+  "info": "54334 ms"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "fail",
+  "name": "both versions are kept on both devices",
+  "info": "{\"A\":\"from A BETA\",\"B\":\"from A BETA\",\"la\":\"Synced\",\"lb\":\"Synced\"}"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "fail",
+  "name": "both lines are on both devices",
+  "info": "{\"A\":1,\"B\":1}"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "pass",
+  "name": "arrived first",
+  "info": ""
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "pass",
+  "name": "both agree, and no words are lost",
+  "info": "{\"A\":{\"id\":\"d3d06771-2ed1-49bb-9f1b-b396ab224d08\",\"type\":\"notebook\",\"title\":\"Torn\",\"folderId\":null,\"trashed\":true,\"pages\":[\"1fb31cce-344c-4fc1-b93a-9f54330c924c\",\"8296a1cd-253a-4775-b171-18a7183a0d9e\"],\"trashPages\":0,\"texts\":[{\"id\":\"9aae02a8-8916-452b-ad9a-534b5ab23ee1\",\"page\":0,\"text\":\"before\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"60efe231-9bf4-4387-9c91-a3c06a725086\",\"page\":0,\"text\":\"written after\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}],\"kinds\":[\"text\",\"text\"],\"objects\":[],\"strokes\":0,\"strokesBy\":{}},\"B\":{\"id\":\"d3d06771-2ed1-49bb-9f1b-b396ab224d08\",\"type\":\"notebook\",\"title\":\"Torn\",\"folderId\":null,\"trashed\":true,\"pages\":[\"1fb31cce-344c-4fc1-b93a-9f54330c924c\",\"8296a1cd-253a-4775-b171-18a7183a0d9e\"],\"trashPages\":0,\"texts\":[{\"id\":\"9aae02a8-8916-452b-ad9a-534b5ab23ee1\",\"page\":0,\"text\":\"before\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"60efe231-9bf4-4387-9c91-a3c06a725086\",\"page\":0,\"text\":\"written after\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}],\"kinds\":[\"text\",\"text\"],\"objects\":[],\"strokes\":0,\"strokesBy\":{}},\"toastB\":\"\"}"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "pass",
+  "name": "it arrives",
+  "info": ""
+ },
+ {
+  "app": "web-firefox-B",
+  "state": "pass",
+  "name": "the second device closes and hides the open notebook",
+  "info": "{\"ms\":3,\"title\":\"\"}"
+ },
+ {
+  "app": "web-firefox-B",
+  "state": "pass",
+  "name": "a new device never shows it",
+  "info": ""
+ },
+ {
+  "app": "web-firefox-wrong-clock",
+  "state": "note",
+  "name": "its own state",
+  "info": "{\"label\":\"Synced\",\"shot\":\"008-web-firefox-wrong-clock-wrong-clock.png\"}"
+ },
+ {
+  "app": "web-firefox-B",
+  "state": "fail",
+  "name": "the other devices still sync with each other",
+  "info": "{\"A\":\"Sync failed\",\"B\":\"Sync failed\",\"toastA\":\"\",\"toastB\":\"\"}"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "note",
+  "name": "is the note from the wrong clock there",
+  "info": "false"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "note",
+  "name": "requests to Drive in the 15 s after log out (B is still signed in)",
+  "info": "0"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "note",
+  "name": "on screen after log out",
+  "info": "Notebooks\nContinue with Google\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "pass",
+  "name": "no notes to be read after log out",
+  "info": "Notebooks\nContinue with Google\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "pass",
+  "name": "the second person does not see the first person’s notes",
+  "info": "Notebooks\nB\nNew notebook\nOpen PDF\nImport\nAll notes\n0\n+ New folder\nName\nCreated\nModified ↓\n\nNo notebooks yet.\n\nA place for your thoughts.\nNew notebook"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "note",
+  "name": "files in the second person’s Drive",
+  "info": "[4,4]"
+ },
+ {
+  "app": "web-firefox-A",
+  "state": "note",
+  "name": "odd requests",
+  "info": "[]"
+ }
+]
