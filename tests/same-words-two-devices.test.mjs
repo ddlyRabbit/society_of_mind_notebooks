@@ -47,10 +47,24 @@ test('with an older app on the other device all is as it was: the last write sta
 test('events from before have no `was` and give what they always gave',()=>{const [a,b]=two(note('one'),{a:{old:true},b:{old:true}});a.type('two',10);b.type('three',11);assert.equal(a.meet(b).text,'three');});
 test('letters made of two halves are never cut',()=>{const [a,b]=two(note('go 😀 now'));a.type('go 😁 now');b.type('go 😀 now please');for(const e of [...a.events,...b.events])assert.ok(JSON.stringify(e).isWellFormed()&&!/\\ud[89a-f]/i.test(JSON.stringify(e)));assert.equal(a.meet(b).text,'go 😁 now please');});
 test('a damaged note of what was there changes nothing',()=>{for(const was of [1,'x',{text:5},{text:[9e9,0,'']},{text:[0,0]},{text:[-1,0,'a']},{caption:{}}]){const [a]=two(note('one'));a.type('two');a.events.at(-1).payload.was=was;assert.equal(a.object.text,'two');}});
-test('no word of either side is ever lost, however the changes fall',()=>{
- let seed=11,made=0;const n=k=>(seed=(seed*1103515245+12345)%2147483648)%k;
- for(let i=0;i<400;i++){const base=Array.from({length:n(8)+1},()=>'abcdefg'[n(7)]),[a,b]=two(note(base.join(' '))),own=[];let at=10;
-  for(const d of [a,b])for(let k=0,w=[...base];k<=n(3);k++){w.splice(n(w.length+1),0,'w'+made++);d.type(w.join(' '),at+n(6));own.push(w);at+=n(2)-1;}
-  const have=a.meet(b).text.split(/\s+/);for(const w of own.flat())if(w[0]==='w'&&w.length>1)assert.ok(have.includes(w),JSON.stringify([base,own,have]));}
+/** The same numbers every time. */
+const dice=seed=>k=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)%k;};
+test('no word of either side is ever lost, and none comes back that both had dropped, however the changes fall',()=>{
+ const n=dice(11),words=t=>t.split(/\s+/).filter(Boolean);
+ for(let i=0;i<1500;i++){let made=0;const base=Array.from({length:n(6)+1},()=>'b'+made++),two2=two(note(base.join(' ')));let seen=new Set(base);
+  const meet=()=>{const [A,B]=two2.map(d=>new Set(words(d.object.text))),got=new Set(words(two2[0].meet(two2[1]).text));
+   for(const w of new Set([...A,...B]))if(A.has(w)&&B.has(w)||!seen.has(w))assert.ok(got.has(w),'lost '+w);for(const w of got)assert.ok(A.has(w)||B.has(w),'came back '+w);seen=got;};
+  for(let k=n(12)+2;k;k--){const d=two2[n(2)],w=words(d.object.text);if(w.length&&!n(3))w.splice(n(w.length),1);else w.splice(n(4)?w.length:n(w.length+1),0,'w'+made++);d.type(w.join(' '),d.clock+1+n(3));if(!n(5))meet();}
+  meet();}
+});
+test('both type at the same time in the same place: each one’s words stay together',()=>{
+ const run=(first,x,y)=>{const [a,b]=two(note(first));let at=10;for(let i=0;i<Math.max(x.length,y.length);i++){if(x[i]!==undefined)a.type(x[i],at++);if(y[i]!==undefined)b.type(y[i],at++);}return a.meet(b).text;};
+ assert.equal(run('List',['List Buy','List Buy milk','List Buy milk today'],['List Call','List Call Asha','List Call Asha now']),'List Buy milk today Call Asha now');
+ assert.equal(run('Call Tom',['Call Tom secret','Call Tom secret remark','Call Tom'],['Call Ti','Call Tim']),'Call Tim');
+});
+test('the same correction on both devices is one correction, and goes on from there',()=>{
+ for(const last of [0,1]){const [a,b]=two(note('Meet at noon'));a.type('Meet at four',10);b.type('Meet at four',11);a.meet(b);[a,b][last].type('Meet at five');assert.equal(a.meet(b).text,'Meet at five');}
+ const [a,b]=two(note('a'));a.type('a x',10);b.type('a x y',11);a.meet(b);a.type('a y');assert.equal(a.meet(b).text,'a y');
 });
 test('a long note changed on both sides many times stays quick',()=>{const long=Array.from({length:2000},(_,i)=>'word'+i%50).join(' '),[a,b]=two(note(long));for(let i=0;i<30;i++){a.type('A'+'a'.repeat(i)+' '+long,10+2*i);b.type(long+' B'+'b'.repeat(i),11+2*i);}a.meet(b);const t=performance.now();a.object;assert.ok(performance.now()-t<1500);});
+

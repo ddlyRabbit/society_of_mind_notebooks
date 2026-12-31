@@ -499,7 +499,7 @@ async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.de
 // Something typed or put on the last page is followed by another page, as with the pen: once the box is closed.
 let wordsOnLast=null;
 function noteWords(d){const last=d.pages.at(-1)?.id,on=doc=>(doc?.objects||[]).filter(o=>o.pageId===last&&!o.paperBackground),now=on(d);if(now.length&&current.pages.some(p=>p.id===last)&&JSON.stringify(now)!==JSON.stringify(on(current))&&now.length>=on(current).length)wordsOnLast=last;}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id)growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id)growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
 let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
@@ -2132,14 +2132,14 @@ async function runSync(provider,expectedAccountId=null){
   await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')void recordingsBeside();return {};});
  if(error)throw error;return true;
 }
-function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});if(!tabs?.hearing)tellTabs();}
+function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});tellTabs();}
 // Two tabs of the web app share what is saved in this browser. Each says when it changed something,
 // and the other reads it again once it is looked at.
-const tabs=globalThis.somWeb&&globalThis.BroadcastChannel?{line:new BroadcastChannel('som-notebooks:'+globalThis.somWeb.account),timer:0,news:false,hearing:false}:null;
-function tellTabs(){if(tabs)tabs.timer||=setTimeout(()=>{tabs.timer=0;tabs.line.postMessage('changed');},300);}
+const tabs=globalThis.somWeb&&globalThis.BroadcastChannel?{line:new BroadcastChannel('som-notebooks:'+globalThis.somWeb.account),timer:0,news:false,hearing:false,later:false}:null;
+function tellTabs(){if(!tabs)return;if(tabs.hearing){tabs.later=true;return;}tabs.timer||=setTimeout(()=>{tabs.timer=0;tabs.line.postMessage('changed');},300);}
 async function hearTabs(){
  if(!tabs?.news||tabs.hearing||document.visibilityState!=='visible')return;tabs.hearing=true;
- try{while(tabs.news){tabs.news=false;await refreshLibrary();if(current)await refreshCurrentFromSync();}}finally{tabs.hearing=false;}
+ try{while(tabs.news){tabs.news=false;await refreshLibrary();if(current)await refreshCurrentFromSync();}}finally{tabs.hearing=false;if(tabs.later){tabs.later=false;tellTabs();}}
 }
 if(tabs){tabs.line.onmessage=()=>{tabs.news=true;void hearTabs().catch(report);};document.addEventListener('visibilitychange',()=>void hearTabs().catch(report));}
 /** Nothing changed here; see whether another device has something new. */

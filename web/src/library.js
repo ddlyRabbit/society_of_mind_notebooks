@@ -185,8 +185,9 @@ export class Library {
    for(const key of keys)shelves.set(key,await req(state.get(key))||[]);
    const rows=[...all.map(e=>({e})),...[...shelves].flatMap(([key,list])=>list.map(e=>({e,key})))],late=rows.filter(r=>r.e.clock>limit).sort((a,b)=>sortEvents(a.e,b.e));
    if(late.some(r=>sent(r.e,r.key?.slice('folder-events-v1:'.length))))return 0;
-   let clock=rows.reduce((n,{e})=>e.clock>limit?n:Math.max(n,e.clock),now);const touched=new Set();
-   for(const {e,key} of late){e.clock=++clock;if(!key){await req(events.put(e));touched.add(e.docId);}}
+   let clock=rows.reduce((n,{e})=>e.clock>limit?n:Math.max(n,e.clock),now);const touched=new Set(),given=new Map();
+   // A folder made before signing in stands in two lists, with one id: it gets one date.
+   for(const {e,key} of late){if(!given.has(e.id))given.set(e.id,++clock);e.clock=given.get(e.id);if(!key){await req(events.put(e));touched.add(e.docId);}}
    for(const key of new Set(late.map(r=>r.key).filter(Boolean)))await req(state.put(mergeFolderEvents([],shelves.get(key)),key));
    for(const id of touched){const doc=reduceEvents(await req(events.index('doc').getAll(id)));if(doc)await req(docs.put(doc));}
    await req(state.put(clock,'clock'));return late.length;

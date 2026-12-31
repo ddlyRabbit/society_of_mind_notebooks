@@ -15,3 +15,10 @@ test('a deleted folder with a password still shuts what went to Trash with it, a
  // Deleted while it was open: no second question in the same session.
  const m=new FolderLocks();m.opened('f',lock);m.update([{id:'f',name:'Harbour',lock,deleted:true}]);assert.equal(m.shutInTrash(inside),null);
 });
+test('a folder that stands in two lists has the account’s password, also in Trash',async()=>{
+ const before=await makeLock('first words'),after=await makeLock('second words'),L=new FolderLocks();L.update([{id:'f',name:'Mine',lock:before,deleted:false},{id:'f',name:'Mine',lock:after,deleted:true}]);
+ const doc={trashed:true,folderId:'f'};assert.equal(L.locked('f'),false);assert.ok(L.shutInTrash(doc));assert.equal(await L.unlock('f','first words'),false);assert.equal(await L.unlock('f','second words'),true);assert.equal(L.shutInTrash(doc),null);
+ const M=new FolderLocks();M.update([{id:'f',lock:before},{id:'f',lock:after}]);assert.equal(await M.unlock('f','second words'),true);assert.equal(M.locked('f'),false);
+ // A password that only one list knows still shuts the folder.
+ const N=new FolderLocks();N.update([{id:'f',lock:before},{id:'f',deleted:true}]);assert.equal(N.locked('f'),true);N.update([{id:'f',lock:before},{id:'f'}]);assert.equal(N.locked('f'),true);
+});
