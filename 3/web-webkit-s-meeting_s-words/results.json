@@ -1,0 +1,14 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "stop",
+  "name": "a summary pasted in",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Record/ }).first()     - locator resolved to <button disabled type=\"button\" class=\"primary\">● Record</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not enabled     - retrying click action"
+ },
+ {
+  "app": "web-webkit",
+  "state": "stop",
+  "name": "cut short after 40 seconds",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Record/ }).first()     - locator resolved to <button disabled type=\"button\" class=\"primary\">● Record</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not enabled     - retrying click action"
+ }
+]
