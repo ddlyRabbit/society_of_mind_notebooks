@@ -1,0 +1,68 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"The first sentence is here. The second one follows it. \\nA third on its own lin\",\"The first sentence is here. The second one follows it. \\nA third on its own\",\"The first sentence is here. The second one follows it. \\nA third on it\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "The first sentence is here. The second one follows it. \nA third on its own lin"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after one redo",
+  "info": "The first sentence is here. The second one follows it. \nA third on its own"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[412,\"16.0\",\"none\"]]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "a page filled by typing is followed by another",
+  "info": "{\"pages\":2,\"on\":[0,1,1,1,1,1,1]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "buttons at the end",
+  "info": "[\"Open page 1 for writing\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages after one stroke of the pen there",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages and strokes",
+  "info": "[5,[1,1,1,1]]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "no page × here",
+  "info": ""
+ }
+]
