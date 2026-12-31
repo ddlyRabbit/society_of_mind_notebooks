@@ -61,3 +61,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/qa-findings-ui.cjs
+      - name: What the check of 31 December found stays fixed
+        if: ${{ !cancelled() }}
+        run: |
+          CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/qa-dec31-ui.cjs
