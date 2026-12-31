@@ -24,10 +24,12 @@ async function decodeImage(bytes,mime,smaller=null){
  const url=URL.createObjectURL(blob);
  try{return await new Promise((ok,fail)=>{const image=new Image();image.onload=()=>ok(image);image.onerror=()=>fail(Error('Invalid image data'));image.src=url;});}finally{URL.revokeObjectURL(url);}
 }
+// Web pages often give WebP or GIF. They are kept as PNG, the first picture of a moving one; the size is checked once it is open.
+const otherPicture=b=>{const at=(i,s)=>[...s].every((c,k)=>b[i+k]===c.charCodeAt(0));return b.length>16&&(at(0,'RIFF')&&at(8,'WEBP')||at(0,'GIF8'))?{mime:'image/png',width:0,height:0,from:b[0]===71?'image/gif':'image/webp'}:null;};
 export async function prepareImage(file){
  if(!file||file.size>MAX_IMAGE_INPUT_BYTES)throw Error('Image exceeds the 64 MB import limit');
- const input=await readFile(file),info=imageInfo(input,MAX_PHOTO_PIXELS);
- let img=await decodeImage(input,info.mime,info.width*info.height>MAX_IMAGE_PIXELS?2400:null);
+ const input=await readFile(file),info=otherPicture(input)||imageInfo(input,MAX_PHOTO_PIXELS);
+ let img=await decodeImage(input,info.from||info.mime,info.width*info.height>MAX_IMAGE_PIXELS?2400:null);
  try{
   const originalW=img.width,originalH=img.height;
   if(!originalW||!originalH||originalW*originalH>MAX_PHOTO_PIXELS)throw Error('Image dimensions exceed the safe limit');
@@ -275,7 +277,7 @@ export class ObjectEditor {
    if(document.body.classList.contains('android-notes')&&!this.finishRecording())this.cancelRecording();void this.commitText();}});
   document.addEventListener('paste',e=>{
    if(!this.canEdit()||!this.getDoc()||this.dialog.open||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
-   const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg)$/.test(x.type));
+   const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg|webp|gif)$/.test(x.type));
    if(item){e.preventDefault();const file=item.getAsFile();if(file)this.insertImage(file).catch(report);}
   });
  }
