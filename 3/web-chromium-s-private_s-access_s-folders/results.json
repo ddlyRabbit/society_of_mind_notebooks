@@ -1,0 +1,332 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "asked for before sign-in, outside the site",
+  "info": "[\"GET accounts.google.com/gsi/client\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "door",
+  "info": "Notebooks\nContinue with Google\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "boxes",
+  "info": "2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "one ticked box is not enough",
+  "info": ""
+ },
+ {
+  "app": "web-chromium-denied",
+  "state": "note",
+  "name": "after “no” at Google",
+  "info": "Notebooks\nContinue with Google\n\nGoogle sign-in was closed before finishing.\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "typing goes on offline",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "shown",
+  "info": "Offline"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "offline after a reload",
+  "info": "Notebooks\nA\nNew notebook\nOpen PDF\nNo folder\nImport\nAll notes\n1\n+ New folder\nName\nCreated\nModified ↓\nLong day\n×\nDraw\nInsert\nPage\nInk to text\n×"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "both lines are there again",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "every control has a name: library",
+  "info": "[]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: library",
+  "info": "[\"3.66 × [icon] 16px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: draw tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: draw tools",
+  "info": "[\"3.66 × [icon] 16px\",\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: insert tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: insert tools",
+  "info": "[\"3.66 × [icon] 16px\",\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: page tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: page tools",
+  "info": "[\"3.66 × [icon] 16px\",\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: account",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: account",
+  "info": "[\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: Trash",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: Trash",
+  "info": "[\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: library, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: library, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: draw tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: draw tools, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: insert tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: insert tools, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "every control has a name: page tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"865\\\" height=\\\"1223\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "text is dark enough: page tools, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "tab order",
+  "info": "[\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\",\"zoomOut\",\"zoomIn\",\"extraSpace\",\"paperWarmth\",\"exportPDF\",\"pageArea\",\"removePage\",\"docName\",\"Open page 2 for writing\",\"Update requiredUpdate no\",\"drawerEdge\",\"accountButton\",\"newNotebook\",\"importPdf\",\"linkAddress\",\"linkFolder\",\"linkSave\",\"search\",\"All notes2\",\"+ New folder\",\"Name\",\"Created\",\"Modified ↓\",\"Access\",\"Move Access to Trash\",\"Long day\",\"Move Long day to Trash\",\"libraryToggle\",\"Draw\",\"Insert\",\"Page\",\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\",\"zoomOut\",\"zoomIn\",\"extraSpace\",\"paperWarmth\",\"exportPDF\",\"pageArea\",\"removePage\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Update requiredUpdate no\",\"drawerEdge\",\"accountButton\",\"newNotebook\",\"importPdf\",\"linkAddress\",\"linkFolder\",\"linkSave\",\"search\",\"All notes2\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "focus is always to be seen",
+  "info": "[\"drawerEdge (no ring)\",\"search (no ring)\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "Enter opens Export",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "focus in the dialog",
+  "info": "[\"BUTTON\",\"\",true]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "focus stays in the dialog",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "Escape closes it",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "focus goes back to Export",
+  "info": "exportPDF"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "Ctrl+F opens Find",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "nothing found says",
+  "info": "None"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "Escape closes Find",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "nothing scrolls sideways at 640 wide",
+  "info": "[640,640]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a new notebook goes into the chosen folder",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "its notebook is not listed",
+  "info": "[\"Access\",\"Long day\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search for \"zanzibar\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search for \"Secret\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search for \"Harbour\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "words anywhere on screen",
+  "info": "false"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a wrong password is refused",
+  "info": "This folder is locked\n\nThat password is not right.\n\nOpen"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "new notebook in a locked folder",
+  "info": "{\"text\":{\"dialog\":\"\",\"title\":\"Untitled notebook\",\"toast\":\"“Harbour” is locked. This is in All notes.\"},\"all\":[[\"Untitled notebook\",null],[\"Secret plan\",\"5c6bbdc4-61c5-4289-bdad-d955e30528e6\"],[\"Access\",null],[\"Long day\",null]]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the message fits a folder password",
+  "info": "{\"dialog\":\"\",\"title\":\"Untitled notebook\",\"toast\":\"“Harbour” is locked. This is in All notes.\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "PDF import into a locked folder",
+  "info": "{\"dialog\":\"\",\"title\":\"reading\",\"toast\":\"Imported.\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after dragging onto the locked folder",
+  "info": "{\"listed\":[\"Dragged\",\"reading\",\"Untitled notebook\",\"Access\",\"Long day\"],\"toast\":\"“Harbour” is locked.\",\"stored\":null}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a notebook dragged onto a locked folder does not vanish without a word",
+  "info": "{\"list\":[\"Dragged\",\"reading\",\"Untitled notebook\",\"Access\",\"Long day\"],\"toast\":\"“Harbour” is locked.\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the right password opens it",
+  "info": "[\"Secret plan\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "Trash right after",
+  "info": "Trash\nSecret plan\nWhole document\nRestore\nDelete for good\nExport"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "after a restart the password-protected notebook is not named in Trash",
+  "info": "Trash\nHarbour\n\nDeleted folder with a password.\n\nUnlock"
+ }
+]
