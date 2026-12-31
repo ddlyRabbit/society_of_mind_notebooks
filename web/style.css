@@ -308,7 +308,7 @@ select option,select optgroup{background:var(--panel);color:var(--ink)}
 .android-notes .note-imports>button{flex:auto;min-height:42px}
 .android-notes .note-imports form{width:100%;grid-template-columns:minmax(0,1fr) auto}
 .android-notes #linkAddress{grid-column:1/-1}
-.android-notes #library footer .link{min-height:44px;font-size:14px}
+.android-notes #library footer .link{min-height:44px;font-size:14px}.android-notes #library footer a.link:not([hidden]){display:flex;align-items:center;font-weight:500;text-decoration:none}
 .android-notes #library footer{display:grid;grid-template-columns:1fr 1fr}
 .android-notes #library .columns{border:none;border-radius:0;min-height:180px}
 .android-notes #documents .document{min-height:56px;padding:10px 8px;gap:12px}
