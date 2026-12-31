@@ -1,0 +1,140 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"292.19049072265625:1 / 3\",\"now\":\"292.19049072265625:1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"292.19049072265625:1 / 3\",\"now\":\"292.19049072265625:1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Record Import audio Getting transcription ready · 16%"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "record, pause, resume, stop",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Pause/ }).first() "
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"10966938-34e1-4c8b-a047-5260a50bfa58\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":0},\"sessions\":[]}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"10966938-34e1-4c8b-a047-5260a50bfa58\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":0},\"sessions\":[]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:36 PM\n● Record\nImport audio\nGetting transcription ready · 69%\nSummary\n\nSummaries and handwriting to text need 12 GB of memory. Use Copy transcript for ChatGPT or Claude.\n\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "play it",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-workspace').getByRole('button', { name: /Play/ }).first() "
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after 15 s dark",
+  "info": "● Record Import audio Trying transcription out on this device…"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "the screen turns off while recording",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Stop/ }).first() "
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: library",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\",\"<canvas width=\\\"1082\\\" height=\\\"1530\\\" class=\\\"\\\" style=\\\"position: absolute; left: 0px; top: -286.476px; width: 100%; height: 582.857px;\\\"></canvas\"]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "text is dark enough: library",
+  "info": "[\"3.73 × [icon] 16px\",\"1.69 × [block-remove] 18px\"]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: draw tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: draw tools",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: insert tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: insert tools",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: page tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: page tools",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: account",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: account",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: Trash",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: Trash",
+  "info": "[]"
+ }
+]
