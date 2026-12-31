@@ -1,0 +1,338 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "asked for before sign-in, outside the site",
+  "info": "[\"GET accounts.google.com/gsi/client\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "door",
+  "info": "Notebooks\nContinue with Google\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "boxes",
+  "info": "2"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "one ticked box is not enough",
+  "info": ""
+ },
+ {
+  "app": "web-firefox-denied",
+  "state": "note",
+  "name": "after “no” at Google",
+  "info": "Notebooks\nContinue with Google\n\nGoogle sign-in was closed before finishing.\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "typing goes on offline",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "shown",
+  "info": "Offline"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "offline after a reload",
+  "info": "Notebooks\nA\nNew notebook\nOpen PDF\nImport\nAll notes\n1\n+ New folder\nName\nCreated\nModified ↓\nLong day\n×\nDraw\nInsert\nPage\nInk to text\n×"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "both lines are there again",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "errors in the page during: the pass runs out, and the network goes",
+  "info": "[\"console: [JavaScript Error: \\\"Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://www.googleapis.com/drive/v3/about?fields=user(permissionId,displayName,emailAddress). (Reason: CORS request did not succeed). Status code: (null).\\\"]\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "every control has a name: library",
+  "info": "[]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "text is dark enough: library",
+  "info": "[]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: draw tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: draw tools",
+  "info": "[\"3.66 × [icon] 16px\",\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: insert tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: insert tools",
+  "info": "[\"3.66 × [icon] 16px\",\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: page tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: page tools",
+  "info": "[\"3.66 × [icon] 16px\",\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: account",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: account",
+  "info": "[\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: Trash",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: Trash",
+  "info": "[\"3.19 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: library, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: library, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: draw tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: draw tools, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: insert tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: insert tools, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "every control has a name: page tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "text is dark enough: page tools, dark",
+  "info": "[\"2.14 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "tab order",
+  "info": "[\"newNotebook\",\"importPdf\",\"linkAddress\",\"linkFolder\",\"linkSave\",\"search\",\"All notes2\",\"+ New folder\",\"Name\",\"Created\",\"Modified ↓\",\"Access\",\"Move Access to Trash\",\"Long day\",\"Move Long day to Trash\",\"libraryToggle\",\"Draw\",\"Insert\",\"Page\",\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\",\"zoomOut\",\"zoomIn\",\"extraSpace\",\"paperWarmth\",\"exportPDF\",\"pageArea\",\"removePage\",\"docName\",\"Open page 2 for writing\",\"Update requiredUpdate no\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Jump to end\",\"Update requiredUpdate no\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Update requiredUpdate no\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Update requiredUpdate no\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Update requiredUpdate no\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Update requiredUpdate no\",\"docName\",\"Open page 2 for writing\",\"Jump to start\",\"Jump to end\",\"Update requiredUpdate no\",\"docName\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "focus is always to be seen",
+  "info": "[\"search (no ring)\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Enter opens Export",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "focus in the dialog",
+  "info": "[\"BUTTON\",\"\",true]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "focus stays in the dialog",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Escape closes it",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "focus goes back to Export",
+  "info": "exportPDF"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Ctrl+F opens Find",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "nothing found says",
+  "info": "None"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Escape closes Find",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "nothing scrolls sideways at 640 wide",
+  "info": "[640,640]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a new notebook goes into the chosen folder",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "its notebook is not listed",
+  "info": "[\"Access\",\"Long day\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search for \"zanzibar\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search for \"Secret\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search for \"Harbour\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "words anywhere on screen",
+  "info": "false"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a wrong password is refused",
+  "info": "This folder is locked\n\nThat password is not right.\n\nOpen"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "new notebook in a locked folder",
+  "info": "{\"text\":{\"dialog\":\"\",\"title\":\"Untitled notebook\",\"toast\":\"“Harbour” is locked. This is in All notes.\"},\"all\":[[\"Untitled notebook\",null],[\"Secret plan\",\"3bbb24db-9327-492d-b7b0-80fef70572b1\"],[\"Access\",null],[\"Long day\",null]]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "the message fits a folder password",
+  "info": "{\"dialog\":\"\",\"title\":\"Untitled notebook\",\"toast\":\"“Harbour” is locked. This is in All notes.\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF import into a locked folder",
+  "info": "{\"dialog\":\"\",\"title\":\"reading\",\"toast\":\"Imported.\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after dragging onto the locked folder",
+  "info": "{\"listed\":[\"Dragged\",\"reading\",\"Untitled notebook\",\"Access\",\"Long day\"],\"toast\":\"“Harbour” is locked.\",\"stored\":null}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a notebook dragged onto a locked folder does not vanish without a word",
+  "info": "{\"list\":[\"Dragged\",\"reading\",\"Untitled notebook\",\"Access\",\"Long day\"],\"toast\":\"“Harbour” is locked.\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "the right password opens it",
+  "info": "[\"Secret plan\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "Trash right after",
+  "info": "Trash\nSecret plan\nWhole document\nRestore\nDelete for good\nExport"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "after a restart the password-protected notebook is not named in Trash",
+  "info": "Trash\nHarbour\n\nDeleted folder with a password.\n\nUnlock"
+ }
+]
