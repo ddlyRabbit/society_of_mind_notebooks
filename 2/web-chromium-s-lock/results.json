@@ -1,0 +1,50 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "Trash after a restart",
+  "info": "Trash\nHarbour\n\nDeleted folder with a password.\n\nUnlock"
+ },
+ {
+  "app": "web-chromium",
+  "state": "stop",
+  "name": "Trash gives a locked notebook back without the password",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('dialog[open]').getByRole('button', { name: 'Restore' }).first() "
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "it is not named in Trash while its folder is locked",
+  "info": "Trash\nHarbour\n\nDeleted folder with a password.\n\nUnlock"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "after a restart it is locked",
+  "info": "Notebooks\nA\nNew notebook\nOpen PDF\nNo folder\nImport\nAll notes\n0\nAttic\nCellar\n+ New folder\nName\nCreated\nModified ↓\n\nNo notebooks yet.\n\nA place for your thoughts.\nNew notebook"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "nothing of it stays on screen",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the half-typed words are kept",
+  "info": "[\"persimmon\",\"half typed\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search “persimmon” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "search “Left open” finds nothing of it",
+  "info": "Nothing found."
+ }
+]
