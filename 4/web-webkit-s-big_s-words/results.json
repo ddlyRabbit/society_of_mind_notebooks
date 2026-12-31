@@ -1,0 +1,68 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "made in ms",
+  "info": "1710"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "list full after the start, ms",
+  "info": "4"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "open one, ms",
+  "info": "2365"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "new one, ms",
+  "info": "2693"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "type and save, ms",
+  "info": "2014"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search by name, ms",
+  "info": "42"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search inside, ms",
+  "info": "4789"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "results",
+  "info": "38 matching results"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "longest pause while scrolling the list, ms",
+  "info": "19"
+ },
+ {
+  "app": "web-webkit",
+  "state": "stop",
+  "name": "a summary pasted in",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Record/ }).first()     - locator resolved to <button disabled type=\"button\" class=\"primary\">● Record</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not enabled     - retrying click action"
+ },
+ {
+  "app": "web-webkit",
+  "state": "stop",
+  "name": "cut short after 40 seconds",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Record/ }).first()     - locator resolved to <button disabled type=\"button\" class=\"primary\">● Record</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not enabled     - retrying click action"
+ }
+]
