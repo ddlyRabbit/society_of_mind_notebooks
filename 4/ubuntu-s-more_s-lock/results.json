@@ -1,0 +1,236 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the title typed right away shows",
+  "info": "{\"shown\":\"Quick title\",\"titles\":[\"Quick title\",\"Before it\",\"Getting started\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting large.jpg",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting turned.jpg",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting clear.png",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting pic.webp",
+  "info": "{\"toast\":\"\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting pic.gif",
+  "info": "{\"toast\":\"\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "kept",
+  "info": "[{\"id\":\"062d133d-7675-4b78-9192-a305f699121e\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.08530906011854364,\"w\":0.75,\"h\":0.3535139712108382},{\"id\":\"c42a4405-6da6-4fb9-874b-a1d901613199\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.46582303132938185,\"w\":0.42580495329341306,\"h\":0.45158399999999993},{\"id\":\"0862c339-1282-4dad-8976-2353662b56fc\",\"kind\":\"image\",\"page\":0,\"x\":0.507804953293413,\"y\":0.46582303132938185,\"w\":0.37340352,\"h\":0.1584040334631668}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF with pictures",
+  "info": "/tmp/qa-out/ubuntu-saved-4.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "three dropped, one broken",
+  "info": "{\"added\":2,\"toast\":\"\",\"dialog\":\"\",\"text\":[\"Update requiredUpdate now\",\"Loading page…\",\"3 of 3 · broken.pdf\",\"2 PDFs imported. Could not import: broken.pdf.\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: several PDFs dropped at once",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (som-app://notebooks/src/reader.js:41:44)\\n    at loadPdf (som-app://notebooks/src/reader.js:51:52)\\n    at async importBytes (som-app://notebooks/src/app.js:1305:70)\\n    at async importPdfs (som-app://notebooks/src/app.js:1271:5)\\n    a\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "pages",
+  "info": "{\"n\":2,\"texts\":[[1,\"on page 0on page 1on page 2\"]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "page × buttons",
+  "info": "[\"Delete this page 143\",\"Open page 2 for writing 1318\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nGoing away\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a notebook comes back",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "words below move down",
+  "info": "{\"was\":[0.08800000516809113,0.28799998966381773],\"now\":[0.08800000516809113,0.4938823426049942]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "one undo puts them back",
+  "info": "[0.08800000516809113,0.28799998966381773]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "find says",
+  "info": "1 of 1"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “zebra”",
+  "info": "{\"found\":false,\"t\":\"Looking inside…|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “北京”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “京”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “烤”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “नमस्ते”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “grosse”",
+  "info": "{\"found\":false,\"t\":\"Looking inside…|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “naive”",
+  "info": "{\"found\":false,\"t\":\"Nothing found.|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “größe”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “quick zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “zebr”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "in the zip",
+  "info": "Archive:  /tmp/qa-out/ubuntu-saved-11.bin\n  Length      Date    Time    Name\n---------  ---------- -----   ----\n    19770  2026-12-31 12:30   Search me.pdf\n    17822  2026-12-31 12:30   Space.pdf\n    17370  2026-12-31 12:30   Going away.pdf\n    24708  2026-12-31 12:30   Three pages.pdf\n     2161  2026-12-31 12:30   wide.pdf\n     2795  2026-12-31 12:30   reading.pdf\n   335017  2026-12-31 12:29   Pictures.pdf\n     8361  2026-12-31 12:29   Quick title.pdf\n     8359  2026-12-31 12:29   Before it.pdf\n   118662  2026-12-31 12:29   Getting started.pdf\n   200391  2026-12-31 12:29   Day to day/This week.pdf\n    32443  2026-12-31 12:29   Day to day/Week plan.pdf\n     8364  2026-12-31 12:29   Quick notes.pdf\n    21404  2026-12-31 12:29   My first course/Lecture notes.pdf\n    66617  2026-12-31 12:29   My first course/Homework.pdf\n    21390  2026-12-31 12:29   My first course/Revision.pdf\n    26582  2026-12-31 12:29   Exams/Dates and deadlines.pdf\n    67945  2026-12-31 12:29   Exams/Practice.pdf\n---------                     -------\n  1000161                     18 files\n"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "what is locked is not in Export all",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "what the app says",
+  "info": "Exported 18 documents. 1 locked, left out. | Protected. It locks when you close Notebooks, or with the lock button."
+ },
+ {
+  "app": "ubuntu",
+  "state": "stop",
+  "name": "papers and pens",
+  "info": "page.waitForFunction: Timeout 30000ms exceeded."
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "Trash after a restart",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nSecret plan\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "the notebook cannot be read without the password",
+  "info": "{\"listed\":true,\"title\":\"Secret plan\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "it is not named in Trash while its folder is locked",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nTrash is empty for your accessible storage accounts."
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "after a restart it is locked",
+  "info": "Notebooks\nNew notebook\nOpen PDF\nNo folder\nDay to day\nExams\nMy first course\nImport\nAll notes\n9\nAttic\nCellar\nDay to day\n2\nExams\n2\nHarbour\nMy first course\n3\n+ New folder\nName\nCreated\nModified ↓\nGetting s"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "nothing of it stays on screen",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the half-typed words are kept",
+  "info": "[\"persimmon\",\"half typed\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "search “persimmon” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "search “Left open” finds nothing of it",
+  "info": "Nothing found."
+ }
+]
