@@ -1,0 +1,44 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "the web app sees",
+  "info": "[\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the same on all three: made on Ubuntu",
+  "info": "{\"ubuntu\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\"],\"strokes\":1,\"kinds\":[\"text\",\"text\"],\"trashed\":false},\"android\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\"],\"strokes\":1,\"kinds\":[\"text\",\"text\"],\"trashed\":false},\"web\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\"],\"strokes\":1,\"kinds\":[\"text\",\"text\"],\"trashed\":false}}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the PDF and its ink too",
+  "info": "{\"ubuntu\":{\"pages\":3,\"texts\":[],\"strokes\":1,\"kinds\":[],\"trashed\":false},\"android\":{\"pages\":3,\"texts\":[],\"strokes\":1,\"kinds\":[],\"trashed\":false},\"web\":{\"pages\":3,\"texts\":[],\"strokes\":1,\"kinds\":[],\"trashed\":false}}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the same on all three after changes on each",
+  "info": "{\"ubuntu\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\",\"added on the web\"],\"strokes\":1,\"kinds\":[\"text\",\"text\",\"text\"],\"trashed\":false},\"android\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\",\"added on the web\"],\"strokes\":1,\"kinds\":[\"text\",\"text\",\"text\"],\"trashed\":false},\"web\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\",\"added on the web\"],\"strokes\":1,\"kinds\":[\"text\",\"text\",\"text\"],\"trashed\":false}}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "in Trash on all three",
+  "info": "{\"ubuntu\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\",\"added on the web\"],\"strokes\":1,\"kinds\":[\"text\",\"text\",\"text\"],\"trashed\":true},\"android\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\",\"added on the web\"],\"strokes\":1,\"kinds\":[\"text\",\"text\",\"text\"],\"trashed\":true},\"web\":{\"pages\":2,\"texts\":[\"Made on Ubuntu\\n- rope\\n- - lamp\",\"Port\\tTide\\t\\n\\t\\t\\n\\t\\t\",\"added on the web\"],\"strokes\":1,\"kinds\":[\"text\",\"text\",\"text\"],\"trashed\":true}}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the locked notebook is not to be seen",
+  "info": ""
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the locked notebook is not to be seen",
+  "info": ""
+ }
+]
