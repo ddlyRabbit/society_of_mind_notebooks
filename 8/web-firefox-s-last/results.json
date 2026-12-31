@@ -1,0 +1,32 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"\\n\",\"\\n\",\"\\n\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "\n"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after one redo",
+  "info": "The first sentence is here. The second one follows it. \nA third on its own line."
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[1280,\"14.5\",\"none\"],[1000,\"14.5\",\"none\"],[760,\"14.5\",\"none\"],[520,\"14.5\",\"none\"]]"
+ }
+]
