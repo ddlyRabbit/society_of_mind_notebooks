@@ -1,0 +1,188 @@
+[
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the title typed right away shows",
+  "info": "{\"shown\":\"Quick title\",\"titles\":[\"Quick title\",\"Before it\",\"Getting started\"]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing large.jpg",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing turned.jpg",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing clear.png",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "kept",
+  "info": "[{\"id\":\"55cb1e80-af29-484d-a705-6de524ef0dd2\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.35947711453260034,\"w\":0.75,\"h\":0.3535947712418301},{\"id\":\"95936ac7-ecd0-4788-934e-b05343d21a5a\",\"kind\":\"image\",\"page\":0,\"x\":0.19833641404805918,\"y\":0.2162745001535154,\"w\":0.6033271719038816,\"h\":0.64},{\"id\":\"ce2162c9-9044-4d23-b393-196a3e292125\",\"kind\":\"image\",\"page\":0,\"x\":0.125,\"y\":0.3771568530946919,\"w\":0.75,\"h\":0.31823529411764706}]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "PDF with pictures",
+  "info": "/tmp/qa-out/android-Pictures.pdf"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages",
+  "info": "{\"n\":2,\"texts\":[[0,\"on page 0\"],[0,\"on page 1\"],[0,\"on page 2\"]]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "page × buttons",
+  "info": "[\"Open page 2 for writing 711\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nGoing away\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a notebook comes back",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "Extra space, then undo",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#extraSpace')     - locator resolved to <button id=\"extraSpace\" data-tab=\"page\" aria-pressed=\"false\" aria-label=\"Extra space\" title=\"Extra space: press, then drag down for room or up to close it\">…</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "find says",
+  "info": "1 of 1"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “北京”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “京”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “烤”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “नमस्ते”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “grosse”",
+  "info": "{\"found\":false,\"t\":\"Nothing found.|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “naive”",
+  "info": "{\"found\":false,\"t\":\"Nothing found.|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “größe”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “quick zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “zebr”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Trash after a restart",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nSecret plan\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "the notebook cannot be read without the password",
+  "info": "{\"listed\":true,\"title\":\"Secret plan\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it is not named in Trash while its folder is locked",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nTrash is empty for your accessible storage accounts."
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "after a restart it is locked",
+  "info": "Aa"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "nothing of it stays on screen",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the half-typed words are kept",
+  "info": "[\"persimmon\",\"half typed\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "search “persimmon” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "search “Left open” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "says",
+  "info": "Locked notebook\n\nAuthenticate with your device to open this notebook.\n\nCancel\nUnlock"
+ }
+]
