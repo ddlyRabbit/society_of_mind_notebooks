@@ -55,7 +55,13 @@ async function start(){
  workspace.getSecret=async({key})=>({value:await secrets.get(key)});workspace.setSecret=async({key,value})=>{await secrets.set(key,value);return {ok:true};};workspace.deleteSecret=async({key})=>{await secrets.delete(key);return {ok:true};};
  // Text only, and only when the person clicks Paste summary in this window.
  workspace.readClipboard=async()=>({text:String(await clipboard.readText()||'').slice(0,200000)});
- workspace.googleAuthorize=a=>drive.googleAuthorize(a);workspace.googleDisconnect=()=>drive.googleDisconnect();workspace.googleCancel=()=>drive.googleCancel();workspace.googleStatus=()=>drive.googleStatus();workspace.googlePhoto=a=>drive.googlePhoto(a);
+ // On Linux the red lines under words need a spelling list from Google. It is not asked for before
+ // the person signs in to Google, unless it is here already.
+ if(process.platform==='linux'){
+  const kept=await fs.readdir(path.join(dir,'Dictionaries')).then(a=>a.some(n=>n.endsWith('.bdic')),()=>false),words=ses.getSpellCheckerLanguages();
+  if(!kept&&!(await drive.googleStatus().catch(()=>({}))).signedIn){ses.setSpellCheckerLanguages([]);workspace.spell=()=>{ses.setSpellCheckerLanguages(words);workspace.spell=null;};}
+ }
+ workspace.googleAuthorize=async a=>{const r=await drive.googleAuthorize(a);try{workspace.spell?.();}catch{}return r;};workspace.googleDisconnect=()=>drive.googleDisconnect();workspace.googleCancel=()=>drive.googleCancel();workspace.googleStatus=()=>drive.googleStatus();workspace.googlePhoto=a=>drive.googlePhoto(a);
  workspace.addGoogleClient=async()=>{const r=await dialog.showOpenDialog(win,{title:'Choose the client file from Google Cloud',properties:['openFile'],filters:[{name:'Google client file',extensions:['json']}]});if(r.canceled||!r.filePaths[0])return {ok:false};await drive.importClient(r.filePaths[0]);driveReady=true;return {ok:true};};
  // Is there a place for one more person who syncs? The answer is yes or no; nothing about this person is sent.
  workspace.signupPlaces=({add})=>signupPlaces(add===true);
