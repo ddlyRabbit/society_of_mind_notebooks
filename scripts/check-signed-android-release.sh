@@ -17,7 +17,7 @@ timeout -k 5s 5m sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'emulato
 printf 'no\n' | timeout -k 5s 30s avdmanager create avd -f -n signed-ci -p "$ANDROID_AVD_HOME/signed-ci.avd" -k 'system-images;android-36;google_apis;x86_64'
 emulator -avd signed-ci -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -memory 4096 -skin 1080x2400 > "$RUNNER_TEMP/signed-emulator.log" 2>&1 &
 pid=$!
-cleanup() { result=$?; trap - EXIT; set +e; timeout 15s adb emu kill; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; exit "$result"; }
+cleanup() { result=$?; trap - EXIT; set +e; timeout 15s adb emu kill; kill "$pid" 2>/dev/null; (sleep 20; kill -9 "$pid") > /dev/null 2>&1 & wait "$pid" 2>/dev/null; exit "$result"; }
 trap cleanup EXIT
 for _ in $(seq 1 80); do
   kill -0 "$pid"
