@@ -1,0 +1,86 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a new notebook goes into the chosen folder",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "its notebook is not listed",
+  "info": "[]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "search for \"zanzibar\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "search for \"Secret\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "search for \"Harbour\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "words anywhere on screen",
+  "info": "false"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a wrong password is refused",
+  "info": "This folder is locked\n\nThat password is not right.\n\nOpen"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "new notebook in a locked folder",
+  "info": "{\"text\":{\"dialog\":\"Locked notebook\\n\\nUnlock or disable the lock in a supported mobile app and sync. Your own Drive or Files copy stays accessible outside this app.\\n\\nCancel\",\"toast\":\"Protected.\"},\"all\":[[\"Untitled notebook\",\"bc0989bc-458a-4aa2-be57-7dba6e36dc38\"],[\"Secret plan\",\"bc0989bc-458a-4aa2-be57-7dba6e36dc38\"]]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "the message fits a folder password",
+  "info": "{\"dialog\":\"Locked notebook\\n\\nUnlock or disable the lock in a supported mobile app and sync. Your own Drive or Files copy stays accessible outside this app.\\n\\nCancel\",\"toast\":\"Protected.\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF import into a locked folder",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after dragging onto the locked folder",
+  "info": "{\"listed\":[],\"toast\":\"\",\"stored\":\"bc0989bc-458a-4aa2-be57-7dba6e36dc38\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "a notebook dragged onto a locked folder does not vanish without a word",
+  "info": "{\"list\":[],\"toast\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "the right password opens it",
+  "info": "[\"Dragged\",\"reading\",\"Untitled notebook\",\"Secret plan\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "stop",
+  "name": "unlock, then delete the folder",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#trashOpen')     - locator resolved to <button class=\"link\" id=\"trashOpen\">Trash</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ }
+]

@@ -1,0 +1,86 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a new notebook goes into the chosen folder",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "its notebook is not listed",
+  "info": "[]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search for \"zanzibar\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search for \"Secret\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search for \"Harbour\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "words anywhere on screen",
+  "info": "false"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a wrong password is refused",
+  "info": "This folder is locked\n\nThat password is not right.\n\nOpen"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "new notebook in a locked folder",
+  "info": "{\"text\":{\"dialog\":\"Locked notebook\\n\\nUnlock or disable the lock in a supported mobile app and sync. Your own Drive or Files copy stays accessible outside this app.\\n\\nCancel\",\"toast\":\"Protected.\"},\"all\":[[\"Untitled notebook\",\"566c0857-0216-421c-bcc6-740d84ee05ef\"],[\"Secret plan\",\"566c0857-0216-421c-bcc6-740d84ee05ef\"]]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "the message fits a folder password",
+  "info": "{\"dialog\":\"Locked notebook\\n\\nUnlock or disable the lock in a supported mobile app and sync. Your own Drive or Files copy stays accessible outside this app.\\n\\nCancel\",\"toast\":\"Protected.\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF import into a locked folder",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after dragging onto the locked folder",
+  "info": "{\"listed\":[],\"toast\":\"\",\"stored\":\"566c0857-0216-421c-bcc6-740d84ee05ef\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "a notebook dragged onto a locked folder does not vanish without a word",
+  "info": "{\"list\":[],\"toast\":\"\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "the right password opens it",
+  "info": "[\"Dragged\",\"reading\",\"Untitled notebook\",\"Secret plan\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "stop",
+  "name": "unlock, then delete the folder",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#trashOpen')     - locator resolved to <button class=\"link\" id=\"trashOpen\">Trash</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ }
+]
