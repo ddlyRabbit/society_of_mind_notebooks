@@ -1,1 +1,1 @@
-{"web":{"engines":["chromium","firefox","webkit"],"sets":["s-typing","s-draw s-pdf","s-folders","s-tour"]},"ubuntu":["s-typing s-draw","s-pdf s-folders","s-tour"],"android":["s-typing s-draw","s-pdf s-folders s-tour"],"live":true}
+{"carry": "52963350936", "web": {"engines": ["chromium", "firefox", "webkit"], "sets": ["s-sync", "s-tabs s-meeting", "s-private s-access s-folders"]}, "ubuntu": ["s-meeting", "s-private s-access"], "android": ["s-meeting s-access"], "live": false}

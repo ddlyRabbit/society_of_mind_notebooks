@@ -38,6 +38,10 @@ class Ctx{
  async newNote(title){await J.notebook(this.page,title);await this.closeList();await this.ready();return title;}
  async openNote(title){await J.open(this.page,title);await sleep(500);await this.closeList();}
  async list(){await J.library(this.page);await sleep(300);}
+ async trash(){await J.account(this.page);await sleep(300);await this.page.locator('#trashOpen').click();await sleep(1300);}
+ trashText(){return this.page.evaluate(()=>document.querySelector('dialog[open]')?.innerText||'');}
+ /** Through the real clipboard. */
+ async pasteText(text){await this.page.evaluate(t=>{const back=document.activeElement,s=getSelection(),r=s.rangeCount?s.getRangeAt(0).cloneRange():null,a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove();back.focus();if(r){s.removeAllRanges();s.addRange(r);}},text);await this.page.keyboard.press('Control+v');}
  async closeList(){const c=this.page.locator('#closeLibrary');if(await c.isVisible()){await c.click();await sleep(400);}}
  async tab(name){const b=this.page.locator(`.bar-tabs [data-show=${name}]`);if(await b.isVisible()){const folded=await this.page.evaluate(n=>{const bar=document.querySelector('.bar');return bar.classList.contains('tools-folded')||bar.dataset.active!==n;},name);if(folded)await b.click();await sleep(200);}}
  async tool(id,tab){await this.tab(tab);await this.page.locator('#'+id).click();await sleep(200);}

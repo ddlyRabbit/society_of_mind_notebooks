@@ -1,9 +1,10 @@
 name: QA three apps
-# Reads the released apps and reports. Publishes nothing.
+# Reads the released apps and reports. Releases and publishes nothing.
 on:
   push:
     branches: [claude/qa-three-apps]
-permissions: {contents: read}
+# Writes only to claude/qa-three-apps-results, which starts nothing.
+permissions: {contents: write, actions: read}
 concurrency:
   group: qa-three-apps-${{ github.sha }}
 env:
@@ -16,6 +17,18 @@ jobs:
       - uses: actions/checkout@v4
       - id: p
         run: echo "plan=$(jq -c . qa/plan.json)" >> "$GITHUB_OUTPUT"
+  carry:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).carry }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install --quiet pillow; mkdir -p /tmp/qa-out
+          gh run download "${{ fromJSON(needs.plan.outputs.plan).carry }}" -R "$GITHUB_REPOSITORY" -D /tmp/qa-out || true
+          bash qa/keep.sh "carried-${{ fromJSON(needs.plan.outputs.plan).carry }}"
   live:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.plan).live }}
@@ -52,9 +65,9 @@ jobs:
       - id: name
         if: always()
         run: echo "n=$(echo 'web-${{ matrix.engine }}-${{ matrix.set }}' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: "${{ steps.name.outputs.n }}", path: /tmp/qa-out, retention-days: 14}
+      - if: always()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: bash qa/keep.sh "${{ steps.name.outputs.n }}"
   ubuntu:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.plan).ubuntu[0] }}
@@ -83,9 +96,9 @@ jobs:
       - id: name
         if: always()
         run: echo "n=$(echo 'ubuntu-${{ matrix.set }}' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: "${{ steps.name.outputs.n }}", path: /tmp/qa-out, retention-days: 14}
+      - if: always()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: bash qa/keep.sh "${{ steps.name.outputs.n }}"
   android:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.plan).android[0] }}
@@ -114,6 +127,6 @@ jobs:
       - id: name
         if: always()
         run: echo "n=$(echo 'android-${{ matrix.set }}' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: "${{ steps.name.outputs.n }}", path: /tmp/qa-out, retention-days: 14}
+      - if: always()
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: bash qa/keep.sh "${{ steps.name.outputs.n }}"
