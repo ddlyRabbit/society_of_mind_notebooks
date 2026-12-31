@@ -3,10 +3,12 @@ import {chromium} from 'playwright';import fs from 'node:fs';import crypto from 
 const U=process.env.SITE||'https://notebooks.societyofmind.co',root=new URL('../../site/',import.meta.url);let bad=0;
 const FACTS=['terms','community'].filter(x=>fs.existsSync(new URL(x+'.html',root)));
 const ok=(v,t)=>{if(!v)bad++;console.log((v?'pass ':'FAIL ')+t);},hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+// The offer to the first 500: the server sends one of the two texts a page carries (functions/_middleware.js).
+const offer=(s,open)=>s.replace(/<!--open-->([\s\S]*?)<!--full ([\s\S]*?)-->/g,(_,a,b)=>open?a:b);
 const price=s=>s.replace(/(<span data-price="[a-z]+">)[^<]*/g,'$1');
 const PRICES=fs.existsSync(new URL('pricing.html',root));if(!PRICES){const r=await fetch(U+'/pricing',{redirect:'manual'});ok(r.status===302&&new URL(r.headers.get('location'),U).pathname==='/','/pricing leads home '+r.status);}
 for(const p of ['','how-it-works','privacy',...(PRICES?['pricing']:[]),'download','source-code','remarkable','android','linux','meeting-notes',...FACTS,...(FACTS.includes('terms')?['privacy-policy']:[])]){const r=await fetch(U+'/'+p),t=await r.text(),mine=fs.readFileSync(new URL((p||'index')+'.html',root),'utf8');
- ok(r.status===200&&price(t).replace(/<script[^>]*cloudflareinsights[^>]*><\/script>/,'')===price(mine),'/'+p+' '+r.status+' is the committed page');
+ const got=price(t).replace(/<script[^>]*cloudflareinsights[^>]*><\/script>/,'');ok(r.status===200&&[true,false].some(open=>got===price(offer(mine,open))),'/'+p+' '+r.status+' is the committed page');
  if(!PRICES)ok(!/data-price|[$₹€]\s?\d|perpetual|three months/i.test(t),'/'+p+' speaks of no price');else if(!p||p==='pricing'){const seen=[...t.matchAll(/data-price="([a-z]+)">([^<]*)/g)].map(m=>m[1]+' '+m[2]);ok(seen.length&&seen.every(x=>/\$/.test(x))&&!/₹/.test(t),'/'+p+' from this machine: '+[...new Set(seen)].join(', ')+', cache '+r.headers.get('cache-control')+', seen from '+r.headers.get('cf-ray'));}}
 if(FACTS.includes('community')){const r=await fetch(U+'/api/community/posts'),j=await r.json().catch(()=>({}));ok(r.status===200&&Array.isArray(j.posts),'the community answers '+r.status+' '+(j.error||''));}
 for(const [h,want] of [[{method:'GET'},405],[{method:'POST',headers:{origin:U,'content-type':'application/json'},body:JSON.stringify({url:'https://arxiv.org/pdf/2612.30434',pass:'not-a-real-pass'})},401],[{method:'POST',headers:{'content-type':'application/json'},body:'{}'},403]]){const r=await fetch(U+'/api/link',h);ok(r.status===want,'the link server answers '+r.status+' '+(await r.text()).slice(0,60));}
