@@ -267,8 +267,8 @@ function options(values,value){const select=html('select');for(const [v,label] o
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 const PICTURES='image/png,image/jpeg,.png,.jpg,.jpeg';
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,takenOn,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,turnTo=async()=>false,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,turnTo,takenOn,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.holdCorner(this.outline.firstChild);this.watchPinch();
@@ -515,7 +515,10 @@ export class ObjectEditor {
   // A full page: on to the first one after it with room, as a voice note does. Where no page can follow, as in a PDF, it lies on top.
   for(let i=0,at=page.id;!fits&&i<30;i++){at=await this.nextPage(at,false,doc.id);if(!at)break;latest=await this.library.get(doc.id);const spot=placeObject(latest,{id:at},object,null,await this.takenOn(latest,at));if(spot.fits){({value,shrank,fits}=spot);to=at;}}
   const updated=await this.library.addObject(doc.id,to,value,{bytes:image.bytes});
-  const added=updated.objects.at(-1);this.history.record(doc.id,to,null,added);this.selected=added?.id;await this.onChange(updated);if(to!==page.id){this.toast('This page is full. The image is on page '+(updated.pages.findIndex(p=>p.id===to)+1)+'.');return;}this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
+  const added=updated.objects.at(-1);this.history.record(doc.id,to,null,added);this.selected=added?.id;await this.onChange(updated);if(to!==page.id){
+   // Its page is opened, as after a voice note: it is in sight, and Undo takes it back.
+   if(this.getDoc()?.id===doc.id&&this.getPage()?.id===page.id&&await this.turnTo(to)&&this.getPage()?.id===to&&this.objects.some(o=>o.id===added?.id)){this.selected=added.id;this.positionSelection(added);}
+   this.toast('This page is full. The image is on page '+(updated.pages.findIndex(p=>p.id===to)+1)+'.');return;}this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
  }
  async undo(){return this.changeHistory(false);}
  async redo(){return this.changeHistory(true);}
