@@ -1,0 +1,86 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "all but the last moments of 6 s is there",
+  "info": "{\"clock\":\"0:05\",\"end\":5040,\"sessions\":[{\"state\":\"interrupted\",\"elapsedMs\":5040,\"reason\":\"Notebooks closed while this was being recorded. The last few seconds may be missing.\"}],\"chunks\":[[0,0,5040]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:37 PM Title Participants ● Resume Import audio Transcribe 0% Translate Summarize Stop notes ▶ Play Dec 31, 2026, 1:37 PM · 0:05 Delete audio Notebooks closed while this was being recorded. The last few seconds may be missing. Summary Paste summary Checking… Transcript"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "plays",
+  "info": "[[2.283957,5.039977,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "all but the last moments of 12 s is there",
+  "info": "{\"clock\":\"0:11\",\"end\":11160,\"sessions\":[{\"state\":\"interrupted\",\"elapsedMs\":11160,\"reason\":\"Notebooks closed while this was being recorded. The last few seconds may be missing.\"}],\"chunks\":[[0,0,11160]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:38 PM Title Participants ● Resume Import audio Transcribe 0% Translate Summarize Stop notes ▶ Play Dec 31, 2026, 1:38 PM · 0:11 Delete audio Notebooks closed while this was being recorded. The last few seconds may be missing. Summary Paste summary Checking… Transcript"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "plays",
+  "info": "[[2.24657,11.159977,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "all but the last moments of 20 s is there",
+  "info": "{\"clock\":\"0:19\",\"end\":19793,\"sessions\":[{\"state\":\"interrupted\",\"elapsedMs\":19793,\"reason\":\"Notebooks closed while this was being recorded. The last few seconds may be missing.\"}],\"chunks\":[[0,0,14820],[1,14753,5040]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:38 PM Title Participants ● Resume Import audio Transcribe 0% Translate Summarize Stop notes ▶ Play Dec 31, 2026, 1:38 PM · 0:19 Delete audio Notebooks closed while this was being recorded. The last few seconds may be missing. Summary Paste summary Checking… Transcript"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "plays",
+  "info": "[[2.128784,14.752993,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "all but the last moments of 37 s is there",
+  "info": "{\"clock\":\"0:37\",\"end\":36584,\"sessions\":[{\"state\":\"interrupted\",\"elapsedMs\":36584,\"reason\":\"Notebooks closed while this was being recorded. The last few seconds may be missing.\"}],\"chunks\":[[0,0,14820],[1,14752,14820],[2,29504,7080]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:39 PM Title Participants ● Resume Import audio Transcribe 0% Translate Summarize Stop notes ▶ Play Dec 31, 2026, 1:39 PM · 0:36 Delete audio Notebooks closed while this was being recorded. The last few seconds may be missing. Summary Paste summary Checking… Transcript"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "plays",
+  "info": "[[2.108166,14.751995,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "three pieces, stopped",
+  "info": "{\"sessions\":[{\"state\":\"stopped\",\"elapsedMs\":32921,\"reason\":\"\"}],\"chunks\":[[0,0,14820],[1,14759,14820],[2,29512,3360]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "nothing is left behind",
+  "info": "0"
+ }
+]
