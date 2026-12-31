@@ -1,0 +1,98 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "a page filled by typing is followed by another",
+  "info": "{\"pages\":2,\"on\":[0,1,1,1,1,1,1]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "buttons at the end",
+  "info": "[\"Delete this page\",\"Open page 1 for writing\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "pages after one stroke of the pen there",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 1",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 2",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 3",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 4",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 5",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 6",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "picture 7",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "pages and strokes",
+  "info": "[5,[1,1,1,1]]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "said",
+  "info": "Page moved to Trash."
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\nLeaves\nPage · ruled\nRestore\nDelete for good\nPage · ruled\nRestore\nDelete for good"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "two pages in Trash can be told apart",
+  "info": "[\"Page · ruled\",\"Page · ruled\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after one came back",
+  "info": "{\"pages\":4,\"place\":[0,2,3,4]}"
+ }
+]
