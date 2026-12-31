@@ -80,6 +80,6 @@ jobs:
       - run: |
           set -euo pipefail; "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
           for x in old:notebooks-android-1.0.8 new:${{ needs.ids.outputs.commit }}; do n=${x%%:*}; git worktree add -q /tmp/$n ${x#*:}; (cd /tmp/$n && npm ci --no-audit --no-fund && npx cap sync android && cd android && ./gradlew -q assembleDebug -PsomNativeSpeech=off && cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" /tmp/$n.apk); done; ls -l /tmp/*.apk
-          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); mkdir -p /tmp/shots; head -c 100000 /dev/zero > /tmp/meeting.wav; bash tests/android-emulator.sh start
+          (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); mkdir -p /tmp/shots; head -c 100000 /dev/zero > /tmp/meeting.wav; cp /tmp/meeting.wav /tmp/meeting-two-languages.wav; bash tests/android-emulator.sh start
       - run: |
           set -euo pipefail; adb install -r /tmp/old.apk; node tests/android-journey.cjs seed-older; adb install -r /tmp/new.apk; node tests/android-journey.cjs updated kept edits-meet
