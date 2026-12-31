@@ -104,7 +104,6 @@ const EDITS={
  'index.html':[
   ['<div class="asidehead"><h1>Notebooks</h1>','<div class="asidehead"><img class="mark" src="./notebooks-192.png" width="30" height="30" alt=""><h1>Notebooks</h1>'],
   ['placeholder="Paste a link to save as PDF"','placeholder="Paste a link to a PDF"'],
-  ['<button id="languageOpen" class="link">','<button id="languageOpen" class="link" hidden>'],
   ['<button id="tourOpen" class="link">','<button id="tourOpen" class="link" hidden>'],
   ...(rel.facts.community?[['<button id="trashOpen" class="link">Trash</button>','<button id="trashOpen" class="link">Trash</button><a class="link" href="../community" target="_blank">Community</a>']]:[]),
   ['<title>SoM Notebooks</title>','<title>Notebooks on the web</title><meta name="robots" content="noindex"><meta name="description" content="Open your Notebooks in the browser. Sign in with Google.">'],

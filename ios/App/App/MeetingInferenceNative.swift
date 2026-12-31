@@ -280,11 +280,16 @@ private final class MeetingWhisperEngine {
             let start=max(0,min(duration,rawStart)),end=max(start,min(duration,rawEnd))
             let noSpeech=whisper_full_get_segment_no_speech_prob(context,i)
             if !noSpeech.isFinite || !(0...1).contains(noSpeech){validQuality=false}
+            var said=0,sure=0.0 // how sure the engine is of these words
             if selected{
                 let tokenCount=whisper_full_n_tokens(context,i);if tokenCount<0 || tokenCount>8192{validQuality=false}
-                else{for j in 0..<tokenCount{let t=whisper_full_get_token_data(context,i,j);if t.id<0 || t.id>=eot{continue};if !t.p.isFinite || !(0...1).contains(t.p){validQuality=false;continue};totalTokens+=1;tokenPosterior+=Double(t.p);noSpeechWeighted+=Double(noSpeech)}}
+                else{for j in 0..<tokenCount{let t=whisper_full_get_token_data(context,i,j);if t.id<0 || t.id>=eot{continue};if !t.p.isFinite || !(0...1).contains(t.p){validQuality=false;continue};totalTokens+=1;tokenPosterior+=Double(t.p);said+=1;sure+=log(max(1e-8,Double(t.p)));noSpeechWeighted+=Double(noSpeech)}}
             }
-            if end>start{segments.append(["text":text,"start":start,"end":end,"languageUncertain":uncertain || (selected && noSpeech.isFinite && noSpeech>0.55)])}else{validQuality=false}
+            if end>start{
+                var row:[String:Any]=["text":text,"start":start,"end":end,"languageUncertain":uncertain || (selected && noSpeech.isFinite && noSpeech>0.55)]
+                if said>0{row["tokenConfidence"]=exp(sure/Double(said))};if noSpeech.isFinite,(0...1).contains(noSpeech){row["noSpeech"]=Double(noSpeech)}
+                segments.append(row)
+            }else{validQuality=false}
         }
         // Accept actual posterior only when the engine's decoded language ID
         // agrees with its own auto-detection log; absent metrics are fail-closed.
@@ -292,8 +297,12 @@ private final class MeetingWhisperEngine {
         var out:[String:Any]=["segments":segments,"silence":false,"engine":pack.name,"backend":metal ? "native-metal-selected": "native-cpu","metalBackendSelected":metal,"modelId":pack.id,"vadVerified":selected]
         if selected{
             out["vadProbabilities"]=vadProbabilities
-            if validQuality,totalTokens>0,!segments.isEmpty,let actualLanguage,let lang=whisper_lang_str(whisper_full_lang_id(context)),String(cString:lang)==actualLanguage.0,actualLanguage.0.range(of:"^[a-z]{2,3}$",options:.regularExpression) != nil {
-                out["qualityAvailable"]=true;out["languageCode"]=actualLanguage.0;out["languageConfidence"]=actualLanguage.1;out["meanTokenPosterior"]=tokenPosterior/Double(totalTokens);out["noSpeechProbability"]=noSpeechWeighted/Double(totalTokens);out["tokenCount"]=totalTokens
+            var known=false
+            if let actualLanguage,let lang=whisper_lang_str(whisper_full_lang_id(context)),String(cString:lang)==actualLanguage.0,actualLanguage.0.range(of:"^[a-z]{2,3}$",options:.regularExpression) != nil {
+                known=true;out["languageCode"]=actualLanguage.0;out["languageConfidence"]=actualLanguage.1
+            }
+            if validQuality,known,totalTokens>0,!segments.isEmpty{
+                out["qualityAvailable"]=true;out["meanTokenPosterior"]=tokenPosterior/Double(totalTokens);out["noSpeechProbability"]=noSpeechWeighted/Double(totalTokens);out["tokenCount"]=totalTokens
             }else{out["qualityAvailable"]=false}
         }
         return out

@@ -36,7 +36,7 @@ with sync_playwright() as p:
         panel=page.locator('#storagePanel')
         def choice(name):return panel.get_by_role('button',name=name,exact=True)
         def leave():click(page.locator('#accountClose,#library.in-accounts #accountsMenu'))
-        def language():click(page.locator('#languageOpen'));return page.get_by_role('heading',name='Your language',exact=True)
+        def another():click(page.locator('#accountOpen'));return page.get_by_role('heading',name='Society of Mind account',exact=True)
         calls=lambda:page.evaluate("actionCalls.filter(x=>!x.startsWith('stop:'))")
         def held(label):page.wait_for_function('Boolean(window.releaseAction)');assert calls()[-1]==label;assert page.locator('#cloudOpen').get_attribute('aria-busy')=='true'
         def finished():page.wait_for_function("document.querySelector('#cloudOpen').getAttribute('aria-busy')==='false'")
@@ -45,7 +45,7 @@ with sync_playwright() as p:
         panel.get_by_text('Connecting Google Drive…',exact=True).wait_for();assert panel.get_by_role('button').count()==0
         leave();open_account(page);panel.get_by_text('Connecting Google Drive…',exact=True).wait_for();assert panel.get_by_role('button').count()==0
         # Its end does not touch another dialog that was opened meanwhile.
-        other=language();other.wait_for();page.evaluate('releaseAction()');finished();assert other.is_visible() and calls()==['connect:google'];click(page.locator('#dialogClose'))
+        other=another();other.wait_for();page.evaluate('releaseAction()');finished();assert other.is_visible() and calls()==['connect:google'];click(page.locator('#dialogClose'))
         panel.get_by_text('Saved in Google Drive',exact=True).wait_for();assert choice('Google Drive').count()==0
         # Logging out pauses sync, and the sync button does not start one.
         network=page.locator('#networkState');page.wait_for_function("document.querySelector('#networkState').textContent!=='Syncing…'")
@@ -62,7 +62,7 @@ with sync_playwright() as p:
         page.evaluate('holdSync=true');click(network);page.wait_for_function('Boolean(window.releaseSync)');click(choice('Logout'));held('disconnect:google')
         assert page.evaluate('releaseSync')is None and page.evaluate("actionCalls.slice(-2)")==['stop:google','disconnect:google'],'the sync under way was stopped first'
         panel.get_by_text('Logging out of Google Drive…',exact=True).wait_for();assert panel.get_by_role('button').count()==0 and network.inner_text()=='Sync paused'
-        other=language();other.wait_for();assert page.locator('#dialog [data-storage-pending-status]').count()==0;click(page.locator('#dialogClose'))
+        other=another();other.wait_for();assert page.locator('#dialog [data-storage-pending-status]').count()==0;click(page.locator('#dialogClose'))
         # A failed logout keeps sync paused, and the account connected, until the user explicitly retries.
         page.evaluate("rejectAction('Dummy disconnect cancelled')");finished();choice('Logout').wait_for();assert network.inner_text()=='Sync paused';count=page.evaluate('syncStarts');page.wait_for_timeout(2000);assert page.evaluate('syncStarts')==count;click(network);page.wait_for_function('(n)=>syncStarts>n',arg=count)
         # Logging out does not hang on a transfer that never ends, and nothing starts once it is done.

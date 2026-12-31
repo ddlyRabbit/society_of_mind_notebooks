@@ -56,23 +56,16 @@ test('canonical 30-second PCM is one window, exact limit rejects overlength',asy
  await e.transcribe(pack,new Uint8Array([1]));const tx=calls.filter(x=>x[0]==='transcribe');assert.equal(tx.length,1);assert.equal(atob(tx[0][1].pcm16).length,960000);
  assert.throws(()=>encodeSpeechPCM(new Float32Array(480001)));e.stop();
 });
-test('Android adapter uses exact shared boundary policy with actual metadata contract, no hinted language',async()=>{
- // Deliberately mocked bridge test (actual native posterior/model proof is separate).
- const length=24*16000,samples=new Float32Array(length).fill(.1);const frames=Array.from({length:Math.ceil(length/512)},(_,i)=>i*512>=11*16000&&i*512<13*16000?.01:.99);
- let count=0,probes=0;const {cap}=fake({
- status:async()=>({...ready,sustainedSwitchVerified:true}),
- probeLanguage:async x=>{assert.equal(atob(x.pcm16).length,8*16000*2);assert.equal(x.language,undefined);return {pack,vadVerified:true,vadVersion:'6.2.0',vadModelSHA256,probeSamples:128000,languageCode:probes++===0?'en':'hi',languageConfidence:.95};},
- transcribe:async x=>{assert.equal(x.language,'auto');const seconds=atob(x.pcm16).length/(2*16000);const index=count++,lang=index===2?'hi':'en';const probabilities=index===0?frames:Array(Math.ceil(seconds*16000/512)).fill(.99);
-   return {...voice,languageCode:lang,languageConfidence:.95,sustainedSwitchVerified:true,qualityAvailable:true,vadProbabilities:probabilities,meanTokenPosterior:.9,noSpeechProbability:.01,repeatedTrigramRatio:0,
-    segments:[{...voice.segments[0],text:lang==='hi'?'यह नया खंड है।':'Approved the plan.',end:seconds}]};}
- });
- const e=new NativeAndroidSpeech({cap,decodeMono:async()=>samples});const r=await e.transcribe(pack,new Uint8Array([1]));assert.equal(probes,2);assert.equal(count,3);
- assert.deepEqual(r.segments.map(s=>s.languageCode),['en','hi']);assert.ok(r.segments.every(s=>s.speaker==='Unknown speaker'&&!s.speakerSuggested));e.stop();
-});
-test('unproven probe receipt or weak metadata cannot initiate speculative split',async()=>{
- const pcm=new Float32Array(24*16000);let probes=0;
- const {cap}=fake({status:async()=>({...ready,sustainedSwitchVerified:false}),probeLanguage:async()=>{probes++;throw Error('Unexpected probe')},transcribe:async()=>({...voice,qualityAvailable:true,vadProbabilities:Array(Math.ceil(pcm.length/512)).fill(.99),meanTokenPosterior:.95,noSpeechProbability:.01,repeatedTrigramRatio:0})});
- const e=new NativeAndroidSpeech({cap,decodeMono:async()=>pcm});await e.transcribe(pack,new Uint8Array([1]));assert.equal(probes,0);e.stop();
+test('a piece with two languages is heard again in parts, and one the phone gives no speech measure for is not',async()=>{
+ // A stand-in for the engine; the real one is tried on mixed recordings.
+ const length=24*16000,samples=new Float32Array(length).fill(.1),voiced=Array.from({length:Math.ceil(length/512)},(_,i)=>i*512>=11*16000&&i*512<13*16000?.01:.99);
+ for(const measured of [true,false]){
+  let count=0;const {cap}=fake({probeLanguage:async()=>{throw Error('not asked')},transcribe:async x=>{assert.equal(x.language,'auto');const seconds=atob(x.pcm16).length/(2*16000),index=count++,lang=index===2?'hi':'en',vadProbabilities=index===0?voiced:Array(Math.ceil(seconds*16000/512)).fill(.99);
+   return {...voice,languageCode:lang,languageConfidence:index?.998:.8,...(measured?{vadProbabilities}:{}),segments:[{...voice.segments[0],text:lang==='hi'?'यह नया खंड है और हम इसके बारे में सोमवार को जयपुर में फिर से बात करेंगे।':'Approved the plan for the new factory and the trucks that go with it on Monday.',end:seconds}]};}});
+  const e=new NativeAndroidSpeech({cap,decodeMono:async()=>samples}),r=await e.transcribe(pack,new Uint8Array([1]));assert.equal(count,measured?3:1);
+  assert.deepEqual(r.segments.map(s=>s.languageCode),measured?['en','hi']:['en']);if(measured)assert.ok(r.segments[1].start>=11.9&&r.segments[1].start<12.1);
+  assert.ok(r.segments.every(s=>s.speaker==='Unknown speaker'&&!s.speakerSuggested&&!('tokenConfidence' in s)));e.stop();
+ }
 });
 
 test('opt-in meeting labels use local audio, clear on reset and leave silence unassigned',async()=>{

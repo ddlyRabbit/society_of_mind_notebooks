@@ -7,7 +7,7 @@ export const body=({show,films,faq,facts:f})=>`
 <div><h3>Key points</h3><p>Decisions, numbers and dates as they were said.</p></div>
 <div><h3>Action items</h3><p>What has to be done, with a name only where somebody took it on.</p></div>
 <div><h3>Open questions</h3><p>What nobody answered, and what is in the way.</p></div>
-<div><h3>A full transcript</h3><p>With times. Press one to hear that moment. Other languages are translated into yours.</p></div>
+<div><h3>A full transcript</h3><p>With times. Press one to hear that moment. Whatever is spoken, it is written in English.</p></div>
 <div><h3>A title and the names</h3><p>Filled in from the conversation when you leave them empty.</p></div>
 <div><h3>Notes you can change</h3><p>Edit any line, add your own, move them around. Your edits stay.</p></div></div></div></section>
 <section class="band tint"><div class="wrap"><div class="head"><h2>The AI runs on your hardware</h2><p class="lede">Downloaded once. Then it works offline.</p></div>

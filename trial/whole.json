@@ -1,0 +1,22 @@
+{
+ "sound": [
+  "52737423168",
+  "52736352699",
+  "52753468227",
+  "52755109896"
+ ],
+ "versions": [
+  "here"
+ ],
+ "sets": [
+  {
+   "names": "espeak-m-two-languages say-en-hi-0 say-hi-en-1 say-turns-0 say-turns-1 say-turns2-1 say-sentence-0 say-sentence2-1 say-one-hindi-0 say-one-english-1",
+   "shards": 2
+  },
+  {
+   "names": "fleurs-mix-0 fleurs-mix-1 fleurs-mix-2 fleurs-mix-4 fleurs-mix-6 fleurs-mix-7 fleurs-mix-8 a1-hi-en-smoke-hospital a1-en-hi-cabbage-antique",
+   "shards": 2
+  }
+ ],
+ "try": 11
+}

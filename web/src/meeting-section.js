@@ -4,7 +4,7 @@ import {speakerOf,labelledText,suggestions,betterSuggestions} from './meeting-de
 import {SPEAKERS} from './meeting-speakers.js';
 import {createPlayer} from './meeting-player.js';
 import {RECORDINGS,CHUNKS,TRANSCRIPT,SUMMARY,INK,DELETED,MAX_RECORD_MS,scopeHash,chunkId,sortedRecords,normalizeText,validId,withoutNotes} from './meeting-model.js';
-import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock} from './meeting-compose.js';
+import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock,untranslatedNote} from './meeting-compose.js';
 import {MEETING_INFO,HEADER,meetingInfo,mountMeetingHeader} from './meeting-header.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
@@ -17,7 +17,7 @@ import {localAI,speechText,speechCanStart,sizeText} from './local-ai.js';
 import {getMeetingAIStatus,installMeetingAI,withMeetingText} from './meeting-ai-pack.js';
 import {transcriptToCopy,filePasted,suspicion,modelDoubts,firstLines} from './pasted-summary.js';
 import {copyText,readClipboard} from './clipboard.js';
-import {primaryLanguage} from './primary-language.js';
+import {NOTES_LANGUAGE} from './primary-language.js';
 import {installMeetingProcessing,enqueueMeetingProcessing,isMeetingProcessing,recheckMeetingProcessing} from './meeting-processing-queue.js';
 
 const storage=new MeetingStorage();
@@ -392,7 +392,7 @@ export async function mount(root,ctx){
  function transcriptLines(names=false){const out=[];let at=0;for(const x of finished()){for(const b of sortedRecords(records,TRANSCRIPT_BLOCKS,x.id))out.push({atMs:at+b.startMs,text:names?labelledText(b,records):b.text});at+=x.elapsedMs||0;}return out;}
  async function copyTranscript(){
   const lines=transcriptLines(true),info=meetingInfo(records),read={};
-  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:primaryLanguage()}));status.textContent='Copied, instructions included.';
+  await copyText(transcriptToCopy({title:info.title||read.title||'',participants:info.participants||read.participants||'',when:ctx.section.title.replace(/^Meeting · /,''),lines,language:NOTES_LANGUAGE}));status.textContent='Copied, instructions included.';
  }
  // A device that records and transcribes but does not summarise says so in one line.
  const writes=()=>aiStatus.textAvailable!==false,summaryHelp=()=>{const box=el('div',null,'meeting-help muted'),state=aiStatus.textState,s=ai?.state;
@@ -418,7 +418,7 @@ export async function mount(root,ctx){
   const lists=needsModel?await withMeetingText({signal},work).catch(e=>{if(signal?.aborted)throw e;return work(null);}):await work(null);if(!lists){status.textContent='';return;}
   const {about,...points}=lists;
   if(!lists.keyPoints.length&&!lists.actions.length&&!lists.questions.length){status.textContent='No points were found in that text.';return;}
-  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:primaryLanguage(),generatedAt:Date.now(),pasted:true,suggestions:betterSuggestions(about,suggestions(points,lines)),...points});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
+  await refreshRecords();await save(SUMMARY,target.id,{recordingId:target.id,schema:SUMMARY_SCHEMA,language:NOTES_LANGUAGE,generatedAt:Date.now(),pasted:true,suggestions:betterSuggestions(about,suggestions(points,lines)),...points});status.textContent='Summary added: '+[[lists.keyPoints,'key point'],[lists.actions,'action item'],[lists.questions,'open question']].map(([l,w])=>l.length+' '+w+(l.length===1?'':'s')).join(', ')+'.';
  }
  function renderSummary(){
   // The newest summary covers every part of the meeting.
@@ -454,10 +454,15 @@ export async function mount(root,ctx){
   if(blocks.length&&ctx.canWrite())copy.unshift(button('Speakers',()=>editSpeaker(null)));
   const d=detail('Transcript',false,...copy);
   if(!sessions.length){d.append(el('p',sessionList().length?'The transcript appears here when your notes are ready.':'Record a meeting to get a transcript.','muted'));return d;}
+  const note=untranslatedNote(blocks,{writes:writes(),state:aiStatus.textState});
+  if(note){
+   const box=el('div',null,'meeting-help muted meeting-not-english'),waiting=sessions.filter(x=>x.blocks.some(b=>b.untranslated&&!b.edited)&&!isMeetingProcessing(scope,x.s.id));box.append(el('p',note));
+   if(writes()&&aiStatus.ready&&ctx.canWrite()&&waiting.length)box.append(button('Translate',()=>act(async()=>{for(const {s} of waiting)await transcribe(s.id,selector.preferred);}),{disabled:busy}));d.append(box);
+  }
   const text=el('div',null,'meeting-transcript'),offset=new Map();let elapsed=0;for(const s of finished()){offset.set(s.id,elapsed);elapsed+=s.elapsedMs||0;}
   for(const {s,blocks} of sessions){
    for(const b of blocks){
-    const p=el('p'),waits=unsaved.get(b.id);drawLine(p,waits?.value??b.text,waits?.was??b.text);p.dataset.block=b.id;if(b.untranslated){p.title='This part could not be translated.';p.classList.add('meeting-untranslated');}
+    const p=el('p'),waits=unsaved.get(b.id);drawLine(p,waits?.value??b.text,waits?.was??b.text);p.dataset.block=b.id;if(b.untranslated&&!b.edited){p.title='This part is not translated yet.';p.classList.add('meeting-untranslated');}
     if(ctx.canWrite()){p.contentEditable='plaintext-only';p.spellcheck=false;p.setAttribute('role','textbox');p.setAttribute('aria-multiline','true');p.setAttribute('aria-label','Transcript at '+clock(offset.get(s.id)+b.startMs));
      p.onblur=()=>leaveLine(p,b.id);}
     const line=el('div',null,'meeting-line'),at=button(clock(offset.get(s.id)+b.startMs),()=>void play(body.querySelector('.meeting-recording'),{id:s.id,ms:b.startMs}).catch(report),{disabled:!hasAudio(s)});at.className='meeting-time';at.title='Play from here';const who=speakerOf(b,records),words=el('div',null,'spoken-words');
