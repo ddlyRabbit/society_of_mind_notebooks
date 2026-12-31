@@ -1151,7 +1151,7 @@ async function jumpToPageId(id){if(!current||pendingOpen||!pencilReady||drawing|
 async function step(by){if(!current)return;return jumpToPageId(current.pages[Math.max(0,Math.min(current.pages.length-1,pageIndex+by))]?.id);}
 async function toggleContinuous(){if(!current||viewRefreshBlocked()||busy)return;exitWritingWindow(false);pencilAdapter?.cancel();setPageReady(false);continuous.setEnabled(!continuous.enabled);await showPage();toast(continuous.enabled?'Continuous pages · scroll to read and write on the active page.':'Single page view');}
 
-$('prev').onclick=safe(()=>step(-1));$('next').onclick=safe(()=>step(1));$('pageArea').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();safe(()=>step(e.key==='ArrowRight'?1:-1))();}});
+$('prev').onclick=safe(()=>step(-1));$('next').onclick=safe(()=>step(1));$('pageArea').addEventListener('keydown',e=>{if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.defaultPrevented&&!e.target.closest?.('input,textarea,select,audio,video,[contenteditable]:not([contenteditable=false])')){e.preventDefault();safe(()=>step(e.key==='ArrowRight'?1:-1))();}});
 let resizing;
 async function waitForResizeQuiet(ownsRender){let epoch=resizeEpoch;while(ownsRender()){await new Promise(resolve=>setTimeout(resolve,100));if(!ownsRender())return false;if(epoch===resizeEpoch)return true;epoch=resizeEpoch;}return false;}
 async function resizeNow(){if(current&&continuous.enabled&&pencilReady&&!pendingOpen&&!objectEditor.editing&&!drawing&&activePointer===null){clearTimeout(resizing);resizePending=false;await showPage();}}
