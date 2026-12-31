@@ -71,7 +71,7 @@ class Ctx{
  /** Saves the open notebook as a PDF through the app's own buttons; returns the file. */
  async exportPdf({format=null,scope=null,range=null}={}){
   await this.tab('page');
-  if(this.android){const list=()=>adb('shell','find','/data/data/'+APP+'/cache','-name','*.pdf').split('\n').filter(Boolean),before=list();await this.page.locator('#exportPDF').click();let f;for(let i=0;i<60&&!f;i++){await sleep(1000);f=list().find(x=>!before.includes(x));}await sleep(1500);await this.system('share');adb('shell','input','keyevent','KEYCODE_BACK');await sleep(1200);if(!f)throw Error('no PDF was made');const to=path.join(OUT,this.tag+'-'+path.basename(f).replace(/[^\w.-]+/g,'_'));execFileSync('adb',['pull',f,to]);return to;}
+  if(this.android){const list=()=>adb('shell','find','/data/data/'+APP+'/cache','-name','*.pdf').split('\n').filter(Boolean),before=list();await this.page.locator('#exportPDF').click();let f;for(let i=0;i<60&&!f;i++){await sleep(1000);f=list().find(x=>!before.includes(x));}await sleep(1500);await this.system('share');if(!f)throw Error('no PDF was made');adb('shell','input','keyevent','KEYCODE_BACK');await sleep(1200);const to=path.join(OUT,this.tag+'-'+path.basename(f).replace(/[^\w.-]+/g,'_'));execFileSync('adb',['pull',f,to]);return to;}
   await this.page.locator('#exportPDF').click();const box=this.page.locator('#dialog');await box.waitFor();
   if(scope)await box.locator('select').first().selectOption(scope);if(range!=null)await box.locator('input').first().fill(range);if(format)await box.locator('select').nth(1).selectOption(format);
   return this.saved(()=>box.getByRole('button',{name:'Save PDF'}).click());

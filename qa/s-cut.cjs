@@ -1,0 +1,9 @@
+// Android: how much of a recording is left when the app is ended in the middle, and after a dark screen.
+module.exports=async(kind,L)=>{if(kind!=='android')return;const c=await L.open(kind,{record:true}),p=()=>c.page;for(const x of ['RECORD_AUDIO','POST_NOTIFICATIONS'])L.adb('shell','pm','grant',L.APP,'android.permission.'+x);
+ const notNow=async()=>{const a=p().locator('.ask-dialog');await L.sleep(1500);if(await a.isVisible().catch(()=>false))await a.getByRole('button',{name:'Not now'}).click();};
+ const add=async t=>{await c.newNote(t);await c.tab('insert');await p().locator('#addMeeting').click();const b=p().locator('.meeting-bar').first();await b.waitFor();await L.sleep(800);await b.getByRole('button',{name:/Record/}).first().click();await notNow();return b;};
+ const says=async()=>(await p().locator('.meeting-workspace').first().innerText()).replace(/\s+/g,' ').slice(0,420);
+ for(const [t,s] of [['Cut at 40',40],['Cut at 12',12]])await c.part(t+' s',async()=>{const b=await add(t);await L.sleep(s*1000-1500);const clock=(await b.innerText()).replace(/\s+/g,' ');await c.restart();await c.openNote(t);await L.sleep(4000);c.note(t,{clock,after:await says()});await c.shot('cut-'+s);});
+ await c.part('dark screen, then another app',async()=>{const b=await add('Dark');await L.sleep(3000);L.adb('shell','input','keyevent','KEYCODE_SLEEP');await L.sleep(20000);L.adb('shell','input','keyevent','KEYCODE_WAKEUP');L.adb('shell','input','keyevent','82');await L.sleep(2000);const dark=(await b.innerText()).replace(/\s+/g,' ');L.adb('shell','input','keyevent','KEYCODE_HOME');await L.sleep(10000);L.adb('shell','am','start','-n',L.APP+'/.MainActivity');await L.sleep(2500);const back=(await b.innerText()).replace(/\s+/g,' ');await b.getByRole('button',{name:/Stop/}).first().click();await L.sleep(5000);c.note('dark',{dark,back,after:await says()});await c.shot('dark');});
+ await c.close?.();
+};

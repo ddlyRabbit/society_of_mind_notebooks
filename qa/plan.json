@@ -1,1 +1,1 @@
-{"carry":"","web":{"engines":["chromium"],"sets":[""]},"ubuntu":[""],"android":["s-perm","s-meeting","s-words s-pdf"],"live":false}
+{"carry": "", "web": {"engines": ["chromium"], "sets": [""]}, "ubuntu": [""], "android": ["s-cut", "s-pdf", "s-words"], "live": false}
