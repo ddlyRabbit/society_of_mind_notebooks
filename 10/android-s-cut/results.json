@@ -1,0 +1,20 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Cut at 40",
+  "info": "{\"clock\":\"● Recording 0:39 Pause Stop\",\"after\":\"Meeting · Thursday, December 31, 2026 at 12:49 PM ● Resume Import audio Transcribe 0% Translate Summarize Getting transcription ready · 57% Stop notes Play Dec 31, 2026, 12:49 PM · 0:31 Recording stopped before finalization; only completed chunks are available Summary Paste summary Summaries and handwriting to text need 12 GB of memory. Use Copy transcript for ChatGPT or Claude. Transcript\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Cut at 12",
+  "info": "{\"clock\":\"● Recording 0:11 Pause Stop\",\"after\":\"Meeting · Thursday, December 31, 2026 at 12:50 PM ● Resume Import audio Transcribe 0% Translate Summarize Getting transcription ready · 99% Stop notes Dec 31, 2026, 12:50 PM · 0:00 Recording stopped before finalization; only completed chunks are available Summary Paste summary Summaries and handwriting to text need 12 GB of memory. Use Copy transcript for ChatGPT or Claude. Transcript\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "dark",
+  "info": "{\"dark\":\"● Recording 0:27 Pause Stop\",\"back\":\"● Recording 0:40 Pause Stop\",\"after\":\"Meeting · Thursday, December 31, 2026 at 12:51 PM ● Resume Import audio Transcribe 0% Translate Summarize Trying transcription out on this device… Stop notes Play Dec 31, 2026, 12:51 PM · 0:40 Summary Paste summary Summaries and handwriting to text need 12 GB of memory. Use Copy transcript for ChatGPT or Claude. Transcript\"}"
+ }
+]
