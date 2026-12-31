@@ -1,0 +1,26 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "asked",
+  "info": "Is this the right text?\n\nIt does not seem to be about this meeting.\n\nKey points\n\n- The second shop opens on the fourth of May\n\nCancel\nUse it anyway"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "summary on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:49 PM\n● Resume\nImport audio\n\nSummary added: 2 key points, 2 action items, 1 open question.\n\nTranscribe 0%\nTranslate\nSummarize\n\nGetting transcription ready · 24%\n\nStop notes\nPlay\nDec 31, 2026, 12:49 PM · 0:07\nSummary\nPaste summary\nKey points\nThe second shop opens on the fourth of May\nThe oven is broken\nAction items\nMaya calls the bank by Friday\nTom sends the menu to the printer\nOpen questions\nClose on Mondays in winter?\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "lists",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "a summary pasted in",
+  "info": "locator.scrollIntoViewIfNeeded: Element is not attached to the DOM Call log:   - attempting scroll into view action     - waiting for element to be stable "
+ }
+]
