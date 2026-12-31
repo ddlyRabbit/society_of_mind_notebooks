@@ -1,0 +1,200 @@
+[
+ {
+  "app": "web-firefox-tab2",
+  "state": "note",
+  "name": "ink seen in the second tab after 4 s",
+  "info": "0"
+ },
+ {
+  "app": "web-firefox-tab2",
+  "state": "fail",
+  "name": "the other tab shows the new ink once it is looked at",
+  "info": "0"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO|from tab one\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,2,[\"start ONE TWO\",\"from tab one\"]]"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a stroke is saved",
+  "info": "1"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "and seen",
+  "info": "1953"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "three strokes",
+  "info": "3"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "undo takes one away",
+  "info": "2"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "redo brings it back",
+  "info": "3"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "three quick undos",
+  "info": "0"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "three quick redos",
+  "info": "3"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "strokes after one eraser sweep over two lines",
+  "info": "1"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "undo brings the erased ink back",
+  "info": "{\"strokes\":3,\"dots\":1953,\"now\":6201}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a single dot is kept",
+  "info": "1"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "20 short strokes in a row are all kept",
+  "info": "21"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "30 strokes with no pause are all kept",
+  "info": "30"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "what the lasso offers",
+  "info": "[]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "moved",
+  "info": "{\"before\":{\"id\":\"bf87a89f-2dc7-4f24-a276-7293a7686fd5\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.3478393574297189,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},\"after\":{\"id\":\"bf87a89f-2dc7-4f24-a276-7293a7686fd5\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.3478393574297189,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "the picked ink and words move together",
+  "info": "{\"b\":0.3478393574297189,\"a\":0.3478393574297189}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "one undo puts both back",
+  "info": "{\"y\":0.3478393574297189,\"was\":0.3478393574297189}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "pages before and after the first stroke",
+  "info": "[2,2]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "there is always a next page",
+  "info": "2"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "ink lands under the pointer when zoomed in",
+  "info": "{\"want\":[0.4,0.25261044176706826],\"got\":[{\"x\":0.399993896484375,\"y\":0.2522125244140625,\"pressure\":0.625},{\"x\":0.600006103515625,\"y\":0.2522125244140625,\"pressure\":0.625}]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "Trash after a restart",
+  "info": "Trash\nSecret plan\nWhole document\nRestore\nDelete for good\nExport"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "the notebook cannot be read without the password",
+  "info": "{\"listed\":true,\"title\":\"Secret plan\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "it is not named in Trash while its folder is locked",
+  "info": "Trash\n\nTrash is empty."
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "after a restart it is locked",
+  "info": "Notebooks\nA\nNew notebook\nOpen PDF\nImport\nAll notes\n7\nAttic\nCellar\nHarbour\n+ New folder\nName\nCreated\nModified ↓\nZoom\n×\nPages\n×\nLasso\n×\nFast\n×\nDots\n×\nInk\n×\nTwo tabs\n×\nDraw\nInsert\nPage\nInk to text\n×"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "nothing of it stays on screen",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "the half-typed words are kept",
+  "info": "[\"persimmon\",\"half typed\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search “persimmon” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "search “Left open” finds nothing of it",
+  "info": "Nothing found."
+ }
+]
