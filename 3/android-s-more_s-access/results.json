@@ -1,0 +1,206 @@
+[
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the title typed right away shows",
+  "info": "{\"shown\":\"Quick title\",\"titles\":[\"Quick title\",\"Before it\",\"Getting started\"]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing large.jpg",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing turned.jpg",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing clear.png",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "kept",
+  "info": "[{\"id\":\"b516bd02-665b-4278-94bd-68323a9fd2bd\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.35947711453260034,\"w\":0.75,\"h\":0.3535947712418301},{\"id\":\"3c4c5acc-08b5-4978-bd25-4f8d42d34622\",\"kind\":\"image\",\"page\":1,\"x\":0.055,\"y\":0.055,\"w\":0.6033271719038816,\"h\":0.64},{\"id\":\"a43c7510-2a95-457a-b94b-a83f6ebacfa5\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.06515946747377677,\"w\":0.63,\"h\":0.26731764705882355}]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "PDF with pictures",
+  "info": "/tmp/qa-out/android-Pictures.pdf"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages",
+  "info": "{\"n\":2,\"texts\":[[0,\"on page 0\"],[0,\"onon page 2 page 1\"]]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "page × buttons",
+  "info": "[\"Open page 2 for writing 711\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nGoing away\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a notebook comes back",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "Extra space, then undo",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#extraSpace')     - locator resolved to <button id=\"extraSpace\" data-tab=\"page\" aria-pressed=\"false\" aria-label=\"Extra space\" title=\"Extra space: press, then drag down for room or up to close it\">…</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "find says",
+  "info": "1 of 1"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “北京”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “京”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “烤”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “नमस्ते”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “grosse”",
+  "info": "{\"found\":false,\"t\":\"Nothing found.|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “naive”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “größe”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “quick zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search “zebr”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: library",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "text is dark enough: library",
+  "info": "[\"3.73 × [icon] 16px\"]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: draw tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: draw tools",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: insert tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: insert tools",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: page tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: page tools",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: account",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: account",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "every control has a name: Trash",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"1082\\\" height=\\\"1530\\\"></canvas>\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text is dark enough: Trash",
+  "info": "[]"
+ }
+]
