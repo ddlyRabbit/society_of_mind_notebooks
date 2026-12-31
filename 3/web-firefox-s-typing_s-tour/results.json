@@ -1,0 +1,122 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "typed lines are saved",
+  "info": "[{\"id\":\"8c12a69e-9510-4ba9-a4fa-d4b980cd01da\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.07210987951807231,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "typed lines are there after a restart",
+  "info": "[{\"id\":\"8c12a69e-9510-4ba9-a4fa-d4b980cd01da\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.07210987951807231,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "words typed 1.2 s before the app closes are kept",
+  "info": "[{\"id\":\"f3c409d4-5204-48b5-8a46-b1975111721e\",\"page\":0,\"text\":\"Half a sentence before the app\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "arrow keys move the caret in a text box",
+  "info": "abcXdef"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "text in other scripts is saved as typed",
+  "info": "Emoji 🏮🚲👩‍🚀 and 🇮🇳\nहिन्दी में एक पंक्ति\n中文笔记和标点。\n日本語のメモ\nעברית מימין\nالعربية من اليمين\nΕλληνικά, Русский, ąćęłńóśźż\n∑ ≤ ≥ √ π ∞ → “quotes” – dash"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF of other scripts",
+  "info": "/tmp/qa-out/web-firefox-Other_scripts-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "all 60 pasted lines (4670 characters) are kept",
+  "info": "{\"pages\":2,\"boxes\":1,\"length\":4670,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "all 260 pasted lines (20431 characters) are kept",
+  "info": "{\"pages\":6,\"boxes\":5,\"length\":20431,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "two boxes",
+  "info": "[{\"id\":\"fb1b18b9-abc3-4be4-a6ae-51139f95a164\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"91fb920b-e3a2-4d9d-b247-5a042b6ad1a1\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Ctrl+Z takes back the last box",
+  "info": "[{\"id\":\"fb1b18b9-abc3-4be4-a6ae-51139f95a164\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Ctrl+Shift+Z brings it back",
+  "info": "[{\"id\":\"fb1b18b9-abc3-4be4-a6ae-51139f95a164\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"0c6890a1-705b-467c-a22e-05a094468872\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "four quick undos take both back",
+  "info": "[]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "four quick redos bring both back",
+  "info": "[{\"id\":\"63ab9f77-645c-4a62-964c-1a616c2fa013\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"a0b06658-ca59-4a86-bef9-9e4e7b393188\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.2875983935742972,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "lists stored",
+  "info": "- [ ] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a tap on a to-do box ticks it",
+  "info": "- [x] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a table with added rows is kept",
+  "info": "[{\"id\":\"4ce3a2ec-56ea-4d13-958c-aa7f0f75c61d\",\"page\":0,\"text\":\"Port\\tTide\\tc0\\nc1\\tc2\\tc3\\nc4\\tc5\\tc6\\nc7\\tc8\\tc9\\nc10\\tc11\\t\",\"x\":0.055,\"y\":0.21929622489959838,\"w\":0.8,\"h\":0.10838072289156629,\"table\":true,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "title \"a/b: *what?* <b>\"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "title \" xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "title \"  spaced  \"",
+  "info": "{\"shown\":\"  spaced  \",\"length\":10,\"toast\":\"\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "empty title",
+  "info": "{\"shown\":\"spaced\",\"toast\":\"\",\"titles\":[\"spaced\",\"Untitled notebook\",\"Untitled notebook\",\"Tables\",\"Lists\",\"Undo words\",\"Pasted 260\",\"Pasted 60\",\"Other scripts\",\"Arrow keys\",\"Closed at once\",\"Typed words\"]}"
+ }
+]
