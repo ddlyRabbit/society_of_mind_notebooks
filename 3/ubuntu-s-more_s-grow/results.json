@@ -1,0 +1,284 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the title typed right away shows",
+  "info": "{\"shown\":\"Quick title\",\"titles\":[\"Quick title\",\"Before it\",\"Getting started\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting large.jpg",
+  "info": "{\"toast\":\"Preparing image…\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting turned.jpg",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting clear.png",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting pic.webp",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after pasting pic.gif",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "kept",
+  "info": "[{\"id\":\"f41d4d08-3834-41e8-aa0b-cc107b9963c2\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.055,\"w\":0.6034650698602794,\"h\":0.64},{\"id\":\"d285af5f-88b5-4d1b-afb1-6dfb3e6dcc15\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.7220000000000001,\"w\":0.444528,\"h\":0.20952914479254864},{\"id\":\"218849ba-4b74-4019-b713-b84f2f8e4f5d\",\"kind\":\"image\",\"page\":0,\"x\":0.526528,\"y\":0.7220000000000001,\"w\":0.37340352,\"h\":0.1584040334631668},{\"id\":\"d6bed7e3-b9e4-400d-be04-2dcb1d154da0\",\"kind\":\"image\",\"page\":1,\"x\":0.055,\"y\":0.055,\"w\":0.75,\"h\":0.31816257408975446},{\"id\":\"14bfa30a-20b5-43e8-8e97-121ba5972e1c\",\"kind\":\"image\",\"page\":1,\"x\":0.055,\"y\":0.4001625740897545,\"w\":0.75,\"h\":0.31816257408975446}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF with pictures",
+  "info": "/tmp/qa-out/ubuntu-saved-4.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "three dropped, one broken",
+  "info": "{\"added\":2,\"toast\":\"\",\"dialog\":\"\",\"text\":[\"Update requiredUpdate now\",\"Loading page…\",\"3 of 3 · broken.pdf\",\"2 PDFs imported. Could not import: broken.pdf.\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: several PDFs dropped at once",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (som-app://notebooks/src/reader.js:41:44)\\n    at loadPdf (som-app://notebooks/src/reader.js:51:52)\\n    at async importBytes (som-app://notebooks/src/app.js:1319:70)\\n    at async importPdfs (som-app://notebooks/src/app.js:1279:5)\\n    a\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "pages",
+  "info": "{\"n\":5,\"texts\":[[1,\"on page 0\"],[2,\"on page 1\"],[3,\"on page 2\"]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "page × buttons",
+  "info": "[\"Delete this page 143\",\"Open page 2 for writing 1318\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nGoing away\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a notebook comes back",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "words below move down",
+  "info": "{\"was\":[0.08800000516809113,0.28799998966381773],\"now\":[0.08800000516809113,0.4938823426049942]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "one undo puts them back",
+  "info": "[0.08800000516809113,0.28799998966381773]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "find says",
+  "info": "1 of 1"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “zebra”",
+  "info": "{\"found\":false,\"t\":\"Looking inside…|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “北京”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “京”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “烤”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “नमस्ते”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “grosse”",
+  "info": "{\"found\":false,\"t\":\"Looking inside…|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “naive”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “größe”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “quick zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search “zebr”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "in the zip",
+  "info": "Archive:  /tmp/qa-out/ubuntu-saved-11.bin\n  Length      Date    Time    Name\n---------  ---------- -----   ----\n    20681  2026-12-31 13:49   Search me.pdf\n    18490  2026-12-31 13:49   Space.pdf\n    18041  2026-12-31 13:48   Going away.pdf\n    43427  2026-12-31 13:48   Three pages.pdf\n     2161  2026-12-31 13:48   wide.pdf\n     2795  2026-12-31 13:48   reading.pdf\n   243135  2026-12-31 13:48   Pictures.pdf\n     8362  2026-12-31 13:47   Quick title.pdf\n     8359  2026-12-31 13:47   Before it.pdf\n   123512  2026-12-31 13:47   Getting started.pdf\n   205362  2026-12-31 13:47   Day to day/This week.pdf\n    33273  2026-12-31 13:47   Day to day/Week plan.pdf\n     8366  2026-12-31 13:47   Quick notes.pdf\n    22150  2026-12-31 13:47   My first course/Lecture notes.pdf\n    67369  2026-12-31 13:47   My first course/Homework.pdf\n    22141  2026-12-31 13:47   My first course/Revision.pdf\n    27384  2026-12-31 13:47   Exams/Dates and deadlines.pdf\n    68747  2026-12-31 13:47   Exams/Practice.pdf\n---------                     -------\n   943755                     18 files\n"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "what is locked is not in Export all",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "what the app says",
+  "info": "Exported 18 documents. 1 locked, left out. | Protected. It locks when you close Notebooks, or with the lock button."
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "pencil is not on the bar",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a page filled by typing is followed by another",
+  "info": "{\"pages\":3,\"on\":[0,1,1,1,1,1,1]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "buttons at the end",
+  "info": "[\"Delete this page\",\"Open page 2 for writing\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "pages after one stroke of the pen there",
+  "info": "4"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 1",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 2",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 3",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 4",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 5",
+  "info": "{\"toast\":\"This page is full. The image is on page 3.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\",\"2:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 6",
+  "info": "{\"toast\":\"This page is full. The image is on page 3.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\",\"2:0.75\",\"2:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "picture 7",
+  "info": "{\"toast\":\"This page is full. The image is on page 4.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\",\"2:0.75\",\"2:0.75\",\"3:0.75\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "pages and strokes",
+  "info": "[5,[1,1,1,1]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "said",
+  "info": "Page moved to Trash."
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nLeaves\nPage 1 · ruled\nRestore\nRemove permanently…\nPage 2 · ruled\nRestore\nRemove permanently…"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "two pages in Trash can be told apart",
+  "info": "[\"Page 1 · ruled\",\"Page 2 · ruled\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after one came back",
+  "info": "{\"pages\":4,\"place\":[0,2,3,4]}"
+ }
+]
