@@ -1,0 +1,236 @@
+[
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "typed lines are saved",
+  "info": "[{\"id\":\"c1803072-29e9-4422-8c92-1b87df8d8df9\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.16438784186813885,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "typed lines are there after a restart",
+  "info": "[{\"id\":\"c1803072-29e9-4422-8c92-1b87df8d8df9\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.16438784186813885,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "words typed 1.2 s before the app closes are kept",
+  "info": "[{\"id\":\"78edb779-dff4-4777-90c0-3323a6cd9b34\",\"page\":0,\"text\":\"Half a sentence before the app\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in a text box",
+  "info": "abcXdef"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "text in other scripts is saved as typed",
+  "info": "Emoji 🏮🚲👩‍🚀 and 🇮🇳\nहिन्दी में एक पंक्ति\n中文笔记和标点。\n日本語のメモ\nעברית מימין\nالعربية من اليمين\nΕλληνικά, Русский, ąćęłńóśźż\n∑ ≤ ≥ √ π ∞ → “quotes” – dash"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "PDF of other scripts",
+  "info": "/tmp/qa-out/android-Other_scripts.pdf"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "all 60 pasted lines (4670 characters) are kept",
+  "info": "{\"pages\":6,\"boxes\":5,\"length\":4670,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "all 260 pasted lines (20431 characters) are kept",
+  "info": "{\"pages\":22,\"boxes\":21,\"length\":20431,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "two boxes",
+  "info": "[{\"id\":\"72e1930e-ad68-4f68-bb70-bfbd506b4e46\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},{\"id\":\"41f7ca4a-edf7-43f1-820a-52e491e0a2b6\",\"page\":0,\"text\":\"second\",\"x\":0.055,\"y\":0.28600000747979853,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "Ctrl+Z takes back the last box",
+  "info": "[{\"id\":\"72e1930e-ad68-4f68-bb70-bfbd506b4e46\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "Ctrl+Shift+Z brings it back",
+  "info": "[{\"id\":\"72e1930e-ad68-4f68-bb70-bfbd506b4e46\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},{\"id\":\"c894ff37-14a9-413f-afc3-a1de22056271\",\"page\":0,\"text\":\"second\",\"x\":0.055,\"y\":0.28600000747979853,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "four quick undos take both back",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "four quick redos bring both back",
+  "info": "[{\"id\":\"62e53eaa-2a22-4a4d-a382-deae08c75956\",\"page\":0,\"text\":\"first\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},{\"id\":\"349eff45-9d4b-402b-b358-4e36eef066d0\",\"page\":0,\"text\":\"second\",\"x\":0.055,\"y\":0.28600000747979853,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "lists stored",
+  "info": "- [ ] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a tap on a to-do box ticks it",
+  "info": "- [x] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "table",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#insertTable')     - locator resolved to <button class=\"icon\" id=\"insertTable\" title=\"Insert table\" aria-label=\"Insert table\">…</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "title \"a/b: *what?* <b>\"",
+  "info": "{\"shown\":\"a/b: *what?* <b>\",\"length\":16,\"toast\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "title \" xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+  "info": "{\"shown\":\" xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"length\":180,\"toast\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "title \"  spaced  \"",
+  "info": "{\"shown\":\"  spaced  \",\"length\":10,\"toast\":\"\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "empty title",
+  "info": "{\"shown\":\"spaced\",\"toast\":\"\",\"titles\":[\"spaced\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"a/b: *what?* <b>\",\"Tables\",\"Lists\",\"Undo words\",\"Pasted 260\",\"Pasted 60\",\"Other scripts\",\"Arrow keys\",\"Closed at once\",\"Typed words\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "exported",
+  "info": "{\"f\":\"/tmp/qa-out/android-reading.pdf\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is locked by its maker. You can write on it here, but not export it with your notes.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "export statement.pdf with notes",
+  "info": "{\"said\":{\"dialog\":\"\",\"toast\":\"This PDF is locked by its maker, so it can’t be exported with your notes. They stay here.\",\"title\":\"statement\"},\"e\":\"no PDF was made\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF statement.pdf",
+  "info": "[\"console: Error: This PDF is locked by its maker, so it can’t be exported with your notes. They stay here.\\n    at workerHandle.onmessage (https://localhost/src/reader.js:84:178)\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening turned.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"turned\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "export turned.pdf",
+  "info": "/tmp/qa-out/android-turned.pdf"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening wide.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"wide\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "export wide.pdf",
+  "info": "/tmp/qa-out/android-wide.pdf"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing locked.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is protected with a password. Save a copy without the password and open that one.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF locked.pdf",
+  "info": "[\"console: Error: This PDF is protected with a password. Save a copy without the password and open that one.\\n    at pdfProblem (https://localhost/src/reader.js:40:42)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1319:70)\\n    at async importPdfs (\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing broken.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF broken.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://localhost/src/reader.js:41:44)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1319:70)\\n    at async importPdfs (https://localhost/src/app.js:1279:5)\\n    at async \"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing empty.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF empty.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://localhost/src/reader.js:41:44)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1319:70)\\n    at async importPdfs (https://localhost/src/app.js:1279:5)\\n    at async \"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing notpdf.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF notpdf.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://localhost/src/reader.js:41:44)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1319:70)\\n    at async importPdfs (https://localhost/src/app.js:1279:5)\\n    at async \"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Open PDF takes several at once",
+  "info": "false"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "300-page PDF opened in ms",
+  "info": "1459"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "page box",
+  "info": "[]"
+ }
+]
