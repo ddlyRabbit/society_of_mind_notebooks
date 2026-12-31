@@ -1,0 +1,62 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Recording 0:02 Pause Stop\"}"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "no to notifications, round 1",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Record/ }).first() "
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Recording 0:02 Pause Stop\"}"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "no to notifications, round 2",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Record/ }).first() "
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1",
+  "info": "{\"asked\":\"Don’t allow\",\"after\":\"● Record Import audio This device cannot transcribe. That needs 6 GB of memory. Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 2",
+  "info": "{\"asked\":\"Don’t allow\",\"after\":\"● Record Import audio This device cannot transcribe. That needs 6 GB of memory. Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 3",
+  "info": "{\"asked\":\"not asked\",\"after\":\"● Record Import audio This device cannot transcribe. That needs 6 GB of memory. Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "asked",
+  "info": "[\"Allow SoM Notebooks to record audio?\",\"While using the app\",\"Only this time\",\"Don’t allow\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it records after a yes",
+  "info": "● Recording 0:04 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "the app’s own question",
+  "info": "Show recordings at the top of the screen?\n\nSee the time and tap back to your meeting from any app.\n\nNot now\nOpen settings"
+ }
+]
