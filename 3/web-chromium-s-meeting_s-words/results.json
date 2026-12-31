@@ -1,0 +1,116 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"307:1 / 3\",\"now\":\"307:1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"307:1 / 3\",\"now\":\"307:1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Recording 0:09 Pause Stop"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "the clock stands still while paused",
+  "info": "[\"Paused 0:09 Resume Stop Saved in your Google Drive.\",\"Paused 0:09 Resume Stop Saved in your Google Drive.\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "recording shown elsewhere",
+  "info": "● REC 00:00:18\nOpen\nPause\nStop\nFloat"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"00c6aa9e-8f9e-4add-a5d7-13f652daa86c\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":2},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:48 PM\nTitle\nParticipants\n● Resume\nResume online meeting\nImport audio\n\nSaved in your Google Drive.\n\n▶ Play\nDec 31, 2026, 1:48 PM · 0:20\nDelete audio\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"dce03cb2-6a69-429c-aefc-2688f9c49118\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"recording\"}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"dce03cb2-6a69-429c-aefc-2688f9c49118\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":1},\"sessions\":[{\"state\":\"interrupted\"}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:48 PM\nTitle\nParticipants\n● Resume\nResume online meeting\nImport audio\n▶ Play\nDec 31, 2026, 1:48 PM · 0:11\nDelete audio\nThe page closed while recording. Everything up to then is saved.\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "audio",
+  "info": "[[3.461291,9.599977,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "asked",
+  "info": "Paste the summary\nCancel\nUse it"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "summary on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:49 PM\nTitle\nParticipants\n● Resume\nResume online meeting\nImport audio\n\nSummary added: 2 key points, 2 action items, 1 open question.\n\n▶ Play\nDec 31, 2026, 1:49 PM · 0:07\nDelete audio\nSummary\nPaste summary\nKey points\nThe second shop opens on the fourth of May\nThe oven is broken\nAction items\nMaya calls the bank by Friday\nTom sends the menu to the printer\nOpen questions\nClose on Mondays in winter?\nTranscript"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "lists",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in summary list Key points",
+  "info": "{\"text\":\"nd shop opens on the fourth of MayThe oven is broken abcXdef\",\"page\":\"307 1 / 3\",\"after\":\"307 1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in summary list Action items",
+  "info": "{\"text\":\" the bank by FridayTom sends the menu to the printer abcXdef\",\"page\":\"307 1 / 3\",\"after\":\"311 1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "arrow keys move the caret in summary list Open questions",
+  "info": "{\"text\":\"Close on Mondays in winter? abcXdef\",\"page\":\"334 1 / 3\",\"after\":\"334 1 / 3\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after a recording of 40 s was cut",
+  "info": "Meeting · Thursday, December 31, 2026 at 1:49 PM\nTitle\nParticipants\n● Resume\nResume online meeting\nImport audio\n▶ Play\nDec 31, 2026, 1:49 PM · 0:39\nDelete audio\nThe page closed while recording. Everything up to then is saved.\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ }
+]
