@@ -1,0 +1,74 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "made in ms",
+  "info": "7089"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "list full after the start, ms",
+  "info": "79"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "open one, ms",
+  "info": "3720"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "new one, ms",
+  "info": "4920"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "type and save, ms",
+  "info": "18554"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search by name, ms",
+  "info": "272"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "search inside, ms",
+  "info": "28612"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "results",
+  "info": "100 matching results · refine your term Logbook 201 · Page 1 Typed note Entry 201 about the lantern. Rain in the morning and wind after noon. Rain in the morning and win… Logbook 181 · Page 1 Typed note Entry 181 about the lantern. Rain in the morning and wind after noon. Rain in the morning and win… Logbook 041 · Page 1 Typed note Entry 41 about the lantern. Rain in the morning and wind after noo"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "longest pause while scrolling the list, ms",
+  "info": "223"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "every note is as it was",
+  "info": "{\"before\":[{\"id\":\"266617ba-08fd-4f84-93fc-05b7d178abf1\",\"type\":\"notebook\",\"title\":\"Old note\",\"folderId\":null,\"trashed\":false,\"pages\":[\"628a9770-f729-48dd-9978-894f038de793\",\"2490b836-af60-4c82-9899-1b1ac5cd4b5b\"],\"trashPages\":0,\"texts\":[{\"id\":\"56e41b74-0988-4bcf-b53b-7dc5b7b6dd09\",\"page\":0,\"text\":\"written in the old version\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}],\"kinds\":[\"text\"],\"objects\":[],\"strokes\":1,\"strokesBy\":{\"628a9770-f729-48dd-9978-894f038de793\":1}},{\"id\":\"fadcaf42-a06f-4526-bc69-2fb24cf23a2a\",\"type\":\"pdf\",\"title\":\"reading\",\"folderId\":null,\"trashed\":false,\"pages\":[\"pdf-1\",\"pdf-2\",\"pdf-3\"],\"trashPages\":0,\"texts\":[],\"kinds\":[],\"objects\":[],\"strokes\":0,\"strokesBy\":{}},11],\"after\":[{\"id\":\"266617ba-08fd-4f84-93fc-05b7d178abf1\",\"type\":\"notebook\",\"title\":\"Old note\",\"folderId\":null,\"trashed\":false,\"pages\":[\"628a9770-f729-48dd-9978-894f038de793\",\"2490b836-af60-4c82-9899-1b1ac5cd4b5b\"],\"trashPages\":0,\"texts\":[{\"id\":\"56e41b74-0988-4bcf-b53b-7dc5b7b6dd09\",\"page\":0,\"text\":\"written in the old version\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}],\"kinds\":[\"text\"],\"objects\":[],\"strokes\":1,\"strokesBy\":{\"628a9770-f729-48dd-9978-894f038de793\":1}},{\"id\":\"fadcaf42-a06f-4526-bc69-2fb24cf23a2a\",\"type\":\"pdf\",\"title\":\"reading\",\"folderId\":null,\"trashed\":false,\"pages\":[\"pdf-1\",\"pdf-2\",\"pdf-3\"],\"trashPages\":0,\"texts\":[],\"kinds\":[],\"objects\":[],\"strokes\":0,\"strokesBy\":{}},11]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "welcomed again",
+  "info": "0"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "a summary pasted in",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Stop/ }).first() "
+ }
+]
