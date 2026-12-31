@@ -1,0 +1,218 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "link https://papers.example.test/moon.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "link not a link",
+  "info": "{\"status\":\"That isn’t a web address.\",\"toast\":\"\",\"titles\":[]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "link https://papers.example.test/page.html",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "link ftp://x.test/a.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "formats",
+  "info": "[\"flattened\",\"editable\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF editable",
+  "info": "/tmp/qa-out/web-webkit-reading-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF flat",
+  "info": "/tmp/qa-out/web-webkit-reading-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF typed",
+  "info": "/tmp/qa-out/web-webkit-Typed_for_PDF-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a box can be dragged",
+  "info": "[{\"id\":\"5795b14b-5353-4bab-afb6-33e74cf9e18a\",\"page\":0,\"text\":\"drag me\",\"x\":0.20362215909090908,\"y\":0.21047941767068273,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "undo of the drag",
+  "info": "[[\"drag me\",0.08759839357429719]]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "\n"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "\n"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "stored",
+  "info": "[]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"51b8eda4-1628-45fd-9ec7-5c3a839674d9\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "typing goes on when the window changes",
+  "info": "[{\"id\":\"853010db-d27b-4584-87ee-a1caf5a39545\",\"page\":0,\"text\":\"typed wide then narrow\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a page filled by typing is followed by another",
+  "info": "{\"pages\":3,\"on\":[0,1,1,1,1,1,1]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "buttons at the end",
+  "info": "[\"Delete this page\",\"Open page 2 for writing\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "pages after one stroke of the pen there",
+  "info": "4"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 1",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 2",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"pages\":[\"0:0.75\",\"0:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 3",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 4",
+  "info": "{\"toast\":\"This page is full. The image is on page 2.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 5",
+  "info": "{\"toast\":\"This page is full. The image is on page 3.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\",\"2:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 6",
+  "info": "{\"toast\":\"This page is full. The image is on page 3.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\",\"2:0.75\",\"2:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "picture 7",
+  "info": "{\"toast\":\"This page is full. The image is on page 4.\",\"pages\":[\"0:0.75\",\"0:0.75\",\"1:0.75\",\"1:0.75\",\"2:0.75\",\"2:0.75\",\"3:0.75\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "pages and strokes",
+  "info": "[5,[1,1,1,1]]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "said",
+  "info": "Page moved to Trash."
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\nLeaves\nPage 1 · ruled\nRestore\nDelete for good\nPage 2 · ruled\nRestore\nDelete for good"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "two pages in Trash can be told apart",
+  "info": "[\"Page 1 · ruled\",\"Page 2 · ruled\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after one came back",
+  "info": "{\"pages\":4,\"place\":[0,2,3,4]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"\\n\",null,null]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "\n"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after one redo",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "stored",
+  "info": "[]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[1280,\"14.5\",\"none\"],[1000,\"14.5\",\"none\"],[760,\"14.5\",\"none\"],[520,\"14.5\",\"none\"]]"
+ }
+]
