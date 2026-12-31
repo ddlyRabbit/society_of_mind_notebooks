@@ -1,0 +1,32 @@
+name: Languages iPhone
+# Temporary, never merged: only the meeting in two languages, on the iPhone in the Simulator.
+on:
+  push:
+    branches: [claude/languages-check]
+    paths: ['trial/iphone.txt']
+permissions: {contents: read}
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ios/App/NativeWhisper-SPM/whisper.xcframework
+            ios/App/NativeWhisper-SPM/.source-receipt
+          key: ios-whisper-${{ hashFiles('scripts/prepare-native-whisper-ios.sh', 'scripts/whisper-one-listen.py', 'ios/neural/*') }}
+      - run: bash scripts/prepare-native-whisper-ios.sh
+      - run: npx cap sync ios
+      - run: bash tests/ios-journey.sh
+      - run: brew install espeak-ng ffmpeg > /dev/null 2>&1; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+      - run: |
+          phone="$(xcrun simctl list devices available -j | python3 -c 'import json,sys;print(next(x["udid"] for k,v in reversed(sorted(json.load(sys.stdin)["devices"].items())) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')"; mkdir -p /tmp/shots
+          xcrun simctl boot "$phone"; xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" /tmp/notebooks-ios/Build/Products/Debug-iphonesimulator/App.app
+          SIM="$phone" AUDIO=/tmp/meeting.wav SHOTS=/tmp/shots node tests/ios-journey.cjs seed speech two-languages
