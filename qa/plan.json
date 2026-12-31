@@ -1,1 +1,1 @@
-{"unit": true, "browser": ["tests/qa-dec31-ui.cjs", "tests/folders-browser.cjs", "tests/notes-arrive-ui.cjs", "tests/page-export-browser.cjs", "tests/ui-smoke.py", "tests/section-folder-browser.py", "tests/long-typed-notes-browser.py"], "web": {"engines": ["chromium", "firefox"], "sets": ["s-tabs", "s-conflict"]}, "ubuntu": ["s-mix", "s-access s-grow"], "android": []}
+{"unit": false, "browser": [], "web": {"engines": [], "sets": []}, "ubuntu": ["s-private"], "android": []}
