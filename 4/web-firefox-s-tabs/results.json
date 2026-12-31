@@ -1,0 +1,38 @@
+[
+ {
+  "app": "web-firefox-tab2",
+  "state": "note",
+  "name": "ink seen in the second tab after 4 s",
+  "info": "1772"
+ },
+ {
+  "app": "web-firefox-tab2",
+  "state": "pass",
+  "name": "the other tab shows the new ink once it is looked at",
+  "info": "1772"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO|from tab one\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,2,[\"start ONE TWO\",\"from tab one\"]]"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error\"]"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "pass",
+  "name": "no message goes to and fro by itself",
+  "info": "[0,0]"
+ }
+]
