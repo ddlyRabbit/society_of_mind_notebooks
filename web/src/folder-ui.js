@@ -86,10 +86,10 @@ export function createFolderUI({library,sync,cloud,embedded,modal,close,el,butto
   const bs=await loadBindings(),results=[];
   if(expectedAccountId&&!Array.from(bs.values()).some(b=>b&&b.provider===provider&&b.accountId===expectedAccountId))throw Error('Storage account changed. Retry folder sync.');
   for(const b of bs.values())if(b&&(!provider||b.provider===provider)&&(!expectedAccountId||b.accountId===expectedAccountId)){
-   try{await checkScope(b);const backend=await sync._backend(b);results.push(await syncFolderCatalog(library,b,backend,{check:()=>checkScope(b)}));}
+   try{await checkScope(b);const backend=await sync._backend(b);results.push(await syncFolderCatalog(library,b,backend,{check:()=>checkScope(b),now:sync.today(b)}));}
    catch(error){results.push({error,uploaded:0,downloaded:0});}
   }
-  return {changed:results.some(r=>r.uploaded||r.downloaded),error:results.find(r=>r.error)?.error||null};
+  return {changed:results.some(r=>r.uploaded||r.downloaded),error:results.find(r=>r.error)?.error||null,late:Math.max(0,...results.map(r=>r.late||0))};
  }
  /** A notebook back from Trash whose folder was deleted with it: it gets a folder of that name, the same one for all of them. */
  async function bringBack(doc,binding){

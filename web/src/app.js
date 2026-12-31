@@ -79,7 +79,7 @@ const webOneDrive=standaloneWeb?createStandaloneMicrosoftDrive({provider:standal
 const cloud=embedded?(await import('./host-cloud.js')).studyDriveAdapter:standaloneWeb?combineWebCloud(standaloneCloud,webDrive,webOneDrive):standaloneCloud;
 const hostSend=message=>{if(embedded)window.parent.postMessage(message,location.origin);};
 
-import {SyncEngine,inkDocumentId} from './sync.js';
+import {SyncEngine,inkDocumentId,dateWords} from './sync.js';
 import {DriveNews,OFTEN,APART} from './drive-news.js';
 import {SyncSchedule,SYNCING,FAILED,SIGN_IN,SYNCED} from './sync-schedule.js';
 import {loadPdf,loadPdfFromLibrary,drawPaper,NOTE_SIZE,exportAnnotated,pageSelection} from './reader.js';
@@ -2090,6 +2090,9 @@ const driveNews=new DriveNews({ask:accountId=>cloud.anyNews('google',{accountId}
 let folderToWatch=false;
 /** The Google account notebooks go to, when it can be asked what is new. */
 const newsAccount=async()=>typeof cloud.anyNews==='function'&&!folderToWatch?(await cloud.listConnections()).find(c=>c.provider==='google')?.accountId||null:null;
+/** Another device wrote with a date far ahead. Said once: which date, so that the device can be found. */
+let wrongDateSaid=0;
+function tellWrongDate(at){if(!at||at===wrongDateSaid)return;wrongDateSaid=at;toast('One of your devices has the wrong date ('+dateWords(at)+'). Its changes wait in Drive. Everything else is synced.');}
 async function syncAllStorage(){
  // A sync someone else started may have read this device before the latest change.
  while(sync.running.size)await Promise.allSettled([...sync.running.values()]);
@@ -2103,6 +2106,7 @@ async function syncAllStorage(){
   if(!access||error||folders.changed||results.some(r=>r.result?.downloaded||r.result?.uploaded||r.result?.courseCatalogChanged||r.result?.coursePdfIssues))await refreshLibrary();
   const impacts=results.map(r=>syncViewImpact(r.result));if(current&&(error||impacts.some(x=>x.refresh)))await refreshCurrentFromSync({asset:impacts.some(x=>x.asset)});
  });
+ if(!error)tellWrongDate(Math.max(folders.late||0,...results.map(r=>r.result?.late||0)));
  if(!error&&results.length)await afterFirstSync().catch(report);
  if(!error&&results.length)void recordingsBeside();
  if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
