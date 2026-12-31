@@ -1,0 +1,350 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "the title typed right away shows",
+  "info": "{\"shown\":\"Quick title\",\"titles\":[\"Quick title\",\"Before it\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after pasting large.jpg",
+  "info": "{\"toast\":\"Image inserted. Select it to move or resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after pasting turned.jpg",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after pasting clear.png",
+  "info": "{\"toast\":\"Image fit into an available space. Select it to resize.\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after pasting pic.webp",
+  "info": "{\"toast\":\"\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after pasting pic.gif",
+  "info": "{\"toast\":\"\",\"dialog\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "kept",
+  "info": "[{\"id\":\"5f0bc928-2c52-466a-a6bb-aad122e076f0\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.07590361445783131,\"w\":0.75,\"h\":0.3534136546184739},{\"id\":\"0173a2ff-c124-419a-8264-9b7cbd1ce8f0\",\"kind\":\"image\",\"page\":0,\"x\":0.055,\"y\":0.4563172690763052,\"w\":0.4259258181818181,\"h\":0.45158399999999993},{\"id\":\"2e396518-e894-4524-9d7c-bbd982d8cf95\",\"kind\":\"image\",\"page\":0,\"x\":0.5079258181818181,\"y\":0.4563172690763052,\"w\":0.37340352,\"h\":0.15835908318072286}]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF with pictures",
+  "info": "/tmp/qa-out/web-webkit-Pictures-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "three dropped, one broken",
+  "info": "{\"added\":2,\"toast\":\"\",\"dialog\":\"\",\"text\":[\"Update requiredUpdate now\",\"Loading page…\",\"3 of 3 · broken.pdf\",\"Syncing is paused. Your work is saved here.Sign in again\",\"2 PDFs imported. Could not import: broken.pdf.\"]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: several PDFs dropped at once",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "pages",
+  "info": "{\"n\":2,\"texts\":[[1,\"on page 0on page 1on page 2\"]]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "page × buttons",
+  "info": "[\"Delete this page 143\",\"Open page 2 for writing 1382\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "Trash",
+  "info": "Trash\nGoing away\nWhole document\nRestore\nDelete for good\nExport"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a notebook comes back",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "words below move down",
+  "info": "{\"was\":[0.08759839357429719,0.2875983935742972],\"now\":[0.08759839357429719,0.49348074651547363]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "one undo puts them back",
+  "info": "[0.08759839357429719,0.2875983935742972]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "find says",
+  "info": "1 of 1"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “北京”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “京”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “烤”",
+  "info": "{\"found\":true,\"t\":\"|Search me ×\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “नमस्ते”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “grosse”",
+  "info": "{\"found\":false,\"t\":\"Nothing found.|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “naive”",
+  "info": "{\"found\":false,\"t\":\"Nothing found.|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “größe”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “quick zebra”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "search “zebr”",
+  "info": "{\"found\":true,\"t\":\"1 matching result Search me · Page 1 Typed note the quick zebra 北京烤鸭 नमस्ते दुनिया Größe naïve|\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "in the zip",
+  "info": "Archive:  /tmp/qa-out/web-webkit-all.zip\n  Length      Date    Time    Name\n---------  ---------- -----   ----\n    20076  2026-12-31 12:30   Search me.pdf\n    17891  2026-12-31 12:30   Space.pdf\n    17433  2026-12-31 12:30   Going away.pdf\n    24827  2026-12-31 12:30   Three pages.pdf\n     2161  2026-12-31 12:30   wide.pdf\n     2795  2026-12-31 12:30   reading.pdf\n   328110  2026-12-31 12:29   Pictures.pdf\n     8411  2026-12-31 12:29   Quick title.pdf\n     8409  2026-12-31 12:29   Before it.pdf\n---------                     -------\n   430113                     9 files\n"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "what is locked is not in Export all",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "what the app says",
+  "info": "Exported 9 documents. 1 locked, left out. | Protected."
+ },
+ {
+  "app": "web-webkit",
+  "state": "stop",
+  "name": "papers and pens",
+  "info": "page.waitForFunction: Timeout 30000ms exceeded."
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "exported",
+  "info": "{\"f\":\"/tmp/qa-out/web-webkit-reading-annotated.pdf\",\"name\":\"reading-annotated.pdf\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "export statement.pdf with notes",
+  "info": "{\"said\":{\"dialog\":\"\",\"toast\":\"Input document to `PDFDocument.load` is encrypted. You can use `PDFDocument.load(..., { ignoreEncryption: true })` if you wish to load the document anyways.\",\"title\":\"statement\"},\"e\":\"page.waitForEvent: Timeout 90000ms exceeded while waiting for event \\\"download\\\"\\n=========================== logs ===========================\\nwaiting for event \\\"download\\\"\\n===============================\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: PDF statement.pdf",
+  "info": "[\"console: Error: Input document to `PDFDocument.load` is encrypted. You can use `PDFDocument.load(..., { ignoreEncryption: true })` if you wish to load the document anyways.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after opening turned.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\",\"title\":\"turned\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "export turned.pdf",
+  "info": "/tmp/qa-out/web-webkit-turned-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after opening wide.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\",\"title\":\"wide\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "export wide.pdf",
+  "info": "/tmp/qa-out/web-webkit-wide-annotated.pdf"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after choosing locked.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is protected with a password. Save a copy without the password and open that one.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: PDF locked.pdf",
+  "info": "[\"console: Error: This PDF is protected with a password. Save a copy without the password and open that one.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after choosing broken.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: PDF broken.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after choosing empty.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: PDF empty.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after choosing notpdf.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: PDF notpdf.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "Open PDF takes several at once",
+  "info": "false"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "300-page PDF opened in ms",
+  "info": "1332"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "page box",
+  "info": "[\"linkAddress:Link to import\",\"search:Search notebooks and inside notes\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "what can be exported",
+  "info": "{\"opts\":[\"Whole document\",\"Current page\",\"Selected pages\"],\"text\":\"Export PDF\\nPages\\nFormat\\nCancel\\nSave PDF\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "range \"0\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nPage numbers or ranges\\nFormat\\nCancel\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "range \"9\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nPage numbers or ranges\\nFormat\\nCancel\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "range \"3-1\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nPage numbers or ranges\\nFormat\\nCancel\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "range \"a\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nPage numbers or ranges\\nFormat\\nCancel\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "range \"1,,2\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nPage numbers or ranges\\nFormat\\nCancel\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "range \"\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nPage numbers or ranges\\nFormat\\nCancel\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: wrong page ranges",
+  "info": "[\"console: Error: Page selection is outside this document.\",\"console: Error: Enter pages or ranges, e.g. 1, 3-5\"]"
+ }
+]
