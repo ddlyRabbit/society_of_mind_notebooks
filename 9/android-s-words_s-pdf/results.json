@@ -1,0 +1,80 @@
+[
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "a summary pasted in",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('.meeting-bar').first().getByRole('button', { name: /Stop/ }).first()     - locator resolved to <button type=\"button\" class=\"primary\">Stop</button>   - attempting click action     - waiting for element to be visible, enabled and stable     - element is visible, enabled and stable     - scrolling into view if needed"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "exported",
+  "info": "{\"f\":\"/tmp/qa-out/android-reading.pdf\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF statement.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF statement.pdf",
+  "info": "[\"console: Error: Input document to `PDFDocument.load` is encrypted. You can use `PDFDocument.load(..., { ignoreEncryption: true })` if you wish to load the document anyways.\\n    at workerHandle.onmessage (https://localhost/src/reader.js:84:178)\"]"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF turned.pdf",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF wide.pdf",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF locked.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF broken.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF empty.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "PDF notpdf.pdf",
+  "info": "page.evaluate: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "several PDFs at once",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "300 pages",
+  "info": "locator.isVisible: Target page, context or browser has been closed"
+ }
+]
