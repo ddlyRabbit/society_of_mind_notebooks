@@ -234,6 +234,19 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
  ctx.restore();
  if(o.caption){ctx.save();const c=captionLayout(ctx,o,w,h);ctx.font=c.font;ctx.fillStyle='#4f4d5a';ctx.textAlign='center';ctx.textBaseline='top';for(const r of c.rows)ctx.fillText(r.text,x+bw/2,y+bh+r.top+c.size*.17);ctx.restore();}
 }
+/** The words of a typed note or a caption where renderObject draws them, as parts of the page. y: the line they stand on. */
+export function objectWords(ctx,o,w,h){
+ const out=[],x=o.x*w,y=o.y*h,bw=o.w*w,bh=o.h*h,add=(text,left,base,wide,size)=>{if(text.trim())out.push({text,x:left/w,y:base/h,width:wide/w,size:size/h});};
+ if(o.kind==='text'&&!o.cleanup){
+  const {pad,rows,grid}=textLayout(ctx,o,w,h);
+  for(const r of rows){
+   if(r.top+r.size>bh+1)break;const wide=rowWidth(ctx,r),tx=x+(r.list||grid||o.align==='left'?r.x:o.align==='center'?(bw-wide)/2:bw-pad-wide);let at=0;
+   for(const word of r.text.match(/\S+\s*/gu)||[]){at=r.text.indexOf(word,at);const from=rowWidth(ctx,r,at);add(word,tx+from,y+r.top+r.size*.97,rowWidth(ctx,r,at+word.length)-from,r.size);at+=word.length;}
+  }
+ }
+ if(o.caption){const c=captionLayout(ctx,o,w,h);for(const r of c.rows)add(r.text,x+(bw-r.width)/2,y+bh+r.top+c.size*.97,r.width,c.size);}
+ return out;
+}
 async function imageFor(doc,o,readAsset){
  if(!readAsset)throw Error('Image source unavailable');
  const bytes=validateAsset(await readAsset(doc,o),o);
