@@ -45,10 +45,12 @@ class Ctx{
  async closeList(){const c=this.page.locator('#closeLibrary');if(await c.isVisible()){await c.click();await sleep(400);}}
  async tab(name){const b=this.page.locator(`.bar-tabs [data-show=${name}]`);if(await b.isVisible()){const folded=await this.page.evaluate(n=>{const bar=document.querySelector('.bar');return bar.classList.contains('tools-folded')||bar.dataset.active!==n;},name);if(folded)await b.click();await sleep(200);}}
  async tool(id,tab){await this.tab(tab);await this.page.locator('#'+id).click();await sleep(200);}
+ /** Scrolls so that this part of the page can be reached, as a person would. */
+ async see(...ys){await this.page.evaluate(ys=>{const a=document.querySelector('#pageArea'),f=document.querySelector('#pageFrame').getBoundingClientRect(),r=a.getBoundingClientRect(),top=Math.min(...ys)*f.height+f.top,end=Math.max(...ys)*f.height+f.top,low=Math.min(r.bottom,innerHeight)-30,high=r.top+30;if(top<high)a.scrollBy({top:top-high-40,behavior:'instant'});else if(end>low)a.scrollBy({top:Math.min(end-low+60,top-high-10),behavior:'instant'});},ys);await sleep(250);}
  frame(){return this.page.locator('#pageFrame').boundingBox();}
  async touch(type,points){this.cdp??=await this.page.context().newCDPSession(this.page);await this.cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map((p,i)=>({x:p[0],y:p[1],id:i}))});}
  async tapAt(x,y){if(this.android||this.touchy&&this.engine==='chromium'){await this.touch('touchStart',[[x,y]]);await sleep(60);await this.touch('touchEnd',[]);}else if(this.touchy)await this.page.touchscreen.tap(x,y);else await this.page.mouse.click(x,y);await sleep(350);}
- async tapPage(fx,fy){const f=await this.frame();await this.tapAt(f.x+f.width*fx,f.y+f.height*fy);}
+ async tapPage(fx,fy){await this.see(fy);const f=await this.frame();await this.tapAt(f.x+f.width*fx,f.y+f.height*fy);}
  /** A new note, or the one that is there, at this place of the page (parts of it, 0 to 1). */
  async textAt(fx,fy,text){await this.tool('insertText','insert').catch(()=>{});await this.tapPage(fx,fy);await this.page.locator('.text-box').first().waitFor({timeout:5000});if(text)await this.typeLines(text);}
  async typeLines(text){for(const [i,l] of text.split('\n').entries()){if(i)await this.page.keyboard.press('Enter');if(l)await this.page.keyboard.type(l);}}
@@ -56,7 +58,7 @@ class Ctx{
  async pen(){await this.tab('draw');const p=this.page.locator('#pen');if(await p.isVisible())await p.click();await sleep(150);}
  /** A line through these places of the open page. how: mouse, pen or finger. */
  async draw(points,how=this.android?'pen':'mouse',steps=8){
-  const f=await this.frame(),at=points.map(([x,y])=>[f.x+x*f.width,f.y+y*f.height]),all=[at[0]];for(let i=1;i<at.length;i++)for(let k=1;k<=steps;k++)all.push([at[i-1][0]+(at[i][0]-at[i-1][0])*k/steps,at[i-1][1]+(at[i][1]-at[i-1][1])*k/steps]);
+  await this.see(...points.map(p=>p[1]));const f=await this.frame(),at=points.map(([x,y])=>[f.x+x*f.width,f.y+y*f.height]),all=[at[0]];for(let i=1;i<at.length;i++)for(let k=1;k<=steps;k++)all.push([at[i-1][0]+(at[i][0]-at[i-1][0])*k/steps,at[i-1][1]+(at[i][1]-at[i-1][1])*k/steps]);
   if(how==='finger'){await this.touch('touchStart',[all[0]]);for(const p of all.slice(1)){await this.touch('touchMove',[p]);await sleep(12);}await this.touch('touchEnd',[]);}
   else if(how==='pen'){this.cdp??=await this.page.context().newCDPSession(this.page);const send=(type,p,more={})=>this.cdp.send('Input.dispatchMouseEvent',{type,x:p[0],y:p[1],pointerType:'pen',force:.5,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1,...more});await send('mouseMoved',all[0],{buttons:0,button:'none'});await send('mousePressed',all[0]);for(const p of all.slice(1)){await send('mouseMoved',p);await sleep(8);}await send('mouseReleased',all.at(-1));}
   else{await this.page.mouse.move(...all[0]);await this.page.mouse.down();for(const p of all.slice(1))await this.page.mouse.move(...p);await this.page.mouse.up();}

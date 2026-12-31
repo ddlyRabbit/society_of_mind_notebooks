@@ -118,10 +118,18 @@ jobs:
           sudo apt-get update > /dev/null; sudo apt-get install -y espeak-ng ffmpeg > /dev/null
           pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav; mkdir -p /tmp/shots /tmp/dl; cd /tmp/dl
           curl -fsSLO "$TAGS/notebooks-android-1.0.9/Notebooks-1.0.9.apk"; curl -fsSLO "$TAGS/notebooks-android-1.0.8/Notebooks-1.0.8.apk"; sha256sum *.apk
+      - name: The other two apps on the same computer
+        if: ${{ contains(matrix.set, 's-cross') }}
+        run: |
+          (cd qa && npx playwright install --with-deps chromium > /dev/null); sudo apt-get install -y xvfb > /dev/null
+          curl -fsSL -o /tmp/dl/n.deb "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; sudo apt-get install -y /tmp/dl/n.deb > /dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/k.pem -out /tmp/c.pem -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
       - run: bash tests/android-emulator.sh start
       - name: Checks
-        env: {OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
-        run: adb install -r /tmp/dl/Notebooks-1.0.9.apk && node qa/run.cjs android ${{ matrix.set }}
+        env: {OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav, CERT: /tmp/c.pem, KEY: /tmp/k.pem, SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks}
+        run: adb install -r /tmp/dl/Notebooks-1.0.9.apk && $(command -v xvfb-run >/dev/null && echo "xvfb-run -a") node qa/run.cjs android ${{ matrix.set }}
       - if: always()
         run: bash tests/android-emulator.sh stop; cp /tmp/shots/logcat.txt /tmp/qa-out/ || true
       - id: name
