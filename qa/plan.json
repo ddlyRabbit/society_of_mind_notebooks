@@ -1,1 +1,1 @@
-{"unit":true,"browser":[],"web":{"engines":["chromium"],"sets":["s-conflict"]},"ubuntu":["s-pdf s-folders"],"android":[""]}
+{"unit":true,"browser":[],"web":{"engines":["chromium"],"sets":["s-lock"]},"ubuntu":["s-mix","s-crash","s-lock"],"android":["s-perm","s-mix"]}

@@ -98,9 +98,59 @@ jobs:
       - name: The app as it is on this branch, in the installed one's place
         run: |
           r=/opt/Notebooks/resources; sudo rsync -a --exclude 'notebooks-sw*' --exclude '*.map' --exclude 'vendor/meeting-*' web/ $r/web/
-          qa/node_modules/.bin/asar extract $r/app.asar /tmp/app; cp desktop/src/*.cjs /tmp/app/src/; qa/node_modules/.bin/asar pack /tmp/app /tmp/app.asar; sudo cp /tmp/app.asar $r/app.asar
+          bin=$(ls qa/node_modules/.bin/asar node_modules/.bin/asar 2>/dev/null | head -1); $bin extract $r/app.asar /tmp/app; cp desktop/src/*.cjs /tmp/app/src/; $bin pack /tmp/app /tmp/app.asar; sudo cp /tmp/app.asar $r/app.asar
       - name: Checks
         env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, SOM_RELEASED: /opt/Notebooks-released/som-notebooks, OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
         run: xvfb-run -a -s '-screen 0 1440x1000x24' node qa/run.cjs ubuntu ${{ matrix.set }}
       - if: always()
         run: bash qa/keep.sh "$(echo 'ubuntu-${{ matrix.set }}' | tr ' ' '_')"
+  apk:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).android[0] }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - run: |
+          m="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
+          "$m" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
+          npm ci --no-audit --no-fund && npx cap sync android
+      - uses: gradle/actions/setup-gradle@v4
+      - run: cd android && ./gradlew -q assembleDebug && ls -la app/build/outputs/apk/debug
+      - uses: actions/upload-artifact@v4
+        with: {name: apk, path: android/app/build/outputs/apk/debug/*.apk, retention-days: 3}
+  android:
+    needs: [plan, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.plan.outputs.plan).android }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: apk, path: /tmp/apk}
+      - name: Set up
+        run: |
+          (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1)
+          sudo apt-get update > /dev/null; sudo apt-get install -y espeak-ng ffmpeg > /dev/null
+          pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav; mkdir -p /tmp/shots /tmp/dl
+      - name: The released Ubuntu app beside it
+        if: ${{ contains(matrix.set, 's-mix') }}
+        run: |
+          sudo apt-get install -y xvfb > /dev/null; curl -fsSL -o /tmp/dl/n.deb "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; sudo apt-get install -y /tmp/dl/n.deb > /dev/null
+      - run: bash tests/android-emulator.sh start
+      - name: Checks
+        env: {OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav, SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, SOM_RELEASED: /opt/Notebooks/som-notebooks}
+        run: adb install -r /tmp/apk/*.apk && $(command -v xvfb-run >/dev/null && echo "xvfb-run -a") node qa/run.cjs android ${{ matrix.set }}
+      - if: always()
+        run: bash tests/android-emulator.sh stop; cp /tmp/shots/logcat.txt /tmp/qa-out/ || true
+      - if: always()
+        run: bash qa/keep.sh "$(echo 'android-${{ matrix.set }}' | tr ' ' '_')"
