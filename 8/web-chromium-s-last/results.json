@@ -1,0 +1,32 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"The first sentence is here. The second one follows it. \\nA\",\"The first sentence is here. The second one follows it. \",\"The first sentence is here. \"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "The first sentence is here. The second one follows it. \nA"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after one redo",
+  "info": "The first sentence is here. The second one follows it. "
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"The first sentence is here. The second one follows it. \"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[1280,\"14.3\",\"none\"],[1000,\"14.3\",\"none\"],[760,\"14.3\",\"none\"],[520,\"14.3\",\"none\"]]"
+ }
+]
