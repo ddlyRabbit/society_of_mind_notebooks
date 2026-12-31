@@ -37,10 +37,11 @@ jobs:
       - name: Browser tests
         if: ${{ !cancelled() && fromJSON(needs.plan.outputs.plan).browser[0] }}
         run: |
+          set +e; (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1 > /dev/null)
           pip install -q playwright PyMuPDF==1.26.6 && python -m playwright install --with-deps chromium >/dev/null
           npm ci --prefix desktop --ignore-scripts --no-audit --no-fund >/dev/null
           export CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core"
-          export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM" NODE_PATH="$PWD/desktop/node_modules"
+          export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM" NODE_PATH="$PWD/desktop/node_modules:$PWD/qa/node_modules" SHOTS=/tmp/qa-out
           jq -r '.browser[]' <<< "$PLAN" | while read -r t; do n="$(tr '/ ' '__' <<< "$t")"
             if [[ "$t" == *.py* ]]; then timeout 900 python $t > "/tmp/qa-out/$n.txt" 2>&1 < /dev/null; else timeout 900 node $t > "/tmp/qa-out/$n.txt" 2>&1 < /dev/null; fi
             r=$?; echo "$([ $r = 0 ] && echo PASS || echo FAIL) $t" | tee -a /tmp/qa-out/totals.txt; tail -c 6000 "/tmp/qa-out/$n.txt" > /tmp/x && mv /tmp/x "/tmp/qa-out/$n.txt"; done
@@ -94,7 +95,7 @@ jobs:
           pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav
           mkdir -p /tmp/dl; cd /tmp/dl
           curl -fsSLO "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; cp Notebooks-1.0.13-ubuntu-amd64.deb n.deb
-          sudo apt-get install -y ./n.deb > /dev/null; sudo cp -a /opt/Notebooks /opt/Notebooks-released
+          sudo apt-get install -y ./n.deb > /dev/null; sudo cp -a /opt/Notebooks /opt/Notebooks-released; sudo chown root:root /opt/Notebooks-released/chrome-sandbox; sudo chmod 4755 /opt/Notebooks-released/chrome-sandbox
       - name: The app as it is on this branch, in the installed one's place
         run: |
           r=/opt/Notebooks/resources; sudo rsync -a --exclude 'notebooks-sw*' --exclude '*.map' --exclude 'vendor/meeting-*' web/ $r/web/
