@@ -1,0 +1,194 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "addresses asked for",
+  "info": "{\"https://redirector.gvt1.com\":4,\"https://rr5---sn-vgqskn6k.gvt1.com\":2}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: library",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"835\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: library",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: draw tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: draw tools",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: insert tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: insert tools",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: page tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: page tools",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: account",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: account",
+  "info": "[\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: Trash",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: Trash",
+  "info": "[\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: library, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: library, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: draw tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: draw tools, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: insert tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: insert tools, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "every control has a name: page tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"835\\\" height=\\\"1181\\\"></canvas>\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "text is dark enough: page tools, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "tab order",
+  "info": "[\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\",\"zoomOut\",\"zoomIn\",\"extraSpace\",\"paperWarmth\",\"exportPDF\",\"pageArea\",\"removePage\",\"Open page 2 for writing\",\"docName\",\"Jump to start\",\"Jump to end\",\"drawerEdge\",\"accountButton\",\"newNotebook\",\"importPdf\",\"linkAddress\",\"linkFolder\",\"linkSave\",\"search\",\"All notes10\",\"Day to day2\",\"Exams2\",\"My first course3\",\"+ New folder\",\"Name\",\"Created\",\"Modified ↓\",\"Access\",\"Move Access to Trash\",\"Getting started\",\"Move Getting started to Trash\",\"This week\",\"Move This week to Trash\",\"Week plan\",\"Move Week plan to Trash\",\"Quick notes\",\"Move Quick notes to Trash\",\"Lecture notes\",\"Move Lecture notes to Trash\",\"Homework\",\"Move Homework to Trash\",\"Revision\",\"Move Revision to Trash\",\"Dates and deadlines\",\"Move Dates and deadlines to Trash\",\"Practice\",\"Move Practice to Trash\",\"libraryToggle\",\"Draw\",\"Insert\",\"Page\",\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\",\"zoomOut\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "focus is always to be seen",
+  "info": "[\"docName (no ring)\",\"drawerEdge (no ring)\",\"search (no ring)\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "Enter opens Export",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "focus in the dialog",
+  "info": "[\"BUTTON\",\"\",true]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "focus stays in the dialog",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "Escape closes it",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "focus goes back to Export",
+  "info": "exportPDF"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "Ctrl+F opens Find",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "nothing found says",
+  "info": "None"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "Escape closes Find",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "nothing scrolls sideways at 640 wide",
+  "info": "[640,640]"
+ }
+]
