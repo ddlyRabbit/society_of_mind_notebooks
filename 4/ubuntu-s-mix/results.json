@@ -1,0 +1,74 @@
+[
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"c670c48c-f37b-412e-813a-0f34d2d21be8\\\",\\\"254dbc11-529c-436f-9cc0-df16ae5ce678\\\"],\\\"texts\\\":[[\\\"bec98740-2bfb-4a34-b231-43427e0ecc36\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"c670c48c-f37b-412e-813a-0f34d2d21be8\\\",\\\"254dbc11-529c-436f-9cc0-df16ae5ce678\\\"],\\\"texts\\\":[[\\\"bec98740-2bfb-4a34-b231-43427e0ecc36\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "stop",
+  "name": "made with the released app, read and changed with the new one",
+  "info": "Sync did not finish: Sync failed Refused to remove a file that is not a notebook record"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"bdd96a1c-f46c-4b6d-b5b2-db8c34f379ed\\\",\\\"f6d07c63-77fd-4e61-9c96-f5da96886ffa\\\"],\\\"texts\\\":[[\\\"97edc88c-2300-46dd-b93c-f49aa41dcdfe\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"bdd96a1c-f46c-4b6d-b5b2-db8c34f379ed\\\",\\\"f6d07c63-77fd-4e61-9c96-f5da96886ffa\\\"],\\\"texts\\\":[[\\\"97edc88c-2300-46dd-b93c-f49aa41dcdfe\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same after a change with the released app",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"bdd96a1c-f46c-4b6d-b5b2-db8c34f379ed\\\",\\\"f6d07c63-77fd-4e61-9c96-f5da96886ffa\\\"],\\\"texts\\\":[[\\\"97edc88c-2300-46dd-b93c-f49aa41dcdfe\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"bdd96a1c-f46c-4b6d-b5b2-db8c34f379ed\\\",\\\"f6d07c63-77fd-4e61-9c96-f5da96886ffa\\\"],\\\"texts\\\":[[\\\"97edc88c-2300-46dd-b93c-f49aa41dcdfe\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "note",
+  "name": "one text changed on both",
+  "info": "{\"released\":[\"Bring the lamp and rope NEWSIDE\"],\"new\":[\"Bring the lamp and rope OLDSIDE NEWSIDE\"]}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the new app keeps both, or shows what the released one shows",
+  "info": "{\"a\":[\"Bring the lamp and rope NEWSIDE\"],\"b\":[\"Bring the lamp and rope OLDSIDE NEWSIDE\"]}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "from there on the same again",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"bdd96a1c-f46c-4b6d-b5b2-db8c34f379ed\\\",\\\"f6d07c63-77fd-4e61-9c96-f5da96886ffa\\\"],\\\"texts\\\":[[\\\"97edc88c-2300-46dd-b93c-f49aa41dcdfe\\\",\\\"Bring the lamp and rope OLDSIDE NEWSIDE after\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"bdd96a1c-f46c-4b6d-b5b2-db8c34f379ed\\\",\\\"f6d07c63-77fd-4e61-9c96-f5da96886ffa\\\"],\\\"texts\\\":[[\\\"97edc88c-2300-46dd-b93c-f49aa41dcdfe\\\",\\\"Bring the lamp and rope OLDSIDE NEWSIDE after\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "it says that its date is wrong",
+  "info": "[\"Sync failed\",\"Local work is saved. This device’s date is wrong (February 9, 2027). Set the right date to sync. Select to try again.\"]"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the released app goes on syncing",
+  "info": ""
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "stop",
+  "name": "a date far ahead",
+  "info": "Sync did not finish: Sync failed Stored cloud file failed integrity check"
+ },
+ {
+  "app": "ubuntu-updated",
+  "state": "pass",
+  "name": "nothing stored was changed by the update",
+  "info": "{\"before\":77634,\"after\":77634}"
+ },
+ {
+  "app": "ubuntu-released",
+  "state": "stop",
+  "name": "update, and back",
+  "info": "locator.scrollIntoViewIfNeeded: Timeout 15000ms exceeded. Call log:   - waiting for locator('#documents .document strong').filter({ hasText: /^Old made$/ }).first() "
+ }
+]
