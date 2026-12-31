@@ -1,0 +1,106 @@
+name: Fix check
+# Builds what is on this branch and tries it. Releases and publishes nothing.
+on:
+  push:
+    branches: [claude/fix-qa-20-check]
+# Writes only to claude/fix-qa-20-results, which starts nothing.
+permissions: {contents: write, actions: read}
+env:
+  TAGS: https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {plan: "${{ steps.p.outputs.plan }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "plan=$(jq -c . qa/plan.json)" >> "$GITHUB_OUTPUT"
+  unit:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).unit || fromJSON(needs.plan.outputs.plan).browser[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: {PLAN: "${{ needs.plan.outputs.plan }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts --no-audit --no-fund; mkdir -p /tmp/qa-out
+      - name: Every unit test
+        if: ${{ fromJSON(needs.plan.outputs.plan).unit }}
+        run: |
+          node scripts/pwa-shell-assets.mjs --check
+          node --test --test-reporter=spec tests/*.test.mjs > /tmp/unit.txt 2>&1 || true
+          sed -n '/failing tests/,$p' /tmp/unit.txt | head -c 60000 > /tmp/qa-out/failing.txt; grep -E '^ℹ' /tmp/unit.txt | tee /tmp/qa-out/totals.txt
+          npm test > /tmp/npmtest.txt 2>&1; echo "npm test $?" >> /tmp/qa-out/totals.txt
+      - name: Browser tests
+        if: ${{ !cancelled() && fromJSON(needs.plan.outputs.plan).browser[0] }}
+        run: |
+          pip install -q playwright PyMuPDF==1.26.6 && python -m playwright install --with-deps chromium >/dev/null
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund >/dev/null
+          export CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core"
+          export CHROMIUM_PATH="$CHROMIUM" CHROMIUM_EXECUTABLE="$CHROMIUM" NODE_PATH="$PWD/desktop/node_modules"
+          jq -r '.browser[]' <<< "$PLAN" | while read -r t; do n="$(tr '/ ' '__' <<< "$t")"
+            if [[ "$t" == *.py* ]]; then timeout 900 python $t > "/tmp/qa-out/$n.txt" 2>&1 < /dev/null; else timeout 900 node $t > "/tmp/qa-out/$n.txt" 2>&1 < /dev/null; fi
+            r=$?; echo "$([ $r = 0 ] && echo PASS || echo FAIL) $t" | tee -a /tmp/qa-out/totals.txt; tail -c 6000 "/tmp/qa-out/$n.txt" > /tmp/x && mv /tmp/x "/tmp/qa-out/$n.txt"; done
+      - if: always()
+        run: pip install -q pillow; bash qa/keep.sh unit
+  web:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).web.sets[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(needs.plan.outputs.plan).web.engines }}
+        set: ${{ fromJSON(needs.plan.outputs.plan).web.sets }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Set up
+        run: |
+          (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.engine }})
+          sudo apt-get install -y espeak-ng ffmpeg pulseaudio fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+          pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          node site-src/app/build.mjs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/k.pem -out /tmp/c.pem -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - name: Checks
+        env: {CERT: /tmp/c.pem, KEY: /tmp/k.pem, OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
+        run: node qa/run.cjs web-${{ matrix.engine }} ${{ matrix.set }}
+      - if: always()
+        run: bash qa/keep.sh "$(echo 'web-${{ matrix.engine }}-${{ matrix.set }}' | tr ' ' '_')"
+  ubuntu:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).ubuntu[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.plan.outputs.plan).ubuntu }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Set up
+        run: |
+          (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1 @electron/asar@3)
+          sudo apt-get update > /dev/null; sudo apt-get install -y xvfb espeak-ng ffmpeg fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+          pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          mkdir -p /tmp/dl; cd /tmp/dl
+          curl -fsSLO "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; cp Notebooks-1.0.13-ubuntu-amd64.deb n.deb
+          sudo apt-get install -y ./n.deb > /dev/null; sudo cp -r /opt/Notebooks /opt/Notebooks-released
+      - name: The app as it is on this branch, in the installed one's place
+        run: |
+          r=/opt/Notebooks/resources; sudo rsync -a --exclude 'notebooks-sw*' --exclude '*.map' --exclude 'vendor/meeting-*' web/ $r/web/
+          qa/node_modules/.bin/asar extract $r/app.asar /tmp/app; cp desktop/src/*.cjs /tmp/app/src/; qa/node_modules/.bin/asar pack /tmp/app /tmp/app.asar; sudo cp /tmp/app.asar $r/app.asar
+      - name: Checks
+        env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, SOM_RELEASED: /opt/Notebooks-released/som-notebooks, OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
+        run: xvfb-run -a -s '-screen 0 1440x1000x24' node qa/run.cjs ubuntu ${{ matrix.set }}
+      - if: always()
+        run: bash qa/keep.sh "$(echo 'ubuntu-${{ matrix.set }}' | tr ' ' '_')"
