@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="01e3ec3fa7cc1a4c30d9";
+const SHELL_VERSION="1f5947bcc1a2e068668e";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
