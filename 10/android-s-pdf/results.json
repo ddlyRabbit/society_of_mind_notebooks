@@ -1,0 +1,116 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "exported",
+  "info": "{\"f\":\"/tmp/qa-out/android-reading.pdf\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "export statement.pdf with notes",
+  "info": "{\"said\":{\"dialog\":\"\",\"toast\":\"Input document to `PDFDocument.load` is encrypted. You can use `PDFDocument.load(..., { ignoreEncryption: true })` if you wish to load the document anyways.\",\"title\":\"statement\"},\"e\":\"no PDF was made\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF statement.pdf",
+  "info": "[\"console: Error: Input document to `PDFDocument.load` is encrypted. You can use `PDFDocument.load(..., { ignoreEncryption: true })` if you wish to load the document anyways.\\n    at workerHandle.onmessage (https://localhost/src/reader.js:84:178)\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening turned.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"turned\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "export turned.pdf",
+  "info": "/tmp/qa-out/android-turned.pdf"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after opening wide.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"wide\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "export wide.pdf",
+  "info": "/tmp/qa-out/android-wide.pdf"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing locked.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is protected with a password. Save a copy without the password and open that one.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF locked.pdf",
+  "info": "[\"console: Error: This PDF is protected with a password. Save a copy without the password and open that one.\\n    at pdfProblem (https://localhost/src/reader.js:40:42)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1305:70)\\n    at async importPdfs (\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing broken.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF broken.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://localhost/src/reader.js:41:44)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1305:70)\\n    at async importPdfs (https://localhost/src/app.js:1271:5)\\n    at async \"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing empty.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF empty.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://localhost/src/reader.js:41:44)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1305:70)\\n    at async importPdfs (https://localhost/src/app.js:1271:5)\\n    at async \"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after choosing notpdf.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "errors in the page during: PDF notpdf.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://localhost/src/reader.js:41:44)\\n    at loadPdf (https://localhost/src/reader.js:51:52)\\n    at async importBytes (https://localhost/src/app.js:1305:70)\\n    at async importPdfs (https://localhost/src/app.js:1271:5)\\n    at async \"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Open PDF takes several at once",
+  "info": "false"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "300-page PDF opened in ms",
+  "info": "1380"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "page box",
+  "info": "[]"
+ }
+]
