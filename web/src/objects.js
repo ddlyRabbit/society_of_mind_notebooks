@@ -24,10 +24,12 @@ async function decodeImage(bytes,mime,smaller=null){
  const url=URL.createObjectURL(blob);
  try{return await new Promise((ok,fail)=>{const image=new Image();image.onload=()=>ok(image);image.onerror=()=>fail(Error('Invalid image data'));image.src=url;});}finally{URL.revokeObjectURL(url);}
 }
+// Web pages often give WebP or GIF. They are kept as PNG, the first picture of a moving one; the size is checked once it is open.
+const otherPicture=b=>{const at=(i,s)=>[...s].every((c,k)=>b[i+k]===c.charCodeAt(0));return b.length>16&&(at(0,'RIFF')&&at(8,'WEBP')||at(0,'GIF8'))?{mime:'image/png',width:0,height:0,from:b[0]===71?'image/gif':'image/webp'}:null;};
 export async function prepareImage(file){
  if(!file||file.size>MAX_IMAGE_INPUT_BYTES)throw Error('Image exceeds the 64 MB import limit');
- const input=await readFile(file),info=imageInfo(input,MAX_PHOTO_PIXELS);
- let img=await decodeImage(input,info.mime,info.width*info.height>MAX_IMAGE_PIXELS?2400:null);
+ const input=await readFile(file),info=otherPicture(input)||imageInfo(input,MAX_PHOTO_PIXELS);
+ let img=await decodeImage(input,info.from||info.mime,info.width*info.height>MAX_IMAGE_PIXELS?2400:null);
  try{
   const originalW=img.width,originalH=img.height;
   if(!originalW||!originalH||originalW*originalH>MAX_PHOTO_PIXELS)throw Error('Image dimensions exceed the safe limit');
@@ -96,8 +98,8 @@ export function findPlacement(objects,w,h,{margin=.055,gap=.027,near=null}={}){
 function placeObject(doc,page,object,near=null,taken=(doc.objects||[]).filter(o=>o.pageId===page.id&&!o.paperBackground)){
  let geom=findPlacement(taken,object.w,object.h,{near}),shrank=false;
  if(!geom&&object.kind==='image'){let w=object.w,h=object.h;for(let i=0;i<4&&!geom;i++){w*=.84;h*=.84;if(w<.2||h<.065)break;geom=findPlacement(taken,w,h,{near});if(geom)shrank=true;}}
- // A full page still takes it, on top, where the person is looking.
- geom??={x:clamp(object.x,0,1-object.w),y:clamp(near??.1,0,1-object.h),w:object.w,h:object.h};return {value:{...object,...geom},shrank};
+ // A full page still takes it, on top, where the person is looking. fits: false says so.
+ const fits=!!geom;geom??={x:clamp(object.x,0,1-object.w),y:clamp(near??.1,0,1-object.h),w:object.w,h:object.h};return {value:{...object,...geom},shrank,fits};
 }
 export function objectAt(objects,x,y){return [...objects].reverse().find(o=>x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h)||null;}
 function font(ctx,o,size){ctx.font=(o.italic?'italic ':'')+(o.bold?'700 ':'400 ')+size+'px '+familyCss(o.fontFamily);}
@@ -232,6 +234,19 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
  ctx.restore();
  if(o.caption){ctx.save();const c=captionLayout(ctx,o,w,h);ctx.font=c.font;ctx.fillStyle='#4f4d5a';ctx.textAlign='center';ctx.textBaseline='top';for(const r of c.rows)ctx.fillText(r.text,x+bw/2,y+bh+r.top+c.size*.17);ctx.restore();}
 }
+/** The words of a typed note or a caption where renderObject draws them, as parts of the page. y: the line they stand on. */
+export function objectWords(ctx,o,w,h){
+ const out=[],x=o.x*w,y=o.y*h,bw=o.w*w,bh=o.h*h,add=(text,left,base,wide,size)=>{if(text.trim())out.push({text,x:left/w,y:base/h,width:wide/w,size:size/h});};
+ if(o.kind==='text'&&!o.cleanup){
+  const {pad,rows,grid}=textLayout(ctx,o,w,h);
+  for(const r of rows){
+   if(r.top+r.size>bh+1)break;const wide=rowWidth(ctx,r),tx=x+(r.list||grid||o.align==='left'?r.x:o.align==='center'?(bw-wide)/2:bw-pad-wide);let at=0;
+   for(const word of r.text.match(/\S+\s*/gu)||[]){at=r.text.indexOf(word,at);const from=rowWidth(ctx,r,at);add(word,tx+from,y+r.top+r.size*.97,rowWidth(ctx,r,at+word.length)-from,r.size);at+=word.length;}
+  }
+ }
+ if(o.caption){const c=captionLayout(ctx,o,w,h);for(const r of c.rows)add(r.text,x+(bw-r.width)/2,y+bh+r.top+c.size*.97,r.width,c.size);}
+ return out;
+}
 async function imageFor(doc,o,readAsset){
  if(!readAsset)throw Error('Image source unavailable');
  const bytes=validateAsset(await readAsset(doc,o),o);
@@ -252,8 +267,8 @@ function options(values,value){const select=html('select');for(const [v,label] o
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 const PICTURES='image/png,image/jpeg,.png,.jpg,.jpeg';
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,takenOn,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.holdCorner(this.outline.firstChild);this.watchPinch();
@@ -275,7 +290,7 @@ export class ObjectEditor {
    if(document.body.classList.contains('android-notes')&&!this.finishRecording())this.cancelRecording();void this.commitText();}});
   document.addEventListener('paste',e=>{
    if(!this.canEdit()||!this.getDoc()||this.dialog.open||document.querySelector('dialog[open]')||e.target.closest?.('input,textarea,[contenteditable]'))return;
-   const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg)$/.test(x.type));
+   const item=[...e.clipboardData?.items||[]].find(x=>/^image\/(png|jpeg|webp|gif)$/.test(x.type));
    if(item){e.preventDefault();const file=item.getAsFile();if(file)this.insertImage(file).catch(report);}
   });
  }
@@ -496,9 +511,11 @@ export class ObjectEditor {
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page)return;
   this.toast('Preparing image…');const image=await prepareImage(file),object=createImageObject(image,this.canvas.width/this.canvas.height);
   // Keep edits tied to the page selected when the import began.
-  const latest=await this.library.get(doc.id),{value,shrank}=placeObject(latest,page,object,y??this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
-  const updated=await this.library.addObject(doc.id,page.id,value,{bytes:image.bytes});
-  const added=updated.objects.at(-1);this.history.record(doc.id,page.id,null,added);this.selected=added?.id;await this.onChange(updated);this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
+  let latest=await this.library.get(doc.id),to=page.id,{value,shrank,fits}=placeObject(latest,page,object,y??this.viewSpot(object.h),this.taken((latest.objects||[]).filter(o=>o.pageId===page.id)));
+  // A full page: on to the first one after it with room, as a voice note does. Where no page can follow, as in a PDF, it lies on top.
+  for(let i=0,at=page.id;!fits&&i<30;i++){at=await this.nextPage(at,false,doc.id);if(!at)break;latest=await this.library.get(doc.id);const spot=placeObject(latest,{id:at},object,null,await this.takenOn(latest,at));if(spot.fits){({value,shrank,fits}=spot);to=at;}}
+  const updated=await this.library.addObject(doc.id,to,value,{bytes:image.bytes});
+  const added=updated.objects.at(-1);this.history.record(doc.id,to,null,added);this.selected=added?.id;await this.onChange(updated);if(to!==page.id){this.toast('This page is full. The image is on page '+(updated.pages.findIndex(p=>p.id===to)+1)+'.');return;}this.toast(shrank?'Image fit into an available space. Select it to resize.':'Image inserted. Select it to move or resize.');
  }
  async undo(){return this.changeHistory(false);}
  async redo(){return this.changeHistory(true);}
@@ -588,6 +605,11 @@ export class ObjectEditor {
   // Android gives a finger to the nearest thing that can be clicked, so the bar says that it can.
   grip.addEventListener('click',()=>{});grip.addEventListener('pointerdown',e=>{if(e.button===0)this.dragText(e,edit);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
   if(!object.table)lines.addEventListener('input',e=>{for(const n of [...lines.childNodes])if(n.nodeName!=='DIV'){if(n.nodeType===3&&!n.data){n.remove();continue;}const d=html('div');n.replaceWith(d);d.append(n);this.caret(d);}if(!lines.firstChild)lines.append(this.lineNode(''));if(e.data===' ')this.autoList();this.renumber();this.saveSoon();});
+  // Firefox takes everything typed in a row as one step to undo, however long the pauses. The first
+  // letter after a pause goes in as a step of its own, so that undo stops there.
+  if(!object.table&&/Firefox\//.test(navigator.userAgent)){
+   let last=0;lines.addEventListener('beforeinput',e=>{const pause=e.timeStamp-last>1000;last=e.timeStamp;if(pause&&e.inputType==='insertText'&&e.data&&!e.isComposing&&e.cancelable){e.preventDefault();document.execCommand('insertText',false,e.data);}});
+  }
   if(!object.table)lines.addEventListener('keydown',e=>{e.stopPropagation();if(this.markKey(e))return;if(e.key==='Escape'){e.preventDefault();void this.commitText();}else if(!e.isComposing)this.lineKey(e);});
   lines.addEventListener('pointerdown',e=>{const line=e.target.closest?.('[data-list=todo]');if(!line||e.clientX>line.getBoundingClientRect().left+parseFloat(getComputedStyle(line).paddingLeft)*.95)return;e.preventDefault();line.toggleAttribute('data-done');this.saveSoon();});
   lines.addEventListener('paste',e=>{const text=e.clipboardData?.getData('text/plain');if(text){e.preventDefault();document.execCommand('insertText',false,text);}});

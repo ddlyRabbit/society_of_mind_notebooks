@@ -4,6 +4,7 @@
 import {PDFDocument,PDFName,PDFDict,PDFArray,PDFObjectCopier,PDFOperator,StandardFonts,rgb,pushGraphicsState,popGraphicsState,moveTo,lineTo,appendBezierCurve,closePath,clip,endPath} from '../vendor/pdf-lib.mjs';
 import {sectionsFor,blockSpot} from './section-model.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
+import {HiddenWords} from './pdf-words.js';
 import {WIDE,PAPER,blockLines,blockRows,titleRows} from './page-blocks.js';
 export {blockLines as structuredSectionLines};
 const N=PDFName.of,MAX_PAGES=2000,MAX_TEXT=2_000_000,TOP=24,BOTTOM=20,ROOM=230;
@@ -85,15 +86,18 @@ function moveNotes(from,to,cut,copier,h){
  }
  if(fonts){const {Font:mine}=to.node.normalizedEntries();for(const [name,ref] of fonts.entries())if(!mine.has(name))mine.set(name,copier.copy(ref));}
 }
+const places=(doc,selected,whole)=>{const blocks=blocksOf(doc),here=selected.map(n=>doc.pages[n-1]),last=here.length-1;return {here,last,on:(p,i)=>[...(blocks.get(p.id)||[]),...(whole&&i===last?(blocks.get('@end')||[]).map(b=>({...b,y:1})):[])]};};
+/** Which of the selected pages composeNotebook cuts: the words on those are put in there, where each piece of paper goes. */
+export function cutPages(doc,selected,whole=selected.length===doc.pages.length){if(doc.type!=='notebook')return selected.map(()=>false);const {here,on}=places(doc,selected,whole);return here.map((p,i)=>p.id===doc.pages[0].id||on(p,i).length>0);}
 /** bytes: the plain pages in the order of selected (from 1). whole: everything is exported, so what is empty at the end is
  * left out. contents: what the screen lists below the name. lowest: how far down each of those pages is written on, 0 to 1. */
-export async function composeNotebook(bytes,doc,selected,{whole=selected.length===doc.pages.length,contents=[],lowest=[],title=doc.title,signal,authorize=async()=>{}}={}){
+export async function composeNotebook(bytes,doc,selected,{whole=selected.length===doc.pages.length,contents=[],lowest=[],hidden=[],title=doc.title,signal,authorize=async()=>{}}={}){
  if(doc.type!=='notebook')return bytes;
- const blocks=blocksOf(doc),here=selected.map(n=>doc.pages[n-1]),last=here.length-1,on=(p,i)=>[...(blocks.get(p.id)||[]),...(whole&&i===last?(blocks.get('@end')||[]).map(b=>({...b,y:1})):[])],first=here[0]?.id===doc.pages[0].id;
+ const {here,last,on}=places(doc,selected,whole),first=here[0]?.id===doc.pages[0].id;
  if(!first&&!here.some((p,i)=>on(p,i).length))return bytes;
  let words=0;for(const [i,p] of here.entries())for(const b of on(p,i))words+=blockLines(b.section).join('\n').length;if(words>MAX_TEXT)throw Error('This is too long for one PDF. Choose fewer pages.');
  abortIfNeeded(signal);await authorize();
- const source=await PDFDocument.load(bytes,{updateMetadata:false}),plain=source.getPages(),pdf=await PDFDocument.create(),pen=new Pen(pdf,{plain:await pdf.embedFont(StandardFonts.Helvetica),bold:await pdf.embedFont(StandardFonts.HelveticaBold)}),now=Date.now();
+ const source=await PDFDocument.load(bytes,{updateMetadata:false}),plain=source.getPages(),pdf=await PDFDocument.create(),pen=new Pen(pdf,{plain:await pdf.embedFont(StandardFonts.Helvetica),bold:await pdf.embedFont(StandardFonts.HelveticaBold)}),now=Date.now(),unseen=new HiddenWords(pdf);
  const pages=here.map((p,i)=>{
   const {width,height}=plain[i].getSize(),list=on(p,i),pieces=[];if(p.id===doc.pages[0].id)pieces.push({title:true,rows:titleRows(pen,title||'Untitled',contents)});let from=0;
   for(const b of list){if(b.y>from){pieces.push({from,to:b.y});from=b.y;}pieces.push({rows:blockRows(pen,b.section,now)});}
@@ -106,8 +110,9 @@ export async function composeNotebook(bytes,doc,selected,{whole=selected.length=
   abortIfNeeded(signal);if(sheet.copy!==undefined){pdf.addPage(copied[copies.indexOf(sheet.copy)]);continue;}
   await authorize();const page=pdf.addPage([sheet.w,sheet.h]);page.drawRectangle({x:0,y:0,width:sheet.w,height:sheet.h,color:colour(PAPER)});
   paintRows(pen.on(page),sheet.rows);
-  for(const cut of sheet.cuts){const part=parts[cuts.indexOf(cut)],whole=plain[cut.number].getSize().height;page.drawPage(part,{x:0,y:sheet.h-cut.at-whole*(cut.to-cut.from)});moveNotes(plain[cut.number],page,cut,copier,whole);}
+  for(const cut of sheet.cuts){const part=parts[cuts.indexOf(cut)],whole=plain[cut.number].getSize().height;page.drawPage(part,{x:0,y:sheet.h-cut.at-whole*(cut.to-cut.from)});moveNotes(plain[cut.number],page,cut,copier,whole);
+   unseen.draw(page,(hidden[cut.number]||[]).filter(v=>v.y>cut.from&&(v.y<=cut.to||cut.to===1)).map(v=>({text:v.text,x:v.x*sheet.w,y:sheet.h-cut.at-(v.y-cut.from)*whole,width:v.width*sheet.w,size:v.size*whole})));}
   await pen.finish(signal);
  }
- abortIfNeeded(signal);await authorize();return pdf.save({useObjectStreams:true,objectsPerTick:50,updateFieldAppearances:false});
+ abortIfNeeded(signal);await authorize();unseen.close();return pdf.save({useObjectStreams:true,objectsPerTick:50,updateFieldAppearances:false});
 }

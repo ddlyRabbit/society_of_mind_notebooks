@@ -2,7 +2,10 @@
 export const SEARCH_SCHEMA=1;
 export const SEARCH_MAX_TEXT=120000;
 export const SEARCH_MAX_RUNS=2400;
-export const fold=value=>String(value??'').normalize('NFKC').toLowerCase();
+// Capitals and accents make no difference: "naive" finds "Naïve". Only the marks that Latin, Greek
+// and Cyrillic letters carry are left out, not the vowel signs of Hindi and other scripts.
+export const unaccent=text=>/^[\x00-\x7f]*$/.test(text)?text:text.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').normalize('NFC');
+export const fold=value=>unaccent(String(value??'').normalize('NFKC').toLowerCase());
 export const rowKey=(scope,docId,pageId,kind)=>JSON.stringify([scope,docId,pageId,kind]);
 export const pageKey=(docId,pageId)=>JSON.stringify([docId,pageId]);
 const bounded=(x)=>Math.min(1,Math.max(0,x));

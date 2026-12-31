@@ -41,6 +41,7 @@ import {takeDroppedFiles} from './file-drop.js';
 import {FolderLocks,makeLock} from './folder-lock.js';
 import {exportEverything} from './bulk-export.js';
 import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} from './ink-tools.js';
+import {fold} from './search-index.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './objects.js';
 import {openPlan,closePlan,emptyAround} from './page-space.js';
@@ -495,7 +496,10 @@ function pushMeetings(page,top,bottom){
  if(moved)continuous.relayout(null);
 }
 async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.delete(key);const v=continuous.insets.get(key);if(v&&current?.id===doc&&canEditWorkspace())await moveBlock({sectionId:key.slice(8)},{pageId:v.pageId,y:v.y},from);}}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){current=d;await keepPushed();await showPage();}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+// Something typed or put on the last page is followed by another page, as with the pen: once the box is closed.
+let wordsOnLast=null;
+function noteWords(d){const last=d.pages.at(-1)?.id,on=doc=>(doc?.objects||[]).filter(o=>o.pageId===last&&!o.paperBackground),now=on(d);if(now.length&&current.pages.some(p=>p.id===last)&&JSON.stringify(now)!==JSON.stringify(on(current))&&now.length>=on(current).length)wordsOnLast=last;}
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id)growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
 let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
@@ -626,7 +630,9 @@ async function moveToFolder(docId,folderId){
  if(folderId){const folder=folderUI.folders().find(f=>f.id===folderId&&f.scope===folderScope(binding));if(!folder)throw Error('This folder is in a different storage account.');await folderUI.materialize(folder);}
  await library.setDocumentFolder(docId,folderId||null,{binding,lockTokens:doc.lockTokens||[]});await refreshLibrary();scheduleSync();
 }
-async function fileIntoOpenFolder(docId){if(!openFolder||embedded)return;await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(docId,openFolder);}
+/** Nothing new goes into a folder whose password was not typed: nobody would see it again. It goes to All notes, and is said. */
+function leaveLockedFolder(){if(!openFolder||!folderLocks.locked(openFolder))return;const name=folderList().find(f=>f.id===openFolder)?.name||'This folder';openFolder='';renderLibrary();toast('“'+name+'” is locked. This is in All notes.');}
+async function fileIntoOpenFolder(docId){leaveLockedFolder();if(!openFolder||embedded)return;await adoptLocalWork();await folderUI.refreshFolders(docs);await moveToFolder(docId,openFolder);}
 async function createFolder(){
  const active=await activeStorage(),binding=active&&active.provider!=='native'?{provider:active.provider,accountId:active.accountId}:null,names=new Set(folderList().map(f=>f.name));let name='New folder',n=2;while(names.has(name))name='New folder '+n++;
  const folder=await library.changeFolder(binding,'create',{name});openFolder=folder.id;await refreshLibrary();scheduleSync();const field=$('folderHead').querySelector('input');field?.focus();field?.select();
@@ -750,7 +756,7 @@ function dragToFolder(node,doc){
   if(e.button!==0||!canDelete())return;const sx=e.clientX,sy=e.clientY;let ghost=null,over=null;
   const move=m=>{if(m.pointerId!==e.pointerId)return;if(!ghost){const dx=Math.abs(m.clientX-sx),dy=Math.abs(m.clientY-sy);if(dx<8&&(m.pointerType==='touch'||dy<8))return;ghost=el('div',doc.title,{class:'drag-ghost'});document.body.append(ghost);node.setPointerCapture?.(e.pointerId);}
    m.preventDefault();ghost.style.transform='translate('+(m.clientX+12)+'px,'+(m.clientY+8)+'px)';const hit=document.elementFromPoint(m.clientX,m.clientY)?.closest('[data-folder]')||null;if(hit!==over){over?.classList.remove('drop');over=hit;over?.classList.add('drop');}},
-  end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);if(!ghost)return;ghost.remove();over?.classList.remove('drop');node.dataset.dragged='1';setTimeout(()=>delete node.dataset.dragged,50);if(m.type==='pointerup'&&over)void moveToFolder(doc.id,over.dataset.folder).catch(report);};
+  end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);if(!ghost)return;ghost.remove();over?.classList.remove('drop');node.dataset.dragged='1';setTimeout(()=>delete node.dataset.dragged,50);if(m.type!=='pointerup'||!over)return;const id=over.dataset.folder;if(folderLocks.locked(id)){toast('“'+(folderList().find(f=>f.id===id)?.name||'This folder')+'” is locked.');return;}void moveToFolder(doc.id,id).catch(report);};
   window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
  });
 }
@@ -767,17 +773,17 @@ function showCurrentInList(){
 function renderLibrary(){
  renderFolders();showSort();showExportSize();
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
- const q=$('search').value.trim().toLowerCase(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();list.parentElement.classList.toggle('searching',Boolean(q));
+ const q=fold($('search').value).trim(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();list.parentElement.classList.toggle('searching',Boolean(q));
  const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it, or hold it for the folders';if(canDelete())holdForMenu(b,at=>{if(!b.dataset.dragged)moveMenu(doc,at);});}b.onclick=safe(async()=>{if(b.dataset.dragged||b.dataset.held)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
  row.append(x);}list.append(row);};
  // Found by its name, folder or headings here. Words inside a notebook are found below, with their page.
- const named=d=>q&&d.title.toLowerCase().includes(q)?0:1;
+ const named=d=>q&&fold(d.title).includes(q)?0:1;
  for(const doc of sortDocs(docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn&&matchesStudy({...d,...(q.length>1?{objects:[]}:{}),study:{...d.study,folder:folderUI.label(d)}},q)&&(q||!openFolder||folderOf(d)===openFolder))).sort((a,b)=>named(a)-named(b))){
   card(doc,doc.title,()=>openDoc(doc.id));
  }
  if(!openFolder||q)for(const c of privateCourses){
   if(category&&category!=='@pinned'&&category!=='course-pdfs:'+c.courseHash)continue;
-  const rows=c.assets.map(a=>({a,doc:byId.get(a.docId)})).filter(({a,doc})=>doc&&(!category||category!=='@pinned'||doc.study?.pinned)&&(!q||(!doc.lockMasked&&(a.title.toLowerCase().includes(q)||c.courseTitle.toLowerCase().includes(q)))||matchesStudy(doc,q)));
+  const rows=c.assets.map(a=>({a,doc:byId.get(a.docId)})).filter(({a,doc})=>doc&&(!category||category!=='@pinned'||doc.study?.pinned)&&(!q||(!doc.lockMasked&&(fold(a.title).includes(q)||fold(c.courseTitle).includes(q)))||matchesStudy(doc,q)));
   if(!rows.length)continue;list.append(el('h3',c.courseTitle,{class:'course-section-title'}));
   for(const {a,doc} of rows)card(doc,doc.lockMasked?'Locked notebook':a.title,()=>openPrivatePdf({courseHash:c.courseHash,assetId:a.id}));
  }
@@ -832,7 +838,7 @@ if(d.type==='pdf'&&!reusable){
  if(!loaded){openingProgress?.('Downloading and verifying the private original…',0,0);await sync.ensurePdf(id,{signal,onProgress});abortIfNeeded(signal);if(version!==renderVersion)return;loaded=await loadPdfFromLibrary(library,d,options);}
  if(!loaded)throw Error('The verified private PDF is unavailable.');
  if(version!==renderVersion||signal.aborted){await loaded.destroy();return;}
- if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;
+ if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;void tellLockedPdf(d,loaded).catch(()=>{});
 }
 if(d.type==='pdf'&&privatePdf?.page!=null){if(privatePdf.page<1||privatePdf.page>pdf.numPages)throw Error('PDF page outside document');pageIndex=privatePdf.page-1;}
 if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');if(!initial)closeDrawer();updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);
@@ -1123,6 +1129,7 @@ async function takeStep(redo){
  if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.on?null:kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
 }
 $('undo').onclick=safe(()=>takeBack(false));$('redo').onclick=safe(()=>takeBack(true));
+document.addEventListener('keydown',e=>{if(e.key==='Tab')document.body.classList.add('by-keys');},true);document.addEventListener('pointerdown',()=>document.body.classList.remove('by-keys'),true);
 document.addEventListener('keydown',e=>{if($('dialog').open||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.isContentEditable||!currentPage())return;if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$((e.shiftKey||e.key.toLowerCase()==='y')?'redo':'undo').click();}});
 let writingMode=null;
 function exitWritingWindow(restore=true){if(!writingMode)return;const old=writingMode;writingMode=null;$('writingWindow').hidden=true;document.body.classList.remove('writing-window');zoom=old.oldZoom;if(restore)continuous.setEnabled(old.wasContinuous);}
@@ -1146,7 +1153,7 @@ async function jumpToPageId(id){if(!current||pendingOpen||!pencilReady||drawing|
 async function step(by){if(!current)return;return jumpToPageId(current.pages[Math.max(0,Math.min(current.pages.length-1,pageIndex+by))]?.id);}
 async function toggleContinuous(){if(!current||viewRefreshBlocked()||busy)return;exitWritingWindow(false);pencilAdapter?.cancel();setPageReady(false);continuous.setEnabled(!continuous.enabled);await showPage();toast(continuous.enabled?'Continuous pages · scroll to read and write on the active page.':'Single page view');}
 
-$('prev').onclick=safe(()=>step(-1));$('next').onclick=safe(()=>step(1));$('pageArea').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();safe(()=>step(e.key==='ArrowRight'?1:-1))();}});
+$('prev').onclick=safe(()=>step(-1));$('next').onclick=safe(()=>step(1));$('pageArea').addEventListener('keydown',e=>{if((e.key==='ArrowRight'||e.key==='ArrowLeft')&&!e.defaultPrevented&&!e.target.closest?.('input,textarea,select,audio,video,[contenteditable]:not([contenteditable=false])')){e.preventDefault();safe(()=>step(e.key==='ArrowRight'?1:-1))();}});
 let resizing;
 async function waitForResizeQuiet(ownsRender){let epoch=resizeEpoch;while(ownsRender()){await new Promise(resolve=>setTimeout(resolve,100));if(!ownsRender())return false;if(epoch===resizeEpoch)return true;epoch=resizeEpoch;}return false;}
 async function resizeNow(){if(current&&continuous.enabled&&pencilReady&&!pendingOpen&&!objectEditor.editing&&!drawing&&activePointer===null){clearTimeout(resizing);resizePending=false;await showPage();}}
@@ -1244,6 +1251,7 @@ async function newNotebook(){
  if(!await checkNewWorkspace()||busy)return;await objectEditor.commitText();const style=lastPaper(),drive=embedded?(await cloud.listConnections()).find(c=>c.provider==='google'):null;if(embedded&&!drive){hostSend({type:'som-notebooks:connect'});return;}
  let d=embedded?await courses.createDriveNotebook('Untitled notebook',style,drive.accountId,{paper:newPaper(),pages:NEW_PAGES}):await library.createNotebook('Untitled notebook',style,{paper:newPaper(),pages:NEW_PAGES});
  if(!embedded){
+  leaveLockedFolder();
   // Establish the storage scope before a quick Record tap can create local-only audio.
   if(!openFolder){
    try{const target=await activeStorage();if(target?.provider==='google')await target.bind(d.id);}
@@ -1299,6 +1307,12 @@ async function pdfDestination(){
   binding:target&&target.provider!=='native'?{provider:target.provider,accountId:target.accountId}:null,
   async check(){if(key(await activeStorage())!==scope)throw Error('Storage changed. Please import the PDF again.');}
  };
+}
+/** Said before anything is written on it, so that nobody finds out only at the end. */
+async function tellLockedPdf(d,opened){
+ if(!(await opened.getMetadata())?.info?.EncryptFilterName||(await ink.pageIds(inkDocumentId(d))).length||d.objects?.some(o=>!o.paperBackground))return;
+ // After the word about the import, which comes first.
+ await new Promise(r=>setTimeout(r,3500));if(current?.id===d.id)toast('This PDF is locked by its maker. You can write on it here, but not export it with your notes.');
 }
 async function importBytes(name,bytes,options={}){
  if(!await checkNewWorkspace())throw Error('Membership is required to import a new PDF. Existing files remain available.');
@@ -2099,7 +2113,7 @@ async function syncAllStorage(){
  driveNews.look();let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>{await adoptLocalWork();if(agreeing)return {results:[],folders:{}};return {results:await sync.syncAll(),folders:await folderUI.syncCatalog()};}));}catch(error){await afterSync(error);return {error};}
  const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
  // A folder on this device has nobody to ask, so with one of those a look stays a whole one.
- folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded))driveNews.came();
+ folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded)){driveNews.came();tellTabs();}
  await afterSync(null,async()=>{
   const access=await reconcileDriveView();
   // Incoming changes in other documents or pages must not suspend the user's active page.
@@ -2118,7 +2132,16 @@ async function runSync(provider,expectedAccountId=null){
   await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')void recordingsBeside();return {};});
  if(error)throw error;return true;
 }
-function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
+function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});if(!tabs?.hearing)tellTabs();}
+// Two tabs of the web app share what is saved in this browser. Each says when it changed something,
+// and the other reads it again once it is looked at.
+const tabs=globalThis.somWeb&&globalThis.BroadcastChannel?{line:new BroadcastChannel('som-notebooks:'+globalThis.somWeb.account),timer:0,news:false,hearing:false}:null;
+function tellTabs(){if(tabs)tabs.timer||=setTimeout(()=>{tabs.timer=0;tabs.line.postMessage('changed');},300);}
+async function hearTabs(){
+ if(!tabs?.news||tabs.hearing||document.visibilityState!=='visible')return;tabs.hearing=true;
+ try{while(tabs.news){tabs.news=false;await refreshLibrary();if(current)await refreshCurrentFromSync();}}finally{tabs.hearing=false;}
+}
+if(tabs){tabs.line.onmessage=()=>{tabs.news=true;void hearTabs().catch(report);};document.addEventListener('visibilitychange',()=>void hearTabs().catch(report));}
 /** Nothing changed here; see whether another device has something new. */
 async function lookForChanges(ticking=false){
  // Trouble, or nothing synced yet: the whole look, which also says what is wrong.
