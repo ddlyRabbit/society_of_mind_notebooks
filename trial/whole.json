@@ -1,0 +1,19 @@
+{
+ "sound": [
+  "52737423168"
+ ],
+ "versions": [
+  "here"
+ ],
+ "sets": [
+  {
+   "names": "a1-antique-0 a1-smoke-0 a1-cabbage-0 a1-hospital-0 a1-en-hi-cabbage-antique a1-hi-en-smoke-hospital a1-en-hi-hospital-smoke a1-hi-en-antique-cabbage a1-en-hi-cabbage-smoke a1-en-hi-hospital-antique a1-hi-en-antique-hospital a1-hi-en-smoke-cabbage",
+   "shards": 3
+  },
+  {
+   "names": "a1-en-hi-cabbage-antique a1-hi-en-smoke-hospital a1-hi-en-antique-cabbage",
+   "words": false,
+   "shards": 3
+  }
+ ]
+}

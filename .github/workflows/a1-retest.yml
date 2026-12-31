@@ -1,0 +1,49 @@
+name: A1 retest trial
+# The app's own steps with the real engines, as they are on main and as they are here. Goes before the merge.
+on:
+  push:
+    branches: [claude/a1-retest]
+    paths: ['trial/whole.json']
+permissions: {contents: read, actions: read}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: {jobs: '${{ steps.p.outputs.jobs }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - id: p
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json
+          c=json.load(open('trial/whole.json'));out=[]
+          for s in c['sets']:
+           for v in s.get('versions',c['versions']):
+            n=s['names'].split();k=s.get('shards',1)
+            for i in range(k):out.append({'version':v,'names':' '.join(n[i::k]),'words':s.get('words',True)})
+          print('jobs='+json.dumps(out))
+          P
+  whole:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy: {fail-fast: false, max-parallel: 6, matrix: {job: '${{ fromJSON(needs.plan.outputs.jobs) }}'}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, path: app, ref: "${{ matrix.job.version == 'here' && github.sha || matrix.job.version }}"}
+      - uses: actions/cache@v4
+        with: {path: app/desktop/native-bin, key: "languages-engines-${{ hashFiles('app/desktop/native/**', 'app/desktop/scripts/build-native.py', 'app/scripts/whisper-one-listen.py', 'app/native/qwen-apple/*', 'app/android/app/src/main/cpp/speech/speech-engine.*') }}"}
+      - uses: actions/cache@v4
+        with: {path: models, key: languages-speech-model}
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          (cd app/desktop; [ -x native-bin/som-desktop-text-avx2 ] || for x in speech-portable speech-avx2 text-avx2; do python3 scripts/build-native.py --private-tester --jobs 4 --only $x 2>&1 | tail -1; done; ls -la native-bin)
+          mkdir -p m out sound; [ -f models/s.ggml ] && cp models/s.ggml m/thewhisper-turbo-q5_0.ggml && cp models/v.bin m/ggml-silero-v6.2.0.bin
+          for r in $(python3 -c "import json;print(' '.join(json.load(open('trial/whole.json'))['sound']))"); do gh run download $r -R "$GITHUB_REPOSITORY" -p 'sound*' -D got-$r; find got-$r -type f -exec cp {} sound/ \; ; done
+          sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null; }
+          bash app/tests/make-meeting-audio.sh /tmp/m.wav; for n in m m-two-languages; do ffmpeg -v error -i /tmp/$n.wav -f s16le -ar 16000 -ac 1 sound/espeak-$n.raw; echo '{"turns":[],"seconds":18}' > sound/espeak-$n.json; done
+          node trial/whole.mjs app m sound out ${{ matrix.job.words && '--words' || '' }} ${{ matrix.job.names }}
+      - if: always()
+        run: tar czf - -C out . | base64 -w 4000 | sed 's/^/@@/'
