@@ -1,0 +1,68 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "made in ms",
+  "info": "1797"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "list full after the start, ms",
+  "info": "435"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "open one, ms",
+  "info": "1610"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "new one, ms",
+  "info": "2672"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "type and save, ms",
+  "info": "1871"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search by name, ms",
+  "info": "36"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "search inside, ms",
+  "info": "10803"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "results",
+  "info": "100 matching results · refine your term Logbook 246 · Page 1 Typed note Entry 246 about the lantern. Rain in the morning and wind after noon. Rain in the morning and win… Logbook 421 · Page 1 Typed note Entry 421 about the lantern. Rain in the morning and wind after noon. Rain in the morning and win… Logbook 031 · Page 1 Typed note Entry 31 about the lantern. Rain in the morning and wind after noo"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "longest pause while scrolling the list, ms",
+  "info": "50"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "every note is as it was",
+  "info": "{\"before\":[{\"id\":\"40651fe5-f74a-43c8-b619-c2ac201577de\",\"type\":\"notebook\",\"title\":\"Old note\",\"folderId\":null,\"trashed\":false,\"pages\":[\"77fe6b3a-db02-4861-815c-f4165bd82666\",\"aaf17118-571a-4257-83e0-bd59f8fcf8f5\"],\"trashPages\":0,\"texts\":[{\"id\":\"befa585d-6340-48c5-a288-18fb8f56c38e\",\"page\":0,\"text\":\"written in the old version\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}],\"kinds\":[\"text\"],\"objects\":[],\"strokes\":1,\"strokesBy\":{\"77fe6b3a-db02-4861-815c-f4165bd82666\":1}},{\"id\":\"2983c5dd-219d-4e11-95c8-0fa94a462471\",\"type\":\"pdf\",\"title\":\"reading\",\"folderId\":null,\"trashed\":false,\"pages\":[\"pdf-1\",\"pdf-2\",\"pdf-3\"],\"trashPages\":0,\"texts\":[],\"kinds\":[],\"objects\":[],\"strokes\":0,\"strokesBy\":{}},11],\"after\":[{\"id\":\"40651fe5-f74a-43c8-b619-c2ac201577de\",\"type\":\"notebook\",\"title\":\"Old note\",\"folderId\":null,\"trashed\":false,\"pages\":[\"77fe6b3a-db02-4861-815c-f4165bd82666\",\"aaf17118-571a-4257-83e0-bd59f8fcf8f5\"],\"trashPages\":0,\"texts\":[{\"id\":\"befa585d-6340-48c5-a288-18fb8f56c38e\",\"page\":0,\"text\":\"written in the old version\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}],\"kinds\":[\"text\"],\"objects\":[],\"strokes\":1,\"strokesBy\":{\"77fe6b3a-db02-4861-815c-f4165bd82666\":1}},{\"id\":\"2983c5dd-219d-4e11-95c8-0fa94a462471\",\"type\":\"pdf\",\"title\":\"reading\",\"folderId\":null,\"trashed\":false,\"pages\":[\"pdf-1\",\"pdf-2\",\"pdf-3\"],\"trashPages\":0,\"texts\":[],\"kinds\":[],\"objects\":[],\"strokes\":0,\"strokesBy\":{}},11]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "welcomed again",
+  "info": "0"
+ }
+]
