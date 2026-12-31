@@ -48,3 +48,8 @@ test('a device whose date is behind takes in what is new, as it should',()=>devi
 }));
 test('a few days ahead is as it was',()=>devices(async({device})=>{const a=await device('a'),b=await device('b');a.ahead=6*DAY;await a.note('Six days');await a.sync();await b.sync();assert.deepEqual(await b.titles(),['Six days']);}));
 test('folders on this device still open after its date was wrong',()=>devices(async({device})=>{const w=await device('w');w.ahead=400*DAY;const f=await w.as(l=>l.changeFolder(null,'create',{name:'Mine'}));w.ahead=0;assert.equal(reduceFolders(await w.library.folderEvents(null))[0].name,'Mine');await w.as(l=>l.changeFolder(null,'rename',{id:f.id,name:'Mine 2'}));assert.equal(reduceFolders(await w.library.folderEvents(null))[0].name,'Mine 2');}));
+test('a folder made before signing in is in two lists, and still syncs once the date is right',()=>devices(async({device})=>{
+ const w=await device('w'),a=await device('a');w.ahead=365*DAY;const f=await w.as(l=>l.changeFolder(null,'create',{name:'Before'}));await w.as(l=>l.changeFolder(null,'rename',{id:f.id,name:'Before signing in'}));
+ const join=()=>w.as(async l=>l.mergeFolderEvents(scope,await l.folderEvents(null)));await join();await assert.rejects(w.sync(),/date is wrong/);w.ahead=0;
+ for(let i=0;i<3;i++){await w.sync();await join();}await a.sync();assert.deepEqual(await a.folders(),['Before signing in']);assert.deepEqual(await w.folders(),['Before signing in']);
+}));
