@@ -1,5 +1,5 @@
 import {legacySpeakerLabel,speakerIdentity} from './meeting-speakers.js';
-// Turns raw speech segments into one readable transcript in the user's language
+// Turns raw speech segments into one readable transcript in English
 // and a short summary. All text generation runs in Gemma 4, on the device.
 import {languageName} from './primary-language.js';
 import {parseLine} from './text-blocks.js';
@@ -29,6 +29,13 @@ export function composeBlocks(segments,language){
    ...(s.speakerId?{speakerId:s.speakerId}:legacySpeakerLabel(s)?{speakerLabel:legacySpeakerLabel(s),speakerSuggested:!!s.speakerSuggested}:{})});
  }
  return out;
+}
+/** What a transcript says about parts that are still in the language they were spoken in. Empty when there are none.
+ * writes: Gemma can work here. state: 'off', 'download' or why it cannot. */
+export function untranslatedNote(blocks,{writes=true,state=''}={}){
+ const left=blocks.filter(b=>b.untranslated&&!b.edited);if(!left.length)return '';
+ const names=[...new Set(left.map(b=>languageName(b.language)).filter(n=>n!=='English'))],parts=names.length?'The '+names.join(' and ')+' parts are':'Some parts are';
+ return parts+' not in English yet. '+(writes?'Translating did not work the first time.':state==='download'?'Gemma 4 can translate them once it is downloaded.':(state==='off'?'Local AI is off on this device.':'This device cannot translate.')+' Open the meeting on a computer that can, or use Copy transcript for ChatGPT or Claude.');
 }
 const CHAR='[^\\x00-\\x1f<>{}\\[\\]\\\\]',LATIN_CHAR='[^\\x00-\\x1f<>{}\\[\\]\\\\\\u0250-\\u1dff\\u2c00-\\uffff]';
 const charFor=code=>LATIN.has(code)?LATIN_CHAR:CHAR;

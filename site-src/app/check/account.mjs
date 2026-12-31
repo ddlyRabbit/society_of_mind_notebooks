@@ -13,7 +13,7 @@ async function device(size,scheme='light',more={}){
   kept:()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'null'),KEY)};
  await p.goto(U);await d.ask();return d;
 }
-const NOTES=['#newNotebook','#search','#documents','#folderColumn'],OPTIONS=['#storagePanel','#trashOpen','#importObsidian','#exportAll','#networkState'],AWAY=['#languageOpen','#tourOpen','#accountOpen','#updatesOpen','#localAIPanel'];
+const NOTES=['#newNotebook','#search','#documents','#folderColumn'],OPTIONS=['#storagePanel','#trashOpen','#importObsidian','#exportAll','#networkState'],AWAY=['#tourOpen','#accountOpen','#updatesOpen','#localAIPanel'];
 const every=async(d,list,want)=>{for(const q of list)if(await d.sees(q)!==want)return q;return '';};
 const part=async(name,d,f)=>{try{await f();}catch(e){ok(false,name+' stopped: '+e.message.slice(0,500));await d?.shot('stopped-'+name.replace(/\W+/g,'-')).catch(()=>{});}};
 const d=await device({width:1280,height:820}),{p}=d;

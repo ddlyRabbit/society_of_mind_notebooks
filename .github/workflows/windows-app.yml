@@ -56,7 +56,7 @@ jobs:
         with: {persist-credentials: false}
       - run: sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg && bash tests/make-meeting-audio.sh meeting.wav && ffmpeg -v error -i meeting.wav -c:a aac -b:a 48k voice.m4a
       - uses: actions/upload-artifact@v4
-        with: {name: sound, path: "meeting.wav\nvoice.m4a"}
+        with: {name: sound, path: "meeting.wav\nmeeting-two-languages.wav\nvoice.m4a"}
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -212,7 +212,7 @@ jobs:
       - name: A recording becomes a transcript and notes
         if: ${{ !cancelled() }}
         timeout-minutes: 60
-        run: node tests/journey.cjs meeting at-rest reopen
+        run: node tests/journey.cjs meeting at-rest two-languages reopen
       - name: The same without any internet
         if: ${{ !cancelled() }}
         timeout-minutes: 40

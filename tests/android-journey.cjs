@@ -16,10 +16,11 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
  const nodes=()=>{try{adb('shell','uiautomator','dump','/sdcard/window.xml');return [...adb('shell','cat','/sdcard/window.xml').matchAll(/<node [^>]*?\btext="([^"]*)"[^>]*?\bbounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].filter(m=>m[1]);}catch{return [];}},seen=()=>nodes().map(m=>m[1]).join(' | ').slice(0,400);
  const tap=async(text,tries)=>{for(let i=0;i<tries;i++){const m=nodes().filter(m=>text.test(m[1])).at(-1);if(m){adb('shell','input','tap',String((+m[2]+ +m[4])>>1),String((+m[3]+ +m[5])>>1));return true;}await sleep(1500);}return false;};
  // Android's own file picker gives the app the sound file.
- const pick=async page=>{
+ const picks=name=>async page=>{
      await page.locator('.meeting-bar').first().getByRole('button',{name:'Import audio'}).click();await sleep(1500);const yes=page.locator('dialog[open]').getByRole('button',{name:/Import|Choose|Continue/}).first();if(await yes.isVisible())await yes.click();
-     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(/^harbor-cafe-meeting/,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(/^harbor-cafe-meeting/,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
+     await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(name,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(name,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
  };
+ const pick=picks(/^harbor-cafe-meeting/);
  let failed,keepDrive;try{await start();
   for(const step of process.argv.slice(2)){J.log('—',step);
    if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
@@ -40,6 +41,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
     const limit=ms=>adb('shell','settings','put','system','screen_off_timeout',String(ms));
     await J.handwriting(page,{elsewhere:true,reading:()=>limit(30000)});J.log('  the screen is',/mWakefulness=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]);limit(2147483647);adb('shell','input','keyevent','KEYCODE_WAKEUP');memory();}
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
+   else if(step==='two-languages')await J.twoLanguages(page,picks(/^two-languages/));
    else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,pick);memory();}
    // The recording shows in Android's own status area: the notification asks to be a live one, and is.
    else if(step==='record-while-busy'){

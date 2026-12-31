@@ -12,7 +12,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
  def log_message(self,*_): pass
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)));threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_address[1]}/'
 APP="globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'%s',Plugins:{WorkspaceNative:{addListener:async()=>({remove:async()=>{}}),secureGet:async()=>({value:null}),getSecret:async()=>({value:null}),setSecret:async()=>({ok:true}),deleteSecret:async()=>({ok:true})}}};"
-FOOTER=['languageOpen','trashOpen','tourOpen','accountOpen','exportAll','updatesOpen','networkState']
+FOOTER=['trashOpen','tourOpen','accountOpen','exportAll','updatesOpen','networkState']
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None,args=['--no-sandbox'])
  def start(platform=None,size=(1280,900),touch=False):
@@ -35,13 +35,12 @@ with sync_playwright() as p:
   page.context.close();print('PASS',platform,size[0],'keeps its drawer',flush=True)
  for platform in ['linux','macos',None]:
   page=start(platform);open_library(page)
-  for q in ['#trashOpen','#exportAll','#importObsidian','#storagePanel','#tourOpen','#languageOpen','#updatesOpen','#networkState']:assert not page.locator(q).is_visible(),(platform,q)
+  for q in ['#trashOpen','#exportAll','#importObsidian','#storagePanel','#tourOpen','#updatesOpen','#networkState']:assert not page.locator(q).is_visible(),(platform,q)
   button=page.locator('#accountButton');assert button.get_attribute('aria-label')=='Account' and button.locator('svg').count()==1
   button.click();assert page.evaluate('document.activeElement.id')=='accountClose' and not page.locator('#documents').is_visible() and not page.locator('#newNotebook').is_visible()
-  for q in ['#trashOpen','#exportAll','#importObsidian','#storagePanel','#tourOpen','#languageOpen','#updatesOpen','#networkState','#accountOpen']:assert page.locator(q).is_visible(),(platform,q)
+  for q in ['#trashOpen','#exportAll','#importObsidian','#storagePanel','#tourOpen','#updatesOpen','#networkState','#accountOpen']:assert page.locator(q).is_visible(),(platform,q)
   assert page.locator('#accountView').evaluate('e=>e.scrollWidth<=e.clientWidth')
   # Each option still does what it did.
-  page.locator('#languageOpen').click();page.get_by_role('heading',name='Your language').wait_for();page.keyboard.press('Escape');page.locator('#dialog').wait_for(state='hidden')
   page.locator('#accountOpen').click();page.get_by_role('heading',name='Society of Mind account').wait_for();page.keyboard.press('Escape');page.locator('#dialog').wait_for(state='hidden')
   assert page.locator('#accountView').is_visible()
   if platform is None:
