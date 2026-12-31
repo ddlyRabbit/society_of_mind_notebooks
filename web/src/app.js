@@ -2112,7 +2112,7 @@ async function syncAllStorage(){
  driveNews.look();let results,folders;try{({results,folders}=await syncQueueUI.track(async()=>{await adoptLocalWork();if(agreeing)return {results:[],folders:{}};return {results:await sync.syncAll(),folders:await folderUI.syncCatalog()};}));}catch(error){await afterSync(error);return {error};}
  const bad=results.find(r=>r.status==='rejected'),error=bad?Object.assign(Error(bad.error),{status:bad.code}):folders.error||null;
  // A folder on this device has nobody to ask, so with one of those a look stays a whole one.
- folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded))driveNews.came();
+ folderToWatch=results.some(r=>r.provider!=='google');if(results.some(r=>r.result?.downloaded)){driveNews.came();tellTabs();}
  await afterSync(null,async()=>{
   const access=await reconcileDriveView();
   // Incoming changes in other documents or pages must not suspend the user's active page.
@@ -2131,7 +2131,16 @@ async function runSync(provider,expectedAccountId=null){
   await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')void recordingsBeside();return {};});
  if(error)throw error;return true;
 }
-function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});}
+function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});if(!tabs?.hearing)tellTabs();}
+// Two tabs of the web app share what is saved in this browser. Each says when it changed something,
+// and the other reads it again once it is looked at.
+const tabs=globalThis.somWeb&&globalThis.BroadcastChannel?{line:new BroadcastChannel('som-notebooks:'+globalThis.somWeb.account),timer:0,news:false,hearing:false}:null;
+function tellTabs(){if(tabs)tabs.timer||=setTimeout(()=>{tabs.timer=0;tabs.line.postMessage('changed');},300);}
+async function hearTabs(){
+ if(!tabs?.news||tabs.hearing||document.visibilityState!=='visible')return;tabs.hearing=true;
+ try{while(tabs.news){tabs.news=false;await refreshLibrary();if(current)await refreshCurrentFromSync();}}finally{tabs.hearing=false;}
+}
+if(tabs){tabs.line.onmessage=()=>{tabs.news=true;void hearTabs().catch(report);};document.addEventListener('visibilitychange',()=>void hearTabs().catch(report));}
 /** Nothing changed here; see whether another device has something new. */
 async function lookForChanges(ticking=false){
  // Trouble, or nothing synced yet: the whole look, which also says what is wrong.
