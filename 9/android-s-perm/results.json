@@ -1,0 +1,86 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Record Import audio Getting transcription ready · 25% Allow notifications for Notebooks to show recording controls.\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 2 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Record Import audio Getting transcription ready · 56% Allow notifications for Notebooks to show recording controls.\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 3 of Record",
+  "info": "{\"asked\":\"not asked\",\"on\":[],\"after\":\"● Record Import audio Getting transcription ready · 87% Allow notifications for Notebooks to show recording controls.\"}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "a no to notifications still lets a person record",
+  "info": "● Record Import audio Getting transcription ready · 89% Allow notifications for Notebooks to show recording controls."
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Record Import audio Trying transcription out on this device… Allow notifications for Notebooks to show recording controls.\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 2 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Record Import audio Trying transcription out on this device… Allow notifications for Notebooks to show recording controls.\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 3 of Record",
+  "info": "{\"asked\":\"not asked\",\"on\":[],\"after\":\"● Record Import audio Trying transcription out on this device… Allow notifications for Notebooks to show recording controls.\"}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "a no to notifications still lets a person record",
+  "info": "● Record Import audio Trying transcription out on this device… Allow notifications for Notebooks to show recording controls."
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1",
+  "info": "{\"asked\":\"Don’t allow\",\"after\":\"● Record Import audio Trying transcription out on this device… Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 2",
+  "info": "{\"asked\":\"Don’t allow\",\"after\":\"● Record Import audio Trying transcription out on this device… Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 3",
+  "info": "{\"asked\":\"not asked\",\"after\":\"● Record Import audio Trying transcription out on this device… Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "asked",
+  "info": "[\"Allow SoM Notebooks to record audio?\",\"While using the app\",\"Only this time\",\"Don’t allow\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it records after a yes",
+  "info": "● Recording 0:04 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "the app’s own question",
+  "info": "Show recordings at the top of the screen?\n\nSee the time and tap back to your meeting from any app.\n\nNot now\nOpen settings"
+ }
+]
