@@ -1,0 +1,8 @@
+[
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "s-mix",
+  "info": "Command failed: adb root\nadb: unable to connect for root: closed\n"
+ }
+]
