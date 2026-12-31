@@ -1,0 +1,338 @@
+[
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "asked for before sign-in, outside the site",
+  "info": "[\"GET accounts.google.com/gsi/client\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "door",
+  "info": "Notebooks\nContinue with Google\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "boxes",
+  "info": "2"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "one ticked box is not enough",
+  "info": ""
+ },
+ {
+  "app": "web-webkit-denied",
+  "state": "note",
+  "name": "after “no” at Google",
+  "info": "Notebooks\nContinue with Google\n\nGoogle sign-in was closed before finishing.\n\nGet the app\nYour data"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "typing goes on offline",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "shown",
+  "info": "Offline"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "offline after a reload",
+  "info": "Notebooks\nA\nNew notebook\nOpen PDF\nImport\nAll notes\n1\n+ New folder\nName\nCreated\nModified ↓\nLong day\n×\nDraw\nInsert\nPage\nText\nH1\nH2\nH3\nCalibri\nA−\nA+\nB\nU\nA\nAdd meeting\n×"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "both lines are there again",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "errors in the page during: the pass runs out, and the network goes",
+  "info": "[\"console: FetchEvent.respondWith received an error: TypeError: Load failed\",\"console: Cannot load https://notebooks.societyofmind.co/app/.\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "every control has a name: library",
+  "info": "[]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: library",
+  "info": "[\"3.66 × [icon] 16px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: draw tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: draw tools",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: insert tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: insert tools",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: page tools",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: page tools",
+  "info": "[\"3.66 × [icon] 16px\",\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: account",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: account",
+  "info": "[\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: Trash",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: Trash",
+  "info": "[\"1.62 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: library, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: library, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: draw tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: draw tools, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: insert tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: insert tools, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "every control has a name: page tools, dark",
+  "info": "[\"<canvas id=\\\"paperCanvas\\\" width=\\\"880\\\" height=\\\"1245\\\"></canvas>\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "text is dark enough: page tools, dark",
+  "info": "[\"1.36 × [removePage] 18px\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "tab order",
+  "info": "[\"drawerEdge\",\"accountButton\",\"newNotebook\",\"importPdf\",\"linkAddress\",\"linkFolder\",\"linkSave\",\"search\",\"All notes2\",\"+ New folder\",\"Name\",\"Created\",\"Modified ↓\",\"Access\",\"Move Access to Trash\",\"Long day\",\"Move Long day to Trash\",\"libraryToggle\",\"Draw\",\"Insert\",\"Page\",\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\",\"zoomOut\",\"zoomIn\",\"extraSpace\",\"paperWarmth\",\"exportPDF\",\"pageArea\",\"removePage\",\"Open page 2 for writing\",\"docName\",\"Update requiredUpdate no\",\"drawerEdge\",\"accountButton\",\"newNotebook\",\"importPdf\",\"linkAddress\",\"linkFolder\",\"linkSave\",\"search\",\"All notes2\",\"+ New folder\",\"Name\",\"Created\",\"Modified ↓\",\"Access\",\"Move Access to Trash\",\"Long day\",\"Move Long day to Trash\",\"libraryToggle\",\"Draw\",\"Insert\",\"Page\",\"undo\",\"redo\",\"Plain paper\",\"Ruled paper\",\"Squared paper\",\"Dotted paper\",\"paperStyle\",\"lineSpacing\",\"findText\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "focus is always to be seen",
+  "info": "[\"drawerEdge (no ring)\",\"search (no ring)\",\"docName (off screen)\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "Enter opens Export",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "focus in the dialog",
+  "info": "[\"BUTTON\",\"\",true]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "focus stays in the dialog",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "Escape closes it",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "focus goes back to Export",
+  "info": "exportPDF"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "Ctrl+F opens Find",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "nothing found says",
+  "info": "None"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "Escape closes Find",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "nothing scrolls sideways at 640 wide",
+  "info": "[640,640]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a new notebook goes into the chosen folder",
+  "info": ""
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "its notebook is not listed",
+  "info": "[\"Access\",\"Long day\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "search for \"zanzibar\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "search for \"Secret\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "search for \"Harbour\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "words anywhere on screen",
+  "info": "false"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "a wrong password is refused",
+  "info": "This folder is locked\n\nThat password is not right.\n\nOpen"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "new notebook in a locked folder",
+  "info": "{\"text\":{\"dialog\":\"Locked notebook\\n\\nUnlock or disable the lock in a supported mobile app and sync. Your own Drive or Files copy stays accessible outside this app.\\n\\nCancel\",\"toast\":\"Protected.\"},\"all\":[[\"Untitled notebook\",\"2013f142-d212-4502-b90d-7da12692f5b8\"],[\"Secret plan\",\"2013f142-d212-4502-b90d-7da12692f5b8\"],[\"Access\",null],[\"Long day\",null]]}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "the message fits a folder password",
+  "info": "{\"dialog\":\"Locked notebook\\n\\nUnlock or disable the lock in a supported mobile app and sync. Your own Drive or Files copy stays accessible outside this app.\\n\\nCancel\",\"toast\":\"Protected.\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "PDF import into a locked folder",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "after dragging onto the locked folder",
+  "info": "{\"listed\":[\"Access\",\"Long day\"],\"toast\":\"\",\"stored\":\"2013f142-d212-4502-b90d-7da12692f5b8\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "a notebook dragged onto a locked folder does not vanish without a word",
+  "info": "{\"list\":[\"Access\",\"Long day\"],\"toast\":\"\"}"
+ },
+ {
+  "app": "web-webkit",
+  "state": "pass",
+  "name": "the right password opens it",
+  "info": "[\"Dragged\",\"reading\",\"Untitled notebook\",\"Secret plan\"]"
+ },
+ {
+  "app": "web-webkit",
+  "state": "note",
+  "name": "Trash right after",
+  "info": "Trash\nSecret plan\nWhole document\nRestore\nDelete for good\nExport\nUntitled notebook\nWhole document\nRestore\nDelete for good\nExport\nreading\nWhole document\nRestore\nDelete for good\nExport\nDragged\nWhole document\nRestore\nDelete for good\nExport"
+ },
+ {
+  "app": "web-webkit",
+  "state": "fail",
+  "name": "after a restart the password-protected notebook is not named in Trash",
+  "info": "Trash\nSecret plan\nWhole document\nRestore\nDelete for good\nExport\nUntitled notebook\nWhole document\nRestore\nDelete for good\nExport\nreading\nWhole document\nRestore\nDelete for good\nExport\nDragged\nWhole document\nRestore\nDelete for good\nExport"
+ }
+]
