@@ -1,0 +1,32 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"The first sentence is here. The second one follows it. \\nA\",\"The first sentence is here. \",\"\\n\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "The first sentence is here. The second one follows it. \nA"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after one redo",
+  "info": "The first sentence is here. "
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"The first sentence is here. \"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[1250,\"13.8\",\"none\"],[1000,\"13.8\",\"none\"],[760,\"13.8\",\"none\"],[520,\"13.8\",\"none\"]]"
+ }
+]
