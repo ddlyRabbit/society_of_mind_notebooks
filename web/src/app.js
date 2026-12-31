@@ -1129,6 +1129,7 @@ async function takeStep(redo){
  if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.on?null:kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
 }
 $('undo').onclick=safe(()=>takeBack(false));$('redo').onclick=safe(()=>takeBack(true));
+document.addEventListener('keydown',e=>{if(e.key==='Tab')document.body.classList.add('by-keys');},true);document.addEventListener('pointerdown',()=>document.body.classList.remove('by-keys'),true);
 document.addEventListener('keydown',e=>{if($('dialog').open||/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)||e.target?.isContentEditable||!currentPage())return;if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$((e.shiftKey||e.key.toLowerCase()==='y')?'redo':'undo').click();}});
 let writingMode=null;
 function exitWritingWindow(restore=true){if(!writingMode)return;const old=writingMode;writingMode=null;$('writingWindow').hidden=true;document.body.classList.remove('writing-window');zoom=old.oldZoom;if(restore)continuous.setEnabled(old.wasContinuous);}
