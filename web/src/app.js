@@ -837,7 +837,7 @@ if(d.type==='pdf'&&!reusable){
  if(!loaded){openingProgress?.('Downloading and verifying the private original…',0,0);await sync.ensurePdf(id,{signal,onProgress});abortIfNeeded(signal);if(version!==renderVersion)return;loaded=await loadPdfFromLibrary(library,d,options);}
  if(!loaded)throw Error('The verified private PDF is unavailable.');
  if(version!==renderVersion||signal.aborted){await loaded.destroy();return;}
- if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;
+ if(pdfAsset&&loaded.numPages!==pdfAsset.pageCount){await loaded.destroy();throw Error('Private PDF page count does not match course manifest');}pdf=loaded;void tellLockedPdf(d,loaded).catch(()=>{});
 }
 if(d.type==='pdf'&&privatePdf?.page!=null){if(privatePdf.page<1||privatePdf.page>pdf.numPages)throw Error('PDF page outside document');pageIndex=privatePdf.page-1;}
 if(d.type==='pdf'&&d.pages.length!==pdf.numPages){current=await library.update(id,{pages:Array.from({length:pdf.numPages},(_,i)=>({id:'pdf-'+(i+1),template:null}))});}pageIndex=Math.max(0,Math.min(pageIndex,current.pages.length-1));$('editor').hidden=false;$('welcome').hidden=true;document.body.classList.remove('library-empty');if(!initial)closeDrawer();updateHead();await refreshLibrary();if(version!==renderVersion||pendingOpen!==authority)return;const selected=currentPage()?.id,syncEpoch=syncViewEpoch,latest=await library.get(id);if(version!==renderVersion||pendingOpen!==authority)return;if(!latest||latest.deleted||latest.trashed||!await notebookLock.canRead(id)){await clearCourseView();throw Error('Document no longer exists.');}if(isCoursePdf(latest)||latest.course||embedded||(webDrive?.available&&latest.provider==='google'||webOneDrive?.available&&latest.provider==='microsoft')){try{if(isCoursePdf(latest))await privatePdfs.assertAccess(latest,null,pdfContext);else if(latest.course)await courses.assertAccess(latest);else if(embedded)await courses.assertDriveNotebook(latest);else await reliability.authority(latest);}catch(error){if(version===renderVersion&&pendingOpen===authority)await clearCourseView();throw error;}if(version!==renderVersion||pendingOpen!==authority)return;}current=latest;pageIndex=Math.max(0,current.pages.findIndex(p=>p.id===selected));if(syncViewEpoch===syncEpoch)syncViewPending=false;await showPage(authority);
@@ -1305,6 +1305,12 @@ async function pdfDestination(){
   binding:target&&target.provider!=='native'?{provider:target.provider,accountId:target.accountId}:null,
   async check(){if(key(await activeStorage())!==scope)throw Error('Storage changed. Please import the PDF again.');}
  };
+}
+/** Said before anything is written on it, so that nobody finds out only at the end. */
+async function tellLockedPdf(d,opened){
+ if(!(await opened.getMetadata())?.info?.EncryptFilterName||(await ink.pageIds(inkDocumentId(d))).length||d.objects?.some(o=>!o.paperBackground))return;
+ // After the word about the import, which comes first.
+ await new Promise(r=>setTimeout(r,3500));if(current?.id===d.id)toast('This PDF is locked by its maker. You can write on it here, but not export it with your notes.');
 }
 async function importBytes(name,bytes,options={}){
  if(!await checkNewWorkspace())throw Error('Membership is required to import a new PDF. Existing files remain available.');

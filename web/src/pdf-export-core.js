@@ -142,13 +142,16 @@ function sanitizePdf(pdf,selected){
   }
  }
 }
+/** A PDF that opens without a password, but whose maker allows no changes. */
+export const LOCKED_PDF='This PDF is locked by its maker, so it can’t be exported with your notes. They stay here.';
 export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flattened'}){
  mode=modeFor(mode);if(!['pdf','notebook'].includes(type)||!Array.isArray(pageSpecs)||!pageSpecs.length)throw Error('Invalid export document');
  let pdf,selected=pageSelection(pageSpecs.length,selection);
  const all=selected.length===pageSpecs.length;
  if(type==='pdf'){
   if(!(bytes instanceof Uint8Array)||!bytes.length)throw Error('Verified original PDF is not available.');
-  const source=await PDFDocument.load(bytes,{ignoreEncryption:false,updateMetadata:false,throwOnInvalidObject:true});
+  let source;try{source=await PDFDocument.load(bytes,{ignoreEncryption:false,updateMetadata:false,throwOnInvalidObject:true});}
+  catch(e){if(/encrypted/i.test(String(e?.message)))throw Error(LOCKED_PDF);throw e;}
   if(source.getPageCount()!==pageSpecs.length)throw Error('PDF page count changed; reopen the verified original.');
   sanitizePdf(source,!all);
   if(all)pdf=source;else{pdf=await PDFDocument.create();const copied=await pdf.copyPages(source,selected.map(n=>n-1));for(const page of copied)pdf.addPage(page);}
