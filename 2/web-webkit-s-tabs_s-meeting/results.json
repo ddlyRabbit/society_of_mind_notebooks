@@ -1,0 +1,26 @@
+[
+ {
+  "app": "web-webkit-tab1",
+  "state": "stop",
+  "name": "edits in one tab show in the other",
+  "info": "locator.waitFor: Timeout 5000ms exceeded. Call log:   - waiting for locator('.text-box').first() to be visible "
+ },
+ {
+  "app": "web-webkit-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-webkit-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,1,[\"start ONE TWO\"]]"
+ },
+ {
+  "app": "web-webkit-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error: This item changed on another device. Undo or redo was not applied.\"]"
+ }
+]
