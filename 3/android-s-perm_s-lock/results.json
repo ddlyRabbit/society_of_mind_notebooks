@@ -1,0 +1,134 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Recording 0:01 Pause Stop\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a no to notifications still lets a person record",
+  "info": "● Recording 0:03 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1 of Record",
+  "info": "{\"asked\":\"Don’t allow\",\"on\":[\"Allow SoM Notebooks to send you notifications?\",\"Allow\",\"Don’t allow\"],\"after\":\"● Recording 0:02 Pause Stop\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a no to notifications still lets a person record",
+  "info": "● Recording 0:02 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 1",
+  "info": "{\"asked\":\"Don’t allow\",\"after\":\"● Record Import audio This device cannot transcribe. That needs 6 GB of memory. Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 2",
+  "info": "{\"asked\":\"Don’t allow\",\"after\":\"● Record Import audio This device cannot transcribe. That needs 6 GB of memory. Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "press 3",
+  "info": "{\"asked\":\"not asked\",\"after\":\"● Record Import audio This device cannot transcribe. That needs 6 GB of memory. Microphone permission denied\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "asked",
+  "info": "[\"Allow SoM Notebooks to record audio?\",\"While using the app\",\"Only this time\",\"Don’t allow\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it records after a yes",
+  "info": "● Recording 0:04 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "the app’s own question",
+  "info": "Show recordings at the top of the screen?\n\nSee the time and tap back to your meeting from any app.\n\nNot now\nOpen settings"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "Trash after a restart",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nHarbour\n\nDeleted folder with a password.\n\nUnlock"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "Trash names nothing and restores nothing before the password",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a wrong password opens nothing",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nHarbour\n\nThat password is not right.\n\nUnlock"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the right one shows it",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nSecret plan\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the notebook cannot be read without the password",
+  "info": "{\"listed\":false,\"title\":\"Yes\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it is not named in Trash while its folder is locked",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nTrash is empty for your accessible storage accounts."
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "after a restart it is locked",
+  "info": "Aa\nContents\n1\nUntitled meeting\nMeeting · Thursday, December 31, 2026 at 2:09 PM\n⠿\nMeeting · Thursday, December 31, 2026 at 2:09 PM\n● Resume\nImport audio\nThis device cannot transcribe. That needs 6 GB "
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "nothing of it stays on screen",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the half-typed words are kept",
+  "info": "[\"persimmon\",\"half typed\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "search “persimmon” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "search “Left open” finds nothing of it",
+  "info": "Nothing found."
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "says",
+  "info": ""
+ }
+]
