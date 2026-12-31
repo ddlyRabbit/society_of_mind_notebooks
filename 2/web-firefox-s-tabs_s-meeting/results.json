@@ -1,0 +1,104 @@
+[
+ {
+  "app": "web-firefox-tab2",
+  "state": "note",
+  "name": "ink seen in the second tab after 4 s",
+  "info": "0"
+ },
+ {
+  "app": "web-firefox-tab2",
+  "state": "fail",
+  "name": "the other tab shows the new ink once it is looked at",
+  "info": "0"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO|from tab one\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,1,[\"start ONE TWO\",\"from tab one\"]]"
+ },
+ {
+  "app": "web-firefox-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"151:1 / 3\",\"now\":\"151:1 / 3\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"151:1 / 3\",\"now\":\"151:1 / 3\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Recording 0:05 Pause Stop"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "the clock stands still while paused",
+  "info": "[\"Paused 0:05 Resume Stop Saved in your Google Drive.\",\"Paused 0:05 Resume Stop Saved in your Google Drive.\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "recording shown elsewhere",
+  "info": "● REC 00:00:10\nOpen\nPause\nStop\nFloat"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"b2e0f356-2476-4d9c-b157-14e6695d3344\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":2},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:24 PM\nTitle\nParticipants\n● Resume\nImport audio\n\nSaved in your Google Drive.\n\n▶ Play\nDec 31, 2026, 12:24 PM · 0:12\nDelete audio\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"da5b56a6-f70d-4e84-adfd-302a764bda71\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"recording\"}]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"da5b56a6-f70d-4e84-adfd-302a764bda71\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":1},\"sessions\":[{\"state\":\"interrupted\"}]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:25 PM\nTitle\nParticipants\n● Resume\nImport audio\n▶ Play\nDec 31, 2026, 12:25 PM · 0:07\nDelete audio\nThe page closed while recording. Everything up to then is saved.\nSummary\nPaste summary\n\nTranscript and summary: in the Notebooks app. Get the app\n\nTranscript"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "audio",
+  "info": "[[3.543333,5.631995,false,\"OnMediaSinkAudioError\"],[0,null,true,null]]"
+ }
+]
