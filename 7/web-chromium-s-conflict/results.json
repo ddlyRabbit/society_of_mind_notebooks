@@ -1,0 +1,98 @@
+[
+ {
+  "app": "web-chromium-A",
+  "state": "pass",
+  "name": "it arrives first",
+  "info": ""
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "note",
+  "name": "each device before they meet",
+  "info": "{\"A\":[\"Meet at the pier at NOON with the maps\"],\"B\":[\"Meet at the pier and bring the LANTERN\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "note",
+  "name": "after the first is back",
+  "info": "{\"label\":\"Synced\",\"texts\":[\"Meet at the pier at NOON with the maps\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "fail",
+  "name": "what each wrote in the same box is kept somewhere",
+  "info": "{\"A\":[\"Meet at the pier and bring the LANTERN\"],\"B\":[\"Meet at the pier and bring the LANTERN\"],\"said\":[\"\",\"\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "pass",
+  "name": "it arrives first",
+  "info": ""
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "note",
+  "name": "each device before they meet",
+  "info": "{\"A\":[\"Meet at the pier at NOON with the maps\"],\"B\":[\"Meet at the pier and bring the LANTERN\"]}"
+ },
+ {
+  "app": "web-chromium-B",
+  "state": "note",
+  "name": "after the first is back",
+  "info": "{\"label\":\"Synced\",\"texts\":[\"Meet at the pier and bring the LANTERN\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "fail",
+  "name": "what each wrote in the same box is kept somewhere",
+  "info": "{\"A\":[\"Meet at the pier and bring the LANTERN\"],\"B\":[\"Meet at the pier and bring the LANTERN\"],\"said\":[\"\",\"\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "pass",
+  "name": "it arrives first",
+  "info": ""
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "note",
+  "name": "strokes each before they meet",
+  "info": "[2,2]"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "pass",
+  "name": "the ink of both is kept",
+  "info": "[3,3]"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "note",
+  "name": "titles",
+  "info": "{\"A\":[\"Name from B\",\"Box B\",\"Box A\"],\"B\":[\"Name from B\",\"Box B\",\"Box A\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "pass",
+  "name": "it arrives first",
+  "info": ""
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "note",
+  "name": "each before",
+  "info": "{\"A\":[\"Port\\tFROM-A\\t\\n\\t\\t\\n\\t\\t\"],\"B\":[\"Port\\t\\tFROM-B\\n\\t\\t\\n\\t\\t\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "fail",
+  "name": "cells changed on two devices are both kept",
+  "info": "{\"A\":\"Port\\t\\tFROM-B\\n\\t\\t\\n\\t\\t\",\"B\":[\"Port\\t\\tFROM-B\\n\\t\\t\\n\\t\\t\"]}"
+ },
+ {
+  "app": "web-chromium-A",
+  "state": "fail",
+  "name": "both stay",
+  "info": "{\"A\":\"Shared line BBB\",\"B\":\"Shared line BBB\"}"
+ }
+]
