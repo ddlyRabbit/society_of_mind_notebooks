@@ -1,0 +1,38 @@
+[
+ {
+  "app": "web-chromium-tab2",
+  "state": "note",
+  "name": "ink seen in the second tab after 4 s",
+  "info": "1307"
+ },
+ {
+  "app": "web-chromium-tab2",
+  "state": "pass",
+  "name": "the other tab shows the new ink once it is looked at",
+  "info": "1307"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "pass",
+  "name": "neither tab loses the other’s words",
+  "info": "{\"t\":\"start ONE TWO|from tab one\",\"toast\":\"Also changed elsewhere. Both versions are kept.\"}"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "note",
+  "name": "strokes: before, after the other tab drew and this one pressed undo",
+  "info": "[1,2,[\"start ONE TWO\",\"from tab one\"]]"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "note",
+  "name": "errors in the page during: one tab undoes",
+  "info": "[\"console: Error: This item changed on another device. Undo or redo was not applied.\\n    at ObjectHistory._operate (https://notebooks.societyofmind.co/app/src/object-history.js:31:37)\\n    at async ObjectEditor.changeHistory (https://notebooks.societyofmind.co/app/src/objects.js:525:146)\\n    at async EditOrder.\"]"
+ },
+ {
+  "app": "web-chromium-tab1",
+  "state": "pass",
+  "name": "no message goes to and fro by itself",
+  "info": "[0,0]"
+ }
+]
