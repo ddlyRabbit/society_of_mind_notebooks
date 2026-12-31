@@ -1,0 +1,8 @@
+[
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "s-cross",
+  "info": "electron.launch: Failed to launch: Error: spawn /opt/Notebooks/som-notebooks ENOENT\nCall log:\n  - <launching> /opt/Notebooks/som-notebooks --inspect=0 --remote-debugging-port=0 --som-private-test-profile=/tmp/qa-profile-eiBF77\n  - [pid=N/A] starting temporary directories cleanup\n  - [pid=N/A] finished temporary directories cleanup\n"
+ }
+]
