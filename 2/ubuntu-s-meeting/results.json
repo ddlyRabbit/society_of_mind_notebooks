@@ -1,0 +1,74 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"325:1 / 3\",\"now\":\"325:1 / 3\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"325:1 / 3\",\"now\":\"325:1 / 3\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Recording 0:09 Pause Stop"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the clock stands still while paused",
+  "info": "[\"Paused 0:09 Resume Stop\",\"Paused 0:09 Resume Stop\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "recording shown elsewhere",
+  "info": "● REC 00:00:18\nOpen\nPause\nStop"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"39ac88e3-e7ba-44ee-a66b-f4c2fddf4306\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":2},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:24 PM\nTitle\nParticipants\n● Resume\nImport audio\nTranscribe 0%\nTranslate\nSummarize\n\nTrying transcription out on this device…\n\nStop notes\n▶ Play\nDec 31, 2026, 12:24 PM · 0:20\nDelete audio\nSummary\nPaste summary\nDownload Gemma 4 · 5.2 GB\nTranscript"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"e1f23888-a2c9-4c50-a5ad-30567dc7eb80\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"recording\"}]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"e1f23888-a2c9-4c50-a5ad-30567dc7eb80\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"interrupted\"}]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:24 PM\nTitle\nParticipants\n● Record\nImport audio\nSummary\n\nChecking…\n\nTranscript"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "audio",
+  "info": "[[3.370248,9.599977,false,null],[0,null,true,null]]"
+ }
+]
