@@ -1,0 +1,50 @@
+[
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"973d2819-6d1b-47ec-a07f-3be82e29b5be\\\",\\\"45bbdc8f-49a0-40b3-af81-31b4df42c513\\\"],\\\"texts\\\":[[\\\"aa4d92ac-5e34-4bf2-8aef-c401b06c7b6a\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"973d2819-6d1b-47ec-a07f-3be82e29b5be\\\",\\\"45bbdc8f-49a0-40b3-af81-31b4df42c513\\\"],\\\"texts\\\":[[\\\"aa4d92ac-5e34-4bf2-8aef-c401b06c7b6a\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "made with the released app, read and changed with the new one",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#insertText')     - locator resolved to <button id=\"insertText\" aria-pressed=\"true\" title=\"Click anywhere on the page to type\">Text</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"b9b0f3ad-6202-4d66-95e1-2929f0c135e3\\\",\\\"23f4c36b-fe2f-493e-b184-91317b2eb7ae\\\"],\\\"texts\\\":[[\\\"bca89b01-ea5e-4d39-af4c-99a599c9fb6e\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"b9b0f3ad-6202-4d66-95e1-2929f0c135e3\\\",\\\"23f4c36b-fe2f-493e-b184-91317b2eb7ae\\\"],\\\"texts\\\":[[\\\"bca89b01-ea5e-4d39-af4c-99a599c9fb6e\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same after a change with the released app",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"b9b0f3ad-6202-4d66-95e1-2929f0c135e3\\\",\\\"23f4c36b-fe2f-493e-b184-91317b2eb7ae\\\"],\\\"texts\\\":[[\\\"bca89b01-ea5e-4d39-af4c-99a599c9fb6e\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"b9b0f3ad-6202-4d66-95e1-2929f0c135e3\\\",\\\"23f4c36b-fe2f-493e-b184-91317b2eb7ae\\\"],\\\"texts\\\":[[\\\"bca89b01-ea5e-4d39-af4c-99a599c9fb6e\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "stop",
+  "name": "one text changed on both while apart",
+  "info": "locator.click: Timeout 15000ms exceeded. Call log:   - waiting for locator('#insertText')     - locator resolved to <button id=\"insertText\" aria-pressed=\"true\" title=\"Click anywhere on the page to type\">Text</button>   - attempting click action     2 × waiting for element to be visible, enabled and stable       - element is not visible     - retrying click action"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it says that its date is wrong",
+  "info": "[\"Sync failed\",\"Local work is saved. This device’s date is wrong (February 9, 2027). Set the right date to sync. Select to try again.\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the released app goes on syncing",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "after the date is right all of it is on both",
+  "info": "{\"r\":[\"Far ahead\",\"Meanwhile\",\"New made\",\"Old made\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"],\"n\":[\"Far ahead\",\"Meanwhile\",\"New made\",\"Old made\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]}"
+ }
+]
