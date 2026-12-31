@@ -1,0 +1,20 @@
+name: A1 language trial
+on:
+  push:
+    branches: [claude/a1-retest]
+    paths: ['tests/chosen-language.cjs', '.github/workflows/a1-language-trial.yml']
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          python -m pip install playwright && python -m playwright install --with-deps chromium
+          export SHOTS=/tmp/shots; mkdir -p $SHOTS
+          CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/chosen-language.cjs

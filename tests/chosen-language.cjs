@@ -1,0 +1,21 @@
+'use strict';
+// Trial only: a device on which an earlier version was set to Hindi. The choice is gone; the app opens, and its meetings work.
+const {chromium}=require(process.env.PLAYWRIGHT),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const J=require('./journey.cjs'),E=require('./edits-meet.cjs'),web=path.resolve('web'),T={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.wasm':'application/wasm'};
+const server=http.createServer((q,r)=>{const f=path.join(web,decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/\/$/,'/index.html'));if(!f.startsWith(web)||!fs.existsSync(f)||fs.statSync(f).isDirectory())return r.writeHead(404).end();r.writeHead(200,{'content-type':T[path.extname(f)]||'application/octet-stream'}).end(fs.readFileSync(f));});
+function pretend(){const s=new Map();globalThis.somDesktop={native:true};globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'linux',Plugins:{WorkspaceNative:{getSecret:async({key})=>({value:s.get(key)??null}),setSecret:async({key,value})=>{s.set(key,value);return {ok:true};},deleteSecret:async({key})=>{s.delete(key);return {ok:true};}}}};globalThis.copied='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{globalThis.copied=t;}}});}
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--no-sandbox']}),url='http://127.0.0.1:'+server.address().port+'/',errors=[];
+ const page=await (await browser.newContext({viewport:{width:1360,height:1000}})).newPage();page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(pretend);
+ // A notebook from before, then the choice as the earlier version stored it.
+ await page.goto(url);await page.waitForSelector('#newNotebook',{state:'attached'});await J.firstStart(page);await E.makeHere(page,'Old meeting');
+ await page.evaluate(()=>{localStorage.setItem('som-primary-language','hi');localStorage.setItem('som-notebooks-tour-v2','done');});await page.reload();await page.waitForSelector('#newNotebook',{state:'attached'});await page.waitForTimeout(3000);
+ assert.equal(await page.locator('dialog[open]').count(),0);assert.equal(await page.locator('#languageOpen').count(),0);assert.equal(await page.getByText('Your language').count(),0);console.log('PASS nothing is asked, and no language button is left');
+ await J.open(page,'Old meeting');await page.locator('.meeting-bar').first().waitFor();await page.waitForTimeout(1500);
+ const details=page.locator('.meeting-detail',{has:page.locator('.meeting-transcript')}).first(),line=page.locator('p[data-block]').first();for(let i=0;!await line.isVisible();i++){if(i>10)throw Error('The transcript does not open');if(!await details.evaluate(d=>d.open))await details.locator(':scope > summary > span').first().click();await page.waitForTimeout(1500);}
+ const shown=await page.locator('p[data-block]').allTextContents(),want=E.rows().filter(r=>r[0]==='meetingText').map(r=>r[2].text);assert.deepEqual(shown,want);console.log('PASS the meeting from before shows its transcript unchanged:',shown[0]);
+ const [,id,value]=E.rows().filter(r=>r[0]==='meetingText')[1];await E.putHere(page,'Old meeting')([['meetingText',id,{...value,text:'ब्रेक की जांच अभी बाकी है।',language:'hi',untranslated:true}]]);await page.waitForTimeout(3000);
+ const note=await page.locator('.meeting-not-english').first().textContent();assert.match(note,/Hindi parts are not in English yet/);console.log('PASS a Hindi part is marked:',note);
+ const copy=page.getByRole('button',{name:/^Copy transcript/}).first();await copy.scrollIntoViewIfNeeded();await copy.click();await page.waitForTimeout(500);const text=await page.evaluate(()=>globalThis.copied);assert.match(text,/English/);assert.doesNotMatch(text,/in Hindi/i);assert.match(text,/ब्रेक/);console.log('PASS Copy transcript asks for English:',(text.match(/[^\n.]*English[^\n.]*/)||[])[0]);
+ assert.deepEqual(errors,[]);console.log('PASS no page errors');await browser.close();server.close();
+})().catch(e=>{console.error('Error:',e.message);process.exit(1);});
