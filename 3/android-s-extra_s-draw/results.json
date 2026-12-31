@@ -1,0 +1,158 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "\n"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "\n"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"41b53be9-41b1-4eea-811f-d90d5ef3c360\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "turning the phone keeps the typing",
+  "info": "[{\"id\":\"b746efd7-a4e7-4e60-ac00-18e28170f331\",\"page\":0,\"text\":\"typed before the turn and after\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a stroke is saved",
+  "info": "1"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "and seen",
+  "info": "2592"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "three strokes",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "undo takes one away",
+  "info": "2"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "redo brings it back",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "three quick undos",
+  "info": "0"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "three quick redos",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "strokes after one eraser sweep over two lines",
+  "info": "1"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "undo brings the erased ink back",
+  "info": "{\"strokes\":3,\"dots\":2898,\"now\":8122}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "a finger before any pen: strokes",
+  "info": "{\"strokes\":0,\"body\":\"android-notes phone-paper\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a single dot is kept",
+  "info": "1"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "20 short strokes in a row are all kept",
+  "info": "21"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "what the lasso offers",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "moved",
+  "info": "{\"before\":{\"id\":\"1f65ed81-b4f3-42d3-8632-53587750905a\",\"page\":0,\"text\":\"under the line\",\"x\":0.055,\"y\":0.3460000194474762,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"},\"after\":{\"id\":\"1f65ed81-b4f3-42d3-8632-53587750905a\",\"page\":0,\"text\":\"under the line\",\"x\":0.055,\"y\":0.3460000194474762,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "the picked ink and words move together",
+  "info": "{\"b\":0.3460000194474762,\"a\":0.3460000194474762}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "one undo puts both back",
+  "info": "{\"y\":0.3460000194474762,\"was\":0.3460000194474762}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages before and after the first stroke",
+  "info": "[2,2]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "open page",
+  "info": "1 / 2"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "there is always a next page",
+  "info": "2"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "ink lands under the pointer when zoomed in",
+  "info": "{\"want\":[0.4,0.46094771974165855],\"got\":[{\"x\":0.399993896484375,\"y\":0.4609527587890625,\"pressure\":0.625},{\"x\":0.600006103515625,\"y\":0.4609527587890625,\"pressure\":0.25}]}"
+ }
+]
