@@ -605,6 +605,11 @@ export class ObjectEditor {
   // Android gives a finger to the nearest thing that can be clicked, so the bar says that it can.
   grip.addEventListener('click',()=>{});grip.addEventListener('pointerdown',e=>{if(e.button===0)this.dragText(e,edit);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
   if(!object.table)lines.addEventListener('input',e=>{for(const n of [...lines.childNodes])if(n.nodeName!=='DIV'){if(n.nodeType===3&&!n.data){n.remove();continue;}const d=html('div');n.replaceWith(d);d.append(n);this.caret(d);}if(!lines.firstChild)lines.append(this.lineNode(''));if(e.data===' ')this.autoList();this.renumber();this.saveSoon();});
+  // Firefox takes everything typed in a row as one step to undo, however long the pauses. The first
+  // letter after a pause goes in as a step of its own, so that undo stops there.
+  if(!object.table&&/Firefox\//.test(navigator.userAgent)){
+   let last=0;lines.addEventListener('beforeinput',e=>{const pause=e.timeStamp-last>1000;last=e.timeStamp;if(pause&&e.inputType==='insertText'&&e.data&&!e.isComposing&&e.cancelable){e.preventDefault();document.execCommand('insertText',false,e.data);}});
+  }
   if(!object.table)lines.addEventListener('keydown',e=>{e.stopPropagation();if(this.markKey(e))return;if(e.key==='Escape'){e.preventDefault();void this.commitText();}else if(!e.isComposing)this.lineKey(e);});
   lines.addEventListener('pointerdown',e=>{const line=e.target.closest?.('[data-list=todo]');if(!line||e.clientX>line.getBoundingClientRect().left+parseFloat(getComputedStyle(line).paddingLeft)*.95)return;e.preventDefault();line.toggleAttribute('data-done');this.saveSoon();});
   lines.addEventListener('paste',e=>{const text=e.clipboardData?.getData('text/plain');if(text){e.preventDefault();document.execCommand('insertText',false,text);}});
