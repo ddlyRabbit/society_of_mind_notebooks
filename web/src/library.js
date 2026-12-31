@@ -4,7 +4,7 @@ import {VerifiedPdfByteSource,validatePdfRangeMeta,abortIfNeeded} from './pdf-by
 import {lockEvent,reduceNotebookLock} from './notebook-lock.js';
 import {validTrashEvent,reduceTrash,trashTarget} from './trash-model.js';
 import {STUDY_KINDS,cleanReference,cleanOrganization,validateStudyEvent,reduceStudy,sourceUrl} from './study.js';
-import {cleanObject,cleanObjectPatch,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
+import {cleanObject,cleanObjectPatch,objectChange,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
 import {DEFAULT_SECTION,cleanSectionOperation,validateSectionEvent,reduceSections,sectionsFor,sectionForPage,canConvertSection,recordCurrent,recordMatches,recordHistory,cleanSectionTitle,sectionType,knownSectionType,cleanArchiveSections} from './section-model.js';
 import {folderScope,cleanFolderName,cleanFolderEvent,reduceFolders,mergeFolderEvents} from './folder-model.js';
 const DB = 'workspace-library-v1';
@@ -570,7 +570,7 @@ export class Library {
    await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return {doc:updated,moved:new Map(moved)};
   });
  }
- async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted||doc.trashed||object.paperBackground)throw Error('Object not found or locked as paper');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
+ async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted||doc.trashed||object.paperBackground)throw Error('Object not found or locked as paper');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,objectChange(object,clean));}
  async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed||!doc.objects?.some(o=>o.id===objectId&&!o.paperBackground))return doc;return this._write('object-remove',id,{id:objectId});}
  async asset(id,hash){const row=await this._run(['bytes'],'readonly',t=>req(t.objectStore('bytes').get('asset:'+id+':'+hash)));return row?.bytes?asBytes(row.bytes):null;}
  async putAsset(id,object,bytes){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Media does not belong to this document');bytes=validateAsset(asBytes(bytes),object);if(await sha256(bytes)!==object.assetHash)throw Error('Media hash mismatch');return this._run(['bytes'],'readwrite',t=>req(t.objectStore('bytes').put({id:'asset:'+id+':'+object.assetHash,bytes})));}
