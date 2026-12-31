@@ -1,0 +1,278 @@
+[
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a stroke is saved",
+  "info": "1"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "and seen",
+  "info": "1951"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "three strokes",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "undo takes one away",
+  "info": "2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "redo brings it back",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "three quick undos",
+  "info": "0"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "three quick redos",
+  "info": "3"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "strokes after one eraser sweep over two lines",
+  "info": "1"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "undo brings the erased ink back",
+  "info": "{\"strokes\":3,\"dots\":1951,\"now\":5087}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "a single dot is kept",
+  "info": "1"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "20 short strokes in a row are all kept",
+  "info": "21"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "30 strokes with no pause are all kept",
+  "info": "30"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "what the lasso offers",
+  "info": "[]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "moved",
+  "info": "{\"before\":{\"id\":\"886579f6-063e-4396-aea7-9d15dbfd064c\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.3480000239549264,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},\"after\":{\"id\":\"886579f6-063e-4396-aea7-9d15dbfd064c\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.3480000239549264,\"w\":0.55,\"h\":0.02488943172526574,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "fail",
+  "name": "the picked ink and words move together",
+  "info": "{\"b\":0.3480000239549264,\"a\":0.3480000239549264}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "one undo puts both back",
+  "info": "{\"y\":0.3480000239549264,\"was\":0.3480000239549264}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "pages before and after the first stroke",
+  "info": "[2,2]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "there is always a next page",
+  "info": "2"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "ink lands under the pointer when zoomed in",
+  "info": "{\"want\":[0.4069364161849711,0.2571545380212592],\"got\":[{\"x\":0.4069366455078125,\"y\":0.2571563720703125,\"pressure\":0.625},{\"x\":0.6103973388671875,\"y\":0.2571563720703125,\"pressure\":0.625}]}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "stop",
+  "name": "a PDF, a note on it, export",
+  "info": "locator.waitFor: Timeout 5000ms exceeded. Call log:   - waiting for locator('.text-box').first() to be visible "
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "stop",
+  "name": "PDF statement.pdf",
+  "info": "locator.waitFor: Timeout 5000ms exceeded. Call log:   - waiting for locator('.text-box').first() to be visible "
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after opening turned.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\",\"title\":\"turned\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "export turned.pdf",
+  "info": "/tmp/qa-out/web-chromium-turned-annotated.pdf"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after opening wide.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Imported.\",\"title\":\"wide\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "pass",
+  "name": "export wide.pdf",
+  "info": "/tmp/qa-out/web-chromium-wide-annotated.pdf"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after choosing locked.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is protected with a password. Save a copy without the password and open that one.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "errors in the page during: PDF locked.pdf",
+  "info": "[\"console: Error: This PDF is protected with a password. Save a copy without the password and open that one.\\n    at pdfProblem (https://notebooks.societyofmind.co/app/src/reader.js:40:42)\\n    at loadPdf (https://notebooks.societyofmind.co/app/src/reader.js:51:52)\\n    at async importBytes (https://notebooks.soc\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after choosing broken.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "errors in the page during: PDF broken.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://notebooks.societyofmind.co/app/src/reader.js:41:44)\\n    at loadPdf (https://notebooks.societyofmind.co/app/src/reader.js:51:52)\\n    at async importBytes (https://notebooks.societyofmind.co/app/src/app.js:1304:70)\\n    at async\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after choosing empty.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "errors in the page during: PDF empty.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://notebooks.societyofmind.co/app/src/reader.js:41:44)\\n    at loadPdf (https://notebooks.societyofmind.co/app/src/reader.js:51:52)\\n    at async importBytes (https://notebooks.societyofmind.co/app/src/app.js:1304:70)\\n    at async\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "after choosing notpdf.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "errors in the page during: PDF notpdf.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (https://notebooks.societyofmind.co/app/src/reader.js:41:44)\\n    at loadPdf (https://notebooks.societyofmind.co/app/src/reader.js:51:52)\\n    at async importBytes (https://notebooks.societyofmind.co/app/src/app.js:1304:70)\\n    at async\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "stop",
+  "name": "several PDFs at once",
+  "info": "locator.setInputFiles: Error: Non-multiple file input can only accept single file Call log:   - waiting for locator('#pdfInput')     - locator resolved to <input type=\"file\" id=\"pdfInput\" accept=\"application/pdf,.pdf\"/> "
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "300-page PDF opened in ms",
+  "info": "1338"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "page box",
+  "info": "[\"linkAddress:Link to import\",\"search:Search notebooks and inside notes\"]"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "what can be exported",
+  "info": "{\"opts\":[\"Whole document\",\"Current page\",\"Selected pages\"],\"text\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "range \"0\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "range \"9\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "range \"3-1\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "range \"a\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "range \"1,,2\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "range \"\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "web-chromium",
+  "state": "note",
+  "name": "errors in the page during: wrong page ranges",
+  "info": "[\"console: Error: Page selection is outside this document.\\n    at pageSelection (https://notebooks.societyofmind.co/app/src/pdf-export-core.js:30:94)\\n    at pages (https://notebooks.societyofmind.co/app/src/app.js:1653:114)\\n    at https://notebooks.societyofmind.co/app/src/app.js:1656:36\\n    at HTMLButtonEleme\",\"console: Error: Enter pages or ranges, e.g. 1, 3-5\\n    at pageSelection (https://notebooks.societyofmind.co/app/src/pdf-export-core.js:29:76)\\n    at pages (https://notebooks.societyofmind.co/app/src/app.js:1653:114)\\n    at https://notebooks.societyofmind.co/app/src/app.js:1656:36\\n    at HTMLButtonElement.<an\"]"
+ }
+]

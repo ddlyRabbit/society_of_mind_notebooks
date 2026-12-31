@@ -1,0 +1,242 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "typed lines are saved",
+  "info": "[{\"id\":\"861c1c90-1009-423f-bd40-815925dd4a99\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.07212921253175275,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "typed lines are there after a restart",
+  "info": "[{\"id\":\"861c1c90-1009-423f-bd40-815925dd4a99\",\"page\":0,\"text\":\"The tide turns at six.\\nBring the red lantern.\\n- rope\\n- chalk\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.07212921253175275,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "words typed 1.2 s before the app closes are kept",
+  "info": "[{\"id\":\"d0a15339-2664-4b6d-b185-7ac43ff16731\",\"page\":0,\"text\":\"Half a sentence before the app\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "arrow keys move the caret in a text box",
+  "info": "abcXdef"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "text in other scripts is saved as typed",
+  "info": "Emoji 🏮🚲👩‍🚀 and 🇮🇳\nहिन्दी में एक पंक्ति\n中文笔记和标点。\n日本語のメモ\nעברית מימין\nالعربية من اليمين\nΕλληνικά, Русский, ąćęłńóśźż\n∑ ≤ ≥ √ π ∞ → “quotes” – dash"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF of other scripts",
+  "info": "/tmp/qa-out/ubuntu-saved-6.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "all 60 pasted lines (4670 characters) are kept",
+  "info": "{\"pages\":2,\"boxes\":1,\"length\":4670,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "all 260 pasted lines (20431 characters) are kept",
+  "info": "{\"pages\":5,\"boxes\":5,\"length\":20431,\"toast\":\"\",\"after\":\"\",\"still\":0}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "two boxes",
+  "info": "[{\"id\":\"21a0f3f7-14de-400a-9dd9-7c66edbf6ea5\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"91ae843b-a084-4939-9f18-3ea1d741e468\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.28799998966381773,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "Ctrl+Z takes back the last box",
+  "info": "[{\"id\":\"21a0f3f7-14de-400a-9dd9-7c66edbf6ea5\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "Ctrl+Shift+Z brings it back",
+  "info": "[{\"id\":\"21a0f3f7-14de-400a-9dd9-7c66edbf6ea5\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"21257faa-9d41-4e66-96f6-64255ae2a0b3\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.28799998966381773,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "four quick undos take both back",
+  "info": "[]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "four quick redos bring both back",
+  "info": "[{\"id\":\"c5b0809d-d553-4162-89ae-acb097a7518d\",\"page\":0,\"text\":\"first\",\"x\":0.09000000000000001,\"y\":0.08800000516809113,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},{\"id\":\"3fb093ca-6714-4733-b70a-5e534e48fb86\",\"page\":0,\"text\":\"second\",\"x\":0.09000000000000001,\"y\":0.28799998966381773,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "lists stored",
+  "info": "- [ ] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a tap on a to-do box ticks it",
+  "info": "- [x] buy rope\n- [ ] pack tent\n1. one\n2. two\n  1. inner"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a table with added rows is kept",
+  "info": "[{\"id\":\"38bb8ee9-95f6-437d-8805-9ce4054f94d0\",\"page\":0,\"text\":\"Port\\tTide\\tc0\\nc1\\tc2\\tc3\\nc4\\tc5\\tc6\\nc7\\tc8\\tc9\\nc10\\tc11\\t\",\"x\":0.055,\"y\":0.22874294030482642,\"w\":0.8,\"h\":0.10841035139712109,\"table\":true,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "title \"a/b: *what?* <b>\"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "title \" xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "title \"  spaced  \"",
+  "info": "{\"shown\":\"Untitled notebook\",\"length\":17,\"toast\":\"\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "empty title",
+  "info": "{\"shown\":\"Untitled notebook\",\"toast\":\"\",\"titles\":[\"spaced\",\"Untitled notebook\",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"a/b: *what?* <b>\",\"Lists\",\"Undo words\",\"Pasted 260\",\"Pasted 60\",\"Other scripts\",\"Arrow keys\",\"Closed at once\",\"Typed words\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a stroke is saved",
+  "info": "1"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "and seen",
+  "info": "1842"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "three strokes",
+  "info": "3"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "undo takes one away",
+  "info": "2"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "redo brings it back",
+  "info": "3"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "three quick undos",
+  "info": "0"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "three quick redos",
+  "info": "3"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "strokes after one eraser sweep over two lines",
+  "info": "1"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "undo brings the erased ink back",
+  "info": "{\"strokes\":3,\"dots\":1842,\"now\":4867}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a single dot is kept",
+  "info": "1"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "20 short strokes in a row are all kept",
+  "info": "21"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "30 strokes with no pause are all kept",
+  "info": "30"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "what the lasso offers",
+  "info": "[]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "moved",
+  "info": "{\"before\":{\"id\":\"aa86f3a8-1e53-43c3-8a8b-fd1a78da0b82\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.347999977260399,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"},\"after\":{\"id\":\"aa86f3a8-1e53-43c3-8a8b-fd1a78da0b82\",\"page\":0,\"text\":\"under the line\",\"x\":0.29,\"y\":0.347999977260399,\"w\":0.55,\"h\":0.024882070279424216,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "the picked ink and words move together",
+  "info": "{\"b\":0.347999977260399,\"a\":0.347999977260399}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "one undo puts both back",
+  "info": "{\"y\":0.347999977260399,\"was\":0.347999977260399}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "pages before and after the first stroke",
+  "info": "[2,2]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "there is always a next page",
+  "info": "2"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "ink lands under the pointer when zoomed in",
+  "info": "{\"want\":[0.40718562874251496,0.26206604572396275],\"got\":[{\"x\":0.4071807861328125,\"y\":0.2620697021484375,\"pressure\":0.625},{\"x\":0.61077880859375,\"y\":0.2620697021484375,\"pressure\":0.625}]}"
+ }
+]
