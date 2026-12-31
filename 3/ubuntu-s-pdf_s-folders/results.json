@@ -1,0 +1,254 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "exported",
+  "info": "{\"f\":\"/tmp/qa-out/ubuntu-saved-3.bin\",\"name\":\"reading-annotated.pdf\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after opening statement.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is locked by its maker. You can write on it here, but not export it with your notes.\",\"title\":\"statement\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "fail",
+  "name": "export statement.pdf with notes",
+  "info": "{\"said\":{\"dialog\":\"\",\"toast\":\"This PDF is locked by its maker, so it can’t be exported with your notes. They stay here.\",\"title\":\"statement\"},\"e\":\"nothing was saved: \"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: PDF statement.pdf",
+  "info": "[\"console: Error: This PDF is locked by its maker, so it can’t be exported with your notes. They stay here.\\n    at workerHandle.onmessage (som-app://notebooks/src/reader.js:84:178)\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after opening turned.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"turned\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "export turned.pdf",
+  "info": "/tmp/qa-out/ubuntu-saved-10.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after opening wide.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"Private PDF imported. Original unchanged.\",\"title\":\"wide\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "export wide.pdf",
+  "info": "/tmp/qa-out/ubuntu-saved-13.bin"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after choosing locked.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is protected with a password. Save a copy without the password and open that one.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: PDF locked.pdf",
+  "info": "[\"console: Error: This PDF is protected with a password. Save a copy without the password and open that one.\\n    at pdfProblem (som-app://notebooks/src/reader.js:40:42)\\n    at loadPdf (som-app://notebooks/src/reader.js:51:52)\\n    at async importBytes (som-app://notebooks/src/app.js:1319:70)\\n    at async import\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after choosing broken.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: PDF broken.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (som-app://notebooks/src/reader.js:41:44)\\n    at loadPdf (som-app://notebooks/src/reader.js:51:52)\\n    at async importBytes (som-app://notebooks/src/app.js:1319:70)\\n    at async importPdfs (som-app://notebooks/src/app.js:1279:5)\\n    a\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after choosing empty.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: PDF empty.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (som-app://notebooks/src/reader.js:41:44)\\n    at loadPdf (som-app://notebooks/src/reader.js:51:52)\\n    at async importBytes (som-app://notebooks/src/app.js:1319:70)\\n    at async importPdfs (som-app://notebooks/src/app.js:1279:5)\\n    a\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after choosing notpdf.pdf",
+  "info": "{\"dialog\":\"\",\"toast\":\"This PDF is damaged and can’t be opened.\",\"title\":\"wide\",\"added\":0}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: PDF notpdf.pdf",
+  "info": "[\"console: Error: This PDF is damaged and can’t be opened.\\n    at pdfProblem (som-app://notebooks/src/reader.js:41:44)\\n    at loadPdf (som-app://notebooks/src/reader.js:51:52)\\n    at async importBytes (som-app://notebooks/src/app.js:1319:70)\\n    at async importPdfs (som-app://notebooks/src/app.js:1279:5)\\n    a\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "Open PDF takes several at once",
+  "info": "false"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "300-page PDF opened in ms",
+  "info": "1350"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "page box",
+  "info": "[\"linkAddress:Link to import\",\"search:Search notebooks and inside notes\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "what can be exported",
+  "info": "{\"opts\":[\"Whole document\",\"Current page\",\"Selected pages\"],\"text\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "range \"0\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "range \"9\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "range \"3-1\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\\nPage selection is outside this document.\",\"toast\":\"Page selection is outside this document.\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "range \"a\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "range \"1,,2\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "range \"\"",
+  "info": "{\"dialog\":\"Export PDF\\nPages\\nWhole document\\nCurrent page\\nSelected pages\\nPage numbers or ranges\\nFormat\\nExactly as it looks here\\nNotes editable in other PDF apps\\nCancel\\nCopy PDF\\nSave PDF\\nEnter pages or ranges, e.g. 1, 3-5\",\"toast\":\"Enter pages or ranges, e.g. 1, 3-5\",\"title\":\"reading\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "errors in the page during: wrong page ranges",
+  "info": "[\"console: Error: Page selection is outside this document.\\n    at pageSelection (som-app://notebooks/src/pdf-export-core.js:31:94)\\n    at pages (som-app://notebooks/src/app.js:1668:114)\\n    at som-app://notebooks/src/app.js:1671:36\\n    at HTMLButtonElement.<anonymous> (som-app://notebooks/src/app.js:179:60)\",\"console: Error: Enter pages or ranges, e.g. 1, 3-5\\n    at pageSelection (som-app://notebooks/src/pdf-export-core.js:30:76)\\n    at pages (som-app://notebooks/src/app.js:1668:114)\\n    at som-app://notebooks/src/app.js:1671:36\\n    at HTMLButtonElement.<anonymous> (som-app://notebooks/src/app.js:179:60)\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a new notebook goes into the chosen folder",
+  "info": ""
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "its notebook is not listed",
+  "info": "[\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "search for \"zanzibar\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "search for \"Secret\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "search for \"Harbour\" shows nothing from it",
+  "info": " | Nothing found."
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "words anywhere on screen",
+  "info": "false"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a wrong password is refused",
+  "info": "This folder is locked\n\nThat password is not right.\n\nOpen"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "new notebook in a locked folder",
+  "info": "{\"text\":{\"dialog\":\"\",\"title\":\"Untitled notebook\",\"toast\":\"“Harbour” is locked. This is in All notes.\"},\"all\":[[\"Untitled notebook\",null],[\"Secret plan\",\"6358b5b8-259d-43a3-a7d2-463d1e2dd5c1\"],[\"Getting started\",null],[\"This week\",\"e23aff68-a613-4854-a507-94a105636646\"],[\"Week plan\",\"e23aff68-a613-4854-a507-94a105636646\"],[\"Quick notes\",null],[\"Lecture notes\",\"400a35b5-3ff0-447a-8afa-8b3d95097bdb\"],[\"Homework\",\"400a35b5-3ff0-447a-8afa-8b3d95097bdb\"],[\"Revision\",\"400a35b5-3ff0-447a-8afa-8b3d95097bdb\"],[\"Dates and deadlines\",\"1f59fcf9-ad08-4963-8318-f395c12bbd65\"],[\"Practice\",\"1f59fcf9-ad08-4963-8318-f395c12bbd65\"]]}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the message fits a folder password",
+  "info": "{\"dialog\":\"\",\"title\":\"Untitled notebook\",\"toast\":\"“Harbour” is locked. This is in All notes.\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "PDF import into a locked folder",
+  "info": "{\"dialog\":\"\",\"title\":\"reading\",\"toast\":\"Private PDF imported. Original unchanged.\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "after dragging onto the locked folder",
+  "info": "{\"listed\":[\"Dragged\",\"reading\",\"Untitled notebook\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"],\"toast\":\"“Harbour” is locked.\",\"stored\":null}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "a notebook dragged onto a locked folder does not vanish without a word",
+  "info": "{\"list\":[\"Dragged\",\"reading\",\"Untitled notebook\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"],\"toast\":\"“Harbour” is locked.\"}"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "the right password opens it",
+  "info": "[\"Secret plan\"]"
+ },
+ {
+  "app": "ubuntu",
+  "state": "note",
+  "name": "Trash right after",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nSecret plan\nWhole document\nRestore\nRemove permanently…\nExport recovery copy…"
+ },
+ {
+  "app": "ubuntu",
+  "state": "pass",
+  "name": "after a restart the password-protected notebook is not named in Trash",
+  "info": "Trash\n\nRecover notebooks, notebook pages and source references. Original PDFs and private cloud history are never deleted here. Permanent removal hides the item on all compatible synced devices.\n\nHarbour\n\nDeleted folder with a password.\n\nUnlock"
+ }
+]
