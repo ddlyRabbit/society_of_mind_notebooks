@@ -34,3 +34,9 @@ test('Android requests a live notification without drawing on top of other apps'
  assert.match(service,/paused\?"Resume":"Pause",toggle/);
  assert.match(service,/"Stop",stop/);
 });
+test('a no to notifications does not stop a recording',()=>{
+ const read=path=>readFileSync(new URL('../android/app/src/main/java/co/societyofmind/notebooks/'+path,import.meta.url),'utf8'),plugin=read('MeetingNative.java'),service=read('MeetingRecorderService.java');
+ assert.match(plugin,/void notificationResult\(PluginCall call\)\{begin\(call\);\}/);assert.doesNotMatch(plugin,/if\(!MeetingRecorderService\.notificationEnabled/);
+ // The channel is there before Android is asked whether it may be seen; without it the service could not start.
+ assert.ok(service.indexOf('manager.createNotificationChannel(')<service.indexOf('manager.areNotificationsEnabled()'));
+});

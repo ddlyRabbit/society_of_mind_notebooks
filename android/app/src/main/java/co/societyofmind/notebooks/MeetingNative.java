@@ -77,7 +77,7 @@ public final class MeetingNative extends Plugin {
 
     private String scope(PluginCall c){String s=c.getString("scope"),id=c.getString("id");if(!MeetingRecorderService.valid(s,id))throw new IllegalArgumentException("Invalid private audio scope");return s;}
     @Override protected void handleOnResume(){super.handleOnResume();MeetingRecorderService.refresh();}
-    @PluginMethod public void liveUpdates(PluginCall call){JSObject r=new JSObject();r.put("supported",Build.VERSION.SDK_INT>=36);r.put("allowed",MeetingRecorderService.liveUpdatesAllowed(getContext()));call.resolve(r);}
+    @PluginMethod public void liveUpdates(PluginCall call){JSObject r=new JSObject();r.put("supported",Build.VERSION.SDK_INT>=36&&MeetingRecorderService.notificationEnabled(getContext()));r.put("allowed",MeetingRecorderService.liveUpdatesAllowed(getContext()));call.resolve(r);}
     /** Android's page for live notifications when that is what is off. Otherwise the app's notification settings, where a phone maker adds its own switch. */
     @PluginMethod public void openLiveUpdates(PluginCall call){
         String[] pages=Build.VERSION.SDK_INT>=36&&!MeetingRecorderService.liveUpdatesAllowed(getContext())?new String[]{android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS,android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS}:new String[]{android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS};
@@ -104,13 +104,13 @@ public final class MeetingNative extends Plugin {
         if(Build.VERSION.SDK_INT>=33&&getPermissionState("notifications")!=PermissionState.GRANTED){requestPermissionForAlias("notifications",call,"notificationResult");return;}
         begin(call);
     }
-    @PermissionCallback private void notificationResult(PluginCall call){if(getPermissionState("notifications")!=PermissionState.GRANTED){pendingStart=null;call.reject("Allow notifications for Notebooks to show recording controls.");return;}begin(call);}
+    // Whatever the answer, the recording starts: Android lets the service run without its notification and shows its own
+    // microphone sign, and the meeting has the timer and the controls.
+    @PermissionCallback private void notificationResult(PluginCall call){begin(call);}
     private void begin(PluginCall call){try{
         if(!call.getCallbackId().equals(pendingStart)){call.reject("Private recording authorization changed");return;}pendingStart=null;
         String s=scope(call),id=call.getString("id");
-        if(!MeetingRecorderService.notificationEnabled(getContext())){
-            call.reject("Enable Meeting recording in the Android notification settings for Notebooks.");return;
-        }
+        MeetingRecorderService.notificationEnabled(getContext()); // makes the channel, which the service needs even when it is off
         MeetingRecorderService.prepare(getContext(),s,id);
         ContextCompat.startForegroundService(getContext(),MeetingRecorderService.command(getContext(),MeetingRecorderService.START,s,id));
         JSObject r=new JSObject();r.put("state","starting");call.resolve(r);
