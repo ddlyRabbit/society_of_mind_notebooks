@@ -1,0 +1,86 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "fields",
+  "info": "[[\"INPUT\",\"\",\"Title\",false],[\"INPUT\",\"\",\"Participants\",false],[\"INPUT\",\"\",\"\",false]]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Title”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"292.19049072265625:1 / 3\",\"now\":\"292.19049072265625:1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "arrow keys move the caret in “Participants”",
+  "info": "{\"text\":\"abcXdef\",\"page\":\"292.19049072265625:1 / 3\",\"now\":\"292.19049072265625:1 / 3\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "while recording",
+  "info": "● Recording 0:10 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the clock stands still while paused",
+  "info": "[\"Paused 0:11 Resume Stop\",\"Paused 0:11 Resume Stop\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "recording shown elsewhere",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"44c66a85-e08c-4664-a7c5-289bdf6a852e\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":4},\"sessions\":[{\"state\":\"stopped\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:42 PM\n● Resume\nImport audio\nTranscribe 0%\nTranslate\nSummarize\n\nTrying transcription out on this device…\n\nStop notes\nPlay\nDec 31, 2026, 12:42 PM · 0:42\nSummary\nPaste summary\n\nSummaries and handwriting to text need 12 GB of memory. Use Copy transcript for ChatGPT or Claude.\n\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "before",
+  "info": "{\"id\":\"25c81b2e-b8dc-43db-bc95-02946051d888\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"recording\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "the recording up to the cut is kept",
+  "info": "{\"id\":\"25c81b2e-b8dc-43db-bc95-02946051d888\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1},\"sessions\":[{\"state\":\"interrupted\"}]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "on screen",
+  "info": "Meeting · Thursday, December 31, 2026 at 12:43 PM\n● Resume\nImport audio\nTranscribe 0%\nTranslate\nSummarize\n\nTrying transcription out on this device…\n\nStop notes\nDec 31, 2026, 12:43 PM · 0:00\nRecording stopped before finalization; only completed chunks are available\nSummary\nPaste summary\n\nSummaries and handwriting to text need 12 GB of memory. Use Copy transcript for ChatGPT or Claude.\n\nTranscript"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "audio",
+  "info": "[[4.005077,11.392,false,null],[0,null,true,null]]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "after 15 s dark",
+  "info": "● Recording 0:22 Pause Stop"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "nothing is lost while the screen is off or the app is behind",
+  "info": "{\"id\":\"901ee817-de2d-4d7b-a764-eb5e5c326ca4\",\"keys\":{\"blockLayout\":1,\"meetingSessions\":1,\"meetingChunks\":3},\"sessions\":[{\"state\":\"stopped\"}]}"
+ }
+]
