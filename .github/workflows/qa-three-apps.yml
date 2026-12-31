@@ -1,0 +1,119 @@
+name: QA three apps
+# Reads the released apps and reports. Publishes nothing.
+on:
+  push:
+    branches: [claude/qa-three-apps]
+permissions: {contents: read}
+concurrency:
+  group: qa-three-apps-${{ github.sha }}
+env:
+  TAGS: https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {plan: "${{ steps.p.outputs.plan }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "plan=$(jq -c . qa/plan.json)" >> "$GITHUB_OUTPUT"
+  live:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).live }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I qa/live.py
+  web:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).web.sets[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(needs.plan.outputs.plan).web.engines }}
+        set: ${{ fromJSON(needs.plan.outputs.plan).web.sets }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Set up
+        run: |
+          (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.engine }})
+          sudo apt-get install -y espeak-ng ffmpeg pulseaudio fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+          pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/k.pem -out /tmp/c.pem -subj /CN=stand-in -addext "subjectAltName=DNS:notebooks.societyofmind.co,DNS:accounts.google.com,DNS:www.googleapis.com,DNS:lh3.googleusercontent.com" -addext extendedKeyUsage=serverAuth
+          echo "127.0.0.2 notebooks.societyofmind.co accounts.google.com www.googleapis.com lh3.googleusercontent.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.2 --dport 443 -j REDIRECT --to-ports 8443
+      - name: Checks
+        env: {CERT: /tmp/c.pem, KEY: /tmp/k.pem, OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
+        run: node qa/run.cjs web-${{ matrix.engine }} ${{ matrix.set }}
+      - id: name
+        if: always()
+        run: echo "n=$(echo 'web-${{ matrix.engine }}-${{ matrix.set }}' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ steps.name.outputs.n }}", path: /tmp/qa-out, retention-days: 14}
+  ubuntu:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).ubuntu[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.plan.outputs.plan).ubuntu }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Set up
+        run: |
+          (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1)
+          sudo apt-get update > /dev/null; sudo apt-get install -y xvfb espeak-ng ffmpeg fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+          pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav
+          mkdir -p /tmp/dl; cd /tmp/dl
+          curl -fsSLO "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; curl -fsSLO "$TAGS/notebooks-ubuntu-1.0.12/Notebooks-1.0.12-ubuntu-amd64.deb"
+          echo "cd02c8a7 $(sha256sum Notebooks-1.0.13-ubuntu-amd64.deb)"
+          sudo apt-get install -y ./Notebooks-1.0.13-ubuntu-amd64.deb > /dev/null; dpkg-query -W | grep -i notebooks
+      - name: Checks
+        env: {SOM_DESKTOP_EXECUTABLE: /opt/Notebooks/som-notebooks, OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
+        run: xvfb-run -a -s '-screen 0 1440x1000x24' node qa/run.cjs ubuntu ${{ matrix.set }}
+      - id: name
+        if: always()
+        run: echo "n=$(echo 'ubuntu-${{ matrix.set }}' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ steps.name.outputs.n }}", path: /tmp/qa-out, retention-days: 14}
+  android:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.plan).android[0] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        set: ${{ fromJSON(needs.plan.outputs.plan).android }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Set up
+        run: |
+          (cd qa && npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.66.1)
+          sudo apt-get update > /dev/null; sudo apt-get install -y espeak-ng ffmpeg > /dev/null
+          pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav; mkdir -p /tmp/shots /tmp/dl; cd /tmp/dl
+          curl -fsSLO "$TAGS/notebooks-android-1.0.9/Notebooks-1.0.9.apk"; curl -fsSLO "$TAGS/notebooks-android-1.0.8/Notebooks-1.0.8.apk"; sha256sum *.apk
+      - run: bash tests/android-emulator.sh start
+      - name: Checks
+        env: {OUT: /tmp/qa-out, AUDIO: /tmp/meeting.wav}
+        run: adb install -r /tmp/dl/Notebooks-1.0.9.apk && node qa/run.cjs android ${{ matrix.set }}
+      - if: always()
+        run: bash tests/android-emulator.sh stop; cp /tmp/shots/logcat.txt /tmp/qa-out/ || true
+      - id: name
+        if: always()
+        run: echo "n=$(echo 'android-${{ matrix.set }}' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ steps.name.outputs.n }}", path: /tmp/qa-out, retention-days: 14}
