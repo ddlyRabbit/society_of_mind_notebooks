@@ -1,0 +1,13 @@
+pass synced
+pass the second device has it
+info two open windows, one idle minute: 4 requests: GET /drive/v3/changes
+pass about two small questions a minute for each, and nothing else
+pass a new name reaches the other window in 22 s
+pass and at once when someone comes back to it: 0.2 s
+info a minute of writing, 152 strokes, with a second window open: 15 requests, sent 2 times, 2 lists
+pass writing goes out about every half minute
+pass and the writer lists nothing again
+pass leaving the window sends what waits at once
+pass and it says Synced
+pass no odd requests 
+0 failures
