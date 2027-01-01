@@ -1,7 +1,8 @@
 # Android recording controls
 
-Start recording in a meeting. Allow the microphone and notifications when asked.
-If the recording channel is off, enable **Meeting recording** under the app's Android notification settings.
+Start recording in a meeting. Allow the microphone when asked. Android also asks about notifications: recording starts
+whatever the answer. Without them the timer and the controls are in the meeting, and Android shows its microphone sign.
+To have them in a notification later, enable **Meeting recording** under the app's Android notification settings.
 
 Use the recording notification to pause, resume or stop. Tap it to return to the active meeting.
 The meeting card keeps its timer and controls. The native Android app leaves the paper clear and needs no permission to draw over other apps.
@@ -16,7 +17,7 @@ The system chronometer counts recorded time, excludes pauses and never displays 
 
 ## Device checks
 
-- Start on a fresh install. Decline notification permission and check that the microphone stays off. Allow notifications, then try again.
+- Start on a fresh install. Decline notification permission and check that it records, and that the meeting's own controls pause and stop it. Allow notifications, then record again and check the notification.
 - With a running meeting, open a different notebook and tap the notification. Verify that the correct meeting opens.
 - Lock the device. Pause, wait and resume from the notification. Compare elapsed time with the meeting card.
 - Stop using the notification. Confirm the notification clears, the saved audio plays and transcription starts when enabled.

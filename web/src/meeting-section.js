@@ -8,6 +8,7 @@ import {TRANSCRIPT_BLOCKS,SUMMARY_SCHEMA,clock,untranslatedNote} from './meeting
 import {MEETING_INFO,HEADER,meetingInfo,mountMeetingHeader} from './meeting-header.js';
 import {finalizedMeetingEligible} from './meeting-processing-eligibility.js';
 import {MeetingStorage,MeetingCloud} from './meeting-storage.js';
+import {runningPieces} from './meeting-running.js';
 import {askAboutLiveUpdates,activeCapture,beginCapture,captureCapability,installMeetingLifecycle,nativeCommand,readNativeStatus,recoverNativeChunks,purgeNative,stopActive,trackCaptureJournalWrite,captureJournalBusy} from './meeting-capture.js';
 import {decodeMeetingImport,storeMeetingImport,nativeMeetingImportCapability,selectNativeMeetingImport} from './meeting-audio-import.js';
 import {nativeMeetingImportCapability as androidMeetingImportCapability,chooseNativeMeetingImport,stopNativeMeetingImport} from './meeting-native-audio-import.js';
@@ -193,6 +194,12 @@ export async function mount(root,ctx){
  }
  let recovering=false;
  async function refreshRecovery(){await assert();if(!ctx.refresh)return;const previous=JSON.stringify(records[RECORDINGS]||{});await ctx.refresh();await assert();records=structuredClone(ctx.records||records);if(previous!==JSON.stringify(records[RECORDINGS]||{})){if(!activeState(current()?.state)){liveStatus=null;if(status.textContent==='Finalizing recording…')status.textContent=current()?.state==='stopped'?'Recording saved.':'';}render();}}
+ /** The sound of the piece that was being made when Notebooks closed. False while another window still records it. */
+ async function rescueRunning(audioScope,id){
+  let made;try{made=await runningPieces.take(audioScope,id);}catch{return true;}if(!made)return false;
+  const have=await storage.have(audioScope,id);for(const {row,bytes} of made)if(!have.has(row.index))try{await storage.put(audioScope,id,row,bytes);}catch{/* the rest of the recording stays as it is */}
+  await runningPieces.drop(audioScope,id).catch(()=>{});void runningPieces.tidy().catch(()=>{});return true;
+ }
  async function recover(){
   if(disposed||busy||recovering||!captureAllowed||!sessionList().some(s=>activeState(s.state)))return;recovering=true;
   try{
@@ -222,9 +229,10 @@ export async function mount(root,ctx){
      if(recovered&&recovered.state!=='missing'){await onState(meta.id,recovered);continue;}
      // A genuinely missing recorder after reload/suspension has no
      // authoritative in-memory Stop result. Preserve only finalized clips.
+     if(meta.engine==='browser-mediarecorder'&&!globalThis.somWeb&&!await rescueRunning(audioScope,meta.id))continue;
      const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);
      await refreshRecovery();if(!activeState(get(RECORDINGS,meta.id)?.state))continue;
-     await onState(meta.id,{state:'interrupted',elapsedMs:Math.max(meta.elapsedMs||0,...stored.map(c=>c.startMs+c.durationMs)),reason:meta.engine==='native-file-import'?'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. Everything up to then is saved.'});
+     await onState(meta.id,{state:'interrupted',elapsedMs:Math.max(meta.elapsedMs||0,...stored.map(c=>c.startMs+c.durationMs)),reason:meta.engine==='native-file-import'?'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. '+(meta.engine==='browser-mediarecorder'?'The last few seconds may be missing.':'Up to 15 seconds at the end may be missing.')});
     }catch(e){await refreshRecovery();if(activeState(get(RECORDINGS,meta.id)?.state))report(e);}
    }
   }catch(e){report(e);}finally{recovering=false;}
@@ -253,7 +261,7 @@ export async function mount(root,ctx){
   await assert(true);if(activeState(get(RECORDINGS,id)?.state))throw Error('Stop recording before deleting audio');resetPlayback();
   // Durable metadata tombstone first prevents playback on peers after their next sync.
   if(!get(DELETED,id))await save(DELETED,id,{recordingId:id,deletedAt:Date.now(),permanent:true});
-  await storage.purge(audioScope,id);await purgeNative(audioScope,id);
+  await storage.purge(audioScope,id);await purgeNative(audioScope,id);if(!globalThis.somWeb)await runningPieces.drop(audioScope,id).catch(()=>{});
   try{if(audio.binding&&get(RECORDINGS,id)?.syncAudio){await trackStorage(()=>cloud.eraseRemote(id));status.textContent='Audio removed from this device and private cloud. Written notes, transcript and summary retained.';}else status.textContent='Audio removed from this device. Written notes, transcript and summary retained.';}
   catch(e){status.textContent='Audio removed locally; private cloud deletion pending. Retry after reconnecting. '+String(e.message||e).slice(0,100);}
  }
@@ -318,7 +326,7 @@ export async function mount(root,ctx){
   // Done, or it could not go on: the bar stays as it is until the notes are read again and take its place.
   if(stage<0&&progress){ended=true;return;}ended=false;progress=stage<0?null:{stage,fraction:p.total?Math.min(.98,p.completed/p.total):0,waiting:/^(queued|Checking|Waiting)/i.test(p.stage)};drawProgress();}
  // Kept with recordings by earlier versions.
- const SAID={'Local import did not finish. Completed chunks are retained.':'The import did not finish. What was imported is kept.','Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.':'Notebooks closed while this was being recorded. Everything up to then is saved.'};
+ const SAID={'Local import did not finish. Completed chunks are retained.':'The import did not finish. What was imported is kept.','Browser recording ended or reloaded. Completed chunks are retained; any unfinished audio is a gap.':'Notebooks closed while this was being recorded. Up to 15 seconds at the end may be missing.'};SAID['Notebooks closed while this was being recorded. Everything up to then is saved.']=Object.values(SAID)[1];
  const problem=session=>session.processing?.state==='failed'?session.processing.reason||'These notes could not be finished.':'';
  function renderRecorder(){
   const bar=el('div',null,'meeting-bar'),editable=ctx.canWrite(),active=sessionList().find(s=>activeState(s.state)),mine=active?.deviceKey===installation;

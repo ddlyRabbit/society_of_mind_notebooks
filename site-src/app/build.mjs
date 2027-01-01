@@ -47,7 +47,7 @@ const EDITS={
   ["'Audio sync incomplete. '+String(e.message||e).slice(0,140)","'The recording is saved in this browser and goes to your Google Drive once you’re signed in and online.'"],
   ["disposed||busy||get(DELETED,meta.id)||meta.deviceKey!==installation","disposed||busy||await globalThis.somWeb.recordingElsewhere(meta.id)||get(DELETED,meta.id)||meta.deviceKey!==installation"],
   ["const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);","await globalThis.somWeb.rescue(storage,audioScope,meta.id);const stored=await storage.list(audioScope,meta.id);for(const rec of stored)await onChunk(rec);"],
-  ["'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. Everything up to then is saved.'}","'The import did not finish. What was imported is kept.':globalThis.somWeb.CLOSED}"]],
+  ["'The import did not finish. What was imported is kept.':'Notebooks closed while this was being recorded. '+(meta.engine==='browser-mediarecorder'?'The last few seconds may be missing.':'Up to 15 seconds at the end may be missing.')}","'The import did not finish. What was imported is kept.':globalThis.somWeb.CLOSED}"]],
  'src/meeting-capture.js':[
   // Every second is drafted (web-record.js) in case the tab closes.
   ["bytesSoFar+=event.data.size;parts.push(event.data);","bytesSoFar+=event.data.size;parts.push(event.data);globalThis.somWeb?.part({id:this.id,index,startMs:start,mime,...(this.source?{source:this.source}:{})},event.data);"],

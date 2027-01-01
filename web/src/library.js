@@ -4,9 +4,9 @@ import {VerifiedPdfByteSource,validatePdfRangeMeta,abortIfNeeded} from './pdf-by
 import {lockEvent,reduceNotebookLock} from './notebook-lock.js';
 import {validTrashEvent,reduceTrash,trashTarget} from './trash-model.js';
 import {STUDY_KINDS,cleanReference,cleanOrganization,validateStudyEvent,reduceStudy,sourceUrl} from './study.js';
-import {cleanObject,cleanObjectPatch,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
+import {cleanObject,cleanObjectPatch,objectChange,validateObjectEvent,reduceObjects,validateAsset} from './object-model.js';
 import {DEFAULT_SECTION,cleanSectionOperation,validateSectionEvent,reduceSections,sectionsFor,sectionForPage,canConvertSection,recordCurrent,recordMatches,recordHistory,cleanSectionTitle,sectionType,knownSectionType,cleanArchiveSections} from './section-model.js';
-import {folderScope,cleanFolderName,cleanFolderEvent,reduceFolders,mergeFolderEvents} from './folder-model.js';
+import {folderScope,cleanFolderName,cleanFolderEvent,reduceFolders,mergeFolderEvents,FAR_AHEAD} from './folder-model.js';
 const DB = 'workspace-library-v1';
 const allowedTemplate = new Set(['blank','ruled','grid','dot','cornell','isometric','music','blackboard']);
 const req = r => new Promise((ok, fail) => {r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);});
@@ -173,9 +173,26 @@ export class Library {
  async evictPdfBytes(id){const doc=await this.get(id);if(!doc||doc.type!=='pdf'||doc.deleted)throw Error('PDF unavailable');return this._run(['bytes'],'readwrite',async t=>{const store=t.objectStore('bytes'),meta=await req(store.get(id));if(meta?.count>0&&Number.isSafeInteger(meta.count)&&meta.count<=Math.ceil(MAX_PDF_BYTES/ORIGINAL_CHUNK))for(let i=0;i<meta.count;i++)await req(store.delete(partKey(id,i)));await req(store.delete(id));});}
  async events(id){return this._run(['events'],'readonly',t=>id?req(t.objectStore('events').index('doc').getAll(id)):req(t.objectStore('events').getAll()));}
  async _write(kind,docId,payload,bytes,asset,descriptor=null,lockTokens=null){const e={id:uuid(),docId,kind,payload,clock:Date.now()};return this._run(['events','docs','bytes','state'],'readwrite',async t=>{const state=t.objectStore('state');if(lockTokens){const live=await req(t.objectStore('docs').get(docId));if(!live||live.deleted||live.trashed||JSON.stringify(live.lockTokens||[])!==JSON.stringify(lockTokens))throw Error('Notebook lock changed. Unlock and reopen.');}const clock=await req(state.get('clock'))||0;e.clock=Math.max(e.clock,clock+1);await req(state.put(e.clock,'clock'));const ev=t.objectStore('events');await req(ev.add(e));const doc=reduceEvents(await req(ev.index('doc').getAll(docId)));if(!doc)throw new Error('Document not found');await req(t.objectStore('docs').put(doc));if(bytes)await writeOriginal(t.objectStore('bytes'),docId,bytes,descriptor);if(asset)await req(t.objectStore('bytes').put({id:'asset:'+docId+':'+asset.hash,bytes:asset.bytes}));return doc;});}
- async mergeEvents(events,{provider}={}){return this._run(['events','docs','state'],'readwrite',async t=>{const ev=t.objectStore('events'),docs=t.objectStore('docs'),state=t.objectStore('state'),affected=new Set();let clock=await req(state.get('clock'))||0;for(const raw of events){const e=safeEvent(raw);if(e.clock>Date.now()+86400000*7)throw new Error('Invalid future event clock');const old=await req(ev.get(e.id));if(old){if(JSON.stringify(old)!==JSON.stringify(e))throw new Error('Conflicting library event identity');continue;}await req(ev.add(e));affected.add(e.docId);clock=Math.max(clock,e.clock);}
+ async mergeEvents(events,{provider,now=Date.now()}={}){return this._run(['events','docs','state'],'readwrite',async t=>{const ev=t.objectStore('events'),docs=t.objectStore('docs'),state=t.objectStore('state'),affected=new Set();let clock=await req(state.get('clock'))||0;for(const raw of events){const e=safeEvent(raw);if(e.clock>now+FAR_AHEAD)throw new Error('Invalid future event clock');const old=await req(ev.get(e.id));if(old){if(JSON.stringify(old)!==JSON.stringify(e))throw new Error('Conflicting library event identity');continue;}await req(ev.add(e));affected.add(e.docId);clock=Math.max(clock,e.clock);}
  for(const id of affected){const doc=reduceEvents(await req(ev.index('doc').getAll(id)));if(doc){await req(docs.put(doc));}}
  await req(state.put(clock,'clock'));return [...affected];});}
+ /** This device's date was far ahead for a while and is right again. What was written meanwhile, and never left this device,
+  * gets today's date, in the same order; the words stay as they are. sent(event, folder): it may have left. */
+ async settleDates(now,sent){
+  const limit=now+FAR_AHEAD;if(!((await this.cacheState('clock'))>limit))return 0;
+  return this._run(['events','docs','state'],'readwrite',async t=>{
+   const events=t.objectStore('events'),docs=t.objectStore('docs'),state=t.objectStore('state'),all=await req(events.getAll()),keys=(await req(state.getAllKeys())).filter(k=>typeof k==='string'&&k.startsWith('folder-events-v1:')),shelves=new Map();
+   for(const key of keys)shelves.set(key,await req(state.get(key))||[]);
+   const rows=[...all.map(e=>({e})),...[...shelves].flatMap(([key,list])=>list.map(e=>({e,key})))],late=rows.filter(r=>r.e.clock>limit).sort((a,b)=>sortEvents(a.e,b.e));
+   if(late.some(r=>sent(r.e,r.key?.slice('folder-events-v1:'.length))))return 0;
+   let clock=rows.reduce((n,{e})=>e.clock>limit?n:Math.max(n,e.clock),now);const touched=new Set(),given=new Map();
+   // A folder made before signing in stands in two lists, with one id: it gets one date.
+   for(const {e,key} of late){if(!given.has(e.id))given.set(e.id,++clock);e.clock=given.get(e.id);if(!key){await req(events.put(e));touched.add(e.docId);}}
+   for(const key of new Set(late.map(r=>r.key).filter(Boolean)))await req(state.put(mergeFolderEvents([],shelves.get(key)),key));
+   for(const id of touched){const doc=reduceEvents(await req(events.index('doc').getAll(id)));if(doc)await req(docs.put(doc));}
+   await req(state.put(clock,'clock'));return late.length;
+  });
+ }
  async createCourseNotebook(id,context,binding){
   const course=cleanCourseContext(context);if(!/^course-[a-f0-9]{32}$/.test(id)||binding?.provider!=='google'||!binding.accountId)throw Error('Invalid course notebook binding');
   return this._run(['events','docs','state'],'readwrite',async t=>{const docs=t.objectStore('docs'),state=t.objectStore('state'),old=await req(docs.get(id)),b=await req(state.get('binding:'+id));
@@ -570,7 +587,7 @@ export class Library {
    await req(state.put(clock,'clock'));const updated=reduceEvents(prior);await req(docs.put(updated));return {doc:updated,moved:new Map(moved)};
   });
  }
- async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted||doc.trashed||object.paperBackground)throw Error('Object not found or locked as paper');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,{id:objectId,patch:clean});}
+ async updateObject(id,objectId,patch){const doc=await this.get(id),object=doc?.objects?.find(o=>o.id===objectId);if(!object||doc.deleted||doc.trashed||object.paperBackground)throw Error('Object not found or locked as paper');const clean=cleanObjectPatch(patch);cleanObject({...object,...clean});return this._write('object-patch',id,objectChange(object,clean));}
  async removeObject(id,objectId){const doc=await this.get(id);if(!doc||doc.deleted||doc.trashed||!doc.objects?.some(o=>o.id===objectId&&!o.paperBackground))return doc;return this._write('object-remove',id,{id:objectId});}
  async asset(id,hash){const row=await this._run(['bytes'],'readonly',t=>req(t.objectStore('bytes').get('asset:'+id+':'+hash)));return row?.bytes?asBytes(row.bytes):null;}
  async putAsset(id,object,bytes){const doc=await this.get(id);if(!doc||doc.deleted||!doc.objects?.some(o=>o.id===object.id&&o.assetHash===object.assetHash))throw Error('Media does not belong to this document');bytes=validateAsset(asBytes(bytes),object);if(await sha256(bytes)!==object.assetHash)throw Error('Media hash mismatch');return this._run(['bytes'],'readwrite',t=>req(t.objectStore('bytes').put({id:'asset:'+id+':'+object.assetHash,bytes})));}

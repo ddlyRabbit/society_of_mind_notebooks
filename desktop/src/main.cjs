@@ -13,6 +13,13 @@ let win=null,workspace=null,models=null,updates=null,capture=null,drive=null,dri
 // evaluated before any Chromium/profile storage or single-instance lock.
 const profileArg=process.argv.find(x=>x.startsWith("--som-private-test-profile="));
 if(profileArg){const dir=profileArg.slice("--som-private-test-profile=".length);if(!path.isAbsolute(dir)||dir===path.parse(dir).root)throw Error("Invalid private test profile");fss.mkdirSync(dir,{recursive:true,mode:0o700});app.setPath("userData",dir);}
+// On Linux the red lines under words need a spelling list, which Chromium fetches from Google by itself as it starts. Not before
+// the person has signed in to Google, unless the list is here already; after signing in it comes with the next start.
+let noSpelling=false;
+if(process.platform==='linux'&&!app.commandLine.hasSwitch('host-resolver-rules')){
+ const dir=app.getPath('userData');try{noSpelling=!fss.existsSync(path.join(dir,'secrets','google-refresh.bin'))&&!(fss.existsSync(path.join(dir,'Dictionaries'))&&fss.readdirSync(path.join(dir,'Dictionaries')).some(n=>n.endsWith('.bdic')));}catch{}
+ if(noSpelling)app.commandLine.appendSwitch('host-resolver-rules','MAP redirector.gvt1.com ~NOTFOUND');
+}
 // The engines that listen and write.
 const nativeRoot=app.isPackaged?path.join(process.resourcesPath,'native-bin'):path.resolve(__dirname,'..',process.platform==='win32'?'native-win/'+process.arch:'native-bin');
 // Everything that only Windows has, before anything is stored.
@@ -25,7 +32,7 @@ function openExternal(raw){const u=new globalThis.URL(raw);if(!['http:','https:'
 function ipc(prefix,allowed,target){for(const method of allowed)ipcMain.handle('som:'+prefix+':'+method,async(event,args)=>{check(event);if(!args||typeof args!=='object'||Array.isArray(args))throw Error('Invalid desktop request');try{return await target()[method](args);}catch(e){throw Error(typeof e?.message==='string'&&/^[A-Za-z0-9 .,():'-]{1,200}$/.test(e.message)?e.message:'Desktop operation failed. Your work is retained.');}});}
 async function fileHandler(request){try{const u=new globalThis.URL(request.url);if(u.host!=='notebooks'||request.method!=='GET'||u.username||u.password||u.port)return new Response('',{status:404});const given=mac?.take(u.pathname);if(given)return new Response(Readable.toWeb(fss.createReadStream(given)),{headers:{'Content-Type':'application/pdf','Cache-Control':'no-store'}});const parts=decodeURIComponent(u.pathname).split('/').filter(Boolean);if(parts.some(p=>p==='.'||p==='..'||p.includes('\\')||p.includes('\0')))return new Response('',{status:404});const p=path.resolve(root,...(parts.length?parts:['index.html']));if(!p.startsWith(root+path.sep))return new Response('',{status:404});const st=await fs.lstat(p);if(!st.isFile()||st.isSymbolicLink())return new Response('',{status:404});if(!app.isPackaged&&!(await fs.realpath(p)).startsWith((await fs.realpath(root))+path.sep))return new Response('',{status:404});const mime=MIME[path.extname(p).toLowerCase()]||'application/octet-stream';return new Response(Readable.toWeb(fss.createReadStream(p)),{headers:{'Content-Type':mime,'Content-Security-Policy':CSP,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Content-Length':String(st.size)}});}catch{return new Response('',{status:404});}}
 async function start(){
- await app.whenReady();if(!mac)Menu.setApplicationMenu(null);protocol.handle(SCHEME,fileHandler);const ses=session.defaultSession;
+ await app.whenReady();if(noSpelling)session.defaultSession.setSpellCheckerLanguages([]);if(!mac)Menu.setApplicationMenu(null);protocol.handle(SCHEME,fileHandler);const ses=session.defaultSession;
  ses.setPermissionCheckHandler((contents,permission,origin,details)=>contents===win?.webContents&&permission==='media'&&origin.replace(/\/$/,'')===ORIGIN);
  // Pressing Record, or opening the camera, is the person's yes. Ubuntu has no question of its
  // own for it; macOS asks by itself, once, in its own words. Windows has a switch for all apps.

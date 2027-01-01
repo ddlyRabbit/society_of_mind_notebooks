@@ -53,3 +53,10 @@ test('a write by an older app stands as before, and what a machine keeps is neve
  await put(a,'meetingSummary',ID,edit('keyPoints',()=>points('Mine')));const mine=(await a.events(doc.id)).sort((x,y)=>x.clock-y.clock).at(-1);assert.ok(mine.payload.sectionV1.was);
  const {was,...op}=mine.payload.sectionV1;await b.mergeEvents([{...mine,id:'older-app',clock:mine.clock+1,payload:{sectionV1:{...op,value:{...op.value,keyPoints:points('Theirs')}}}}]);assert.deepEqual(texts((await meet()).meetingSummary[ID].keyPoints),['Theirs']);
 });
+test('one typed note changed on both devices: both hold both changes, and an app from before still reads it',async()=>{
+ const a=await new Library({name:'offline-typed-a'}).open(),b=await new Library({name:'offline-typed-b'}).open(),doc=await a.createNotebook('Trip'),look={color:'#000000',fontSize:.02,fontFamily:'sans',bold:false,italic:false,align:'left'};
+ const added=await a.addObject(doc.id,doc.pages[0].id,{kind:'text',x:.1,y:.1,w:.6,h:.05,text:'Meet at the pier',...look}),id=added.objects[0].id,text=async l=>(await l.get(doc.id)).objects[0].text;
+ const meet=async()=>{const [ea,eb]=[await a.events(doc.id),await b.events(doc.id)];await a.mergeEvents(eb);await b.mergeEvents(ea);assert.equal(await text(a),await text(b));return text(a);};
+ await meet();await a.updateObject(doc.id,id,{text:'Meet at the pier at noon',x:.1,y:.1,w:.6,h:.05});await b.updateObject(doc.id,id,{text:'Meet Asha at the pier',x:.1,y:.1,w:.6,h:.05});assert.equal(await meet(),'Meet Asha at the pier at noon');
+ for(const e of await a.events(doc.id))if(e.kind==='object-patch'){assert.deepEqual(Object.keys(e.payload),['id','patch','was']);assert.equal(typeof e.payload.patch.text,'string','the whole text, as an older app expects it');}
+});

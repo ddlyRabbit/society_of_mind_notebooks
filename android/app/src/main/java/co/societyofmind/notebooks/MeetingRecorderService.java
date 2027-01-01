@@ -186,9 +186,10 @@ public final class MeetingRecorderService extends Service {
     }
     static boolean notificationEnabled(Context context){
         NotificationManager manager=context.getSystemService(NotificationManager.class);
+        // Made first: a service in the foreground needs its channel even when nothing of it may be shown.
+        if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Meeting recording",NotificationManager.IMPORTANCE_LOW));
         if(!manager.areNotificationsEnabled())return false;
         if(Build.VERSION.SDK_INT<26)return true;
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Meeting recording",NotificationManager.IMPORTANCE_LOW));
         NotificationChannel channel=manager.getNotificationChannel(CHANNEL);
         return channel!=null&&channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
     }

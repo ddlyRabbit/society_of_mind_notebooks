@@ -22,7 +22,7 @@ jobs:
       - {uses: actions/download-artifact@v4, with: {name: ubuntu-deb, path: new, run-id: '${{ needs.ids.outputs.ubuntu }}', github-token: '${{ github.token }}'}}
       - run: |
           set -euo pipefail; mkdir -p "$SHOTS" old; (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); sudo apt-get update -qq && sudo apt-get install -yq xvfb
-          gh release download notebooks-ubuntu-1.0.12 -R "$REPO" -p '*.deb' -D old; sudo apt-get install -y ./old/*.deb; dpkg -s som-notebooks | grep Version
+          gh release download notebooks-ubuntu-1.0.13 -R "$REPO" -p '*.deb' -D old; sudo apt-get install -y ./old/*.deb; dpkg -s som-notebooks | grep Version
           cd desktop; xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs seed
           sudo apt-get install -y ../new/*.deb; dpkg -s som-notebooks | grep Version
           xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept edits-meet
@@ -65,7 +65,7 @@ jobs:
       - {uses: actions/setup-node@v4, with: {node-version: 22}}
       - {uses: actions/download-artifact@v4, with: {name: mac-app, path: new, run-id: '${{ needs.ids.outputs.mac }}', github-token: '${{ github.token }}'}}
       - run: |
-          set -euo pipefail; mkdir -p "$SHOTS" old; (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); gh release download notebooks-mac-1.0.12 -R "$REPO" -p '*.dmg' -D old
+          set -euo pipefail; mkdir -p "$SHOTS" old; (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); gh release download notebooks-mac-1.0.13 -R "$REPO" -p '*.dmg' -D old
           put() { hdiutil attach -nobrowse -mountpoint /tmp/disk "$1" >/dev/null; ditto /tmp/disk/Notebooks.app /tmp/next.app; hdiutil detach /tmp/disk >/dev/null; if [ -d /Applications/Notebooks.app ]; then mv /Applications/Notebooks.app /tmp/before.app; fi; mv /tmp/next.app /Applications/Notebooks.app; defaults read /Applications/Notebooks.app/Contents/Info CFBundleShortVersionString; }
           put old/*.dmg; cd desktop; node tests/journey.cjs seed; put ../new/*.dmg; node tests/journey.cjs kept edits-meet; PROFILE=/tmp/pause PLAYWRIGHT="$PWD/node_modules/playwright-core" node ../tests/recording-pause-browser.cjs desktop
   android:
@@ -79,7 +79,7 @@ jobs:
       - {uses: actions/setup-java@v4, with: {distribution: temurin, java-version: '21'}}
       - run: |
           set -euo pipefail; "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' > /dev/null
-          for x in old:notebooks-android-1.0.8 new:${{ needs.ids.outputs.commit }}; do n=${x%%:*}; git worktree add -q /tmp/$n ${x#*:}; (cd /tmp/$n && npm ci --no-audit --no-fund && npx cap sync android && cd android && ./gradlew -q assembleDebug -PsomNativeSpeech=off && cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" /tmp/$n.apk); done; ls -l /tmp/*.apk
+          for x in old:notebooks-android-1.0.9 new:${{ needs.ids.outputs.commit }}; do n=${x%%:*}; git worktree add -q /tmp/$n ${x#*:}; (cd /tmp/$n && npm ci --no-audit --no-fund && npx cap sync android && cd android && ./gradlew -q assembleDebug -PsomNativeSpeech=off && cp "$(find app/build/outputs/apk/debug -name '*.apk' | head -1)" /tmp/$n.apk); done; ls -l /tmp/*.apk
           (cd desktop && npm ci --no-audit --no-fund --ignore-scripts); mkdir -p /tmp/shots; head -c 100000 /dev/zero > /tmp/meeting.wav; cp /tmp/meeting.wav /tmp/meeting-two-languages.wav; bash tests/android-emulator.sh start
       - run: |
           set -euo pipefail; adb install -r /tmp/old.apk; node tests/android-journey.cjs seed-older; adb install -r /tmp/new.apk; node tests/android-journey.cjs updated kept edits-meet
