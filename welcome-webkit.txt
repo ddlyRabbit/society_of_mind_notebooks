@@ -1,0 +1,34 @@
+pass computer someone new is welcomed once their Drive has been read
+pass computer and is not asked to sign in again
+pass computer the library is theirs: Discussions, Experiments, Getting started, Ideas & questions, Paper reviews, Reading list, Research journal, This week, Weekly review
+pass computer with Getting started on top, not Getting started
+pass computer and its contents listed from the start
+pass computer and in their Drive: 9 of 9
+pass computer synced
+pass computer told what the web app does itself and what the installed apps do
+pass computer not again after a reload
+pass computer another browser gets the same notebooks
+pass computer with no welcome and no second set
+pass computer no errors there 
+pass computer everything thrown away and signed out: welcomed again
+pass computer before anything in the Trash is fetched or sent
+pass computer with a library of its own: Conversations, Customer insights, Decisions, Founder’s journal, Getting started, Product ideas, Roadmap, This week, Weekly review
+pass computer no errors 
+pass phone someone new is welcomed once their Drive has been read
+pass phone and is not asked to sign in again
+pass phone the library is theirs: Books & learning, Daily journal, Getting started, Meals and shopping, Places and things, Quick notes, Reflections, This week
+pass phone with Getting started on top, not Getting started
+pass phone and its contents listed from the start
+pass phone and in their Drive: 8 of 8
+pass phone synced
+pass phone told what the web app does itself and what the installed apps do
+pass phone not again after a reload
+pass phone another browser gets the same notebooks
+pass phone with no welcome and no second set
+pass phone no errors there 
+pass phone everything thrown away and signed out: welcomed again
+pass phone before anything in the Trash is fetched or sent
+pass phone with a library of its own: Conversations, Customer insights, Decisions, Founder’s journal, Getting started, Product ideas, Roadmap, This week, Weekly review
+pass phone no errors 
+pass no odd requests 
+0 failures
