@@ -1,0 +1,14 @@
+[
+ {
+  "app": "ubuntu-released",
+  "state": "note",
+  "name": "left after one Ctrl+Z, released",
+  "info": "[\"kept words\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"]"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "note",
+  "name": "left after one Ctrl+Z, new",
+  "info": "[\"kept words\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"]"
+ }
+]
