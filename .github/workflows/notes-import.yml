@@ -41,7 +41,7 @@ jobs:
       - run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
           cd "$RUNNER_TEMP/browser" && npx playwright install --with-deps ${{ matrix.browser }}
-      - run: mkdir -p shots && BROWSER=${{ matrix.browser }} SHOTS="$PWD/shots" PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright" node tests/notes-import-browser.cjs
+      - run: mkdir -p shots && SHOTS_LOG=${{ matrix.browser == 'chromium' && '1' || '' }} BROWSER=${{ matrix.browser }} SHOTS="$PWD/shots" PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright" node tests/notes-import-browser.cjs
       - if: ${{ matrix.browser == 'chromium' && !cancelled() }}
         run: PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright" node tests/obsidian-guide-browser.cjs
       - if: ${{ !cancelled() }}
