@@ -4,19 +4,19 @@
   "date": "2026-12-26"
  },
  "home": {
-  "says": "35e7da0a08",
+  "says": "c2dded43ea",
   "date": "2027-01-01"
  },
  "how-it-works": {
-  "says": "785d632370",
-  "date": "2026-12-31"
+  "says": "b8a876c5f1",
+  "date": "2027-01-01"
  },
  "privacy": {
   "says": "6e99a804df",
   "date": "2027-01-01"
  },
  "download": {
-  "says": "02b609dd80",
+  "says": "10dc8f8d0a",
   "date": "2027-01-01"
  },
  "remarkable": {
@@ -32,8 +32,8 @@
   "date": "2027-01-01"
  },
  "meeting-notes": {
-  "says": "059ab2a87d",
-  "date": "2026-12-31"
+  "says": "773042721f",
+  "date": "2027-01-01"
  },
  "community": {
   "says": "a90d47f5c6",
@@ -53,6 +53,10 @@
  },
  "sign-up": {
   "says": "39c8107c64",
+  "date": "2027-01-01"
+ },
+ "import-notes": {
+  "says": "c64aa4f4ec",
   "date": "2027-01-01"
  }
 }

@@ -13,9 +13,10 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 | `site-src/build.mjs` | Builds the pages, headers and sitemap into `site/`. Stops on a long dash. |
 | `site-src/releases.json` | Download links and the switches for what each app can do. Read its first line. |
 | `site-src/films.json`, `media.json` | When each step lights up beside a film, the credit for the paper, and picture sizes. |
-| `site-src/pages/remarkable.mjs`, `android.mjs`, `linux.mjs`, `meeting-notes.mjs` | Pages for people who search for one thing. Linked from the foot of every page. |
+| `site-src/pages/remarkable.mjs`, `android.mjs`, `linux.mjs`, `meeting-notes.mjs`, `import-notes.mjs` | Pages for people who search for one thing. Linked from the foot of every page. |
 | `site-src/dates.json` | The day each page last changed in what it says, for the site map. The build keeps it. Commit it. |
 | `site-src/capture/remarkable-cut.py` | Cuts the long reMarkable recording to the fast film. |
+| `site-src/discovery.mjs` | Builds linked JSON-LD and the public Markdown guide at `/llms.txt`. Run `node site-src/check/discovery.mjs` after building to check both against the sitemap. |
 | `site-src/tell-search.mjs` | After going live: tells Bing and others which pages changed. Google reads the site map. |
 | `site-src/style.css`, `site.js` | Looks and small behaviours. |
 | `site-src/app/build.mjs` | Builds the web app from the app's own `web/` folder, with a list of small edits. Stops if the app's code has changed under an edit. |

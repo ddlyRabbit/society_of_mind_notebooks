@@ -1,5 +1,6 @@
 // Builds the static site: node site-src/build.mjs
 // Pages are plain HTML in site-src/pages. Nothing is loaded from another site.
+import {discovery} from './discovery.mjs';
 import {PLACES} from './community/settings.js';import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {fileURLToPath} from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
 const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
@@ -66,7 +67,7 @@ const nav=[['how-it-works','How it works'],['privacy','Your data'],['sign-up','S
 // The code is public. LICENSE says what may be done with it.
 const SOURCE='https://github.com/ddlyRabbit/society_of_mind_notebooks';
 // Pages for people who look for one thing. They are linked from the foot of every page.
-const apps=[['remarkable','reMarkable'],['android','Android'],['linux','Linux'],['meeting-notes','Private meeting notes']];
+const apps=[['remarkable','reMarkable'],['android','Android'],['linux','Linux'],['meeting-notes','Private meeting notes'],['import-notes','Import notes']];
 const open=facts.community?[['community','Community']]:[];
 delete releases.facts;const web=facts.web==='open',android=releases.android.state==='out';facts.android=android;
 // What syncs today, in one sentence, from what the released apps really do.
@@ -77,17 +78,7 @@ const mac=facts.mac=releases.mac.state==='out';
 const anyOut=Object.values(releases).some(r=>r.state==='out');
 // What only the owner can fill in. A gap shows as a gap, and never goes live unnoticed.
 const legal=JSON.parse(read('legal.json')),fill=(k,what)=>{if(legal[k])return esc(legal[k]);if(legal.ready)throw Error('legal.json says ready, but this is empty: '+k);return `<mark>[${esc(what)}]</mark>`;};
-const ORG={'@type':'Organization','@id':HOST+'/#org',name:'Society of Mind',url:'https://societyofmind.co',logo:HOST+'/icon-512.png'};
-/** What the page is, for search engines. Only what the page itself says. */
-function data(p,url){
- const page={'@type':'WebPage','@id':url,url,name:p.title,description:p.description,isPartOf:{'@id':HOST+'/#site'},inLanguage:'en'},g=[page];
- const app=(os,more={})=>({'@type':'SoftwareApplication','@id':HOST+'/#app',name:'Notebooks',alternateName:'Society of Mind Notebooks',applicationCategory:'ProductivityApplication',operatingSystem:os,url:HOST+'/',image:HOST+'/icon-512.png',screenshot:HOST+'/share.jpg',publisher:{'@id':HOST+'/#org'},offers:{'@type':'Offer',price:'0',priceCurrency:'USD'},license:SOURCE+'/blob/main/LICENSE',...more});
- if(p.id==='home')g.push(ORG,{'@type':'WebSite','@id':HOST+'/#site',url:HOST+'/',name:'Notebooks',alternateName:'Notebooks by Society of Mind',publisher:{'@id':HOST+'/#org'}},app([releases.windows.state==='out'?'Windows':'','Ubuntu',releases.mac.state==='out'?'macOS':'',android?'Android':'','reMarkable OS','Web'].filter(Boolean).join(', '),{downloadUrl:HOST+'/download',featureList:['Handwriting and typed notes on one page','PDF annotation','Meeting recording, transcripts and summaries on the device','Handwriting to text','Folders and search','Sync through your own Google Drive']}));
- else{g.push({'@type':'BreadcrumbList',itemListElement:[['Notebooks',HOST+'/'],[p.crumb||p.title.split(':')[0],url]].map(([name,item],i)=>({'@type':'ListItem',position:i+1,name,item}))});if(p.app)g.push(ORG,app(p.app));}
- if(p.film){const f=films[p.film.name.replace('film-','')];g.push({'@type':'VideoObject',name:p.film.title,description:p.film.text,thumbnailUrl:[`${HOST}/img/${p.film.name}.webp`],uploadDate:f.date+'T00:00:00Z',duration:`PT${Math.round(f.seconds)}S`,contentUrl:`${HOST}/film/${p.film.name}.mp4`,publisher:{'@id':HOST+'/#org'}});}
- if(p.asked.length)g.push({'@type':'FAQPage',mainEntity:p.asked.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:plain(a)}}))});
- return JSON.stringify({'@context':'https://schema.org','@graph':g}).replace(/</g,'\\u003c');
-}
+const {data,index}=discovery({host:HOST,source:SOURCE,releases,web,places:PLACES});
 function layout(p,body){
  const url=HOST+(p.path==='/'?'/':p.path),bodyId=p.id,share=`${HOST}/share.jpg`;
  return `<!DOCTYPE html>
@@ -97,7 +88,8 @@ function layout(p,body){
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.description)}">
-${p.id==='404'?'<meta name="robots" content="noindex">':`<link rel="canonical" href="${url}">`}
+${p.id==='404'?'<meta name="robots" content="noindex">':`<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<link rel="canonical" href="${url}">`}
 <meta name="theme-color" content="#F1DAC3" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#131419" media="(prefers-color-scheme:dark)">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Notebooks by Society of Mind"><meta property="og:title" content="${esc(p.share||p.title)}"><meta property="og:description" content="${esc(p.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${share}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Notebooks: one long notebook that stays yours, beside a hand-drawn Moon"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="icon" href="/icon-64.png" sizes="64x64" type="image/png"><link rel="apple-touch-icon" href="/icon-180.png">
@@ -115,7 +107,7 @@ ${body.trim()}
 </main>
 <footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>.</p></div>
 <ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
-<ul aria-label="Notebooks for">${apps.map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
+<ul aria-label="Platforms and guides">${apps.map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Help"><li><a href="mailto:${esc(legal.email)}">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy-policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Credits and licences</a></li></ul></div></footer>
 <script src="/${jsName}" defer data-root></script>${p.script==='community'?`<script type="module" src="/${commName}"></script>`:''}
 </body>
@@ -127,14 +119,14 @@ const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tabl
 const T={SOURCE,PLACES,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','how-it-works','privacy','download','sign-up','source-code',...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
+for(const f of ['home','how-it-works','privacy','download','sign-up','source-code',...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked.map(([q,a])=>[q,plain(a)]);if(p.film)p.video=films[p.film.name.replace('film-','')];const html=stamp(layout(p,body));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 // The day a page last changed in what it says. dates.json remembers it, so search engines are told the truth.
 const datesFile=path.join(here,'dates.json'),dates=fs.existsSync(datesFile)?JSON.parse(fs.readFileSync(datesFile,'utf8')):{},today=new Date().toISOString().slice(0,10);
-for(const p of pages){const says=hash(p.title+p.description+plain((/<main[\s\S]*<\/main>/.exec(p.html)||[''])[0])+(p.film?JSON.stringify(films[p.film.name.replace('film-','')]):''));if(dates[p.id]?.says!==says)dates[p.id]={says,date:today};}
+for(const p of pages){const says=hash(p.title+p.description+plain((/<main[\s\S]*<\/main>/.exec(p.html)||[''])[0])+(p.video?JSON.stringify(p.video):''));if(dates[p.id]?.says!==says)dates[p.id]={says,date:today};}
 if(!process.env.SITE_OUT)fs.writeFileSync(datesFile,JSON.stringify(dates,null,1)+'\n');
-fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${pages.filter(p=>p.id!=='404').map(p=>{const f=p.film&&films[p.film.name.replace('film-','')];return `<url><loc>${HOST}${p.path}</loc><lastmod>${dates[p.id].date}</lastmod>${f?`<video:video><video:thumbnail_loc>${HOST}${stamp(`/img/${p.film.name}.webp`)}</video:thumbnail_loc><video:title>${esc(p.film.title)}</video:title><video:description>${esc(p.film.text)}</video:description><video:content_loc>${HOST}${stamp(`/film/${p.film.name}.mp4`)}</video:content_loc><video:duration>${Math.round(f.seconds)}</video:duration><video:publication_date>${f.date}</video:publication_date></video:video>`:''}</url>`;}).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${pages.filter(p=>p.id!=='404').map(p=>{const f=p.video;return `<url><loc>${HOST}${p.path}</loc><lastmod>${dates[p.id].date}</lastmod>${f?`<video:video><video:thumbnail_loc>${HOST}${stamp(`/img/${p.film.name}.webp`)}</video:thumbnail_loc><video:title>${esc(p.film.title)}</video:title><video:description>${esc(p.film.text)}</video:description><video:content_loc>${HOST}${stamp(`/film/${p.film.name}.mp4`)}</video:content_loc><video:duration>${Math.round(f.seconds)}</video:duration><video:publication_date>${f.date}</video:publication_date></video:video>`:''}</url>`;}).join('\n')}\n</urlset>\n`);
 // Bing, Yandex and others take a list of changed pages from whoever holds this key: site-src/tell-search.mjs.
 const KEY=read('indexnow.txt').trim();fs.writeFileSync(path.join(out,KEY+'.txt'),KEY);
 fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-live=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
@@ -142,7 +134,8 @@ fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include
 // Ubuntu's updates ask this site, and the files are on GitHub: scripts/ubuntu-source.sh.
 const GH='https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download',APT=[...['notebooks.sources','notebooks.asc'].map(f=>[f,f]),['dists/stable/InRelease','InRelease'],['dists/stable/main/binary-amd64/Packages','Packages'],['dists/stable/main/binary-amd64/by-hash/SHA256/:hash','Packages-:hash']];
 fs.writeFileSync(path.join(out,'_redirects'),['/features / 301','/features/ / 301','/pricing /sign-up 301','/pricing/ /sign-up 301',...APT.map(([a,b])=>`/apt/${a} ${GH}/notebooks-apt/${b} 302`),`/apt/pool/:release/:file ${GH}/:release/:file 302`,''].join('\n'));
-fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
+fs.writeFileSync(path.join(out,'llms.txt'),index(pages));
+fs.writeFileSync(path.join(out,'robots.txt'),`# Product guide: ${HOST}/llms.txt\nUser-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
 // place the speech model comes from. Notes and speech have nowhere else to go.

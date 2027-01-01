@@ -7,7 +7,7 @@ const ok=(v,t)=>{if(!v)bad++;console.log((v?'pass ':'FAIL ')+t);},hash=b=>crypto
 const numbers=s=>s.replace(/<!--\/?live-->/g,'').replace(/(<span data-live="\w+">)[^<]*/g,'$1');
 const old=await fetch(U+'/pricing',{redirect:'manual'});
 ok(old.status===301&&new URL(old.headers.get('location'),U).pathname==='/sign-up','/pricing leads to Sign Up');
-for(const p of ['','how-it-works','privacy','sign-up','download','source-code','remarkable','android','linux','meeting-notes',...FACTS,...(FACTS.includes('terms')?['privacy-policy']:[])]){
+for(const p of ['','how-it-works','privacy','sign-up','download','source-code','remarkable','android','linux','meeting-notes','import-notes',...FACTS,...(FACTS.includes('terms')?['privacy-policy']:[])]){
  const r=await fetch(U+'/'+p),t=await r.text(),mine=fs.readFileSync(new URL((p||'index')+'.html',root),'utf8');
  const got=t.replace(/<script[^>]*cloudflareinsights[^>]*><\/script>/,'');
  ok(r.status===200&&[mine,mine.replace(/<!--live-->[\s\S]*?<!--\/live-->/g,'')].some(page=>numbers(got)===numbers(page)),'/'+p+' '+r.status+' is the committed page');
