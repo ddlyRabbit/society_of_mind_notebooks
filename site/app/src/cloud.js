@@ -56,11 +56,15 @@ const native=()=>globalThis.Capacitor?.Plugins?.WorkspaceNative ?? globalThis.wi
 // The transport here disables native redirects and avoids the CORS origin on
 // OAuth exchanges. Browser fetch remains available for local unit tests only.
 const getFetch=()=>networkRequest;
+// How far this device's date is ahead of Google's (behind: less than zero). Every answer of Google says its own time.
+let ahead=0;
+export const dateAhead=()=>ahead;
+function noteDate(url,headers){if(url.hostname!=='www.googleapis.com')return;const at=Date.parse(headers.get('date')||'');if(at)ahead=Date.now()-at;}
 async function networkRequest(url,init={}){
   const transport=globalThis.Capacitor?.Plugins?.CapacitorHttp ?? globalThis.window?.Capacitor?.Plugins?.CapacitorHttp;
   const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('Unsafe cloud network URL');
   const binary=init.responseType==='arraybuffer';const {responseType,...webInit}=init;
-  if(!transport?.request)return globalThis.fetch(url,webInit);
+  if(!transport?.request){const r=await globalThis.fetch(url,webInit);if(r?.headers)noteDate(u,r.headers);return r;}
   let data=init.body,dataType;
   if(data instanceof Blob)data=new Uint8Array(await data.arrayBuffer());
   if(data instanceof ArrayBuffer)data=new Uint8Array(data);
@@ -68,7 +72,7 @@ async function networkRequest(url,init={}){
   let result;
   goingOn(init.signal);try{result=await unlessStopped(transport.request({url,method:init.method||'GET',headers:init.headers||{},...(data!==undefined?{data}:{}),...(dataType?{dataType}:{}),responseType:binary?'arraybuffer':'text',disableRedirects:true,connectTimeout:30000,readTimeout:120000}),init.signal);}
   catch{goingOn(init.signal);throw Error('Cloud network request failed. Check your connection and retry.');}
-  const headers=new Headers(result.headers||{}),status=Number(result.status);let payload=result.data;
+  const headers=new Headers(result.headers||{}),status=Number(result.status);let payload=result.data;noteDate(u,headers);
   if(binary&&status>=200&&status<300){if(typeof payload!=='string')throw Error('Unexpected binary cloud response');if(payload.length>Math.ceil(config.maxCloudFileBytes/3)*4+8192)throw Error('Cloud file exceeds size limit');payload=Uint8Array.from(atob(payload),c=>c.charCodeAt(0));}
   else if(typeof payload!=='string'&&payload!=null)payload=JSON.stringify(payload);
   if([204,205,304].includes(status))payload=null;

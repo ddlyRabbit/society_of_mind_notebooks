@@ -1,7 +1,7 @@
 import {hasMeetingAudio,createEditableArchive,importEditableArchive,recoverInterruptedArchives} from './editable-archive.js';
 import {shareOutput,exportResultMessage} from './share-output.js';
 import {MAX_ARCHIVE_BYTES} from './stored-zip.js';
-export function createReliabilityUI({restored,hiddenDoc=()=>false,library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent,openDoc,getCurrent,scheduleSync,refreshCurrent,canRead=async()=>true,unlock=null,assertDocAccess=async()=>{}}){
+export function createReliabilityUI({restored,hiddenDoc=()=>false,shutInTrash=()=>null,openInTrash=async()=>false,library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent,openDoc,getCurrent,scheduleSync,refreshCurrent,canRead=async()=>true,unlock=null,assertDocAccess=async()=>{}}){
  let task=null;void recoverInterruptedArchives({library,ink}).catch(()=>{});
  // Snapshot scope, then recheck after every async phase and before exposing data.
  async function authority(doc){
@@ -17,13 +17,20 @@ export function createReliabilityUI({restored,hiddenDoc=()=>false,library,ink,sy
  const stop=()=>{task?.abort();task=null;};
  async function progressTask(title,run,done){stop();const controller=new AbortController();task=controller;const p=el('p','Preparing…',{role:'status'});modal(title,p,actions(button('Cancel',()=>{controller.abort();close();})));try{const value=await run(controller.signal,(i,n)=>{if(task===controller)p.textContent=n?'Processed '+i+' of '+n:'Preparing…';});if(!controller.signal.aborted&&task===controller){close();await done(value);}}finally{if(task===controller)task=null;}}
  async function showTrash(){
-  const candidates=(await library.list({includeTrashed:true})).filter(d=>!hiddenDoc(d)),body=el('div');let count=0;
+  const every=await library.list({includeTrashed:true}),candidates=every.filter(d=>!hiddenDoc(d)),body=el('div');let count=0;
   
   for(const doc of candidates){if(!doc.trashed&&!doc.trashPages?.length&&!doc.trashReferences?.length)continue;try{await authority(doc);}catch{continue;}if(!await canRead(doc.id)){count++;const locked=el('div',undefined,{class:'storage-row'});locked.append(el('strong','Locked item in Trash'),el('p','Unlock this notebook to restore or export it.',{class:'muted'}));if(unlock)locked.append(button('Unlock',async()=>{await unlock(doc.id);await showTrash();}));body.append(locked);continue;}
    const row=el('div',undefined,{class:'storage-row'});row.append(el('strong',doc.title));const add=(scope,id,label)=>{count++;const line=el('div',undefined,{class:'page-row'});line.append(el('span',label),button('Restore',async()=>{const authorize=await guard(doc);await authorize();await library.restoreTrash(doc.id,scope,id);if(scope==='document')await restored?.(doc.id);await refreshLibrary();if(getCurrent()?.id===doc.id)await refreshCurrent();scheduleSync();await showTrash();}),button('Delete for good',async()=>{const authorize=await guard(doc);if(!globalThis.confirm('Delete for good?'))return;await authorize();await library.purgeTrash(doc.id,scope,id,'DELETE PERMANENTLY');await refreshLibrary();scheduleSync();await showTrash();}));row.append(line);};
    if(doc.trashed){add('document',null,'Whole document');row.append(button('Export',()=>showExport(doc)));}
-   else {for(const p of doc.trashPages||[])add('page',p.id,'Page · '+(p.outlineTitle||p.context?.topicTitle||p.template));for(const r of doc.trashReferences||[])add('reference',r.id,'Source · '+r.title);}
+   else {for(const p of doc.trashPages||[])add('page',p.id,'Page '+(doc.pageOrder?.includes(p.id)?doc.pageOrder.indexOf(p.id)+1+' ':'')+'· '+(p.outlineTitle||p.context?.topicTitle||p.template));for(const r of doc.trashReferences||[])add('reference',r.id,'Source · '+r.title);}
    body.append(row);
+  }
+  // What went with a folder that had a password is not named before the password is typed.
+  const shut=new Map();for(const doc of every){const f=shutInTrash(doc);if(!f||shut.has(f.id))continue;try{await authority(doc);}catch{continue;}shut.set(f.id,f);}
+  for(const f of shut.values()){
+   count++;const row=el('div',undefined,{class:'storage-row'}),field=input(''),note=el('p','Deleted folder with a password.',{class:'muted'});field.type='password';field.autocomplete='off';field.setAttribute('aria-label','Password of '+f.name);
+   const open=async()=>{if(!field.value)return;if(await openInTrash(f.id,field.value)){await refreshLibrary();await showTrash();return;}note.textContent='That password is not right.';field.select();};
+   field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void open().catch(e=>toast(String(e?.message||e)));}});row.append(el('strong',f.name),note,field,button('Unlock',open));body.append(row);
   }
   if(!count)body.append(el('p','Trash is empty.'));
   modal('Trash',body);

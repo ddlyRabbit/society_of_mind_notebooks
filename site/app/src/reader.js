@@ -1,12 +1,12 @@
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
-import {drawObjects} from './objects.js';
+import {drawObjects,objectWords} from './objects.js';
 import {projectPageCleanup} from './page-cleanup.js';
 import {inkDocumentId} from './sync.js';
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 import {NOTE_SIZE,pageGeometry,drawPaper} from './paper.js';
 import {PDF_RANGE_THRESHOLD,PDF_RANGE_CHUNK,memoryPdfByteSource,abortIfNeeded} from './pdf-byte-source.js';
 import {createPdfExport,isEditableText,pageSelection} from './pdf-export-core.js';
-import {composeNotebook} from './section-export.js';
+import {composeNotebook,cutPages} from './section-export.js';
 export {pageSelection};
 export {NOTE_SIZE,drawPaper};
 const PDF_OPTIONS={isEvalSupported:false,enableXfa:false,disableFontFace:false,useSystemFonts:true,
@@ -107,7 +107,7 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
  abortIfNeeded(signal);
  const count=doc.pages.length,selected=pageSelection(count,selection),specs=doc.pages.map(pg=>pageGeometry(pg));
  const session=await exportSession({type:doc.type,bytes,pageSpecs:specs,selection:selected,mode},{signal,worker});
- const paperKeys=new Set(),lowest=[];let result;
+ const paperKeys=new Set(),lowest=[],hidden=[],cut=cutPages(doc,selected,whole);let result;
  try{
   for(let index=0;index<selected.length;index++){
    abortIfNeeded(signal);const n=selected[index]-1,pg=doc.pages[n],pageId=pg?.id||'pdf-'+(n+1),g=session.geometry[index];
@@ -115,7 +115,7 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
    const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),projection=projectPageCleanup(objects,marks);marks=null;
    const strokes=projection.visible,texts=mode==='editable'?objects.filter(isEditableText):[],flattened=objects.filter(o=>!texts.includes(o));
    lowest[index]=Math.max(0,...objects.filter(o=>!o.paperBackground).map(o=>o.y+o.h),...strokes.map(s=>s.points.reduce((m,p)=>Math.max(m,p.y),0)));
-   let paper=null,raster=null;
+   let paper=null,raster=null,words=[];
    if(doc.type==='notebook'){
     const key=JSON.stringify([pg.template,pg.paper||null,g.width,g.height,g.rotation]),first=!paperKeys.has(key);
     paper={key,...(first?{png:await rasterFor(g,(ctx,w,h)=>drawPaper(ctx,w,h,pg.template,pg.paper))}:{})};if(first)paperKeys.add(key);
@@ -124,11 +124,11 @@ export async function exportAnnotated(doc,bytes,ink,progress=()=>{},readAsset,op
     // Objects with unsupported fonts/scripts/cleanup/voice/images retain
     // their faithful existing raster appearance. Never omit unavailable
     // original assets: strict drawObjects rejects rather than misrepresent.
-    raster=await rasterFor(g,(ctx,w,h)=>drawObjects(ctx,{...doc,objects:flattened},pageId,w,h,readAsset,{strict:true,projection}));
+    raster=await rasterFor(g,async(ctx,w,h)=>{await drawObjects(ctx,{...doc,objects:flattened},pageId,w,h,readAsset,{strict:true,projection});words=flattened.filter(o=>!o.paperBackground).flatMap(o=>objectWords(ctx,o,w,h));});
    }
-   abortIfNeeded(signal);await session.addPage({index,paper,raster,strokes,texts});abortIfNeeded(signal);progress(index+1,selected.length,{phase:'rendering',page:n+1});
+   abortIfNeeded(signal);if(cut[index])hidden[index]=words;await session.addPage({index,paper,raster,strokes,texts,words:cut[index]?[]:words});abortIfNeeded(signal);progress(index+1,selected.length,{phase:'rendering',page:n+1});
   }
   progress(selected.length,selected.length,{phase:'saving'});
-  result=await session.finish();abortIfNeeded(signal);result=await composeNotebook(result,doc,selected,{signal,authorize:options.authorize,whole,contents,lowest});abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
+  result=await session.finish();abortIfNeeded(signal);result=await composeNotebook(result,doc,selected,{signal,authorize:options.authorize,whole,contents,lowest,hidden});abortIfNeeded(signal);progress(selected.length,selected.length,{phase:'ready'});return result;
  }finally{session.close();}
 }
