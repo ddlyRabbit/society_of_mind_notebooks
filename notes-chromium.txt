@@ -1,0 +1,39 @@
+pass desktop a file dropped before sign-in does not open in place of the page
+pass desktop Tab nests a numbered list: 1. 2. a. 3.
+pass desktop Draw after Text draws
+pass desktop a one-page notebook is a one-page PDF
+pass desktop and nothing is left to press
+pass desktop the contents follow the meeting title
+pass desktop its line ends inside the page
+pass desktop three tries without a microphone leave nothing behind
+pass desktop also after a reload
+pass desktop Export all · under 1 MB
+pass desktop and it saves a zip
+pass desktop PDF pages are not called blank
+pass desktop a PDF dropped on a folder is in that folder, also in Drive
+pass desktop one file per notebook in Drive: 4
+pass desktop Drive shows names and folders: Notebooks/Star party.som, Notebooks/moon.pdf, Annotations/moon.som, Notebooks/Papers/Dropped.pdf, Annotations/Dropped.som, Annotations/Folder names.som
+pass desktop an older app’s small file is taken in and goes to Trash
+pass desktop a fresh device has the same notebooks: Named by an older app / PDF
+Dropped / PDF
+moon
+pass phone a file dropped before sign-in does not open in place of the page
+pass phone Tab nests a numbered list: 1. 2. a. 3.
+pass phone Draw after Text draws
+pass phone a one-page notebook is a one-page PDF
+pass phone and nothing is left to press
+pass phone the contents follow the meeting title
+pass phone its line ends inside the page
+pass phone three tries without a microphone leave nothing behind
+pass phone also after a reload
+pass phone Export all · under 1 MB
+pass phone and it saves a zip
+pass phone PDF pages are not called blank
+pass phone a PDF dropped on a folder is in that folder, also in Drive
+pass phone one file per notebook in Drive: 4
+pass phone Drive shows names and folders: Notebooks/Star party.som, Notebooks/moon.pdf, Annotations/moon.som, Notebooks/Papers/Dropped.pdf, Annotations/Dropped.som, Annotations/Folder names.som
+pass phone an older app’s small file is taken in and goes to Trash
+pass phone a fresh device has the same notebooks: Named by an older app / PDF
+Dropped / PDF
+moon
+0 failures
