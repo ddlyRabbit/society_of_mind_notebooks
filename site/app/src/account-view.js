@@ -20,7 +20,7 @@ export function createAccountView({library,el,icon,closed=()=>{}}){
  shut.append(icon('close'));top.append(large,name,shut);view.hidden=true;
  // The options themselves only move, so whatever else works with them goes on working.
  const storage=library.querySelector('.storage-panel'),list=library.querySelector('footer');
- storage.prepend($('networkState'));$('importObsidian').className='link';$('trashOpen').after($('importObsidian'),$('exportAll'));$('accountOpen').textContent='Society of Mind account';
+ storage.prepend($('networkState'));$('trashOpen').after($('importNotes'),$('exportAll'));$('accountOpen').textContent='Society of Mind account';
  view.append(top,storage,list);head.querySelector('h1').after(entry);head.after(view);
  let who={name:'',photo:''},trouble='',news=false;
  function describe(){

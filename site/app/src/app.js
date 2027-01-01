@@ -655,7 +655,7 @@ function androidLibrary(){
  const add=button('Import',()=>toggle(!imports.hidden),'note-import-button');
  add.id='noteImport';add.prepend(icon('export'));add.setAttribute('aria-expanded','false');
  function toggle(hide){imports.hidden=hide;add.setAttribute('aria-expanded',String(!hide));}
- imports.append($('importPdf'),$('scanDocument'),$('linkForm'));toggle(true);create.append(add);create.after(imports);
+ $('importNotes').classList.remove('link');imports.append($('importPdf'),$('scanDocument'),$('importNotes'),$('linkForm'));toggle(true);create.append(add);create.after(imports);
  const picker=button('',()=>expand(!library.classList.contains('folders-open')),'folder-picker');
  picker.id='folderPicker';picker.setAttribute('aria-controls','folderColumn');picker.setAttribute('aria-expanded','false');
  picker.append(el('span','All notes'),icon('next'));
@@ -1337,11 +1337,12 @@ async function bindImportedCloud(doc,provider,accountId){
 }
 // Copy an Obsidian vault into the library. The vault itself is only read.
 let vaultJob=null;
-const vaultStatus=text=>{const p=$('importStatus');p.hidden=!text;p.textContent=text||'';$('importObsidian').textContent=vaultJob?'Stop import':'Import Obsidian';};
+const vaultStatus=text=>{const p=$('importStatus');p.hidden=!text;p.textContent=text||'';$('importObsidian').textContent=vaultJob?'Stop import':'Import Obsidian';$('importNotes').textContent=vaultJob?'Stop import':'Import notes';};
 async function fileImported(items){
  await adoptLocalWork();const active=await activeStorage(),binding=active&&active.provider!=='native'?{provider:active.provider,accountId:active.accountId}:null,known=reduceFolders(await library.folderEvents(binding)).filter(f=>f.created&&!f.deleted),groups=new Map();
  for(const {id,folder} of items){const name=folder.trim().slice(0,80).trim();if(name)groups.set(name,[...(groups.get(name)||[]),id]);}
- for(const [name,ids] of groups){const folder=known.find(f=>f.name===name)||await library.changeFolder(binding,'create',{name});for(let i=0;i<ids.length;i+=200){const rows=[];for(const id of ids.slice(i,i+200)){const d=await library.get(id);if(d&&!d.deleted)rows.push({id,binding,lockTokens:d.lockTokens||[]});}if(rows.length)await library.setDocumentsFolder(rows,folder.id);}}
+ // A locked folder is passed over: nobody would see the notes in there. They go to a second one of that name.
+ for(const [wanted,ids] of groups){let name=wanted;for(let n=2;known.some(f=>f.name===name&&folderLocks.locked(f.id));n++)name=wanted.slice(0,76).trim()+' '+n;const folder=known.find(f=>f.name===name)||await library.changeFolder(binding,'create',{name});for(let i=0;i<ids.length;i+=200){const rows=[];for(const id of ids.slice(i,i+200)){const d=await library.get(id);if(d&&!d.deleted)rows.push({id,binding,lockTokens:d.lockTokens||[]});}if(rows.length)await library.setDocumentsFolder(rows,folder.id);}}
 }
 async function runVaultImport(vault,files){
  const controller=new AbortController(),{signal}=controller;vaultJob={controller};vaultStatus('Reading '+vault+'…');
@@ -1353,11 +1354,12 @@ async function runVaultImport(vault,files){
  }catch(e){vaultJob=null;vaultStatus(String(e?.message||'The vault could not be imported.'));}
  finally{await refreshLibrary();scheduleSync(true);}
 }
-async function nativeVault(){
- const root=await native.pickFolder();if(!root?.token)return;const files=[];
+async function nativeFolder(say){
+ const root=await native.pickFolder();if(!root?.token)return null;const files=[];
  const walk=async path=>{for(const f of (await native.listFolder({token:root.token,path})).files||[]){if(f.name.startsWith('.'))continue;if(f.isFolder)await walk(f.path);else files.push({path:f.path,read:async()=>new File([await readTransfer(native,await native.openFolderFile({token:root.token,path:f.path}))],f.name)});}};
- vaultStatus('Reading the folder…');await walk('');await runVaultImport(root.name||'Vault',files);
+ say();await walk('');return {name:root.name||'',files};
 }
+async function nativeVault(){const got=await nativeFolder(()=>vaultStatus('Reading the folder…'));if(got)await runVaultImport(got.name||'Vault',got.files);}
 $('importObsidian').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(!await checkNewWorkspace())return;
  // A phone's or tablet's file picker cannot return a folder to the page, so it uses the system folder picker.
@@ -1365,6 +1367,14 @@ $('importObsidian').onclick=safe(async()=>{
  modal('Bring your Obsidian notes',...vaultGuide({el,icon,browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.()}),actions(button('Cancel',close),button('Choose folder',choose,'primary')));$('dialogBody').querySelector('.primary').focus({preventScroll:true});
 });
 $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$('vaultInput').value='';if(!list.length||vaultJob)return;await runVaultImport(list[0].webkitRelativePath.split('/')[0],list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/'),read:async()=>f})));});
+// Import notes: the one button for every other app. Its code is loaded when it is pressed, and only then.
+$('importNotes').onclick=safe(async()=>{
+ if(vaultJob){vaultJob.controller.abort();return;}if(busy||!await checkNewWorkspace()||busy)return;
+ const {openNotesImport}=await import('./notes-import-ui.js');
+ await openNotesImport({el,icon,button,actions,modal,close,library,ink,phone:phoneApp,platform:globalThis.Capacitor?.getPlatform?.()||'web',browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.(),appleNotes:globalThis.somDesktop?.mac?.notes||null,
+  obsidian:()=>$('importObsidian').click(),filesInput:$('notesInput'),folderInput:$('notesFolder'),pickFolder:phoneApp&&native?.pickFolder?nativeFolder:null,
+  file:fileImported,importPdf:(title,bytes,source)=>importBytes(title,bytes,{source,quiet:true}),template:lastPaper(),paper:newPaper(),finished:async()=>{await refreshLibrary();scheduleSync(true);}});
+});
 // Paste a link in the library: a PDF is copied, a web page is printed to PDF.
 let linkJob=null;
 const linkFolders=()=>{const pick=$('linkFolder'),old=pick.value;pick.replaceChildren(new Option('No folder',''),...folderList().filter(f=>!folderLocks.locked(f.id)).map(f=>new Option(f.name,f.id)));pick.value=[...pick.options].some(o=>o.value===old)&&document.activeElement===pick?old:openFolder;};
@@ -2184,7 +2194,7 @@ async function openPrivatePdf(context,readOnly=false){
  });return routeQueue;
 }
 if(embedded){
- document.body.classList.add('embedded-notebooks');$('membershipOpen').hidden=true;$('newNotebook').hidden=false;$('importPdf').hidden=true;$('scanDocument').hidden=true;$('linkForm').hidden=true;$('importObsidian').hidden=$('exportAll').hidden=$('tourOpen').hidden=true;$('updatesOpen').hidden=true;$('accountOpen').hidden=true;$('welcomeCreate').textContent='New Drive notebook';$('welcomeCreate').onclick=safe(newNotebook);
+ document.body.classList.add('embedded-notebooks');$('membershipOpen').hidden=true;$('newNotebook').hidden=false;$('importPdf').hidden=true;$('scanDocument').hidden=true;$('linkForm').hidden=true;$('importNotes').hidden=$('importObsidian').hidden=$('exportAll').hidden=$('tourOpen').hidden=true;$('updatesOpen').hidden=true;$('accountOpen').hidden=true;$('welcomeCreate').textContent='New Drive notebook';$('welcomeCreate').onclick=safe(newNotebook);
  window.addEventListener('message',event=>{if(event.origin!==location.origin||event.source!==window.parent||!event.data||typeof event.data!=='object')return;
  if(event.data.type==='som-notebooks:open')openCourseContext(event.data.context,event.data.readOnly===true);
  else if(event.data.type==='som-notebooks:open-pdf')openPrivatePdf(event.data.context,event.data.readOnly===true);
@@ -2208,7 +2218,7 @@ window.notebooksBusy=()=>Boolean(activeCapture()&&!activeCapture().capture.close
 function applyReleaseReadOnly(){
  if(!updateRequired())return;
  syncSchedule.halt('Update required');
- for(const id of ['newNotebook','welcomeCreate','importPdf','importObsidian','scanDocument','foldersOpen','trashOpen','addMeeting'])if($(id))$(id).disabled=true;
+ for(const id of ['newNotebook','welcomeCreate','importPdf','importObsidian','importNotes','scanDocument','foldersOpen','trashOpen','addMeeting'])if($(id))$(id).disabled=true;
  // Existing stroke/voice recording commits retain their captured authority.
  if(!drawing&&activePointer===null&&!inputFinishing&&!objectEditor.drag&&!objectEditor.recording){updateReadOnly();renderSectionControls();}
 }

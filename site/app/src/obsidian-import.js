@@ -1,5 +1,5 @@
-// Import an Obsidian vault: each Markdown note becomes a notebook, filed under the
-// folder it sits in directly, however deep that is. Files are only read; the vault never changes.
+// Import an Obsidian vault: each Markdown note becomes a notebook, filed under its
+// top folder, however deep it is. Files are only read; the vault never changes.
 import {formatLine,parseLine,writeCells,MAX_COLUMNS,MAX_DEPTH} from './text-blocks.js';
 import {createTextObject,createImageObject,prepareImage,textLayout,splitOverflow} from './objects.js';
 import {sha256} from './library.js';
@@ -84,7 +84,7 @@ export function layoutBlocks(ctx,blocks,{color='#000000'}={}){
  }
  return pages;
 }
-async function rasterFile(file){
+export async function rasterFile(file){
  if(/\.(png|jpe?g)$/i.test(file.name))return file;const url=URL.createObjectURL(/\.svg$/i.test(file.name)?new Blob([file],{type:'image/svg+xml'}):file);
  try{const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(Error('Unreadable picture'));img.src=url;});const w=img.naturalWidth||600,h=img.naturalHeight||400,k=Math.min(1,2400/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,w*k);c.height=Math.max(1,h*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)throw Error('Unreadable picture');return new File([blob],file.name+'.png',{type:'image/png'});}finally{URL.revokeObjectURL(url);}
 }
@@ -93,9 +93,7 @@ export function planVault(files){
  const seen=files.filter(f=>!f.path.split('/').some(p=>p.startsWith('.'))),notes=seen.filter(f=>/\.(md|markdown)$/i.test(f.path)),pdfs=seen.filter(f=>/\.pdf$/i.test(f.path)),byPath=new Map(),byName=new Map();
  for(const f of seen){byPath.set(f.path.toLowerCase(),f);const n=baseName(f.path).toLowerCase();if(!byName.has(n)||byName.get(n).path.length>f.path.length)byName.set(n,f);}
  const find=(target,from)=>{let t=target.split(/[?#]/)[0];try{t=decodeURIComponent(t);}catch{}t=t.replace(/\\/g,'/').toLowerCase();const dir=from.split('/').slice(0,-1),parts=[...dir];for(const p of t.split('/')){if(p==='..')parts.pop();else if(p&&p!=='.')parts.push(p);}return byPath.get(parts.join('/').toLowerCase())||byPath.get(t.replace(/^\/|^\.\//,''))||byName.get(baseName(t))||null;};
- // Two different folders with one name are told apart by where they are.
- const parent=f=>f.path.split('/').slice(0,-1),places=new Map();for(const f of [...notes,...pdfs]){const dir=parent(f),k=(dir.at(-1)||'').toLowerCase();if(k)places.set(k,(places.get(k)||new Set()).add(dir.join('/').toLowerCase()));}
- const describe=f=>{const dir=parent(f),name=dir.at(-1)||'';return {file:f,title:stem(f.path),folder:name&&places.get(name.toLowerCase()).size>1&&dir.length>1?name+' ('+dir.at(-2)+')':name};};
+ const describe=f=>({file:f,title:stem(f.path),folder:f.path.includes('/')?f.path.split('/')[0]:''});
  return {notes:notes.map(describe),pdfs:pdfs.map(describe),find,other:seen.filter(f=>!/\.(md|markdown|pdf)$/i.test(f.path)&&!IMAGE.test(f.path)).length};
 }
 /**

@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="fc98b8d82bd4641d62be";
+const SHELL_VERSION="bc7c7f6e81951e376db1";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -39,6 +39,7 @@ const SHELL_FILES=[
  "src/account.js",
  "src/agreement.js",
  "src/app.js",
+ "src/apple-notes-reader.js",
  "src/audio.js",
  "src/bulk-export.js",
  "src/camera.js",
@@ -107,6 +108,13 @@ const SHELL_FILES=[
  "src/notebook-files.js",
  "src/notebook-lock.js",
  "src/notebooks-home.js",
+ "src/notes-import-blocks.js",
+ "src/notes-import-folders.js",
+ "src/notes-import-guide.js",
+ "src/notes-import-ui.js",
+ "src/notes-import-worker.js",
+ "src/notes-import-zip.js",
+ "src/notes-import.js",
  "src/object-history.js",
  "src/object-model.js",
  "src/objects.js",
@@ -130,6 +138,7 @@ const SHELL_FILES=[
  "src/release-policy-ui.js",
  "src/release-policy.js",
  "src/reliability-ui.js",
+ "src/samsung-notes-reader.js",
  "src/scroll-jumps.js",
  "src/search-client.js",
  "src/search-content.js",
@@ -173,6 +182,8 @@ const SHELL_FILES=[
  "style.css",
  "vendor/google-signin-dark.png",
  "vendor/google-signin.png",
+ "vendor/onenote/NOTICE.md",
+ "vendor/onenote/onenote-reader.wasm",
  "vendor/pdf-lib-LICENSE.md",
  "vendor/pdf-lib.mjs",
  "vendor/pdfjs/LICENSE",
