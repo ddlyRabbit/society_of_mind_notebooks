@@ -62,3 +62,41 @@ test('Samsung notes keep their text, tables, code and pictures, and pages keep t
  // A stroke stands where it stood on the page, which has our shape.
  await ask('list',{kind:'samsung',name:'02-shapes-and-dot-calibration.sdocx',file:file('02-shapes-and-dot-calibration.sdocx')});const {note}=await ask('read',{index:0}),pg=note.drawings[0],q=pg.strokes[0].points[0],got=b.sheets[0].strokes.map(s=>s.points[0]);assert.ok(got.some(g=>Math.abs(g.x-q.x/pg.width)<1e-6&&Math.abs(g.y-q.y/pg.width*595.28/841.89)<1e-6));
 });
+// Apple Notes: a library built the way Notes keeps one, through the Mac app's own code.
+import {createRequire} from 'node:module';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
+import {AppleLibrary,MarkdownReader,markdownFiles,readNote,readTable} from '../web/src/apple-notes-reader.js';import {appleSheets,markdownSheets} from '../web/src/notes-import-blocks.js';
+const require=createRequire(import.meta.url),{build,zip:plainZip,packed,table}=require('./apple-notes-library.cjs'),{AppleNotes}=require('../desktop/src/apple-notes.cjs');
+async function onMac(work,{open}={}){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'apple-')),group=path.join(dir,'group'),made=build(group),mac=new AppleNotes({dir,folder:group,window:()=>null,dialog:{showOpenDialog:async(_w,o)=>open?open(dir):{canceled:false,filePaths:[o.defaultPath]}}});
+ try{await work(mac,{dir,group,made});}finally{await mac.close();made.close();fs.rmSync(dir,{recursive:true,force:true});}
+}
+async function appleNote(lib,i){const {apple}=await lib.ask('read',{index:i}),seen=[],pdfs=[],made=await appleSheets(ctx,apple,{picture:async(blob,name)=>{const d=await lib.ask('blob',{blob}).catch(()=>null);if(!d)return null;seen.push([blob,name]);return {bytes:d,assetHash:seen.length.toString(16).padStart(64,'0'),assetSize:d.length,mime:'image/png',pixelWidth:80,pixelHeight:60,name};},pdf:async(blob,name)=>{pdfs.push(name);return true;}});for(const s of made.sheets)for(const o of s.objects)cleanObject({...o,id:'x',pageId:'p'});return {...made,words:wordsOf(made.sheets),seen,pdfs};}
+test('Apple Notes: folders, accounts, text, tables, pictures and files arrive; locked and deleted notes do not',()=>onMac(async(mac,{dir})=>{
+ const lib=new AppleLibrary(mac,await mac.open()),rows=await lib.ask('list');
+ assert.deepEqual(rows.map(r=>[r.path.join('/'),r.account,r.title,r.locked]),[['Notes','iCloud','Shopping for the new ho…',false],['Work/Clients/Acme','iCloud','Plan',false],['Work','iCloud','Pictures',false],['Work','On My Mac','Plan',false],['Work','iCloud','Secret',true],['Work','iCloud','Damaged',false]]);
+ assert.equal((await lib.ask('check',{index:0})).title,'Shopping for the new house');assert.equal((await lib.ask('check',{index:1})).hash,(await lib.ask('check',{index:1})).hash);await assert.rejects(lib.ask('check',{index:5}),/damaged/);
+ assert.equal((await appleNote(lib,0)).words,'# Shopping for the new house\nBefore Friday \nor Saturday\n- [x] Milk\n- [ ] Eggs\n  - [ ] Brown\nTagged #house');
+ assert.equal((await appleNote(lib,1)).words,'# Plan\n## This week\nCall **Ada** about <u>the door</u>, see the page (https://example.org/door).\n- One\n  - Two\n1. First\n2. Second\nlet a = 1;\n  a += 1;\n # not a heading\nRoom\tFloor\tSize\nKitchen\tOak\t12\nHall\t\t4\nThe end 😀 of it');
+ const p=await appleNote(lib,2);assert.deepEqual(p.seen,[['PHOTO','Garden.png'],['DRAWING','FallbackImage.png'],['scan:PAGE-1','page.jpg'],['scan:PAGE-2','page.jpg']]);assert.deepEqual(p.pdfs,['Lease.pdf']);assert.deepEqual(p.left,{files:['Call with Ada'],pictures:1});assert.match(p.words,/A page \(https:\/\/example\.org\/a\)/);
+ // A scanned page is the cut one, where there is one.
+ assert.ok((await lib.ask('blob',{blob:'scan:PAGE-1'})).length!==(await lib.ask('blob',{blob:'PAGE-1'})).length);
+ assert.ok(fs.existsSync(mac.dir));await mac.close();assert.equal(fs.existsSync(mac.dir),false);await assert.rejects(mac.note({id:1}),/Choose your Notes folder/);
+}));
+test('Apple Notes: another folder is refused, nothing outside the chosen one is read, and the library is left alone',async()=>{
+ await onMac(async mac=>assert.deepEqual(await mac.open(),{wrong:true}),{open:dir=>({canceled:false,filePaths:[dir]})});await onMac(async mac=>assert.deepEqual(await mac.open(),{cancelled:true}),{open:()=>({canceled:true,filePaths:[]})});
+ await onMac(async(mac,{dir,group,made})=>{
+  fs.writeFileSync(path.join(dir,'private.png'),'private');made.db.prepare("UPDATE ZICCLOUDSYNCINGOBJECT SET ZFILENAME='../../../../../private.png' WHERE ZIDENTIFIER='M-PHOTO'").run();fs.rmSync(path.join(group,'Accounts/ACCOUNT-1/Media/M-PAPER/1_GEN/Lease.pdf'));fs.symlinkSync(path.join(dir,'private.png'),path.join(group,'Accounts/ACCOUNT-1/Media/M-PAPER/1_GEN/Lease.pdf'));
+  const all=()=>fs.readdirSync(group,{recursive:true}).filter(f=>!/-shm$/.test(f)).sort().map(f=>{const s=fs.statSync(path.join(group,f));return [f,s.size,s.mtimeMs,s.isFile()?fs.readFileSync(path.join(group,f)).toString('base64'):''];}),before=all();
+  await mac.open();assert.equal(await mac.file({key:'PHOTO'}),null);assert.equal(await mac.file({key:'PAPER'}),null);assert.equal(await mac.file({key:'../x'}),null);assert.ok(await mac.file({key:'DRAWING'}));await mac.close();assert.deepEqual(all(),before);
+ });
+});
+test('Apple Notes: a damaged note or table stops itself and nothing else',async()=>{
+ const {gunzipSync}=await import('node:zlib'),whole=new Uint8Array(gunzipSync(packed([['title',{},'Hello'],['todo',{done:true},'there']]))),grid=new Uint8Array(gunzipSync(table([['a','b'],['c','d']])));assert.equal(readNote(whole).text,'Hello\nthere');assert.deepEqual(readTable(grid).map(r=>r.map(c=>c.text)),[['a','b'],['c','d']]);
+ for(const [b,read] of [[whole,readNote],[grid,readTable]])for(let i=0;i<b.length;i++){try{read(b.subarray(0,i));}catch(e){assert.match(e.message,/damaged/);}const c=b.slice();c[i]^=0xff;try{read(c);}catch(e){assert.match(e.message,/damaged/);}}
+});
+test('Apple Notes as Markdown: files from a folder or a zip, with pictures, in the top folder',async()=>{
+ const f=(p,b)=>({path:p,read:async()=>new File([b],p.split('/').pop())}),{files,root,zip:z}=await markdownFiles([f('Notes.zip',plainZip([['Notes/Work/Deep/Plan.md','# Plan\n\n- [x] Paint\n\n![](a%20b.png)'],['Notes/Work/Deep/a b.png','x'],['Notes/Home/B.md','B'],['__MACOSX/Home/B.md','no']]))]);
+ assert.deepEqual([files.map(x=>x.path),root,z],[['Notes/Work/Deep/Plan.md','Notes/Work/Deep/a b.png','Notes/Home/B.md'],'Notes.zip',true]);
+ const r=new MarkdownReader(files),[row]=await r.ask('list',{path:files[0].path,file:await files[0].read()});assert.deepEqual([row.path,row.title],[['Notes','Work','Deep'],'Plan']);const got=await r.ask('read'),made=await markdownSheets(ctx,got.markdown,{picture:async b=>({bytes:await r.ask('blob',{blob:b}),assetHash:'1'.padStart(64,'0'),assetSize:1,mime:'image/png',pixelWidth:8,pixelHeight:6,name:''})});
+ assert.equal(wordsOf(made.sheets),'# Plan\n\n- [x] Paint');assert.equal(made.sheets[0].objects.at(-1).kind,'image');
+});

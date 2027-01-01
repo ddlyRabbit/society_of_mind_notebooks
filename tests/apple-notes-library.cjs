@@ -1,0 +1,55 @@
+'use strict';
+// Builds an Apple Notes library the way Notes keeps one: the same tables, the same packed messages, the same folders of
+// files. The notes in it are made up. What Notes wrote last stays beside the library, as it does while Notes is open.
+const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
+const num=n=>{const out=[];let x=BigInt.asUintN(64,BigInt(n));do{const b=Number(x&127n);x>>=7n;out.push(x?b|128:b);}while(x);return Buffer.from(out);};
+const int=(id,n)=>Buffer.concat([num(id<<3),num(n)]),data=(id,b)=>{b=Buffer.isBuffer(b)?b:typeof b==='string'?Buffer.from(b):Buffer.concat(b);return Buffer.concat([num(id<<3|2),num(b.length),b]);};
+const STYLE={title:0,heading:1,small:2,code:4,bullet:100,dash:101,number:102,todo:103};
+/** lines: each a list of runs, or one string; the line's own style is first: ['bullet',{depth,done}]. */
+function note(lines){
+ let text='';const runs=[];lines.forEach((line,i)=>{
+  const [style,more,...parts]=typeof line==='string'?['',{},line]:line,p=[...(style?[int(1,STYLE[style])]:[]),...(more.depth?[int(4,more.depth)]:[]),...(style==='todo'?[data(5,[data(1,Buffer.alloc(16,i+1)),int(2,more.done?1:0)])]:[])];
+  const all=parts.map(r=>typeof r==='string'?{text:r}:r);if(i<lines.length-1)all.push({text:'\n'});
+  for(const r of all){const t=r.thing?'\ufffc':r.text;text+=t;runs.push(data(5,[int(1,t.length),...(p.length?[data(2,p)]:[]),...(r.bold?[int(5,1)]:[]),...(r.underline?[int(6,1)]:[]),...(r.link?[data(9,r.link)]:[]),...(r.thing?[data(12,[data(1,r.thing),data(2,r.type)])]:[])]));}
+ });return [data(2,text),...runs];
+}
+const packed=lines=>zlib.gzipSync(data(2,[int(2,0),data(3,note(lines))]));
+/** A table as Notes shares it between people: cells are found by the names of their row and column. Kept out of order here. */
+function table(rows){
+ const names=[],things=[],id=()=>{const b=Buffer.alloc(16);b.writeUInt32BE(names.length+1,0);names.push(b);return names.length-1;},put=b=>{things.push(data(3,b));return things.length-1;},ref=i=>int(6,i),pair=(k,v)=>data(1,[data(1,ref(k)),data(2,ref(v))]);
+ const named=i=>put([data(13,[int(1,1),data(3,[int(1,0),data(2,[int(2,i)])])])]),root=put([]),order=n=>{const shown=[],own=[];for(let i=0;i<n;i++){shown.push(id());own.push(id());}const o=put([data(16,[data(1,[data(1,[...shown].map((s,i)=>data(2,[int(1,i),data(2,names[s])]))),data(2,shown.map((s,i)=>pair(named(s),named(own[i]))).reverse())])])]);return [o,own];};
+ const [r,rowIds]=order(rows.length),[c,columnIds]=order(rows[0].length),columns=rows[0].map((_,x)=>{const cells=rows.map((row,y)=>row[x]===null?null:pair(named(rowIds[y]),put([data(10,note([row[x]]))]))).filter(Boolean).reverse();return pair(named(columnIds[x]),put([data(6,cells)]));}).reverse(),cells=put([data(6,columns)]);
+ things[root]=data(3,[data(13,[int(1,0),...[[1,r],[2,c],[3,cells]].map(([k,o])=>data(3,[int(1,k),data(2,ref(o))]))])]);
+ return zlib.gzipSync(data(2,[int(2,0),data(3,[...things,...['self','crRows','crColumns','cellColumns'].map(k=>data(4,k)),...['com.apple.notes.ICTable','com.apple.CRDT.NSUUID'].map(t=>data(5,t)),...names.map(n=>data(6,n))])]));
+}
+const scan=pages=>zlib.gzipSync(data(2,[int(2,0),data(3,pages.map(p=>data(3,[data(13,[int(1,0),data(3,[int(1,0),data(2,[data(4,p)])])])])))]));
+function png(w,h,rgb){const crc=b=>{let c=~0;for(const x of b){c^=x;for(let k=0;k<8;k++)c=c>>>1^(c&1?0xedb88320:0);}return ~c>>>0;},part=(t,b)=>{const a=Buffer.concat([Buffer.from(t),b]),l=Buffer.alloc(4),e=Buffer.alloc(4);l.writeUInt32BE(b.length);e.writeUInt32BE(crc(a));return Buffer.concat([l,a,e]);},head=Buffer.alloc(13);head.writeUInt32BE(w,0);head.writeUInt32BE(h,4);head[8]=8;head[9]=2;const line=Buffer.concat([Buffer.from([0]),...Array(w).fill(Buffer.from(rgb))]);return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),part('IHDR',head),part('IDAT',zlib.deflateSync(Buffer.concat(Array(h).fill(line)))),part('IEND',Buffer.alloc(0))]);}
+function pdf(){const body=['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>','<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 400]/Resources<<>>/Contents 4 0 R>>','<</Length 0>>stream\n\nendstream'];let s='%PDF-1.4\n';const at=body.map((b,i)=>{const x=s.length;s+=`${i+1} 0 obj${b}endobj\n`;return x;}),x=s.length;return Buffer.from(s+`xref\n0 5\n0000000000 65535 f \n${at.map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')}trailer<</Size 5/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);}
+/** → {db,close()}: the library is complete only together with what is beside it until close(). many: more plain notes. */
+function build(dir,{many=0,heic=null}={}){
+ const {DatabaseSync}=require('node:sqlite');fs.mkdirSync(dir,{recursive:true});const db=new DatabaseSync(path.join(dir,'NoteStore.sqlite'));
+ db.exec(`PRAGMA journal_mode=WAL;PRAGMA wal_autocheckpoint=0;CREATE TABLE Z_PRIMARYKEY(Z_ENT INTEGER,Z_NAME TEXT);CREATE TABLE ZICNOTEDATA(Z_PK INTEGER PRIMARY KEY,ZNOTE INTEGER,ZDATA BLOB);
+  CREATE TABLE ZICCLOUDSYNCINGOBJECT(Z_PK INTEGER PRIMARY KEY,Z_ENT INTEGER,ZIDENTIFIER TEXT,ZNAME TEXT,ZTITLE TEXT,ZTITLE1 TEXT,ZTITLE2 TEXT,ZPARENT INTEGER,ZOWNER INTEGER,ZFOLDER INTEGER,ZFOLDERTYPE INTEGER,ZNOTE INTEGER,ZMEDIA INTEGER,ZFILENAME TEXT,ZGENERATION1 TEXT,ZALTTEXT TEXT,ZTYPEUTI TEXT,ZURLSTRING TEXT,ZISPASSWORDPROTECTED INTEGER,ZMARKEDFORDELETION INTEGER,ZFALLBACKIMAGEGENERATION TEXT,ZSIZEWIDTH INTEGER,ZSIZEHEIGHT INTEGER,ZMERGEABLEDATA1 BLOB);PRAGMA wal_checkpoint(TRUNCATE);`);
+ const kinds={ICAccount:14,ICFolder:15,ICNote:12,ICAttachment:5,ICMedia:11};for(const [k,n] of Object.entries(kinds))db.prepare('INSERT INTO Z_PRIMARYKEY VALUES(?,?)').run(n,k);
+ const add=(kind,v)=>{const k=Object.keys(v);return Number(db.prepare(`INSERT INTO ZICCLOUDSYNCINGOBJECT(Z_ENT,${k.join(',')}) VALUES(?,${k.map(()=>'?').join(',')})`).run(kinds[kind],...Object.values(v)).lastInsertRowid);};
+ const write=(p,b)=>{const f=path.join(dir,p);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,b);};
+ const accounts=['iCloud','On My Mac'].map((ZNAME,i)=>add('ICAccount',{ZNAME,ZIDENTIFIER:'ACCOUNT-'+(i+1)})),folder=(ZTITLE2,ZOWNER,ZPARENT=null,ZFOLDERTYPE=0,ZIDENTIFIER='FOLDER-'+ZTITLE2+ZOWNER)=>add('ICFolder',{ZTITLE2,ZOWNER,ZPARENT,ZFOLDERTYPE,ZIDENTIFIER});
+ const [cloud,here]=accounts,notes=folder('Notes',cloud,null,0,'DefaultFolder-CloudKit'),work=folder('Work',cloud),clients=folder('Clients',cloud,work),deep=folder('Acme',cloud,clients),other=folder('Work',here),bin=folder('Recently Deleted',cloud,null,1,'TrashFolder-CloudKit');folder('Ticked',cloud,null,3);
+ const put=(title,ZFOLDER,lines,more={})=>{const id=add('ICNote',{ZTITLE1:title,ZFOLDER,ZIDENTIFIER:'NOTE-'+title,...more});db.prepare('INSERT INTO ZICNOTEDATA(ZNOTE,ZDATA) VALUES(?,?)').run(id,more.ZISPASSWORDPROTECTED?Buffer.from('locked away'):packed(lines));return id;};
+ const thing=(key,ZTYPEUTI,more={})=>{add('ICAttachment',{ZIDENTIFIER:key,ZTYPEUTI,...more});return {thing:key,type:ZTYPEUTI};},media=(key,name,bytes,account=1)=>{const g='1_GEN';if(bytes)write(`Accounts/ACCOUNT-${account}/Media/${key}/${g}/${name}`,bytes);return add('ICMedia',{ZIDENTIFIER:key,ZFILENAME:name,ZGENERATION1:g});};
+ const tag=thing('TAG','com.apple.notes.inlinetextattachment.hashtag',{ZALTTEXT:'#house'});
+ put('Shopping for the new ho…',notes,[['title',{},'Shopping for the new house'],'Before Friday '+'\u2028'+'or Saturday',['todo',{done:true},'Milk'],['todo',{},'Eggs'],['todo',{depth:1},'Brown'],['','',{text:'Tagged '},tag]]);
+ put('Plan',deep,[['title',{},{text:'Plan',bold:true}],['heading',{},'This week'],['','',{text:'Call '},{text:'Ada',bold:true},{text:' about '},{text:'the door',underline:true},{text:', see '},{text:'the page',link:'https://example.org/door'},{text:'.'}],['bullet',{},'One'],['dash',{depth:1},'Two'],['number',{},'First'],['number',{},'Second'],['code',{},'let a = 1;'],['code',{},'  a += 1;'],'# not a heading',['','',thing('TABLE','com.apple.notes.table',{ZMERGEABLEDATA1:table([['Room',{text:''},'Size'].map(x=>x.text===''?'Floor':x),['Kitchen','Oak','12'],['Hall',null,'4']])})],'The end 😀 of it']);
+ put('Pictures',work,[['title',{},'Pictures'],['','',thing('PHOTO','public.png',{ZMEDIA:media('M-PHOTO','Garden.png',png(80,60,[20,140,60])),ZSIZEWIDTH:80,ZSIZEHEIGHT:60})],'Drawn by hand:',['','',thing('DRAWING','com.apple.paper',{ZFALLBACKIMAGEGENERATION:'2_GEN'})],['','',thing('SCAN','com.apple.notes.gallery',{ZTITLE:'Receipt',ZMERGEABLEDATA1:scan(['PAGE-1','PAGE-2'])})],['','',thing('PAPER','com.adobe.pdf',{ZTITLE:'Lease.pdf',ZMEDIA:media('M-PAPER','Lease.pdf',pdf())})],['','',thing('VOICE','com.apple.m4a-audio',{ZTITLE:'Call with Ada',ZMEDIA:media('M-VOICE','call.m4a',Buffer.from('sound'))})],['','',thing('CARD','public.url',{ZTITLE:'A page',ZURLSTRING:'https://example.org/a'})],['','',thing('AWAY','public.jpeg',{ZMEDIA:media('M-AWAY','Away.jpg',null)})],...(heic?[['','',thing('IPHONE','public.heic',{ZMEDIA:media('M-IPHONE','IMG_1.HEIC',heic)})]]:[])]);
+ write('Accounts/ACCOUNT-1/FallbackImages/DRAWING/2_GEN/FallbackImage.png',png(300,120,[10,10,10]));
+ add('ICAttachment',{ZIDENTIFIER:'PAGE-1',ZTYPEUTI:'public.jpeg',ZSIZEWIDTH:100,ZSIZEHEIGHT:140,ZMEDIA:media('M-PAGE-1','p1.png',png(50,70,[200,200,10]))});write('Accounts/ACCOUNT-1/Previews/PAGE-1-1-100x140-0.jpeg',png(100,140,[200,10,10]));add('ICAttachment',{ZIDENTIFIER:'PAGE-2',ZTYPEUTI:'public.jpeg',ZMEDIA:media('M-PAGE-2','p2.png',png(50,70,[10,10,200]))});
+ put('Plan',other,['Plan','On this Mac only'],{ZIDENTIFIER:'NOTE-Plan-2'});
+ put('Secret',work,[],{ZISPASSWORDPROTECTED:1});put('Thrown away',bin,['Thrown away']);put('Gone',work,['Gone'],{ZMARKEDFORDELETION:1});
+ const bad=put('Damaged',work,['Damaged']);db.prepare('UPDATE ZICNOTEDATA SET ZDATA=? WHERE ZNOTE=?').run(zlib.gzipSync(Buffer.from([0x12,0xff,0x7f,1])),bad);
+ db.exec('BEGIN');for(let i=0;i<many;i++)put('Note '+i,[notes,clients,other][i%3],[['title',{},'Note '+i],'Words of note '+i],{ZIDENTIFIER:'MANY-'+i});db.exec('COMMIT');
+ return {db,close:()=>db.close()};
+}
+/** A plain zip of [name,text or bytes] pairs. */
+function zip(entries){const parts=[],central=[];let at=0;for(const [name,body] of entries){const n=Buffer.from(name),d=Buffer.from(body),l=Buffer.alloc(30),c=Buffer.alloc(46),crc=zlib.crc32(d);l.writeUInt32LE(0x04034b50,0);l.writeUInt16LE(0x800,6);l.writeUInt32LE(crc,14);l.writeUInt32LE(d.length,18);l.writeUInt32LE(d.length,22);l.writeUInt16LE(n.length,26);c.writeUInt32LE(0x02014b50,0);c.writeUInt16LE(0x800,8);c.writeUInt32LE(crc,16);c.writeUInt32LE(d.length,20);c.writeUInt32LE(d.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(at,42);parts.push(l,n,d);central.push(c,n);at+=30+n.length+d.length;}const t=Buffer.concat(central),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50,0);e.writeUInt16LE(entries.length,8);e.writeUInt16LE(entries.length,10);e.writeUInt32LE(t.length,12);e.writeUInt32LE(at,16);return Buffer.concat([...parts,t,e]);}
+module.exports={build,png,pdf,zip,STYLE,packed,table};
+if(require.main===module){const b=build(process.argv[2],{many:Number(process.argv[3])||0});process.on('SIGTERM',()=>{b.close();process.exit(0);});console.log('ready');setInterval(()=>{},1e6);}

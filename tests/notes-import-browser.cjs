@@ -3,7 +3,7 @@
 // With PLAYWRIGHT=desktop/tests/in-app.cjs it runs inside the installed app, without the phone at the end.
 const pw=require(process.env.PLAYWRIGHT||'playwright'),http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const engine=process.env.BROWSER||'chromium',root=path.resolve(process.env.WEB||path.join(__dirname,'../web')),F=path.join(__dirname,'fixtures/notes-import'),types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.webmanifest':'application/json','.wasm':'application/wasm'};
-const MANY=90,inApp=/in-app/.test(process.env.PLAYWRIGHT||''),seen=[],server=http.createServer((q,r)=>{const p=decodeURIComponent(new URL(q.url,'http://x').pathname),f=path.join(root,p.replace(/\/$/,'/index.html'));seen.push(q.method+' '+p);if(!f.startsWith(root)||!fs.existsSync(f)||!fs.statSync(f).isFile()){r.writeHead(404);r.end();return;}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r);});
+const library=require('./apple-notes-library.cjs'),MANY=90,inApp=/in-app/.test(process.env.PLAYWRIGHT||''),seen=[],server=http.createServer((q,r)=>{const p=decodeURIComponent(new URL(q.url,'http://x').pathname),f=path.join(root,p.replace(/\/$/,'/index.html'));seen.push(q.method+' '+p);if(!f.startsWith(root)||!fs.existsSync(f)||!fs.statSync(f).isFile()){r.writeHead(404);r.end();return;}r.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r);});
 const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID='Mozilla/5.0 (Linux; Android 16; CPH2653) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
 (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'notes-')),put=(to,from)=>{const f=path.join(tmp,to);fs.mkdirSync(path.dirname(f),{recursive:true});fs.copyFileSync(path.join(F,from),f);return f;};
@@ -11,11 +11,14 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
  put('Samsung/Work/Budget.sdocx','01-basic-formatting.sdocx');put('Samsung/Work/2026/Q1/Shapes.sdocx','02-shapes-and-dot-calibration.sdocx');put('Samsung/Home/Marker.sdocx','04-marker4-highlighter.sdocx');put('Samsung/Loose.sdocx','03-image-placement.sdocx');
  for(let i=0;i<MANY;i++)put('Many/F'+i%3+'/deep/'+String(i).padStart(2,'0')+'.sdocx',['02-shapes-and-dot-calibration.sdocx','04-marker4-highlighter.sdocx','01-basic-formatting.sdocx'][i%3]);fs.writeFileSync(path.join(tmp,'Many/F0/broken.sdocx'),'nothing in here');
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await pw[engine].launch(engine==='chromium'?{...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']}:{});
- async function app(options={viewport:{width:1280,height:800}}){
+ async function app(options={viewport:{width:1280,height:800}},mac=null){
   const context=await browser.newContext({...(engine==='chromium'?{serviceWorkers:'block'}:{}),...options});await context.addInitScript(()=>{globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
+  let copy='';if(mac){const {AppleNotes}=require('../desktop/src/apple-notes.cjs'),notes=new AppleNotes({dir:mac.tmp,window:()=>null,folder:mac.group,dialog:{showOpenDialog:async(_w,o)=>({canceled:false,filePaths:[o.defaultPath]})}});copy=notes.dir;
+   await context.exposeFunction('lentNotes',async(op,args)=>JSON.stringify(await notes[op](args),(k,v)=>v instanceof Uint8Array?{bytes:Buffer.from(v).toString('base64')}:v));
+   await context.addInitScript(()=>{const call=op=>async(args={})=>JSON.parse(await globalThis.lentNotes(op,args),(k,v)=>v&&typeof v==='object'&&typeof v.bytes==='string'?Uint8Array.from(atob(v.bytes),c=>c.charCodeAt(0)):v);globalThis.somDesktop={mac:{state(){},notes:Object.fromEntries(['open','note','thing','file','close'].map(op=>[op,call(op)]))}};});}
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(45000);page.on('pageerror',e=>errors.push(e.message));const ready=()=>page.waitForFunction(()=>document.querySelector('#importNotes')?.onclick);await page.goto(url);await ready();
   const home=new URL(page.url()),outside=[];page.on('request',r=>{const u=new URL(r.url());if((u.protocol!==home.protocol||u.host!==home.host)&&!/^(blob|data):/.test(r.url()))outside.push(r.url());});
-  const t={context,page,errors,outside,ready,sheet:page.locator('#dialog'),title:()=>page.locator('#dialogTitle').innerText(),
+  const t={context,page,copy,errors,outside,ready,sheet:page.locator('#dialog'),title:()=>page.locator('#dialogTitle').innerText(),
    press:name=>page.locator('#dialog').getByRole('button',{name,exact:true}).click(),shot:async name=>{if(!shots)return;await page.screenshot({path:path.join(shots,engine+'-'+name+'.png')});
     // The pictures can also be read from the run's log.
     if(process.env.SHOTS_LOG)console.log('SHOT '+name.replaceAll(' ','_')+' '+(await page.screenshot({type:'jpeg',quality:60})).toString('base64'));},
@@ -31,7 +34,7 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
   {// Before the button is pressed nothing of the import is loaded.
    const t=await app();assert.ok(!seen.some(x=>/notes-import|samsung|onenote/.test(x)),'loaded too early');
    {await t.page.locator('#accountButton').click().catch(()=>{});await t.page.locator('#importNotes').waitFor();assert.equal(await t.page.locator('#importObsidian').isVisible(),false);assert.equal(await t.page.locator('#importNotes').innerText(),'Import notes');await t.shot('1-account');}
-   await t.page.locator('#importNotes').click();await t.page.locator('.notes-import-apps').waitFor();assert.deepEqual(await t.page.locator('.notes-import-app').allInnerTexts().then(a=>a.map(x=>x.trim())),['OneNote','Samsung Notes','Obsidian']);await t.shot('2-pick');
+   await t.page.locator('#importNotes').click();await t.page.locator('.notes-import-apps').waitFor();assert.deepEqual(await t.page.locator('.notes-import-app').allInnerTexts().then(a=>a.map(x=>x.trim())),['OneNote','Apple Notes','Samsung Notes','Obsidian']);await t.shot('2-pick');
    await t.press('OneNote');assert.equal(await t.title(),'From OneNote');assert.equal(await t.page.locator('.notes-import-steps li').count(),8);await t.shot('3-onenote');await t.press('Back');await t.press('Samsung Notes');await t.shot('4-samsung');await t.press('Back');
    await t.press('Obsidian');await t.page.locator('.vault-stage').waitFor();assert.equal(await t.title(),'Bring your Obsidian notes');await t.press('Cancel');assert.equal(await t.sheet.isVisible(),false);log('the steps are shown, and Obsidian opens its own sheet');
 
@@ -50,6 +53,36 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
    // To look at: what the notes became.
    for(const title of ['first','desktop_missing_ink',...(engine==='webkit'?['04-marker4-highlighter']:['Shapes','Marker','Loose']),'01-basic-test'])if(shots){const close=t.page.locator('#accountClose');if(await close.isVisible())await close.click();await t.page.locator('#documents').getByText(title,{exact:true}).first().click();await t.page.waitForTimeout(1800);await t.shot('note-'+title);if(!await t.page.locator('#library').evaluate(e=>e.classList.contains('open')||e.offsetWidth>50))await t.page.locator('#libraryToggle').click();}
    assert.deepEqual(t.outside,[],'nothing is asked of the network');assert.deepEqual(t.errors,[]);await t.context.close();
+  }
+  {// Apple Notes as Markdown files with pictures and a PDF, from a folder and from a zip.
+   const md=(to,text)=>{const f=path.join(tmp,to);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,text);return f;},tree='Apple/';md(tree+'Work/Plan.md','# Plan\n\nCall **Ada** about the door.\n\n- [x] Paint\n- [ ] Floor\n\n| Room | Size |\n| --- | --- |\n| Hall | 4 |\n\n![Garden](Attachments/Garden%20view.png)\n');md(tree+'Work/Attachments/Garden view.png',library.png(80,60,[20,140,60]));md(tree+'Work/Attachments/Lease.pdf',library.pdf());md(tree+'Work/Clients/Acme.md','Acme wants blue\n\n![gone](gone.png)\n');md(tree+'Loose.md','On its own');
+   const t=await app();await t.open();await t.press('Apple Notes');
+   const inMac=!!await t.page.evaluate(()=>!!globalThis.somDesktop?.mac);
+   if(!inMac){
+    await t.page.getByText('On a Mac, our Mac app brings in everything, with folders.').waitFor();assert.equal(await t.page.locator('.notes-import-steps li').count(),4);await t.shot('7-apple');await t.press('Cancel');
+    if(engine!=='webkit'){
+     await t.choose('Apple Notes','Choose folder',path.join(tmp,'Apple'));await t.page.locator('.notes-import-sum').waitFor();assert.equal(await t.sum(),'1 folder, 4 notes');assert.deepEqual(await t.folders(),{Work:3,'No folder':1});const said=await t.bring();assert.deepEqual(said,['4 notes imported.','1 picture could not be read.']);
+     const a=await t.read();assert.deepEqual(a.map(d=>[d.folder,d.title,d.pictures,d.done]),[['','Loose',0,true],['Work','Acme',0,true],['Work','Lease',0,true],['Work','Plan',1,true]]);
+     await t.choose('Apple Notes','Choose folder',path.join(tmp,'Apple'));await t.page.getByText('Nothing new. 4 already here.').waitFor();await t.press('Done');assert.deepEqual(await t.read(),a);log('Apple Notes: Markdown files come in with their picture and PDF, once');
+    }
+    await t.choose('Apple Notes','Choose files',[md('notes.zip',library.zip([['notes/Work/Plan.md','Plan B'],['notes/Home/Deep/List.md','- one']]))]);await t.page.locator('.notes-import-sum').waitFor();assert.deepEqual(await t.folders(),{Home:1,Work:1});await t.bring();
+    await t.choose('Apple Notes','Choose files',[md('empty.zip',library.zip([['a.txt','nothing']]))]);await t.page.getByText('No Markdown files in here. Choose the folder you saved from Notes, or a .zip.').waitFor();await t.press('Cancel');log('Apple Notes: a zip keeps its folders, and one without notes says so');
+   }else await t.press('Cancel');
+   assert.deepEqual(t.outside,[]);assert.deepEqual(t.errors,[]);await t.context.close();
+   // The whole library, as on a Mac. In the installed Mac app this is its own code; elsewhere the same code is lent to the page.
+   const group=process.env.SOM_TEST_NOTES||path.join(tmp,'group.com.apple.notes');
+   if(!inApp||inMac){
+    const made=library.build(group,{many:300,heic:process.env.HEIC?fs.readFileSync(process.env.HEIC):null}),state=()=>{const out={};const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name);if(e.isDirectory())walk(f);else if(!/-shm$/.test(e.name)){const s=fs.statSync(f);out[path.relative(group,f)]=[s.size,s.mtimeMs,require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')];}}};walk(group);return out;},before=state();
+    const m=await app(undefined,inApp?null:{group,tmp});
+    const go=async()=>{await m.open();await m.press('Apple Notes');await m.page.getByText('Press Choose folder. The window opens on the Notes folder.').waitFor();await m.press('Choose folder');};
+    await m.open();await m.press('Apple Notes');await m.page.getByText('Press Open.').waitFor();await m.shot('8-apple-mac');await m.press('Cancel');
+    await go();await m.page.locator('.notes-import-sum').waitFor();assert.equal(await m.sum(),'3 folders, 304 notes');assert.deepEqual(await m.folders(),{Notes:101,'Work (iCloud)':102,'Work (On My Mac)':101});await m.page.getByText('1 locked, left out.').waitFor();await m.page.getByText('1 file could not be read: Damaged.').waitFor();await m.shot('9-apple-check');
+    const said=await m.bring();assert.equal(said[0],'304 notes imported.');assert.ok(said.includes('1 attached file left out, with the name kept in the note.')&&said.includes('1 picture could not be read.'),said.join('|'));
+    const all=(await m.read()).filter(d=>!/^Note \d/.test(d.title));assert.deepEqual(all.map(d=>[d.folder,d.title,d.pictures,d.sheets]),[['Notes','Shopping for the new house',0,1],['Work (iCloud)','Lease',0,1],['Work (iCloud)','Pictures',process.env.HEIC?5:4,all.find(d=>d.title==='Pictures').sheets],['Work (iCloud)','Plan',0,1],['Work (On My Mac)','Plan',0,1]]);
+    for(const title of ['Pictures','Shopping for the new house','Plan'])if(shots){const close=m.page.locator('#accountClose');if(await close.isVisible())await close.click();await m.page.locator('#documents').getByText(title,{exact:true}).first().click();await m.page.waitForTimeout(1800);await m.shot('note-apple-'+title);if(!await m.page.locator('#library').evaluate(e=>e.classList.contains('open')||e.offsetWidth>50))await m.page.locator('#libraryToggle').click();}
+    const was=await m.read();await go();await m.page.getByText('Nothing new. 305 already here.').or(m.page.getByText('Nothing new. 304 already here.')).waitFor();await m.press('Done');assert.deepEqual(await m.read(),was);
+    assert.deepEqual(state(),before,'the Notes library was changed');made.close();if(m.copy)assert.equal(fs.existsSync(m.copy),false,'the copy is still there');assert.deepEqual(m.errors,[]);assert.deepEqual(m.outside,[]);await m.context.close();log('Apple Notes: the whole library comes in by folder and account, and is not changed');
+   }
   }
   if(engine==='chromium'){// Stopped with the button, and cut off by closing the page, at many points: in the end everything is there once.
    const whole=await app();await whole.choose('Samsung Notes','Choose folder',path.join(tmp,'Many'));await whole.page.locator('.notes-import-sum').waitFor();assert.equal(await whole.sum(),'3 folders, '+MANY+' notes');await whole.page.getByText('1 file could not be read: broken.').waitFor().catch(()=>whole.page.getByText(/could not be read/).waitFor());await whole.bring();const want=await whole.read();await whole.context.close();assert.equal(want.length,MANY);assert.deepEqual([...new Set(want.map(d=>d.folder))],['F0','F1','F2']);

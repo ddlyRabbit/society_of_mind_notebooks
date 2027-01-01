@@ -72,6 +72,8 @@ async function start(){
  ipc('capture',['capture','cancel'],()=>capture);ipc('cloud',['request'],()=>drive);
  ipc('inference',['probe','summaryCapability','modelStatus','summaryStatus','installModel','installSummary','transcribePCM','probeLanguagePCM','selectSummary','generate','readPicture','handwritingStatus','installHandwriting','removeModels','cancel','releaseEngine','releaseSummary'],()=>models);
  ipc('update',['check','open'],()=>updates);
+ // Import notes: only a Mac has an Apple Notes library. It is read from a copy, which goes away at the end.
+ if(mac){const {AppleNotes}=require('./apple-notes.cjs'),notes=new AppleNotes({dir,dialog,window:()=>win,...(profileArg&&process.env.SOM_TEST_NOTES?{folder:process.env.SOM_TEST_NOTES,dialog:{showOpenDialog:async(_w,o)=>({canceled:false,filePaths:[o.defaultPath]})}}:{})});notes.clear();app.on('will-quit',()=>notes.clear());ipc('notes',['open','note','thing','file','close'],()=>notes);}
  const place=mac?null:new WindowPlace({screen:electron.screen,dir});
  win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...(mac||place).options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
  (mac||place).attach(win);if(windows)windows.win=win;

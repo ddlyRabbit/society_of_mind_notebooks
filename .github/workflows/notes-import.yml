@@ -4,7 +4,7 @@ on:
     branches: [claude/import-wizard]
   pull_request:
     branches: [main, 'dot/**']
-    paths: ['web/**', 'native/onenote/**', 'tests/notes-import*', 'tests/obsidian-*', 'tests/fixtures/notes-import/**', '.github/workflows/notes-import.yml']
+    paths: ['web/**', 'native/onenote/**', 'desktop/src/apple-notes.cjs', 'tests/notes-import*', 'tests/apple-notes*', 'tests/obsidian-*', 'tests/fixtures/notes-import/**', '.github/workflows/notes-import.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,17 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with: {name: 'import-notes-${{ matrix.browser }}', path: shots, if-no-files-found: ignore}
+  # Apple's own Notes writes the notes here, on a Mac that nobody uses.
+  apple:
+    strategy: {fail-fast: false, matrix: {os: [macos-15, macos-26]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node tests/apple-notes-real.cjs
   # Beside the last version without the wizard: what was there must stay as it was.
   same:
     strategy:

@@ -1372,7 +1372,7 @@ $('vaultInput').onchange=safe(async()=>{const list=[...$('vaultInput').files];$(
 $('importNotes').onclick=safe(async()=>{
  if(vaultJob){vaultJob.controller.abort();return;}if(busy||!await checkNewWorkspace()||busy)return;
  const {openNotesImport}=await import('./notes-import-ui.js');
- await openNotesImport({el,icon,button,actions,modal,close,library,ink,phone:phoneApp,platform:globalThis.Capacitor?.getPlatform?.()||'web',browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.(),
+ await openNotesImport({el,icon,button,actions,modal,close,library,ink,phone:phoneApp,platform:globalThis.Capacitor?.getPlatform?.()||'web',browser:!globalThis.somDesktop?.native&&!globalThis.Capacitor?.isNativePlatform?.(),appleNotes:globalThis.somDesktop?.mac?.notes||null,
   obsidian:()=>$('importObsidian').click(),filesInput:$('notesInput'),folderInput:$('notesFolder'),pickFolder:phoneApp&&native?.pickFolder?nativeFolder:null,
   file:fileImported,importPdf:(title,bytes,source)=>importBytes(title,bytes,{source,quiet:true}),template:lastPaper(),paper:newPaper(),finished:async()=>{await refreshLibrary();scheduleSync(true);}});
 });

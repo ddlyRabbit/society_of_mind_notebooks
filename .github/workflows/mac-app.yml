@@ -80,10 +80,13 @@ jobs:
         timeout-minutes: 8
         if: ${{ !cancelled() }}
         run: PROFILE=/tmp/mac-profile node tests/mac.cjs
-      - name: Import notes from OneNote, Samsung Notes and a folder
-        timeout-minutes: 8
+      - name: Import notes from OneNote, Apple Notes, Samsung Notes and a folder
+        timeout-minutes: 10
         if: ${{ !cancelled() }}
-        run: PLAYWRIGHT="$PWD/tests/in-app.cjs" node ../tests/notes-import-browser.cjs
+        env: {SOM_TEST_NOTES: /tmp/group.com.apple.notes, HEIC: /tmp/IMG_1.HEIC}
+        run: |
+          node -e 'require("fs").writeFileSync("/tmp/i.png",require("../tests/apple-notes-library.cjs").png(320,240,[120,80,200]))' && sips -s format heic /tmp/i.png --out "$HEIC"
+          PLAYWRIGHT="$PWD/tests/in-app.cjs" node ../tests/notes-import-browser.cjs
       - name: Copy PDF, and paste it in Google Chrome
         if: ${{ !cancelled() }}
         timeout-minutes: 6

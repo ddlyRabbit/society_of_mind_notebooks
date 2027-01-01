@@ -1,6 +1,7 @@
 // The screens of Import notes. Everything happens in the app's own dialog, and only after the button was pressed.
 import {guideFor,WRONG} from './notes-import-guide.js';
 import {NotesReader,NoSpace,lookThrough,bringIn,takes,COMPUTER_LIMIT,PHONE_LIMIT} from './notes-import.js';
+import {AppleLibrary,MarkdownReader,markdownFiles} from './apple-notes-reader.js';
 import {stayAwake} from './stay-awake.js';
 const many=(n,word)=>n.toLocaleString()+' '+word+(n===1?'':'s'),names=list=>list.slice(0,5).join(', ')+(list.length>5?' and '+(list.length-5)+' more':'');
 export function openNotesImport(app){
@@ -15,20 +16,20 @@ export function openNotesImport(app){
 
  function pick(){
   const choice=(name,fn)=>{const b=button(name,fn,'notes-import-app');b.append(app.icon('next'));return b;};
-  const list=el('div',undefined,{class:'notes-import-apps'});list.append(choice('OneNote',()=>steps('onenote')),choice('Samsung Notes',()=>steps('samsung')),choice('Obsidian',()=>{app.close();app.obsidian();}));
+  const list=el('div',undefined,{class:'notes-import-apps'});list.append(choice('OneNote',()=>steps('onenote')),choice('Apple Notes',()=>steps('apple')),choice('Samsung Notes',()=>steps('samsung')),choice('Obsidian',()=>{app.close();app.obsidian();}));
   screen('Import notes',[line('Where are your notes?'),list],[button('Cancel',app.close)],list.firstChild);
  }
  function steps(from){
-  const guide=guideFor(from,{platform:app.platform,phone:app.phone,folders}),nodes=[];
+  const guide=guideFor(from,{platform:app.platform,phone:app.phone,folders,library:!!app.appleNotes}),nodes=[];if(guide.intro)nodes.push(line(guide.intro));
   for(const part of guide.parts){if(guide.parts.length>1)nodes.push(el('h3',part.title));const ol=el('ol',undefined,{class:'notes-import-steps'});ol.append(...part.steps.map(s=>el('li',s)));nodes.push(ol);}
   nodes.push(line('Your originals stay as they are.'+(app.browser?' If your browser says “upload”: nothing comes to us.':''),{class:'muted small'}));
-  const choose={files:()=>files(from),folder:()=>folder(from)},label={files:'Choose files',folder:'Choose folder'};
+  const choose={files:()=>files(from),folder:()=>folder(from),library},label={files:'Choose files',folder:'Choose folder',library:'Choose folder'};
   screen('From '+guide.name,nodes,[button('Back',pick),...[...guide.pick].reverse().map(p=>button(label[p],choose[p],p===guide.pick[0]?'primary':''))]);
  }
  function files(from){
   const input=app.filesInput;input.value='';
   // Phones do not know these endings and would grey the files out.
-  input.accept=app.phone||/Android|iPhone|iPad/i.test(navigator.userAgent)?'':from==='onenote'?'.onepkg,.one,.zip':'.sdocx,.zip';
+  input.accept=app.phone||/Android|iPhone|iPad/i.test(navigator.userAgent)?'':{onenote:'.onepkg,.one,.zip',samsung:'.sdocx,.zip',apple:'.zip,.md'}[from];
   input.onchange=()=>{const list=[...input.files];input.value='';if(list.length)void read(from,list.map(f=>({path:f.name,read:async()=>f})),'');};input.click();
  }
  async function folder(from){
@@ -38,15 +39,25 @@ export function openNotesImport(app){
   const input=app.folderInput;input.value='';
   input.onchange=()=>{const list=[...input.files];input.value='';if(list.length)void read(from,list.map(f=>({path:f.webkitRelativePath.split('/').slice(1).join('/')||f.name,read:async()=>f})).filter(f=>!f.path.split('/').some(p=>p.startsWith('.'))),list[0].webkitRelativePath.split('/')[0]);};input.click();
  }
+ // The whole library, on a Mac. Our Mac app copies it and reads the copy.
+ async function library(){
+  const retry=text=>screen('From Apple Notes',[line(text)],[button('Cancel',app.close),button('Choose folder',library,'primary')]);
+  screen('From Apple Notes',[line('Waiting for your Notes folder…',{role:'status'})],[]);let got;
+  try{got=await app.appleNotes.open();}catch(e){console.error(e);return finish(['This Notes library could not be read.']);}
+  if(got.cancelled)return steps('apple');if(got.wrong)return retry(WRONG.library);if(got.refused)return retry(WRONG.refused);
+  await read('apple',[{path:'Apple Notes',read:async()=>null}],'',new AppleLibrary(app.appleNotes,got));
+ }
  const again=from=>screen('From '+guideFor(from).name,[line(WRONG[from])],[button('Cancel',app.close),button(guideFor(from,{folders}).pick[0]==='folder'?'Choose folder':'Choose files',()=>guideFor(from,{folders}).pick[0]==='folder'?folder(from):files(from),'primary')]);
  const finish=text=>screen('Import notes',text.map((t,i)=>line(t,i?{class:'muted'}:{role:'status'})),[button('Done',app.close,'primary')]);
 
- async function read(from,list,root){
-  if(job)return;if(!list.some(f=>takes(from,f.path)))return again(from);
-  const controller=new AbortController(),reader=new NotesReader();start(controller);
+ async function read(from,list,root,reader){
+  if(job){reader?.end();return;}if(!list.some(f=>takes(from,f.path)&&!/\.pdf$/i.test(f.path)||from==='apple'&&/\.zip$/i.test(f.path)))return again(from);
+  const controller=new AbortController();let zip=false;reader??=from==='apple'?{end(){}}:new NotesReader();start(controller);
   const box=screen('From '+guideFor(from).name,[line('Reading your files…',{role:'status'}),el('progress',undefined,{'aria-label':'Reading'})],[button('Stop',()=>{controller.abort();reader.end();})]);
   let found;
-  try{found=await stayAwake(()=>lookThrough({kind:from,files:list,root,library:app.library,reader,limit,signal:controller.signal,onProgress:(n,all)=>{if(all>1){const bar=box.querySelector('progress');bar.max=all;bar.value=n;}}}));}
+  try{
+   if(from==='apple'&&!(reader instanceof AppleLibrary)){({files:list,root,zip}=await markdownFiles(list,root));reader=new MarkdownReader(list);}
+   found=await stayAwake(()=>lookThrough({kind:from,files:list,root,zip,library:app.library,reader,limit,signal:controller.signal,onProgress:(n,all)=>{if(all>1){const bar=box.querySelector('progress');bar.max=all;bar.value=n;}}}));}
   catch(e){reader.end();end();if(controller.signal.aborted){app.close();return;}finish([e instanceof NoSpace?'Not enough space on this device.':e.away?e.message:'These files could not be read.']);console.error(e);return;}
   end();
   if(found.none||!found.notes.length&&!found.locked&&!found.bad.length){reader.end();return again(from);}

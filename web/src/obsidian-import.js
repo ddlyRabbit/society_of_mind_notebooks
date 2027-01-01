@@ -84,7 +84,7 @@ export function layoutBlocks(ctx,blocks,{color='#000000'}={}){
  }
  return pages;
 }
-async function rasterFile(file){
+export async function rasterFile(file){
  if(/\.(png|jpe?g)$/i.test(file.name))return file;const url=URL.createObjectURL(/\.svg$/i.test(file.name)?new Blob([file],{type:'image/svg+xml'}):file);
  try{const img=new Image();await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(Error('Unreadable picture'));img.src=url;});const w=img.naturalWidth||600,h=img.naturalHeight||400,k=Math.min(1,2400/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,w*k);c.height=Math.max(1,h*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/png'));if(!blob)throw Error('Unreadable picture');return new File([blob],file.name+'.png',{type:'image/png'});}finally{URL.revokeObjectURL(url);}
 }

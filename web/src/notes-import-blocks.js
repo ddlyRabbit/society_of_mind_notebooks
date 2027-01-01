@@ -214,5 +214,51 @@ export async function samsungSheets(ctx,note,{picture}={}){
  }
  return {sheets:sheets.length?sheets:[{objects:[],strokes:[]}],assets,left};
 }
+// ---- Apple Notes ----------------------------------------------------------------------------------------------------
+const NEWLINE=/\u2028|\u2029/g,DRAWN=/^com\.apple\.(?:drawing|paper)/,PICTURE=/\.(?:png|jpe?g|gif|webp|bmp|hei[cf]|tiff?|svg|avif)$/i,APPLE={title:0,small:2,code:4,bullet:100,dash:101,number:102,todo:103};
+/** Part of an Apple note with our bold and underline marks. Names of people and tags stand in the text. */
+function appleLine(note,from,to,things,{marks=true}={}){
+ const runs=[];for(const r of note.runs){
+  const a=Math.max(from,r.from),b=Math.min(to,r.to);if(b<=a)continue;
+  const t=r.thing&&things.get(r.thing.key),text=r.thing?(/inlinetextattachment/.test(r.thing.type)?t?.alt||'':''):note.text.slice(a,b).replace(/\ufffc/g,'').replace(/\t/g,'    ').replace(NEWLINE,'\n');if(!text)continue;
+  const last=runs.at(-1),link=r.link||'';if(last&&last.link===link&&link){last.text+=text;continue;}runs.push({text,link,bold:marks&&r.bold,underline:marks&&r.underline&&!link});
+ }
+ const lines=[[]];for(const r of runs)(r.link?label(r.text,r.link):r.text).split('\n').forEach((text,i)=>{if(i)lines.push([]);if(text)lines.at(-1).push({text,bold:r.bold&&!!text.trim(),underline:r.underline&&!!text.trim()});});
+ return lines.map(writeInline).join('\n');
+}
+/** One Apple note as sheets. Drawings come as pictures, which is how Notes keeps them for other apps. */
+export async function appleSheets(ctx,{note,things},{picture,pdf=async()=>false}={}){
+ const out=new Lines(),assets=new Map(),left={files:[],pictures:0};let code=null;
+ const show=async(blob,name)=>{const got=await picture(blob,name);if(got){assets.set(got.assetHash,got.bytes);out.block({kind:'image',image:{...got,name:''},width:null});}else{left.pictures++;out.text('[picture]');}};
+ const thing=async({key,type})=>{
+  const t=things.get(key),file=t?.file||'',name=(t?.title||t?.name||file||'file').replace(/\s+/g,' ').trim();
+  if(/inlinetextattachment/.test(type))return;
+  if(/table/.test(type)){const after=[],rows=(t?.rows||[]).map(r=>r.map(c=>{if(!c)return '';for(const x of c.runs)if(x.thing)after.push(x.thing);return appleLine(c,0,c.text.length,things).trim();}));if(rows.length)addTable(out,rows);else{left.files.push('table');out.text('[table · left out]');}for(const x of after)await thing(x);return;}
+  if(t?.pages?.length){for(const page of t.pages)await show('scan:'+page,'page.jpg');return;}
+  if(type==='public.url'&&t?.url){out.text(label(plainInlineText((t.title||t.url).replace(/\s+/g,' ')),t.url));return;}
+  if(/\.pdf$/i.test(file)){const called=/^FallbackPDF/.test(file)?(t.title||'Scan').trim()+'.pdf':name.replace(/(?:\.pdf)?$/i,'.pdf');if(await pdf(key,called)){out.text('['+called+']');return;}}
+  else if(PICTURE.test(file||t?.name||'')||DRAWN.test(type)&&!/\.doc/.test(type)){await show(key,file||'drawing');return;}
+  // What is still only in iCloud has no file here.
+  left.files.push(name);out.text('['+name+' · left out]');
+ };
+ let from=0;const lines=note.text.split('\n');
+ for(const line of lines){
+  const to=from+line.length,run=note.runs.find(r=>r.from<=from&&from<r.to)||{style:-1,depth:0},here=note.runs.filter(r=>r.thing&&r.from>=from&&r.to<=to&&r.from<to),style=run.style;
+  if(style===APPLE.code&&!here.length){(code??=[]).push(line.replace(NEWLINE,'\n').replace(/\t/g,'    '));from=to+1;continue;}
+  if(code){if(code.join('').trim())out.block({kind:'code',text:code.join('\n').replace(/\s+$/,'')});code=null;}
+  const heading=style>=APPLE.title&&style<=APPLE.small,text=appleLine(note,from,to,things,{marks:!heading}),list={[APPLE.bullet]:'bullet',[APPLE.dash]:'bullet',[APPLE.number]:'number',[APPLE.todo]:'todo'}[style];
+  if(text.trim()){if(heading)out.heading(style+1,text);else if(list)out.item(list,run.depth,text,{done:!!run.done});else out.text(text);}else if(!here.length)out.text('');
+  for(const r of here)await thing(r.thing);
+  from=to+1;
+ }
+ if(code?.join('').trim())out.block({kind:'code',text:code.join('\n').replace(/\s+$/,'')});
+ const blocks=out.done(),sheets=blocks.length?sheetsFrom(ctx,blocks,[]):[];return {sheets:sheets.length?sheets:[{objects:[],strokes:[]}],assets,left};
+}
+/** A Markdown file as sheets, by the code that reads an Obsidian note. */
+export async function markdownSheets(ctx,blocks,{picture}={}){
+ const assets=new Map(),left={files:[],pictures:0};
+ for(const b of blocks)if(b.kind==='image'){const got=await picture(b.target,b.target.split(/[?#]/)[0].split('/').pop());if(got){b.image=got;assets.set(got.assetHash,got.bytes);}else{left.pictures++;b.kind='text';b.text='[picture]';}}
+ return {sheets:sheetsFrom(ctx,blocks,[]),assets,left};
+}
 /** All the words of some sheets, for checks. */
 export const wordsOf=sheets=>sheets.flatMap(s=>s.objects).filter(o=>o.kind==='text').map(o=>o.text).join('\n');
