@@ -86,16 +86,17 @@ export function createFolderUI({library,sync,cloud,embedded,modal,close,el,butto
   const bs=await loadBindings(),results=[];
   if(expectedAccountId&&!Array.from(bs.values()).some(b=>b&&b.provider===provider&&b.accountId===expectedAccountId))throw Error('Storage account changed. Retry folder sync.');
   for(const b of bs.values())if(b&&(!provider||b.provider===provider)&&(!expectedAccountId||b.accountId===expectedAccountId)){
-   try{await checkScope(b);const backend=await sync._backend(b);results.push(await syncFolderCatalog(library,b,backend,{check:()=>checkScope(b)}));}
+   try{await checkScope(b);const backend=await sync._backend(b);results.push(await syncFolderCatalog(library,b,backend,{check:()=>checkScope(b),now:sync.today(b)}));}
    catch(error){results.push({error,uploaded:0,downloaded:0});}
   }
-  return {changed:results.some(r=>r.uploaded||r.downloaded),error:results.find(r=>r.error)?.error||null};
+  return {changed:results.some(r=>r.uploaded||r.downloaded),error:results.find(r=>r.error)?.error||null,late:Math.max(0,...results.map(r=>r.late||0))};
  }
  /** A notebook back from Trash whose folder was deleted with it: it gets a folder of that name, the same one for all of them. */
  async function bringBack(doc,binding){
   const all=reduceFolders(await library.folderEvents(binding)),old=all.find(f=>f.id===doc.folderId&&f.deleted&&f.name);if(!old)return null;
   const made=all.find(f=>f.created&&!f.deleted&&f.name===old.name)||await library.changeFolder(binding,'create',{name:old.name});if(old.lock&&!made.lock)await library.changeFolder(binding,'lock',{id:made.id,lock:old.lock});
-  await library.setDocumentFolder(doc.id,made.id,{binding,lockTokens:doc.lockTokens||[]});return {id:made.id,name:made.name,lock:made.lock||old.lock||null};
+  await library.setDocumentFolder(doc.id,made.id,{binding,lockTokens:doc.lockTokens||[]});// A folder of that name with another password stays shut.
+  return {id:made.id,name:made.name,lock:old.lock&&(!made.lock||made.lock.hash===old.lock.hash)?old.lock:null};
  }
  return {bringBack,folders:items,clear,refreshFolders,listOptions,folderFor,matches,label,lookup,folderSelect,assignImported,showFolderManager,moveDocuments,syncCatalog,materialize};
 }

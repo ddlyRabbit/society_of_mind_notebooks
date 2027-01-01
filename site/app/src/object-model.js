@@ -1,4 +1,5 @@
-import {cleanTable} from './text-blocks.js';
+import {cleanTable,readCells,writeCells} from './text-blocks.js';
+import {mergeText,mergeCells} from './keep-both.js';
 import {isFont} from './fonts.js';
 import {AUDIO_TYPES,MAX_AUDIO_BYTES,MAX_AUDIO_MS,SHORT_AUDIO_MS,isAudioBytes} from './audio.js';
 // Page-scoped editable object manifests; image bytes are content-addressed separately.
@@ -60,6 +61,61 @@ export function cleanObjectPatch(patch){
  if(['x','y','w','h'].some(k=>k in cleaned))objectGeometry(cleaned);
  return cleaned;
 }
+// Two devices may change one text while neither can see the other. A change therefore says what the words were
+// before it (was), and every device puts the changes together in the same order. An older app ignores `was`
+// and takes the last write, as before. Only the part that differs is kept: [same at the start, same at the end, between].
+const pair=(s,i)=>i>0&&i<s.length&&/[\ud800-\udbff]/.test(s[i-1])&&/[\udc00-\udfff]/.test(s[i]);
+function shortWas(was,now){
+ const n=Math.min(was.length,now.length);let a=0,b=0;while(a<n&&was[a]===now[a])a++;if(pair(was,a)||pair(now,a))a--;
+ while(b<n-a&&was[was.length-1-b]===now[now.length-1-b])b++;if(b&&(pair(was,was.length-b)||pair(now,now.length-b)))b--;
+ return [a,b,was.slice(a,was.length-b)];
+}
+function wasText(short,now){
+ if(!Array.isArray(short)||short.length!==3)return null;const [a,b,between]=short;
+ return Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>=0&&b>=0&&a+b<=now.length&&typeof between==='string'?now.slice(0,a)+between+now.slice(now.length-b):null;
+}
+/** What an object-patch event carries: the change, and what its words replace. */
+export function objectChange(object,patch){
+ const was={};for(const k of ['text','caption'])if(k in patch)was[k]=shortWas(object[k]||'',patch[k]||'');
+ if(!Object.keys(was).length)return {id:object.id,patch};
+ if(was.text)Object.assign(was,{h:object.h,...(object.table?{columns:object.table.widths.length}:{})});return {id:object.id,patch,was};
+}
+/** Cells, put together row by row. Rows added below on either side do not turn the changed rows above them into a dispute. */
+function rowsTogether(base,theirs,mine){
+ const whole=mergeCells(base,theirs,mine),n=base.length;if(!whole.both||theirs.length<n||mine.length<n)return whole.rows;
+ const first=mergeCells(base,theirs.slice(0,n),mine.slice(0,n));return first.both?whole.rows:[...first.rows,...mergeCells([],theirs.slice(n),mine.slice(n)).rows];
+}
+// The same texts are put together again for every new event of a notebook; the last answers are kept.
+const answers=new Map();
+function together(columns,base,theirs,mine){
+ const key=JSON.stringify([columns,base,theirs,mine]);let text=answers.get(key);if(text!==undefined)return text;
+ text=columns?writeCells(rowsTogether(...[base,theirs,mine].map(t=>readCells(t,columns)))):mergeText(base,theirs,mine).text;
+ answers.set(key,text);if(answers.size>400)answers.delete(answers.keys().next().value);return text;
+}
+/** The words of one note or caption, while its changes are read in order. A device saves again and again while someone types,
+ * without seeing what is typed elsewhere meanwhile: its saves in a row are one change, from what it began with to its last.
+ * start: what everyone had seen; list: what each side made of it since, {base, text, h, wasH}. The text itself is put
+ * together only when it is asked for. */
+class Words{
+ constructor(text,limit,tidy=t=>t){this.limit=limit;this.tidy=tidy;this.stand(text);}
+ /** Only the last write counts. */
+ stand(text){this.start=this.now=this.last=text;this.list=[];}
+ text(columns=0){
+  if(this.now===null){let t=this.start;for(const c of this.list){t=t===c.base?c.text:c.text===t?t:this.tidy(together(columns,c.base,t,c.text));if(t.length>this.limit){t=this.last;break;}}this.now=t;}
+  return this.now;
+ }
+ write(base,text,columns=0,more={}){
+  if(base===null){this.stand(text);return;}
+  const at=this.list.findIndex(c=>c.text===base),mine=this.list[at];this.last=text;
+  // Its own last save, unless it had also seen what the others wrote and that is the same text.
+  if(!(mine&&this.list.some(c=>c!==mine&&foreign(c,base)))&&base===this.text(columns)){this.start=base;this.list=[{base,text,...more}];this.now=text;return;}
+  if(mine){mine.text=text;if(more.h!==undefined)mine.h=more.h;}else if(text===base||text===this.now)return;else this.list.push({base,text,...more});
+  this.now=null;
+ }
+}
+/** Something this side wrote is not in that text. */
+function foreign({base,text},other){const [a,b]=shortWas(base,text);return text.slice(a,text.length-b).split(/\s+/).some(w=>!other.includes(w));}
+const columnsOf=o=>o.table?.widths.length||0;
 export function validateObjectEvent(e){
  const q=e.payload;
  if(e.kind==='object-add')cleanObject(q.object);
@@ -68,7 +124,7 @@ export function validateObjectEvent(e){
  return e;
 }
 export function reduceObjects(events,pages){
- const gone=new Set(events.filter(e=>e.kind==='object-remove').map(e=>e.payload.id)),objects=new Map();
+ const gone=new Set(events.filter(e=>e.kind==='object-remove').map(e=>e.payload.id)),objects=new Map(),words=new Map(),captions=new Map(),grown=new Set();
  for(const e of events){
    const q=e.payload;
    if(e.kind==='object-add'){
@@ -77,11 +133,28 @@ export function reduceObjects(events,pages){
    }else if(e.kind==='object-patch'&&objects.has(q.id)&&!gone.has(q.id)){
      const old=objects.get(q.id),p=cleanObjectPatch(q.patch);
      // Geometry is written as one normalized box. Concurrent style edits merge
-     // field-wise while text edits use deterministic last-writer-wins ordering.
+     // field-wise. Words changed on both sides are put together (Words); from an
+     // older app, which does not say what it replaced, the last write stands.
      if(old.kind!=='text'&&Object.keys(p).some(k=>!['x','y','w','h',...(old.kind==='image'?['caption']:[])].includes(k)))throw Error('Invalid media edit');
-     objects.set(q.id,cleanObject({...old,...p}));
+     const was=q.was&&typeof q.was==='object'?q.was:{},next=cleanObject({...old,...p}),columns=columnsOf(old);objects.set(q.id,next);
+     if(old.kind==='text'&&('text' in p||columnsOf(next)!==columns)){
+      if(!words.has(q.id))words.set(q.id,new Words(old.text,16000));const w=words.get(q.id),fits=!old.cleanup&&columnsOf(next)===columns&&(was.columns||0)===columns;
+      w.write(fits&&'text' in p?wasText(was.text,p.text):null,next.text,columns,{h:next.h,wasH:finite(was.h)?was.h:Math.min(old.h,next.h)});grown.add(q.id);
+     }else if('h' in p)grown.delete(q.id);
+     if(typeof p.caption==='string'){
+      if(!captions.has(q.id))captions.set(q.id,new Words(old.caption||'',MAX_CAPTION,t=>t.replace(/\s+/g,' ').trim()));
+      captions.get(q.id).write(wasText(was.caption,p.caption),p.caption);
+     }
    }
  }
+ // What several sides wrote is put together once all of it is read.
+ for(const [id,w] of words){
+  const o=objects.get(id),text=w.text(columnsOf(o));if(text===o.text)continue;const same=w.list.find(c=>c.text===text);let {y,h}=o;
+  // Room for what either side added. Opening the note measures it exactly.
+  if(grown.has(id)){h=Math.min(1,same?.h??Math.max(o.h,...w.list.map(c=>c.h),w.list.reduce((n,c)=>n+c.h-c.wasH,w.list[0]?.wasH??o.h)+o.fontSize*1.5));y=Math.max(0,Math.min(y,1-h));}
+  objects.set(id,cleanObject({...o,text,y,h}));
+ }
+ for(const [id,w] of captions){const o=objects.get(id),caption=w.text();if(caption!==(o.caption||''))objects.set(id,cleanObject({...o,caption}));}
  const activePages=new Set(pages.map(p=>p.id));
  return [...objects.values()].filter(o=>activePages.has(o.pageId));
 }

@@ -2,7 +2,7 @@ import {abortIfNeeded} from './pdf-byte-source.js';
 import * as cloud from './cloud.js';
 import {encodeOps,decodeOps} from './ink.js';
 import {notebookFiles} from './notebook-files.js';
-import {reduceFolders} from './folder-model.js';
+import {reduceFolders,folderPath,folderScope,FAR_AHEAD} from './folder-model.js';
 import {driveName as cloudName} from './cloud.js';
 import {isCoursePdfId,isCoursePdf,coursePdfRecord,invalidPrivateWorkspace} from './course-pdfs.js';
 import {sha256,base64Bytes,bytesBase64,readTransfer,writeTransfer} from './library.js';
@@ -24,6 +24,8 @@ async function parallelEach(items,limit,fn){let cursor=0;await Promise.all(Array
 function chunkOperations(ops){const chunks=[];let current=[],budget=0;for(const op of ops){const size=1024+(op.stroke?.points?.length||0)*24+(op.targets?.length||0)*100;if(current.length&&(current.length>=64||budget+size>4*1024*1024)){chunks.push(current);current=[];budget=0;}current.push(op);budget+=size;}if(current.length)chunks.push(current);return chunks;}
 function safeNativePath(path){if(!path.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..'))throw new Error('Invalid private storage path');return path.replaceAll('/','~');}
 
+/** A date as people read it, for the sentence about a device whose date is wrong. */
+export const dateWords=at=>new Date(at).toLocaleDateString([],{day:'numeric',month:'long',year:'numeric'});
 export class SyncEngine {
  constructor(library,inkStore,{cloudAdapter=cloud,onDiscovery=null,admitSync=()=>true}={}) {this.admitSync=admitSync;this.library=library;this.ink=inkStore;this.cloud=cloudAdapter;this.running=new Map();this.onDiscovery=onDiscovery;this.stops=0;this.stopped=false;}
  /** Logging out: no sync goes on from here, and none begins before go(). What was not sent waits on this device. */
@@ -49,6 +51,11 @@ export class SyncEngine {
   const read=async(path,entry,transfer={})=>{going();abortIfNeeded(transfer.signal);const matches=entry?[entry]:(await list(path)).filter(e=>e.path===path);if(!matches.length)return null;if(matches.length>1)throw new Error('Conflicting private folder file');const response=bridge.openFolderFile?await bridge.openFolderFile({token,path:matches[0].id}):await bridge.readFolder({token,path:matches[0].id});const bytes=await readTransfer(bridge,response,undefined,transfer);abortIfNeeded(transfer.signal);if(await sha256(bytes)!==matches[0].hash)throw new Error('Private file integrity error');return bytes;};
   const upload=async(path,bytes)=>{going();const hash=await sha256(bytes),matches=(await list(path)).filter(e=>e.path===path);if(matches.length){if(matches.some(x=>x.hash!==hash))throw new Error('Conflicting immutable private file');const old=await read(path);if(await sha256(old)!==hash)throw new Error('Private file integrity error');return matches[0];}const filename=`somws~${safeNativePath(path)}~${hash}`;if(bridge.createTransfer&&bridge.commitFolderFile){const transfer=await writeTransfer(bridge,filename,bytes);try{await bridge.commitFolderFile({token:transfer,folderToken:token,path:filename});}finally{await bridge.releaseTransfer?.({token:transfer}).catch(()=>{});}}else{await bridge.writeFolder({token,path:filename,base64:bytesBase64(bytes)});}const entry={path,hash,id:filename,size:bytes.length};nativeInventory.push(entry);return entry;};
   return {list,read,upload};
+ }
+ /** The date as Google has it, where it said so. */
+ today(binding){
+  const ahead=binding.provider==='google'?this.cloud.dateAhead?.()||0:0;
+  if(ahead>FAR_AHEAD-3600000)throw Error('This device’s date is wrong ('+dateWords(Date.now())+'). Set the right date to sync.');return Date.now()-ahead;
  }
  // Where a file belongs in Drive and what it is called: notebooks and PDFs under the person's own
  // folders, the marks on a PDF and everything else in Annotations.
@@ -79,6 +86,10 @@ export class SyncEngine {
   // not record by record, and a notebook nobody touched is not looked at.
   const packs=backend.packs===true,counts=packs?await this.library.eventCounts():null,taken=(path,hash)=>states.get(key+path)===hash||packs&&backend.knows(path,hash),learn=rows=>packs?rows.filter(([k])=>!k.startsWith(key)):rows;
   let states=new Map(),allEntries;try{allEntries=await inventory('',{events:counts});}catch(error){if(binding.provider==='google'&&this.coursePdfs&&invalidPrivateWorkspace(error))await this.coursePdfs.invalidate(binding);throw error;}
+  // A device whose date is far ahead would date its changes so that no other device can take them in. It waits until the
+  // date is right. Everything it wrote stays on it, and goes then.
+  const today=this.today(binding);
+  const bindings=await this.library.statesUnder(docKey(''));await this.library.settleDates(today,(e,scope)=>scope===undefined?allEntries.has(metadataPath(e))||backend.isQuiet?.(e.docId)===true||!!bindings.get(docKey(e.docId))&&!sameBinding(bindings.get(docKey(e.docId)),binding):allEntries.has(folderPath(e))||![folderScope(null),folderScope(binding)].includes(scope));
   // Course manifests are authoritative membership, not independent copies.
   // On removal or missing original, exclude that canonical PDF from both
   // incoming/outgoing sync without deleting its previously saved local ink.
@@ -87,7 +98,7 @@ export class SyncEngine {
   if(courseRegistry?.changed)stats.courseCatalogChanged=true;if(courseRegistry?.issues.length)stats.coursePdfIssues=courseRegistry.issues.length;
   const snapshot=await this.library.syncSnapshot(key);states=snapshot.states;
   const group=prefix=>new Map([...allEntries].filter(([path])=>path.startsWith(prefix)));
-  const meta=group('m/'),remoteGroups=new Map();
+  const meta=group('m/'),remoteGroups=new Map(),late=new Map();
   await parallelEach([...meta.values()],4,async e=>{
    const [,docId,eventFile]=parsePath(e.path);if(!canSyncDoc(docId)||!cleanSegment(docId)||!eventFile?.endsWith('.json')||!cleanSegment(eventFile.slice(0,-5)))return;
    const current=states.get(docKey(docId)),local=snapshot.docs.get(docId);
@@ -95,6 +106,8 @@ export class SyncEngine {
    if(taken(e.path,e.hash)&&local)return;
    if(e.size>2*1024*1024)throw new Error('Cloud metadata record is too large');const metadataBytes=await checkedRead(e);if(metadataBytes.length>2*1024*1024)throw new Error('Cloud metadata record is too large');let ev=JSON.parse(textDecoder.decode(metadataBytes));
    if(ev.docId!==docId||metadataPath(ev)!==e.path)throw new Error('Metadata identity mismatch');
+   // From a device whose date is far ahead. It stays in Drive, untouched, and the rest goes on.
+   if(ev.clock>today+FAR_AHEAD){late.set(docId,Math.max(late.get(docId)||0,ev.clock));return;}
    if(!remoteGroups.has(docId))remoteGroups.set(docId,[]);remoteGroups.get(docId).push({ev,e});
   });
   for(const [id,group] of remoteGroups){
@@ -104,7 +117,7 @@ export class SyncEngine {
    const live=await this.library.cacheState(docKey(id)),local=await this.library.get(id);
    if((local&&!live)||(live&&!sameBinding(live,binding)))continue;
    await this.library.setCacheState(docKey(id),binding);
-   const affected=await this.library.mergeEvents(group.map(x=>x.ev));
+   const affected=await this.library.mergeEvents(group.map(x=>x.ev),{now:today});
    if(!Array.isArray(affected)||affected.includes(id))stats.changes.documents.push(id);
    const doc=await this.library.get(id);if(!doc)continue; // eventually visible create record can arrive next sync
    const learned=[[docKey(id),binding]];for(const {e} of group){learned.push([key+e.path,e.hash]);states.set(key+e.path,e.hash);stats.downloaded++;}
@@ -114,7 +127,7 @@ export class SyncEngine {
   stats.documents=ours.filter(d=>!d.deleted).length;if(remoteGroups.size&&this.onDiscovery)try{await this.onDiscovery();}catch{/* UI refresh failure must not interrupt durable sync */}
   const originals=group('p/'),assets=group('a/');
   for(const doc of ours){
-   if(packs&&backend.isQuiet(doc.id))continue;let whole=true;
+   if(packs&&backend.isQuiet(doc.id))continue;let whole=!late.has(doc.id);
    if(doc.type==='pdf'&&!doc.deleted){
     const entry=originals.get(pdfPath(doc));
     if(entry&&entry.hash!==doc.contentHash)throw new Error('Remote original PDF version changed');
@@ -169,6 +182,7 @@ export class SyncEngine {
   if(packs&&this.cloud.arrangePrivate){const placer=await this._placer(binding),place=path=>placer(path,backend.latest(path)),files=backend.standing(),mark=()=>sha256(textEncoder.encode(JSON.stringify(files.map(e=>[e.id,e.name,e.parent,place(e.path)]).sort())));
    // Only when a file, a title or a folder is not where it was left.
    if(await this.library.cacheState('arranged:'+key)!==await mark()){await this.cloud.arrangePrivate(binding.provider,files,place,{accountId:binding.accountId,recent:true});await this.library.setCacheState('arranged:'+key,await mark());}}
+  if(late.size)stats.late=Math.max(...late.values());
   // Notes this device kept about the small files of an older version.
   if(packs)for(const kind of ['m/','i/'])await this.library.dropStatesUnder(key+kind);
   return stats;

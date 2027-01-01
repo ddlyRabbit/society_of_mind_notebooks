@@ -6,6 +6,7 @@
 import {PDFDocument,PDFName,PDFString,PDFHexString,PDFDict,PDFArray,StandardFonts} from '../vendor/pdf-lib.mjs';
 import {nibWidth} from './ink.js';
 import {isPencil,PencilLine} from './graphite.js';
+import {HiddenWords} from './pdf-words.js';
 const N=PDFName.of;
 const alphaFor=s=>s.tool==='highlighter'?.30:s.tool==='marker'?.68:1;
 const allowedTools=new Set(['pen','ballpoint','fountain','pencil','marker','highlighter']);
@@ -141,19 +142,22 @@ function sanitizePdf(pdf,selected){
   }
  }
 }
+/** A PDF that opens without a password, but whose maker allows no changes. */
+export const LOCKED_PDF='This PDF is locked by its maker, so it can’t be exported with your notes. They stay here.';
 export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flattened'}){
  mode=modeFor(mode);if(!['pdf','notebook'].includes(type)||!Array.isArray(pageSpecs)||!pageSpecs.length)throw Error('Invalid export document');
  let pdf,selected=pageSelection(pageSpecs.length,selection);
  const all=selected.length===pageSpecs.length;
  if(type==='pdf'){
   if(!(bytes instanceof Uint8Array)||!bytes.length)throw Error('Verified original PDF is not available.');
-  const source=await PDFDocument.load(bytes,{ignoreEncryption:false,updateMetadata:false,throwOnInvalidObject:true});
+  let source;try{source=await PDFDocument.load(bytes,{ignoreEncryption:false,updateMetadata:false,throwOnInvalidObject:true});}
+  catch(e){if(/encrypted/i.test(String(e?.message)))throw Error(LOCKED_PDF);throw e;}
   if(source.getPageCount()!==pageSpecs.length)throw Error('PDF page count changed; reopen the verified original.');
   sanitizePdf(source,!all);
   if(all)pdf=source;else{pdf=await PDFDocument.create();const copied=await pdf.copyPages(source,selected.map(n=>n-1));for(const page of copied)pdf.addPage(page);}
  }else{pdf=await PDFDocument.create();for(const n of selected){const {width,height}=pageSpecs[n-1];if(![width,height].every(finite)||width<144||height<144||width>1440||height>1440)throw Error('Invalid notebook page dimensions');pdf.addPage([width,height]);}}
  const pages=pdf.getPages(),geometry=pages.map(geometryOf),fonts=new Map(),alphaRefs=new Map(),paperImages=new Map();
- const context=pdf.context;
+ const context=pdf.context,hidden=new HiddenWords(pdf);
  function alphaRef(value){
   if(!alphaRefs.has(value))alphaRefs.set(value,context.register(context.obj({Type:'ExtGState',CA:value,ca:value})));
   return alphaRefs.get(value);
@@ -211,13 +215,14 @@ export async function createPdfExport({type,bytes,pageSpecs,selection,mode='flat
  }
  let cursor=0;
  return {geometry,selected,
-  async addPage({index,paper,raster,strokes=[],texts=[]}){
+  async addPage({index,paper,raster,strokes=[],texts=[],words=[]}){
    if(index!==cursor||index>=pages.length)throw Error('PDF export page order changed');if(strokes.reduce((n,s)=>n+(s.points?.length||0),0)>2000000)throw Error('This page has too much ink to export safely. Simplify a private copy or export other pages.');const page=pages[index],g=geometry[index];cursor++;
    if(paper){let image=paperImages.get(paper.key);if(!image){if(!paper.png)throw Error('Notebook paper export is incomplete');image=await pdf.embedPng(paper.png);paperImages.set(paper.key,image);}page.drawImage(image,{x:g.x,y:g.y,width:g.width,height:g.height});}
    if(raster?.length){const image=await pdf.embedPng(raster);page.drawImage(image,{x:g.x,y:g.y,width:g.width,height:g.height});}
    if(mode==='editable'){for(const o of texts)await freeText(page,o,g);for(const s of strokes)drawInkAnnot(page,s,g);}
    else drawFlattened(page,strokes,g);
+   if(words.length)hidden.draw(page,words.map(v=>{const [x,y]=XY(v,g);return {text:v.text,x,y,width:v.width*g.viewW,size:v.size*g.viewH};}),{0:[1,0,0,1],90:[0,1,-1,0],180:[-1,0,0,-1],270:[0,-1,1,0]}[g.rotation]);
   },
-  async finish(){if(cursor!==pages.length)throw Error('PDF export is incomplete');return pdf.save({useObjectStreams:true,objectsPerTick:50,updateFieldAppearances:false});}
+  async finish(){if(cursor!==pages.length)throw Error('PDF export is incomplete');hidden.close();return pdf.save({useObjectStreams:true,objectsPerTick:50,updateFieldAppearances:false});}
  };
 }
