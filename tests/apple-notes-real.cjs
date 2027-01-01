@@ -6,7 +6,11 @@ if(process.platform!=='darwin'||!process.env.CI)throw Error('Only on a Mac of a 
 const say=(...lines)=>execFileSync('/usr/bin/osascript',lines.flatMap(l=>['-e',l]),{encoding:'utf8',timeout:90000}).trim(),soft=(what,...lines)=>{try{const r=say(...lines);console.log(what+':',r);return r;}catch(e){console.log(what+' did not work:',String(e.stderr||e.message).trim().slice(0,400));return null;}},wait=ms=>new Promise(r=>setTimeout(r,ms)),tell=(...l)=>['with timeout of 80 seconds','tell application "Notes"',...l,'end tell','end timeout'];
 (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'real-notes-'));fs.writeFileSync(path.join(tmp,'Garden.png'),png(80,60,[20,140,60]));fs.writeFileSync(path.join(tmp,'Lease.pdf'),pdf());
- if(process.env.LOOK){soft('open','tell application "Notes" to launch');execFileSync('/usr/bin/open',['-a','Notes']);await wait(12000);const s=path.join(tmp,'s.jpg');execFileSync('/usr/sbin/screencapture',['-x','-t','jpg',s]);execFileSync('/usr/bin/sips',['-Z','1000',s]);console.log('SHOT screen '+fs.readFileSync(s).toString('base64'));}
+ // Its first start shows what is new, and answers nothing until that is gone.
+ const look=name=>{if(!process.env.LOOK)return;const s=path.join(tmp,name+'.jpg');execFileSync('/usr/sbin/screencapture',['-x','-t','jpg',s]);execFileSync('/usr/bin/sips',['-Z','900','-s','formatOptions','40',s]);const t=fs.readFileSync(s).toString('base64');for(let i=0,n=0;i<t.length;i+=30000)console.log('SHOT '+name+' '+(n++)+' '+t.slice(i,i+30000));};
+ execFileSync('/usr/bin/open',['-a','Notes']);await wait(10000);look('first');
+ soft('Continue','tell application "System Events" to tell process "Notes"','set frontmost to true','repeat with w in windows','repeat with b in (entire contents of w)','try','if class of b is button and name of b is "Continue" then','click b','return "pressed"','end if','end try','end repeat','end repeat','key code 36','return "return key"','end tell');
+ await wait(4000);look('second');
  console.log('accounts:',say(...tell('get name of every account')));
  const note=(where,body)=>say(...tell(`make new note at ${where} with properties {body:${JSON.stringify(body)}}`));
  say(...tell('make new folder with properties {name:"Work"}','make new folder at folder "Work" with properties {name:"Deep"}'));

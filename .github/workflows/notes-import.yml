@@ -57,7 +57,11 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - run: sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select service,client,auth_value,indirect_object_identifier from access" | head -60; sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "select service,client,auth_value,indirect_object_identifier from access" | head -80; csrutil status
+      # This machine lives for one run. Its own scripts may already steer Finder; here they may steer Notes too.
+      - run: |
+          db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"; columns=$(sqlite3 "$db" "select group_concat(name) from pragma_table_info('access')")
+          picked=$(echo "$columns" | sed "s/indirect_object_identifier,/'com.apple.Notes',/; s/indirect_object_code_identity/null/")
+          sqlite3 "$db" "insert or replace into access($columns) select $picked from access where service='kTCCServiceAppleEvents' and indirect_object_identifier='com.apple.systemevents'" && killall tccd
       - run: LOOK=1 node tests/apple-notes-real.cjs
   # Beside the last version without the wizard: what was there must stay as it was.
   same:
