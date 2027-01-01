@@ -1,0 +1,47 @@
+info webkit 27.2
+pass the photo is on the button after sign-in
+pass it says whose it is: Account · Asha Rao
+pass asked for once, small, with no referrer and no pass: [{"path":"/a/ACg8ocInvented_person=s96-c"}]
+pass a small copy is kept in this browser: 3703 letters
+pass closed: nothing below the notebooks 
+pass open: every option, in place of the notebooks ,,
+pass with Community, Logout and the name
+pass and the sync state
+pass the keyboard is in the view
+pass × brings the notebooks back
+pass Enter opens it
+info Tab: accountClose, networkState, Logout, Withdraw consent, Get product news, trashOpen, importNotes, exportAll, Community
+pass Escape closes Trash first
+pass and then the view
+pass hiding the drawer closes it too
+pass the width handle works: 560
+pass at its smallest nothing sticks out
+pass a reload shows the kept photo and asks for nothing
+pass the photo is not in Drive
+pass a failed sync marks the button: Account · Asha Rao · Sync failed
+pass one press syncs again and the mark goes
+pass signing out removes the photo
+pass someone without a photo gets their first letter
+pass a photo that does not load leaves the letter
+pass on a small window it covers the page
+pass one × at a time
+pass then the drawer closes
+pass and opens with the notebooks
+pass phone: the photo is on Accounts
+pass beside its word
+pass phone: on one line
+pass phone: photo and name inside
+pass phone fits
+pass phone: and the notebooks again
+pass phone: signing out removes it
+pass tablet: the photo is on Accounts
+pass beside its word
+pass tablet: on one line
+pass tablet: photo and name inside
+pass tablet fits
+pass tablet: and the notebooks again
+pass tablet: signing out removes it
+pass the buttons start on their own line
+pass a low window reaches the last option
+pass no odd requests 
+0 failures
