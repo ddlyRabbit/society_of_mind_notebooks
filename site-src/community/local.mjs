@@ -7,6 +7,7 @@ export async function start({port = 8799, wrangler = process.env.WRANGLER || 'wr
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'community-')), pair = generateKeyPairSync('rsa', {modulusLength: 2048}), stranger = generateKeyPairSync('rsa', {modulusLength: 2048}), jwk = {...pair.publicKey.export({format: 'jwk'}), kid: 'k1', alg: 'RS256', use: 'sig'};
   for (const f of ['site', 'functions']) fs.cpSync(path.join(root, f), path.join(dir, f), {recursive: true});
   fs.mkdirSync(path.join(dir, 'site-src/community'), {recursive: true}); for (const f of ['settings.js', 'schema.js']) fs.copyFileSync(path.join(root, 'site-src/community', f), path.join(dir, 'site-src/community', f));
+  fs.copyFileSync(path.join(root, 'site-src/spots.js'), path.join(dir, 'site-src/spots.js'));
   const keys = http.createServer((q, a) => a.writeHead(200, {'content-type': 'application/json', 'cache-control': 'max-age=3600'}).end(JSON.stringify({keys: [jwk]}))); await new Promise(ok => keys.listen(port + 1, '127.0.0.1', ok));
   fs.writeFileSync(path.join(dir, 'wrangler.toml'), `name = "local"\ncompatibility_date = "2026-01-01"\npages_build_output_dir = "site"\n[vars]\nTEST_GOOGLE_KEYS = "http://127.0.0.1:${port + 1}/"\nOWNER_EMAIL = "owner@example.test"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "community"\ndatabase_id = "local"\n`);
   const env = {...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1'};

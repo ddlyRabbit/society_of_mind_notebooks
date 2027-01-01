@@ -2,7 +2,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {createRequire} from 'node:module';
 import {CLIENT_ID,PLACES,TERMS,PRIVACY,DEVICES} from '../site-src/community/settings.js';import {SCHEMA} from '../site-src/community/schema.js';
 import {onRequest as people} from '../functions/api/people.js';import {onRequest as installs} from '../functions/api/installs.js';import {onRequest as places,forgetCounts,totals} from '../functions/api/places.js';
-import {onRequest as community} from '../functions/api/community/[[path]].js';import {live,offer} from '../functions/_middleware.js';
+import {onRequest as community} from '../functions/api/community/[[path]].js';import {live} from '../functions/_middleware.js';
 import {createPeople,countInstall,want,deviceId} from '../web/src/people.js';import {TEXTS} from '../web/src/agreement.js';
 const {siteServer}=createRequire(import.meta.url)('../desktop/src/places.cjs');
 const U='https://notebooks.societyofmind.co',DRIVE='https://www.googleapis.com/auth/drive.file',agreed={terms:TERMS,privacy:PRIVACY},uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),device=(n,kind='Mac')=>({id:uuid(n),kind});
@@ -75,8 +75,8 @@ test('an install counts once; one address, a data centre or another site can’t
  }finally{globalThis.caches=before;}
 });
 test('the pages show the numbers, or no line at all',()=>{
- const html='<!--open-->A<!--full B--><!--live--><p><span data-live="signups">0</span> of 500, <span data-live="left">500</span> left</p><!--/live--><!--live--><p>Installs: <span data-live="installs">0</span></p><!--/live-->';
- const out=live(offer(html,true),{signups:7,installs:12});assert.equal(out,'A<p><span data-live="signups">7</span> of 500, <span data-live="left">493</span> left</p><p>Installs: <span data-live="installs">12</span></p>');assert.equal(live(html,null),'<!--open-->A<!--full B-->');assert.match(live(html,{signups:503,installs:0}),/"left">0</);
+ const html='<!--live--><p>Installs: <span data-live="installs">0</span></p><!--/live-->';
+ assert.equal(live(html,{signups:7,installs:12}),'<p>Installs: <span data-live="installs">12</span></p>');assert.equal(live(html,null),'');
 });
 test('without a database, or with a broken one, people get in and nothing is shown',async()=>{
  forgetCounts();assert.equal(await totals({}),null);forgetCounts();const r=await (await places({request:new Request(U+'/api/places'),env:{DB:{prepare(){return {first:async()=>{throw Error('down');}};}}}})).json();assert.deepEqual(r,{open:true});forgetCounts();

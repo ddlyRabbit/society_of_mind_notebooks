@@ -8,10 +8,13 @@ try {
   // The totals, in Cloudflare's own kind of database.
   const counts = async (method = 'GET') => (await fetch(S.url + '/api/places', {method, ...(method === 'POST' ? {headers: {'content-type': 'application/json'}, body: '{}'} : {})})).json(), install = () => fetch(S.url + '/api/installs', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"kind":"ubuntu"}'});
   let n0 = await counts(); ok(n0.open === true && n0.signups === 0 && n0.installs === 0 && n0.places === PLACES, 'the numbers start at 0'); await counts('POST'); ok((await counts()).signups === 0, 'an older app no longer moves them'); ok((await (await install()).json()).ok === true, 'an app may say it is installed'); S.sql("DELETE FROM installs"); S.sql("INSERT INTO installs VALUES ('2027-01-02', 'ubuntu', 2)"); await new Promise(r => setTimeout(r, 11000)); /* this machine may stand in a data centre, which isn't counted */ ok((await counts()).installs === 2, 'two installs are two');
-  let front = await (await fetch(S.url + '/')).text(); ok(/<span data-live="signups">0<\/span> of 500 signed up/.test(front) && /Installs so far: <span data-live="installs">2</.test(front), 'the front page shows them');
+  let front = await (await fetch(S.url + '/')).text(); ok(/Installs so far: <span data-live="installs">2</.test(front), 'the front page shows installs');
+  const signup = async () => (await fetch(S.url + '/sign-up')).text();
+  ok((await signup()).includes('Only 500 spots remain.'), 'the sync card shows availability');
   ok((await fetch(S.url + '/api/people', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"pass":"made.up.pass"}'})).status >= 401, 'a made-up pass gets nothing');
   S.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${PLACES}) INSERT INTO people (id, name, email, terms, privacy, agreed, joined, seen, stop) SELECT 'p' || i, 'Person ' || i, 'p' || i || '@example.test', 'x', 'x', 1, 1, ${Date.now()}, 's' || i FROM n`); await new Promise(r => setTimeout(r, 11000)); ok((await counts()).open === false, 'then it is full');
-  front = await (await fetch(S.url + '/')).text(); ok(/All 500 free sync places are taken/.test(front) && !/example\.test/.test(front), 'and the front page says so, without a name');
+  front = await (await fetch(S.url + '/')).text(); ok(/All spots are taken/.test(front) && !/example\.test/.test(front), 'and the front page says so, without a name');
+  ok((await signup()).includes('All 500 spots are taken.'), 'the sync card shows when signups close');
   {const boss = user(); await boss.call('POST', 'session', {credential: S.token(PEOPLE.owner)}); const l = await boss.call('GET', 'people'); ok(l.people?.length === PLACES, 'the owner sees the list'); const other = user(); await other.call('POST', 'session', {credential: S.token(PEOPLE.bilal)}); ok((await other.call('GET', 'people')).status === 404 && (await user().call('GET', 'people')).status === 404, 'and nobody else');}
   S.sql('DELETE FROM people');
   const nobody = user(); let r = await nobody.call('GET', 'posts'); ok(r.status === 200 && r.posts.length === 0 && r.headers.get('cache-control') === 'no-store', 'anyone can read');
@@ -59,6 +62,6 @@ try {
     const eve = await join({sub: '100000000000000000006', email: 'e@example.test', name: 'Eve'}, 'Eve'), p2 = await eve.call('POST', 'posts', {kind: 'issue', title: 'bad post', body: 'bad words'}); await boss.call('PATCH', 'posts/' + p2.id, {hidden: true}); await boss.call('DELETE', 'posts/' + p2.id); ok(k().filter(x => x.what === 'posts' && JSON.parse(x.data).body === 'bad words').length === 1, 'a post the owner removes is kept out of sight'); ok((await nobody.call('GET', 'posts?q=bad')).posts.length === 0, 'and not shown');
     S.sql('UPDATE kept SET until = 1'); await nobody.call('GET', 'posts'); ok(!k().length, 'and erased when the time is up'); }
   ok((await nobody.call('GET', 'nonsense')).status === 404 && (await nobody.call('GET', "posts/1'--")).status === 404, 'odd addresses are 404');
-  for (const [p, want] of [['/', 200], ['/pricing', 200], ['/community', 200], ['/terms', 200], ['/privacy-policy', 200], ['/app/', 200]]) { const x = await fetch(S.url + p); ok(x.status === want, p + ' still answers ' + x.status); }
+  for (const [p, want] of [['/', 200], ['/sign-up', 200], ['/community', 200], ['/terms', 200], ['/privacy-policy', 200], ['/app/', 200]]) { const x = await fetch(S.url + p); ok(x.status === want, p + ' still answers ' + x.status); }
 } catch (e) { ok(false, 'stopped: ' + e.stack); } finally { S.stop(); }
 console.log(bad + ' failures'); process.exit(bad ? 1 : 0);

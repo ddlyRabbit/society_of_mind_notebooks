@@ -17,4 +17,4 @@ export const body=({pic,release,check,faq,facts:f})=>`
 ['Which devices does it run on?',`64-bit phones and tablets with Android 7.0 or later. Transcripts need Android 8 and ${f.androidRecordGB} GB of memory, summaries and handwriting to text ${f.androidMemoryGB} GB.`],
 ['What if my phone has less memory?','Writing, typing and PDFs work as usual. Copy the transcript into ChatGPT or Claude for a summary, or let your computer write it through the same Google Drive.'],
 ['Does it need internet?','No. Your notes are on the device. Internet is used for downloads and for sync, if you connect Google Drive.'],
-['Is it free?',f.prices?f.freePlaces?`Yes. The first ${f.freePlaces} signups get sync free for life too. <a href="/pricing">Pricing</a>`:'Yes, without sync. <a href="/pricing">Pricing</a>':'Yes, every feature, sync between devices included.']])}</div></section>`;
+['Is it free?',`Yes. Sync is available to the first ${f.freePlaces} users. <a href="/sign-up">Sign Up</a>`]])}</div></section>`;

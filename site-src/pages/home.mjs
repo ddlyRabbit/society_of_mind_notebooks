@@ -1,6 +1,6 @@
 import {sending} from '../send.mjs';
 export const meta={title:'Notebooks: handwritten notes, PDFs and AI meeting notes',share:'Notebooks: one long notebook that stays yours',description:'A private notes app for Windows, Mac, Ubuntu, Android, reMarkable and the web. Write by hand, mark up PDFs and turn meetings into notes, offline on your own device.'};
-export const body=({windows,SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,money,PLACES,either,later,anyOut})=>`
+export const body=({windows,SOURCE,duo,computer,store,facts,releases,pic,win,film,show,remarkableReel,films,PLACES,anyOut})=>`
 <section class="hero sheet"><canvas id="pad" aria-hidden="true"></canvas><div class="wrap">
 <div class="say"><h1>One long notebook that stays yours</h1>
 <p class="lede">Write by hand, type, mark up PDFs and turn meetings into notes. Synced through your own Google Drive.</p>
@@ -50,9 +50,9 @@ ${remarkableReel()}</div></div></section>
 <div class="map"><div class="box"><h3>Your device</h3><ul><li>Handwriting</li><li>Typed notes</li><li>PDFs</li><li>Recordings</li><li>Transcripts</li><li>Search index</li><li>AI models</li></ul></div><div class="lane" aria-hidden="true"></div><div class="box"><h3>Your Google Drive</h3><p>${facts.sync?'Optional.':'Coming later, and optional.'} The app sees only the files it made or you opened with it.</p></div></div>
 <div class="row gap"><a class="btn" href="/privacy">What leaves your device, and when</a></div></div></section>
 
-<section class="band" id="source"><div class="wrap close"><h2>Notebooks is open source</h2><p class="lede">${facts.prices?'':'Every feature, sync included. '}Help us improve it, or fork it, change it and run your own.</p><div class="row"><a class="btn" href="${SOURCE}">Source code on GitHub</a><a class="btn line" href="${SOURCE}/blob/main/CONTRIBUTING.md">How to help</a></div><p class="small">Under the <a href="${SOURCE}/blob/main/LICENSE">AGPL</a>. Share your changes under it too.</p></div></section>
+<section class="band" id="source"><div class="wrap close"><h2>Notebooks is open source</h2><p class="lede">Help us improve it, or fork it, change it and run your own.</p><div class="row"><a class="btn" href="${SOURCE}">Source code on GitHub</a><a class="btn line" href="${SOURCE}/blob/main/CONTRIBUTING.md">How to help</a></div><p class="small">Under the <a href="${SOURCE}/blob/main/LICENSE">AGPL</a>. Share your changes under it too.</p></div></section>
 
-${facts.prices?`<section class="band" id="price"><div class="wrap close"><h2>${either(`First ${PLACES} signups: sync free for life`,'Free without sync')}</h2><p class="lede">${either(`Then ${later()}.`,`All ${PLACES} free sync places are taken.`)}</p><!--live--><p class="live"><span data-live="signups">0</span> of ${PLACES} signed up. <span data-live="left">${PLACES}</span> left.</p><!--/live--><div class="row"><a class="btn" href="/pricing">See pricing</a></div></div></section>`:''}
+<section class="band" id="sign-up"><div class="wrap close"><h2>Free forever without sync</h2><p class="lede">Sync is free for the first ${PLACES} users. <span data-live="home">Connect Google Drive to sign up.</span></p><div class="row"><a class="btn" href="/sign-up">Sign Up</a></div></div></section>
 
 
 <section class="band tint" id="try"><div class="wrap close"><h2>Try it</h2><p class="lede">Like it? Bring all your Obsidian notes along.</p><div class="row">${facts.web==='open'?'<a class="btn" href="/app/">Open web app</a><a class="btn line" href="/download">Downloads</a>':'<a class="btn" href="/download">Downloads</a>'}</div><!--live--><p class="live">Installs so far: <span data-live="installs">0</span></p><!--/live--></div></section>`;
