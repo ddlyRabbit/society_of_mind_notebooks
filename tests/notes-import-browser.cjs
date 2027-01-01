@@ -13,7 +13,7 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
  put('Samsung/Work/Budget.sdocx','01-basic-formatting.sdocx');put('Samsung/Work/2026/Q1/Shapes.sdocx','02-shapes-and-dot-calibration.sdocx');put('Samsung/Home/Marker.sdocx','04-marker4-highlighter.sdocx');put('Samsung/Loose.sdocx','03-image-placement.sdocx');
  for(let i=0;i<MANY;i++)put('Many/F'+i%3+'/deep/'+String(i).padStart(2,'0')+'.sdocx',['02-shapes-and-dot-calibration.sdocx','04-marker4-highlighter.sdocx','01-basic-formatting.sdocx'][i%3]);fs.writeFileSync(path.join(tmp,'Many/F0/broken.sdocx'),'nothing in here');
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/',browser=await pw[engine].launch(engine==='chromium'?{...(process.env.CHROMIUM?{executablePath:process.env.CHROMIUM}:{}),args:['--no-sandbox']}:{});
- async function app(options={viewport:{width:1280,height:inApp?640:800}},mac=null){
+ async function app(options={viewport:{width:inApp?1020:1280,height:inApp?640:800}},mac=null){
   const context=await browser.newContext({...(engine==='chromium'?{serviceWorkers:'block'}:{}),...options});await context.addInitScript(()=>{globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
   let copy='';if(mac){const {AppleNotes}=require('../desktop/src/apple-notes.cjs'),notes=new AppleNotes({dir:mac.tmp,window:()=>null,folder:mac.group,dialog:{showOpenDialog:async(_w,o)=>({canceled:false,filePaths:[o.defaultPath]})}});copy=notes.dir;
    await context.exposeFunction('lentNotes',async(op,args)=>JSON.stringify(await notes[op](args),(k,v)=>v instanceof Uint8Array?{bytes:Buffer.from(v).toString('base64')}:v));
