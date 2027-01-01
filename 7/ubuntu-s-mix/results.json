@@ -1,0 +1,92 @@
+[
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"35ab0090-8e07-40e9-a08e-4deba7cb09ea\\\",\\\"b030bf0d-7a56-4308-bd56-45e707f5ce94\\\"],\\\"texts\\\":[[\\\"1ccb2e95-15c5-4ece-8945-b25e10541e7b\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"35ab0090-8e07-40e9-a08e-4deba7cb09ea\\\",\\\"b030bf0d-7a56-4308-bd56-45e707f5ce94\\\"],\\\"texts\\\":[[\\\"1ccb2e95-15c5-4ece-8945-b25e10541e7b\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same after a change with the new app",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"35ab0090-8e07-40e9-a08e-4deba7cb09ea\\\",\\\"b030bf0d-7a56-4308-bd56-45e707f5ce94\\\"],\\\"texts\\\":[[\\\"1ccb2e95-15c5-4ece-8945-b25e10541e7b\\\",\\\"Meet at the pier at noon\\\"]],\\\"strokes\\\":2,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"35ab0090-8e07-40e9-a08e-4deba7cb09ea\\\",\\\"b030bf0d-7a56-4308-bd56-45e707f5ce94\\\"],\\\"texts\\\":[[\\\"1ccb2e95-15c5-4ece-8945-b25e10541e7b\\\",\\\"Meet at the pier at noon\\\"]],\\\"strokes\\\":2,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the released app shows the change",
+  "info": ""
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"c88f998b-0228-4e9a-ad89-11b22d16a74f\\\",\\\"89b6466a-bc68-49a5-a3d3-3ec1335bf76d\\\"],\\\"texts\\\":[[\\\"381b8f6c-fb4b-431b-8a9b-d1cd58ed7b35\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"c88f998b-0228-4e9a-ad89-11b22d16a74f\\\",\\\"89b6466a-bc68-49a5-a3d3-3ec1335bf76d\\\"],\\\"texts\\\":[[\\\"381b8f6c-fb4b-431b-8a9b-d1cd58ed7b35\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the same after a change with the released app",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"c88f998b-0228-4e9a-ad89-11b22d16a74f\\\",\\\"89b6466a-bc68-49a5-a3d3-3ec1335bf76d\\\"],\\\"texts\\\":[[\\\"381b8f6c-fb4b-431b-8a9b-d1cd58ed7b35\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"c88f998b-0228-4e9a-ad89-11b22d16a74f\\\",\\\"89b6466a-bc68-49a5-a3d3-3ec1335bf76d\\\"],\\\"texts\\\":[[\\\"381b8f6c-fb4b-431b-8a9b-d1cd58ed7b35\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "note",
+  "name": "one text changed on both",
+  "info": "{\"released\":[\"Bring the lamp and rope NEWSIDE\"],\"new\":[\"Bring the lamp and rope OLDSIDE NEWSIDE\"]}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the new app keeps both, or shows what the released one shows",
+  "info": "{\"a\":[\"Bring the lamp and rope NEWSIDE\"],\"b\":[\"Bring the lamp and rope OLDSIDE NEWSIDE\"]}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "from there on the same again",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"c88f998b-0228-4e9a-ad89-11b22d16a74f\\\",\\\"89b6466a-bc68-49a5-a3d3-3ec1335bf76d\\\"],\\\"texts\\\":[[\\\"381b8f6c-fb4b-431b-8a9b-d1cd58ed7b35\\\",\\\"Bring the lamp and rope OLDSIDE NEWSIDE after\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"c88f998b-0228-4e9a-ad89-11b22d16a74f\\\",\\\"89b6466a-bc68-49a5-a3d3-3ec1335bf76d\\\"],\\\"texts\\\":[[\\\"381b8f6c-fb4b-431b-8a9b-d1cd58ed7b35\\\",\\\"Bring the lamp and rope OLDSIDE NEWSIDE after\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "it says that its date is wrong",
+  "info": "[\"Sync failed\",\"Local work is saved. This device’s date is wrong (February 10, 2027). Set the right date to sync. Select to try again.\"]"
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "the released app goes on syncing",
+  "info": ""
+ },
+ {
+  "app": "ubuntu-new",
+  "state": "pass",
+  "name": "after the date is right all of it is on both",
+  "info": "{\"r\":[\"Far ahead\",\"Meanwhile\",\"New made\",\"Old made\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"],\"n\":[\"Far ahead\",\"Meanwhile\",\"New made\",\"Old made\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]}"
+ },
+ {
+  "app": "ubuntu-updated",
+  "state": "pass",
+  "name": "nothing stored was changed by the update",
+  "info": "{\"before\":79074,\"after\":79074}"
+ },
+ {
+  "app": "ubuntu-updated",
+  "state": "pass",
+  "name": "the note is there after the update",
+  "info": "[\"Meet at the pier at noon\"]"
+ },
+ {
+  "app": "ubuntu-released",
+  "state": "pass",
+  "name": "the released app reads what the new one wrote",
+  "info": "[\"new words\"]"
+ },
+ {
+  "app": "ubuntu-released",
+  "state": "pass",
+  "name": "the released app still opens it",
+  "info": ""
+ }
+]
