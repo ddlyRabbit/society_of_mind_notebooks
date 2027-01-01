@@ -1,1 +1,1 @@
-{"unit": false, "browser": [], "web": {"engines": [], "sets": []}, "ubuntu": ["s-private"], "android": []}
+{"unit": true, "browser": ["tests/qa-dec31-ui.cjs", "tests/long-typed-notes-browser.py", "tests/qa-findings-ui.cjs"], "web": {"engines": ["firefox"], "sets": ["s-extra s-last", "s-typing"]}, "ubuntu": ["s-mix", "s-undo"], "android": ["s-mix", "s-cross", "s-extra s-grow"]}

@@ -144,7 +144,7 @@ jobs:
           sudo apt-get update > /dev/null; sudo apt-get install -y espeak-ng ffmpeg > /dev/null
           pip install --quiet reportlab pypdf pillow; python3 qa/files.py /tmp/qf; bash tests/make-meeting-audio.sh /tmp/meeting.wav; mkdir -p /tmp/shots /tmp/dl
       - name: The released Ubuntu app beside it
-        if: ${{ contains(matrix.set, 's-mix') }}
+        if: ${{ contains(matrix.set, 's-mix') || contains(matrix.set, 's-cross') }}
         run: |
           sudo apt-get install -y xvfb > /dev/null; curl -fsSL -o /tmp/dl/n.deb "$TAGS/notebooks-ubuntu-1.0.13/Notebooks-1.0.13-ubuntu-amd64.deb"; sudo apt-get install -y /tmp/dl/n.deb > /dev/null
       - run: bash tests/android-emulator.sh start
