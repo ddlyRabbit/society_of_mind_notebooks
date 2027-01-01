@@ -1,0 +1,74 @@
+[
+ {
+  "app": "android",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "\n"
+ },
+ {
+  "app": "android",
+  "state": "fail",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "\n"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "[]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"08d46bdd-66b6-4806-a543-ca8f5d6d7d50\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "turning the phone keeps the typing",
+  "info": "[{\"id\":\"f9d5deb1-0dd6-4895-925c-97d20bcaba02\",\"page\":0,\"text\":\"typed before the turn and after\",\"x\":0.055,\"y\":0.08600001121969783,\"w\":0.88,\"h\":0.05315997207944666,\"table\":false,\"bold\":false,\"fontSize\":0.038834951456310676,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "open page",
+  "info": "2 / 2"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "a page filled by typing is followed by another",
+  "info": "{\"pages\":3,\"on\":[0,1,1,1,1,1,1]}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "buttons at the end",
+  "info": "[\"Open page 1 for writing\",\"Open page 3 for writing\"]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages after one stroke of the pen there",
+  "info": "3"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "pages and strokes",
+  "info": "[5,[1,1,1,1]]"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "no page × here",
+  "info": ""
+ }
+]
