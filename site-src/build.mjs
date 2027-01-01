@@ -113,7 +113,7 @@ ${p.id==='404'?'':`<script type="application/ld+json">${data(p,url)}</script>`}
 <main id="main" tabindex="-1">
 ${body.trim()}
 </main>
-<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>. No tracking.</p></div>
+<footer class="end"><div class="wrap"><div><a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Notebooks</a><p class="small">Made by <a href="https://societyofmind.co">Society of Mind</a>.</p></div>
 <ul aria-label="Pages">${[...nav,...open,['download','Download']].map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Notebooks for">${apps.map(([h,t])=>`<li><a href="/${h}">${t}</a></li>`).join('')}</ul>
 <ul aria-label="Help"><li><a href="mailto:${esc(legal.email)}">Support</a></li>${facts.terms?'<li><a href="/terms">Terms</a></li><li><a href="/privacy-policy">Privacy policy</a></li>':'<li><a href="https://learn.societyofmind.co/privacy/">Privacy notice</a></li>'}<li><a href="https://learn.societyofmind.co">Learn, our course app</a></li><li><a href="/licences.txt">Credits and licences</a></li></ul></div></footer>
