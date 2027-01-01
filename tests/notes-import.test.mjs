@@ -83,7 +83,7 @@ test('Apple Notes: folders, accounts, text, tables, pictures and files arrive; l
  assert.ok(fs.existsSync(mac.dir));await mac.close();assert.equal(fs.existsSync(mac.dir),false);await assert.rejects(mac.note({id:1}),/Choose your Notes folder/);
 }));
 test('Apple Notes: another folder is refused, nothing outside the chosen one is read, and the library is left alone',async()=>{
- await onMac(async mac=>assert.deepEqual(await mac.open(),{wrong:true}),{open:dir=>({canceled:false,filePaths:[dir]})});await onMac(async mac=>assert.deepEqual(await mac.open(),{cancelled:true}),{open:()=>({canceled:true,filePaths:[]})});
+ await onMac(async mac=>assert.deepEqual(await mac.open(),{wrong:true}),{open:dir=>({canceled:false,filePaths:[dir]})});if(process.getuid?.()!==0)await onMac(async(mac,{group})=>{fs.chmodSync(path.join(group,'NoteStore.sqlite'),0);assert.deepEqual(await mac.open(),{refused:true});fs.chmodSync(path.join(group,'NoteStore.sqlite'),0o600);});await onMac(async mac=>assert.deepEqual(await mac.open(),{cancelled:true}),{open:()=>({canceled:true,filePaths:[]})});
  await onMac(async(mac,{dir,group,made})=>{
   fs.writeFileSync(path.join(dir,'private.png'),'private');made.db.prepare("UPDATE ZICCLOUDSYNCINGOBJECT SET ZFILENAME='../../../../../private.png' WHERE ZIDENTIFIER='M-PHOTO'").run();fs.rmSync(path.join(group,'Accounts/ACCOUNT-1/Media/M-PAPER/1_GEN/Lease.pdf'));fs.symlinkSync(path.join(dir,'private.png'),path.join(group,'Accounts/ACCOUNT-1/Media/M-PAPER/1_GEN/Lease.pdf'));
   const all=()=>fs.readdirSync(group,{recursive:true}).filter(f=>!/-shm$/.test(f)).sort().map(f=>{const s=fs.statSync(path.join(group,f));return [f,s.size,s.mtimeMs,s.isFile()?fs.readFileSync(path.join(group,f)).toString('base64'):''];}),before=all();

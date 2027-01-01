@@ -5,7 +5,7 @@
 const fs=require('node:fs/promises'),fss=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib'),{promisify}=require('node:util');
 const unzip=promisify(zlib.unzip),run=promisify(require('node:child_process').execFile),STORE='NoteStore.sqlite',MAX_NOTE=200*1024*1024,MAX_FILE=500*1024*1024,ID=/^[\w.-]{1,200}$/;
 const FOLDER=path.join(os.homedir(),'Library/Group Containers/group.com.apple.notes');
-const exists=p=>fs.access(p).then(()=>true,()=>false);
+const DENIED=['EPERM','EACCES'];
 // Each version of macOS has other columns. One that is not there reads as empty.
 const COLUMNS=['ZIDENTIFIER','ZTITLE','ZTITLE1','ZTITLE2','ZNAME','ZPARENT','ZOWNER','ZFOLDER','ZFOLDERTYPE','ZNOTE','ZMEDIA','ZFILENAME','ZGENERATION','ZGENERATION1','ZALTTEXT','ZTYPEUTI','ZURLSTRING','ZISPASSWORDPROTECTED','ZMARKEDFORDELETION','ZFALLBACKIMAGEGENERATION','ZFALLBACKPDFGENERATION','ZSIZEWIDTH','ZSIZEHEIGHT'];
 class AppleNotes{
@@ -14,7 +14,8 @@ class AppleNotes{
   await this.close();
   const r=await this.dialog.showOpenDialog(this.window(),{title:'Open your Notes folder',message:'Press Open to let Notebooks read your notes.',buttonLabel:'Open',defaultPath:this.folder,properties:['openDirectory','showHiddenFiles']});
   if(r.canceled||r.filePaths.length!==1)return {cancelled:true};
-  const root=await fs.realpath(r.filePaths[0]);if(!await exists(path.join(root,STORE)))return {wrong:true};
+  // macOS asks at this first look, and waits for the answer.
+  let root;try{root=await fs.realpath(r.filePaths[0]);await (await fs.open(path.join(root,STORE),'r')).close();}catch(e){return DENIED.includes(e?.code)?{refused:true}:{wrong:true};}
   try{
    await fs.mkdir(this.dir,{recursive:true,mode:0o700});
    // What Notes wrote last is beside the library. Both are copied again if Notes wrote in between.
@@ -30,7 +31,7 @@ class AppleNotes{
    const folders=all('ICFolder','Z_PK AS id,ZTITLE2 AS name,ZPARENT AS parent,ZOWNER AS account,ZFOLDERTYPE AS type,ZIDENTIFIER AS key').map(({key,...f})=>({...f,trash:f.type===1||/^TrashFolder/.test(key||''),smart:f.type===3}));
    const notes=this.db.prepare('SELECT n.Z_PK AS id,n.ZIDENTIFIER AS key,n.ZTITLE1 AS title,n.ZFOLDER AS folder,COALESCE(n.ZISPASSWORDPROTECTED,0) AS locked FROM '+this.from+' AS n WHERE n.Z_ENT=? AND COALESCE(n.ZMARKEDFORDELETION,0)=0 AND n.Z_PK IN (SELECT ZNOTE FROM zicnotedata WHERE ZDATA IS NOT NULL OR n.ZISPASSWORDPROTECTED=1) ORDER BY n.Z_PK').all(kind.ICNote).map(n=>({...n,locked:!!n.locked}));
    return {accounts:this.accounts.map(({id,name})=>({id,name})),folders,notes};
-  }catch(e){await this.close();if(['EPERM','EACCES'].includes(e?.code))return {refused:true};console.error('Apple Notes',e?.message);throw Error('This Notes library could not be read.');}
+  }catch(e){await this.close();if(DENIED.includes(e?.code))return {refused:true};console.error('Apple Notes',e?.message);throw Error('This Notes library could not be read.');}
  }
  ready(){if(!this.db)throw Error('Choose your Notes folder first.');}
  async unpacked(blob){return blob?.length?new Uint8Array(await unzip(blob,{maxOutputLength:MAX_NOTE})):null;}
