@@ -1,0 +1,32 @@
+[
+ {
+  "app": "ubuntu",
+  "state": "stop",
+  "name": "connect all three",
+  "info": "The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined"
+ },
+ {
+  "app": "ubuntu",
+  "state": "stop",
+  "name": "made on Ubuntu",
+  "info": "Cannot read properties of undefined (reading 'G')"
+ },
+ {
+  "app": "ubuntu",
+  "state": "stop",
+  "name": "changed on Android, then on the web",
+  "info": "Cannot read properties of undefined (reading 'G')"
+ },
+ {
+  "app": "ubuntu",
+  "state": "stop",
+  "name": "trashed on Android",
+  "info": "Cannot read properties of undefined (reading 'G')"
+ },
+ {
+  "app": "ubuntu",
+  "state": "stop",
+  "name": "a folder password set on Ubuntu",
+  "info": "Cannot read properties of undefined (reading 'G')"
+ }
+]
