@@ -1,0 +1,53 @@
+info firefox 162.0.1
+pass a first visit shows the sign-in screen
+pass a reload before the two ticks shows them again, and not the app
+pass another account can still be chosen there
+pass two boxes
+pass a first notebook is in Drive
+info opened in 984 ms
+pass a refresh opens the app: no screen, no tap
+pass with the same notebook open
+pass and goes on syncing
+pass a second tab opens the same way
+pass so does a later visit
+pass after an hour the app still opens, from this browser’s copies
+pass nothing is sent without a pass
+info label Sign in to sync
+pass one tap sends what was written
+pass for the same account, with no account list
+pass the other tab carries on by itself
+pass and gets the new title
+pass another account is refused: That’s another Google account. Log out first to switch.
+Sign in again
+pass nothing reaches the other account
+pass the right one carries on
+pass someone else’s pass is dropped
+pass before anything is read or sent with it: GET /drive/v3/about
+pass a pass that Google no longer accepts is dropped too
+pass and one tap carries on
+pass offline the app opens too
+pass and asks for nothing
+pass also when the pass has run out
+pass back online, one tap sends it
+pass signing out forgets the sign-in
+pass and closes the other tab
+pass with nothing left on it
+pass a refresh or a new visit stays at the sign-in screen
+pass the next person sees no notebook
+pass the other tab opens for them, also with none
+pass each account keeps its own notes
+pass and stays signed in as them
+pass the first person is back to their own
+pass a new privacy policy asks for its one tick, with no sign-in
+pass without a pass it signs in first
+pass then asks
+pass the withdraw page opens as itself while signed in
+pass it takes back both records and the sign-in, and no notes
+pass the open tab closes
+pass the next sign-in asks for both again
+pass the button inside the app does the same
+pass and both are asked for again
+pass a folder deleted in Drive is noticed
+pass the next visit makes a new one and the notes are still here
+pass no odd requests 
+0 failures
