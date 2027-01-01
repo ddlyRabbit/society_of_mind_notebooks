@@ -2,7 +2,7 @@ name: Community check
 # Tests the community's server and page against a local database. Push to website-community to run it.
 on:
   push:
-    branches: [website-community, claude/user-list]
+    branches: [website-community]
 permissions:
   contents: write
 jobs:

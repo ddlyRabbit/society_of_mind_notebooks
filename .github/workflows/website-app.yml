@@ -1,7 +1,7 @@
 name: Web app check
 on:
   push:
-    branches: [website-app, claude/user-list]
+    branches: [website-app]
 permissions:
   contents: write
 jobs:
