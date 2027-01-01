@@ -1,0 +1,128 @@
+[
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "no voice note button here",
+  "info": ""
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link https://papers.example.test/moon.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link not a link",
+  "info": "{\"status\":\"That isn’t a web address.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link https://papers.example.test/page.html",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "link ftp://x.test/a.pdf",
+  "info": "{\"status\":\"Only public web links work.\",\"toast\":\"\",\"titles\":[\"Voice\"]}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "formats",
+  "info": "[\"flattened\",\"editable\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF editable",
+  "info": "/tmp/qa-out/web-firefox-reading-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF flat",
+  "info": "/tmp/qa-out/web-firefox-reading-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "PDF typed",
+  "info": "/tmp/qa-out/web-firefox-Typed_for_PDF-annotated.pdf"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "a box can be dragged",
+  "info": "[{\"id\":\"3b912359-b4aa-46ff-a45e-cff677638b25\",\"page\":0,\"text\":\"drag me\",\"x\":0.20363637750799005,\"y\":0.21048193016205446,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "undo of the drag",
+  "info": "[[\"drag me\",0.08759839357429719]]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "in the box after Ctrl+Z",
+  "info": "kept words "
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "Ctrl+Z inside a box takes back only the last typing",
+  "info": "kept words "
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"kept words \"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "{\"id\":\"64ff064b-9c08-46e5-ae37-b044ddf8c8a3\",\"page\":0,\"text\":\"plain **bold** plain\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "typing goes on when the window changes",
+  "info": "[{\"id\":\"686fe335-1eaf-4161-953e-a9de3d9a24f2\",\"page\":0,\"text\":\"typed wide then narrow\",\"x\":0.09000000000000001,\"y\":0.08759839357429719,\"w\":0.55,\"h\":0.024876144578313258,\"table\":false,\"bold\":false,\"fontSize\":0.0165,\"color\":\"#000000\"}]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after each Ctrl+Z",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own line.\",\"The first sentence is here. The second one follows it. \\nA third on its own \",\"The first sentence is here. The second one follows it. \\nA third on its own\",\"The first sentence is here. The second one follows \"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "pass",
+  "name": "one Ctrl+Z does not take the whole paragraph",
+  "info": "The first sentence is here. The second one follows it. \nA third on its own "
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "after one redo",
+  "info": "The first sentence is here. The second one follows it. \nA third on its own"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "stored",
+  "info": "[\"The first sentence is here. The second one follows it. \\nA third on its own\"]"
+ },
+ {
+  "app": "web-firefox",
+  "state": "note",
+  "name": "window width and px of 10 pt text",
+  "info": "[[1280,\"14.5\",\"none\"],[1000,\"14.5\",\"none\"],[760,\"14.5\",\"none\"],[520,\"14.5\",\"none\"]]"
+ }
+]
