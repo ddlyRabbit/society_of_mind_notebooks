@@ -1,0 +1,68 @@
+[
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"a93c3dc1-bc75-4449-ae06-0f64a4fabb1c\\\",\\\"8f4f7a0b-eb9f-4d65-9c91-9950fe097187\\\"],\\\"texts\\\":[[\\\"b00ba846-f574-4f6a-b1c8-d434653fbfd5\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"a93c3dc1-bc75-4449-ae06-0f64a4fabb1c\\\",\\\"8f4f7a0b-eb9f-4d65-9c91-9950fe097187\\\"],\\\"texts\\\":[[\\\"b00ba846-f574-4f6a-b1c8-d434653fbfd5\\\",\\\"Meet at the pier\\\"]],\\\"strokes\\\":1,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same after a change with the new app",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"a93c3dc1-bc75-4449-ae06-0f64a4fabb1c\\\",\\\"8f4f7a0b-eb9f-4d65-9c91-9950fe097187\\\"],\\\"texts\\\":[[\\\"b00ba846-f574-4f6a-b1c8-d434653fbfd5\\\",\\\"Meet at the pier at noon\\\"]],\\\"strokes\\\":2,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"a93c3dc1-bc75-4449-ae06-0f64a4fabb1c\\\",\\\"8f4f7a0b-eb9f-4d65-9c91-9950fe097187\\\"],\\\"texts\\\":[[\\\"b00ba846-f574-4f6a-b1c8-d434653fbfd5\\\",\\\"Meet at the pier at noon\\\"]],\\\"strokes\\\":2,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the released app shows the change",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same on both",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"b8fc6275-1251-4431-a255-36af369f830d\\\",\\\"77a2a1ce-2c44-45c8-9917-ef520e837fc6\\\"],\\\"texts\\\":[[\\\"4673bf2e-ec62-4b64-a0fc-cb36172aec63\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"b8fc6275-1251-4431-a255-36af369f830d\\\",\\\"77a2a1ce-2c44-45c8-9917-ef520e837fc6\\\"],\\\"texts\\\":[[\\\"4673bf2e-ec62-4b64-a0fc-cb36172aec63\\\",\\\"Bring the lamp\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the same after a change with the released app",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"b8fc6275-1251-4431-a255-36af369f830d\\\",\\\"77a2a1ce-2c44-45c8-9917-ef520e837fc6\\\"],\\\"texts\\\":[[\\\"4673bf2e-ec62-4b64-a0fc-cb36172aec63\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"b8fc6275-1251-4431-a255-36af369f830d\\\",\\\"77a2a1ce-2c44-45c8-9917-ef520e837fc6\\\"],\\\"texts\\\":[[\\\"4673bf2e-ec62-4b64-a0fc-cb36172aec63\\\",\\\"Bring the lamp and rope\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "note",
+  "name": "one text changed on both",
+  "info": "{\"released\":[\"Bring the lamp and rope NEWSIDE\"],\"new\":[\"Bring the lamp and rope OLDSIDE NEWSIDE\"]}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the new app keeps both, or shows what the released one shows",
+  "info": "{\"a\":[\"Bring the lamp and rope NEWSIDE\"],\"b\":[\"Bring the lamp and rope OLDSIDE NEWSIDE\"]}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "from there on the same again",
+  "info": "{\"released\":\"{\\\"pages\\\":[\\\"b8fc6275-1251-4431-a255-36af369f830d\\\",\\\"77a2a1ce-2c44-45c8-9917-ef520e837fc6\\\"],\\\"texts\\\":[[\\\"4673bf2e-ec62-4b64-a0fc-cb36172aec63\\\",\\\"Bring the lamp and rope OLDSIDE NEWSIDE after\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\",\"new\":\"{\\\"pages\\\":[\\\"b8fc6275-1251-4431-a255-36af369f830d\\\",\\\"77a2a1ce-2c44-45c8-9917-ef520e837fc6\\\"],\\\"texts\\\":[[\\\"4673bf2e-ec62-4b64-a0fc-cb36172aec63\\\",\\\"Bring the lamp and rope OLDSIDE NEWSIDE after\\\"]],\\\"strokes\\\":0,\\\"kinds\\\":[\\\"text\\\"],\\\"trashed\\\":false}\"}"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "it says that its date is wrong",
+  "info": "[\"Sync failed\",\"Local work is saved. This device’s date is wrong (February 10, 2027). Set the right date to sync. Select to try again.\"]"
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "the released app goes on syncing",
+  "info": ""
+ },
+ {
+  "app": "android",
+  "state": "pass",
+  "name": "after the date is right all of it is on both",
+  "info": "{\"r\":[\"Far ahead\",\"Meanwhile\",\"New made\",\"Old made\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"],\"n\":[\"Far ahead\",\"Meanwhile\",\"New made\",\"Old made\",\"Getting started\",\"This week\",\"Week plan\",\"Quick notes\",\"Lecture notes\",\"Homework\",\"Revision\",\"Dates and deadlines\",\"Practice\"]}"
+ }
+]
