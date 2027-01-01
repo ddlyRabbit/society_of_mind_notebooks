@@ -1,5 +1,5 @@
 export const meta={title:'Notebooks for reMarkable 1 and 2, with Google Drive sync',description:'A notes app for reMarkable 1 and 2. Write, mark up and export PDFs, read your meeting notes, and keep it all in sync through your own Google Drive.',
- crumb:'reMarkable',app:'reMarkable OS',film:{name:'film-remarkable',title:'Notebooks on a reMarkable tablet',text:'A tour of Notebooks on reMarkable: connecting Google Drive, highlighting and exporting a PDF, reading a meeting summary, search, drawing with the Marker, and a clean page.'}};
+ crumb:'reMarkable',film:{name:'film-remarkable',title:'Notebooks on a reMarkable tablet',text:'A tour of Notebooks on reMarkable: connecting Google Drive, highlighting and exporting a PDF, reading a meeting summary, search, drawing with the Marker, and a clean page.'}};
 export const body=({usb,remarkableReel,faq,facts})=>`
 <section class="sheet pagehead"><div class="wrap"><h1>Notebooks for reMarkable 1 and 2</h1><p class="lede">Your notes and PDFs in one library, in sync with your phone and computer through your own Google Drive.</p></div></section>
 <section class="band tint" id="film"><div class="wrap"><div class="head"><h2>A tour in 50 seconds</h2></div><div class="slate">${remarkableReel(true)}</div></div></section>

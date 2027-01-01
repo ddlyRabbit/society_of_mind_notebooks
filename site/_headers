@@ -43,6 +43,8 @@
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /meeting-notes
   Cache-Control: public, max-age=0, must-revalidate, no-transform
+/import-notes
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
 /terms
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 /privacy-policy
