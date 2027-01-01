@@ -15,7 +15,7 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(45000);page.on('pageerror',e=>errors.push(e.message));const ready=()=>page.waitForFunction(()=>document.querySelector('#importNotes')?.onclick);await page.goto(url);await ready();
   const outside=[];page.on('request',r=>{if(!r.url().startsWith(url)&&!/^(blob|data):/.test(r.url()))outside.push(r.url());});
   const t={context,page,errors,outside,ready,sheet:page.locator('#dialog'),title:()=>page.locator('#dialogTitle').innerText(),
-   press:name=>page.getByRole('button',{name,exact:true}).click(),shot:async name=>{if(!shots)return;await page.screenshot({path:path.join(shots,engine+'-'+name+'.png')});
+   press:name=>page.locator('#dialog').getByRole('button',{name,exact:true}).click(),shot:async name=>{if(!shots)return;await page.screenshot({path:path.join(shots,engine+'-'+name+'.png')});
     // The pictures can also be read from the run's log.
     if(process.env.SHOTS_LOG)console.log('SHOT '+name.replaceAll(' ','_')+' '+(await page.screenshot({type:'jpeg',quality:60})).toString('base64'));},
    open:async()=>{await page.evaluate(()=>document.querySelector('#importNotes').click());await page.locator('.notes-import-apps').waitFor();},
