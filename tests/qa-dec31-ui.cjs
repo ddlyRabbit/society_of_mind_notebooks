@@ -26,7 +26,9 @@ const doc=(page,title)=>lib(page,async(l,title)=>{const d=(await l.list({include
   await start();await J.firstStart(page);
   await check('typing on the last page is followed by another page',async()=>{
    await J.notebook(page,'Typed');const first=(await doc(page,'Typed')).pages.length;for(let n=0;n<2;n++){const was=(await doc(page,'Typed')).pages.length;await page.evaluate(()=>{for(const b of [...document.querySelectorAll('#pageArea [role=button],#pageArea button')].filter(n=>/^Open page/.test(n.getAttribute('aria-label')||'')).slice(-1))b.click();});await page.waitForTimeout(900);await type(.2+n*.1,'words '+n);await page.waitForFunction(async n=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{return (await l.list()).find(d=>d.title==='Typed').pages.length>n;}finally{l.db.close();}},was,{timeout:6000});}
-   assert.ok((await doc(page,'Typed')).pages.length>first);});
+   assert.ok((await doc(page,'Typed')).pages.length>first);
+   // Undo and Redo of typed words add no page of their own.
+   const now=(await doc(page,'Typed')).pages.length;for(const b of ['undo','redo','undo','redo']){await page.locator('#'+b).click();await page.waitForTimeout(700);}const d=await doc(page,'Typed');assert.equal(d.pages.length,now);assert.ok(d.objects.some(o=>o.text==='words 1'));});
   await check('a full page sends the next picture to a page with room, where Undo takes it back',async()=>{
    await J.notebook(page,'Album');for(let i=0;i<4;i++){const was=(await doc(page,'Album')).objects.length;await paste('image/png',1200,1500);for(let k=0;k<40&&(await doc(page,'Album')).objects.length===was;k++)await page.waitForTimeout(150);await page.waitForTimeout(900);}
    const {objects}=await doc(page,'Album');assert.equal(objects.length,4);for(const a of objects)for(const b of objects)if(a!==b&&a.page===b.page)assert.ok(a.x+a.w<=b.x+.001||b.x+b.w<=a.x+.001||a.y+a.h<=b.y+.001||b.y+b.h<=a.y+.001,'one lies on another');
