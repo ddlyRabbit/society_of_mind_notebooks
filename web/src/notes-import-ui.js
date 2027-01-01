@@ -47,7 +47,7 @@ export function openNotesImport(app){
   const box=screen('From '+guideFor(from).name,[line('Reading your files…',{role:'status'}),el('progress',undefined,{'aria-label':'Reading'})],[button('Stop',()=>{controller.abort();reader.end();})]);
   let found;
   try{found=await stayAwake(()=>lookThrough({kind:from,files:list,root,library:app.library,reader,limit,signal:controller.signal,onProgress:(n,all)=>{if(all>1){const bar=box.querySelector('progress');bar.max=all;bar.value=n;}}}));}
-  catch(e){reader.end();end();if(controller.signal.aborted){app.close();return;}finish([e instanceof NoSpace?'Not enough space on this device.':'These files could not be read.']);console.error(e);return;}
+  catch(e){reader.end();end();if(controller.signal.aborted){app.close();return;}finish([e instanceof NoSpace?'Not enough space on this device.':e.away?e.message:'These files could not be read.']);console.error(e);return;}
   end();
   if(found.none||!found.notes.length&&!found.locked&&!found.bad.length){reader.end();return again(from);}
   check(from,found,reader);

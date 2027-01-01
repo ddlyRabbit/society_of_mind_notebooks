@@ -15,7 +15,7 @@ export class NotesReader{
  constructor({make=()=>new Worker(new URL('./notes-import-worker.js',import.meta.url),{type:'module',name:'som-notes-import'}),patience=PATIENCE}={}){Object.assign(this,{make,patience,worker:null,waiting:new Map(),n:0});}
  ask(op,data={},transfer=[]){
   if(!this.worker){
-   this.worker=this.make();this.worker.onmessage=({data})=>{const w=this.waiting.get(data.id);if(!w)return;this.waiting.delete(data.id);clearTimeout(w.timer);if('result' in data)w.ok(data.result);else{if(data.dead)this.end();w.no(Object.assign(Error(data.error),{locked:!!data.locked,lost:!!data.dead}));}};
+   this.worker=this.make();this.worker.onmessage=({data})=>{const w=this.waiting.get(data.id);if(!w)return;this.waiting.delete(data.id);clearTimeout(w.timer);if('result' in data)w.ok(data.result);else{if(data.dead)this.end();w.no(Object.assign(Error(data.error),{locked:!!data.locked,lost:!!data.dead,away:!!data.away}));}};
    this.worker.onerror=e=>{e.preventDefault?.();this.end(Object.assign(Error('The reader stopped.'),{lost:true}));};
   }
   const id=++this.n;return new Promise((ok,no)=>{this.waiting.set(id,{ok,no,timer:setTimeout(()=>this.end(Object.assign(Error('This took too long.'),{lost:true})),this.patience)});this.worker.postMessage({id,op,...data},transfer);});
@@ -34,7 +34,7 @@ export async function lookThrough({kind,files,root='',library,reader,limit=COMPU
  for(const [i,f] of mine.entries()){
   stopped(signal);onProgress(i,mine.length);const parts=f.path.split('/'),name=parts.pop();let rows;
   const list=async()=>reader.ask('list',{kind,name,file:await f.read(),limit});
-  try{rows=await list();opened++;}catch(e){stopped(signal);if(full(e))throw new NoSpace();bad.push(name);continue;}
+  try{rows=await list();opened++;}catch(e){stopped(signal);if(full(e))throw new NoSpace();if(e.away)throw e;bad.push(name);continue;}
   const set=[];
   for(const [index,row] of rows.entries()){
    stopped(signal);if(row.locked){locked++;continue;}if(row.bad){bad.push(row.title);continue;}

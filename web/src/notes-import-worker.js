@@ -1,14 +1,14 @@
 // Reads the chosen files away from the screen. It is asked for one thing at a time and never changes a file; if one
 // takes too long, the page ends this worker and starts another.
 import {openZip,ZIP_LIMITS} from './notes-import-zip.js';
-import {parseSamsungNote,UnreadableNoteError} from './samsung-notes-reader.js';
+import {parseSamsungNote} from './samsung-notes-reader.js';
 const ONE=/\.one$/i,PACKAGE=/\.onepkg$/i,ZIP=/\.zip$/i,SAMSUNG=/\.sdocx$/i,BIN=/^OneNote_RecycleBin$/i,text=new TextDecoder();
 const split=name=>name.split(/[\\/]/).filter(Boolean),stem=name=>name.replace(/\.[^.]+$/,''),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 const hash=async v=>hex(await crypto.subtle.digest('SHA-256',typeof v==='string'?new TextEncoder().encode(v):v));
 let wasm=null,open=null,inner=null;
 async function oneNote(){
  if(wasm)return wasm;
- const answer=await fetch(new URL('../vendor/onenote/onenote-reader.wasm',import.meta.url));if(!answer.ok)throw Error('The OneNote reader could not be loaded.');
+ const answer=await fetch(new URL('../vendor/onenote/onenote-reader.wasm',import.meta.url)).catch(()=>null);if(!answer?.ok)throw Object.assign(Error('The OneNote reader could not be loaded. Check your connection and try again.'),{away:true});
  wasm=(await WebAssembly.instantiate(await answer.arrayBuffer(),{})).instance.exports;return wasm;
 }
 const answer=(x,code)=>{const b=new Uint8Array(x.memory.buffer,x.answer(),x.answer_size()).slice();if(code)throw Error(text.decode(b));return b;};
@@ -69,5 +69,5 @@ let note=null,current='';
 self.onmessage=async({data:{id,op,...rest}})=>{
  if(op==='list')current=rest.kind;
  try{const result=await ops[op](rest);self.postMessage({id,result},result instanceof Uint8Array?[result.buffer]:[]);}
- catch(e){self.postMessage({id,error:String(e?.message||e),locked:e?.name==='Locked',form:e instanceof UnreadableNoteError,dead:e instanceof WebAssembly.RuntimeError});}
+ catch(e){self.postMessage({id,error:String(e?.message||e),locked:e?.name==='Locked'||/encrypt/i.test(e?.message||''),away:!!e?.away,dead:e instanceof WebAssembly.RuntimeError});}
 };
