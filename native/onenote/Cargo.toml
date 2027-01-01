@@ -1,0 +1,22 @@
+[package]
+name = "som-onenote-reader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+description = "Reads OneNote files for the notes import wizard, as WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cab = "=0.6.0"
+# 2.1.1 plus the fix for indented lines inside table cells, not yet on crates.io.
+onenote_parser = { git = "https://github.com/msiemens/onenote.rs", rev = "11026f2f811250eaa288529a7b8e2effb7a88766", default-features = false }
+typed-path = "0.12.3"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
