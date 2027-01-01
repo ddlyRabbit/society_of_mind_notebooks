@@ -4,7 +4,7 @@ import {PLACES} from './community/settings.js';import fs from 'node:fs';import p
 const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.SITE_OUT||path.join(here,'../site'),read=f=>fs.readFileSync(path.join(here,f),'utf8'),HOST='https://notebooks.societyofmind.co';
 const releases=JSON.parse(process.env.RELEASES?fs.readFileSync(process.env.RELEASES):read('releases.json')),sizes=JSON.parse(read('media.json'));
 const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,10),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const css=read('style.css').replace(/\n+/g,'\n'),js=read('site.js'),cssName='style.'+hash(css)+'.css',jsName='site.'+hash(js)+'.js';
+const css=read('style.css').replace(/\n+/g,'\n'),js=read('spots.js').replace(/^export /m,'')+read('site.js'),cssName='style.'+hash(css)+'.css',jsName='site.'+hash(js)+'.js';
 for(const f of fs.readdirSync(out))if(/^(style|site|community)\.[0-9a-f]{10}\.(css|js)$|\.html$/.test(f))fs.rmSync(path.join(out,f));
 // The community page's own script, with its settings written in.
 const comm=read('community/page.js').replace(/^import .*settings\.js';\n/m,()=>read('community/settings.js').replace(/^export /gm,'')),commName='community.'+hash(comm)+'.js';
@@ -62,7 +62,7 @@ const remarkableReel=(first=false)=>reel('film-remarkable','Notebooks on a reMar
 let asked=[];const plain=t=>t.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim(),faq=list=>{asked=list;return `<div class="qa">${list.map(([q,a])=>`<div><h3>${q}</h3><p>${a}</p></div>`).join('')}</div>`;};
 // "preview" shows a part on the preview only: node site-src/build.mjs --live leaves it out.
 const facts=releases.facts;for(const k of ['terms','community'])facts[k]=facts[k]===true||facts[k]==='preview'&&!process.argv.includes('--live');
-const nav=[['how-it-works','How it works'],['privacy','Your data'],...(facts.prices?[['pricing','Pricing']]:[]),['source-code','Source code']];
+const nav=[['how-it-works','How it works'],['privacy','Your data'],['sign-up','Sign Up'],['source-code','Source code']];
 // The code is public. LICENSE says what may be done with it.
 const SOURCE='https://github.com/ddlyRabbit/society_of_mind_notebooks';
 // Pages for people who look for one thing. They are linked from the foot of every page.
@@ -121,19 +121,13 @@ ${body.trim()}
 </body>
 </html>
 `;}
-// Dollars here; functions/_middleware.js puts rupees in their place for visits from India.
-const PRICE={month:'$0.99',once:'$14.99',full:'$29.99'},money=k=>`<span data-price="${k}">${PRICE[k]}</span>`;
-// The first people to sign up keep sync for free. functions/_middleware.js sends the second text once the places are taken.
-const either=(open,full)=>{if(/--/.test(full.replace(/<[^>]*>/g,''))||/<!--/.test(open+full))throw Error('The offer’s texts can’t hold a comment');return `<!--open-->${open}<!--full ${full}-->`;};
-const WHY=`Google Drive limits free developer accounts. ${PLACES} keeps us within the limit.`;
 if(!(Number.isSafeInteger(PLACES)&&PLACES>0))throw Error('settings.js: PLACES has to be a number');facts.freePlaces=PLACES;
-const later=()=>`${money('month')} a month or ${money('once')} once`;
 /** A tablet with a phone standing in front of it. */
 const duo=(tablet,phone,alt)=>`<div class="duo"><div class="hand tab">${pic(tablet,alt,'(max-width:1000px) 40vw, 300px')}</div><div class="hand">${pic(phone,'','(max-width:1000px) 18vw, 130px')}</div></div>`;
-const T={SOURCE,either,PLACES,WHY,later,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,money,esc,sizes};
+const T={SOURCE,PLACES,remarkableReel,faq,source,duo,computer,windows,store,usb,legal,reel,fill,show,films,facts,pic,win,film,release,check,file,releases,anyOut,esc,sizes};
 const pages=[];
 sizes['dark-parts']=sizes['desk-parts-dark'];
-for(const f of ['home','how-it-works','privacy','download',...(facts.prices?['pricing']:[]),'source-code',...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
+for(const f of ['home','how-it-works','privacy','download','sign-up','source-code',...apps.map(a=>a[0]),...(facts.community?['community']:[]),...(facts.terms?['terms','privacy-policy']:[]),'404']){const mod=await import(path.join(here,'pages',f+'.mjs')),p={id:f,path:f==='home'?'/':'/'+f,...mod.meta};asked=[];const body=mod.body(T);p.asked=asked;const html=stamp(layout(p,body));
  if(/[\u2014\u2013]/.test(html.replace(/<script[\s\S]*?<\/script>/g,'')))throw Error('Dash in '+f);
  fs.writeFileSync(path.join(out,(f==='home'?'index':f)+'.html'),html);pages.push({...p,html});}
 // The day a page last changed in what it says. dates.json remembers it, so search engines are told the truth.
@@ -143,11 +137,11 @@ if(!process.env.SITE_OUT)fs.writeFileSync(datesFile,JSON.stringify(dates,null,1)
 fs.writeFileSync(path.join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${pages.filter(p=>p.id!=='404').map(p=>{const f=p.film&&films[p.film.name.replace('film-','')];return `<url><loc>${HOST}${p.path}</loc><lastmod>${dates[p.id].date}</lastmod>${f?`<video:video><video:thumbnail_loc>${HOST}${stamp(`/img/${p.film.name}.webp`)}</video:thumbnail_loc><video:title>${esc(p.film.title)}</video:title><video:description>${esc(p.film.text)}</video:description><video:content_loc>${HOST}${stamp(`/film/${p.film.name}.mp4`)}</video:content_loc><video:duration>${Math.round(f.seconds)}</video:duration><video:publication_date>${f.date}</video:publication_date></video:video>`:''}</url>`;}).join('\n')}\n</urlset>\n`);
 // Bing, Yandex and others take a list of changed pages from whoever holds this key: site-src/tell-search.mjs.
 const KEY=read('indexnow.txt').trim();fs.writeFileSync(path.join(out,KEY+'.txt'),KEY);
-fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-price=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
+fs.writeFileSync(path.join(out,'_routes.json'),JSON.stringify({version:1,include:[...pages.filter(p=>/data-live=/.test(p.html)).map(p=>p.path),'/api/*'],exclude:[]})+'\n');
 // The features page became part of the home page.
 // Ubuntu's updates ask this site, and the files are on GitHub: scripts/ubuntu-source.sh.
 const GH='https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download',APT=[...['notebooks.sources','notebooks.asc'].map(f=>[f,f]),['dists/stable/InRelease','InRelease'],['dists/stable/main/binary-amd64/Packages','Packages'],['dists/stable/main/binary-amd64/by-hash/SHA256/:hash','Packages-:hash']];
-fs.writeFileSync(path.join(out,'_redirects'),['/features / 301','/features/ / 301',/* for now: the page may come back */...(facts.prices?[]:['/pricing / 302','/pricing/ / 302']),...APT.map(([a,b])=>`/apt/${a} ${GH}/notebooks-apt/${b} 302`),`/apt/pool/:release/:file ${GH}/:release/:file 302`,''].join('\n'));
+fs.writeFileSync(path.join(out,'_redirects'),['/features / 301','/features/ / 301','/pricing /sign-up 301','/pricing/ /sign-up 301',...APT.map(([a,b])=>`/apt/${a} ${GH}/notebooks-apt/${b} 302`),`/apt/pool/:release/:file ${GH}/:release/:file 302`,''].join('\n'));
 fs.writeFileSync(path.join(out,'robots.txt'),`User-agent: *\nAllow: /\nSitemap: ${HOST}/sitemap.xml\n`);
 fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page\n\n${films.link.paper.title}\n${films.link.paper.authors.join(', ')}\nhttps://arxiv.org/abs/${films.link.paper.id}\nShown under ${films.link.paper.licence}, marked up and shortened.\n\nFonts on this site\n\n`+fs.readdirSync(path.join(out,'fonts')).filter(f=>/licen[cs]e|OFL/i.test(f)).map(f=>f+'\n\n'+fs.readFileSync(path.join(out,'fonts',f),'utf8')).join('\n\n----\n\n'));
 // The web app lives at /app with rules of its own: Google's sign-in window and Drive, and the one
@@ -155,7 +149,7 @@ fs.writeFileSync(path.join(out,'licences.txt'),`The paper shown on the home page
 const APP_CSP=["default-src 'self'","script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client","style-src 'self' 'unsafe-inline'","img-src 'self' data: blob: https://lh3.googleusercontent.com","font-src 'self' data:","media-src 'self' blob: data:","connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/","frame-src 'self' blob: https://accounts.google.com/gsi/","worker-src 'self' blob:","object-src 'none'","base-uri 'self'","form-action 'none'","frame-ancestors 'none'"].join('; ');
 // The community page also needs Google's sign-in button, and nothing else.
 const COMM_CSP="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data:; font-src 'self'; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests";
-// no-transform keeps Cloudflare from adding its visitor counter to our pages. The two priced pages get it in functions/_middleware.js.
+// no-transform keeps Cloudflare from adding its visitor counter to our pages. The pages with live counts get it in functions/_middleware.js.
 fs.writeFileSync(path.join(out,'_headers'),`/*
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
   X-Content-Type-Options: nosniff
@@ -183,7 +177,7 @@ fs.writeFileSync(path.join(out,'_headers'),`/*
   X-Frame-Options: DENY
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cache-Control: public, max-age=0, must-revalidate
-${[...(/data-price=/.test(pages[0].html)?[]:['/']),'/app/','/how-it-works','/privacy','/download','/source-code',...pages.filter(p=>apps.some(a=>a[0]===p.id)&&!/data-price=/.test(p.html)).map(p=>p.path),...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
+${[...(/data-live=/.test(pages[0].html)?[]:['/']),'/app/','/how-it-works','/privacy','/download','/source-code',...pages.filter(p=>apps.some(a=>a[0]===p.id)&&!/data-live=/.test(p.html)).map(p=>p.path),...(facts.terms?['/terms','/privacy-policy']:[])].map(p=>`${p}
   Cache-Control: ${p==='/app/'?'':'public, max-age=0, must-revalidate, '}no-transform
 `).join('')}${facts.community?`/${commName}
   Cache-Control: public, max-age=31536000, immutable

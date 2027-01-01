@@ -10,7 +10,7 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 |---|---|
 | `site-src/pages/*.mjs` | The pages. Edit the words here. |
 | `site-src/send.mjs` | The two moving drawings on the home page: Copy PDF into Gmail, Share to WhatsApp. |
-| `site-src/build.mjs` | Builds the pages, headers and sitemap into `site/`. Prices (dollars) are at the top. Stops on a long dash. |
+| `site-src/build.mjs` | Builds the pages, headers and sitemap into `site/`. Stops on a long dash. |
 | `site-src/releases.json` | Download links and the switches for what each app can do. Read its first line. |
 | `site-src/films.json`, `media.json` | When each step lights up beside a film, the credit for the paper, and picture sizes. |
 | `site-src/pages/remarkable.mjs`, `android.mjs`, `linux.mjs`, `meeting-notes.mjs` | Pages for people who search for one thing. Linked from the foot of every page. |
@@ -21,7 +21,7 @@ Everything is on `main`, together with the apps. Branch `website` is only the pr
 | `site-src/app/build.mjs` | Builds the web app from the app's own `web/` folder, with a list of small edits. Stops if the app's code has changed under an edit. |
 | `site-src/app/web-record.js` | Recording in the browser: level, keeping every second, sending to Drive, pointing to the apps. |
 | `site-src/app/without-ai/` | Empty stand-ins for every AI file, and for the unused Microsoft Drive file. |
-| `functions/_middleware.js` | Swaps dollars for rupees when Cloudflare says the visit is from India. **Rupee prices live here.** Asleep while prices are hidden. |
+| `functions/_middleware.js` | Fills the signup status and install count from the same totals as /api/places. |
 | `site-src/community/` | The community: `page.js` (the page), `schema.js` (the database tables, made by the server on first use), `settings.js` (Google client and **the versions of the terms and the privacy policy**), and its tests. |
 | `functions/api/pass.js` | Renews Google's pass for the web app, so nobody taps every hour. On once `GOOGLE_CLIENT_SECRET` is set. |
 | `functions/api/link.js` | Import by link in the web app: fetches one PDF for someone who is signed in. |
@@ -54,7 +54,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 | Push to | Runs | Results on |
 |---|---|---|
-| `website-check` (and `website`) | Every page at three sizes, light and dark, contrast, links, keyboard, both currencies, speed | `website-check-light`, `-dark`, `-check`, `-speed` |
+| `website-check` (and `website`) | Every page at three sizes, light and dark, contrast, links, keyboard, signup availability, speed | `website-check-light`, `-dark`, `-check`, `-speed` |
 | `website-app` | The web app in Chrome, Firefox and Safari's engine, with a stand-in Google: sign-in, staying signed in, renewal, notes, recording. `node site-src/app/check/pass.mjs` tests the renewal server by itself | `website-app-<browser>-<part>` |
 | `website-screens` | Films the real apps. Put `[sync]` or `[phone]` in the commit message for those | `website-shots` |
 | `website-draw` | Drawing speed | `website-draw-*` |
@@ -72,12 +72,12 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 - **Online meetings:** Chrome only. The button doesn't show where a browser can't do it.
 - **Web recordings opened in the installed app:** found through Drive and transcribed. The apps' part of this document has the details.
 
-**Not tested:** a real Google account, a real phone, real Safari on an iPhone, Edge (it runs on Chrome's engine), and the rupee price from a real visit in India. The swap itself is tested with Cloudflare's country label set by hand.
+**Not tested:** a real Google account, a real phone, real Safari on an iPhone, Edge (it runs on Chrome's engine).
 
 ## What Abhinav decided for the site
 
-- **Prices:** free forever without cross-platform sync. Sync is free for three months, then ₹49 or $0.99 a month, or ₹750 or $14.99 once for a perpetual licence. People in India see rupees, everyone else dollars, never both.
-- **Payments come later.** The page says so, and there is no buy button. Don't add one that can't work.
+- Sign Up at `/sign-up` shows availability for the first 500 users. The old `/pricing` address redirects there.
+- Signups close when all spots are taken. Existing users keep access.
 - **Web app:** sign-in is required, Google only. No AI in any browser. It records, saves to the person's Drive, and points to the apps for transcripts, summaries and handwriting.
 - **Google is the only sign-in** on every platform. Meeting audio syncs by default.
 - **The page says plainly** what leaves the device, and that a device which can't summarise can use a computer, or copy and paste into ChatGPT or Claude.
@@ -128,8 +128,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 - Films and pictures carry a mark from their own bytes in the pages, because browsers and Cloudflare keep them for a day. Run `build.mjs` after changing one.
 - One block per address in `_headers`: Cloudflare keeps only the last one. Cloudflare adds its own visitor counter to pages unless told not to. The site promises no tracking, so the pages carry `no-transform`, which stops it. Keep that header, or switch Web Analytics off for this address in Cloudflare.
-- `site/_routes.json` lists the addresses the server code runs on: `/`, `/pricing` and `/terms` for prices, `/api/*` for the community and import by link. A price on any other page would stay in dollars.
-- **Prices are hidden since 28 December 2026.** `"prices": false` in `releases.json` leaves out the pricing page and every price, and `/pricing` leads home. `true` brings all of it back as it was. While they are hidden no page runs on our server, only `/api/*` does. The terms and the privacy policy lost their price parts that day. Nobody was asked to agree again, because nothing was taken from anyone.
+- The build routes pages with `data-live` and `/api/*` through Pages Functions.
 - The web app's security header allows only this site and Google. A new outside address needs a line in `site-src/build.mjs`.
 - The recorder writes AAC where the browser can, then WebM. Plain MP4 comes last on purpose: some browsers put Opus inside it, which fewer players open.
 - Web recordings carry no `processing` field. An installed app takes them up by itself once the notebook is open there and every piece has arrived.
