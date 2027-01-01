@@ -59,7 +59,7 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
    const t=await app();await t.open();await t.press('Apple Notes');
    const inMac=!!await t.page.evaluate(()=>!!globalThis.somDesktop?.mac);
    if(!inMac){
-    await t.page.getByText('On a Mac, our Mac app brings in everything, with folders.').waitFor();assert.equal(await t.page.locator('.notes-import-steps li').count(),4);await t.shot('7-apple');await t.press('Cancel');
+    await t.page.getByText('On a Mac, our Mac app brings in everything, with folders.').waitFor();assert.equal(await t.page.locator('.notes-import-steps li').count(),4);await t.shot('7-apple');await t.press('Back');await t.press('Cancel');
     if(engine!=='webkit'){
      await t.choose('Apple Notes','Choose folder',path.join(tmp,'Apple'));await t.page.locator('.notes-import-sum').waitFor();assert.equal(await t.sum(),'1 folder, 4 notes');assert.deepEqual(await t.folders(),{Work:3,'No folder':1});const said=await t.bring();assert.deepEqual(said,['4 notes imported.','1 picture could not be read.']);
      const a=await t.read();assert.deepEqual(a.map(d=>[d.folder,d.title,d.pictures,d.done]),[['','Loose',0,true],['Work','Acme',0,true],['Work','Lease',0,true],['Work','Plan',1,true]]);
@@ -67,7 +67,7 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
     }
     await t.choose('Apple Notes','Choose files',[md('notes.zip',library.zip([['notes/Work/Plan.md','Plan B'],['notes/Home/Deep/List.md','- one']]))]);await t.page.locator('.notes-import-sum').waitFor();assert.deepEqual(await t.folders(),{Home:1,Work:1});await t.bring();
     await t.choose('Apple Notes','Choose files',[md('empty.zip',library.zip([['a.txt','nothing']]))]);await t.page.getByText('No Markdown files in here. Choose the folder you saved from Notes, or a .zip.').waitFor();await t.press('Cancel');log('Apple Notes: a zip keeps its folders, and one without notes says so');
-   }else await t.press('Cancel');
+   }else{await t.press('Back');await t.press('Cancel');}
    assert.deepEqual(t.outside,[]);assert.deepEqual(t.errors,[]);await t.context.close();
    // The whole library, as on a Mac. In the installed Mac app this is its own code; elsewhere the same code is lent to the page.
    const group=process.env.SOM_TEST_NOTES||path.join(tmp,'group.com.apple.notes');
@@ -75,7 +75,7 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
     const made=library.build(group,{many:300,heic:process.env.HEIC?fs.readFileSync(process.env.HEIC):null}),state=()=>{const out={};const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=path.join(d,e.name);if(e.isDirectory())walk(f);else if(!/-shm$/.test(e.name)){const s=fs.statSync(f);out[path.relative(group,f)]=[s.size,s.mtimeMs,require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')];}}};walk(group);return out;},before=state();
     const m=await app(undefined,inApp?null:{group,tmp});
     const go=async()=>{await m.open();await m.press('Apple Notes');await m.page.getByText('Press Choose folder. The window opens on the Notes folder.').waitFor();await m.press('Choose folder');};
-    await m.open();await m.press('Apple Notes');await m.page.getByText('Press Open.').waitFor();await m.shot('8-apple-mac');await m.press('Cancel');
+    await m.open();await m.press('Apple Notes');await m.page.getByText('Press Open.').waitFor();await m.shot('8-apple-mac');await m.press('Back');await m.press('Cancel');
     await go();await m.page.locator('.notes-import-sum').waitFor();assert.equal(await m.sum(),'3 folders, 304 notes');assert.deepEqual(await m.folders(),{Notes:101,'Work (iCloud)':102,'Work (On My Mac)':101});await m.page.getByText('1 locked, left out.').waitFor();await m.page.getByText('1 file could not be read: Damaged.').waitFor();await m.shot('9-apple-check');
     const said=await m.bring();assert.equal(said[0],'304 notes imported.');assert.ok(said.includes('1 attached file left out, with the name kept in the note.')&&said.includes('1 picture could not be read.'),said.join('|'));
     const all=(await m.read()).filter(d=>!/^Note \d/.test(d.title));assert.deepEqual(all.map(d=>[d.folder,d.title,d.pictures,d.sheets]),[['Notes','Shopping for the new house',0,1],['Work (iCloud)','Lease',0,1],['Work (iCloud)','Pictures',process.env.HEIC?5:4,all.find(d=>d.title==='Pictures').sheets],['Work (iCloud)','Plan',0,1],['Work (On My Mac)','Plan',0,1]]);

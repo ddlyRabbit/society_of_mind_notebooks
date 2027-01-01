@@ -6,6 +6,7 @@ if(process.platform!=='darwin'||!process.env.CI)throw Error('Only on a Mac of a 
 const say=(...lines)=>execFileSync('/usr/bin/osascript',lines.flatMap(l=>['-e',l]),{encoding:'utf8',timeout:90000}).trim(),soft=(what,...lines)=>{try{const r=say(...lines);console.log(what+':',r);return r;}catch(e){console.log(what+' did not work:',String(e.stderr||e.message).trim().slice(0,400));return null;}},wait=ms=>new Promise(r=>setTimeout(r,ms)),tell=(...l)=>['with timeout of 80 seconds','tell application "Notes"',...l,'end tell','end timeout'];
 (async()=>{
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'real-notes-'));fs.writeFileSync(path.join(tmp,'Garden.png'),png(80,60,[20,140,60]));fs.writeFileSync(path.join(tmp,'Lease.pdf'),pdf());
+ if(process.env.LOOK){soft('open','tell application "Notes" to launch');execFileSync('/usr/bin/open',['-a','Notes']);await wait(12000);const s=path.join(tmp,'s.jpg');execFileSync('/usr/sbin/screencapture',['-x','-t','jpg',s]);execFileSync('/usr/bin/sips',['-Z','1000',s]);console.log('SHOT screen '+fs.readFileSync(s).toString('base64'));}
  console.log('accounts:',say(...tell('get name of every account')));
  const note=(where,body)=>say(...tell(`make new note at ${where} with properties {body:${JSON.stringify(body)}}`));
  say(...tell('make new folder with properties {name:"Work"}','make new folder at folder "Work" with properties {name:"Deep"}'));
