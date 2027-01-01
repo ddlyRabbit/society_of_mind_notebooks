@@ -1936,7 +1936,7 @@ const inGoodStanding=()=>standing??=(async()=>{
  if(embedded||agreeing||updateRequired()||!navigator.onLine)return true;const mine=await activeStorage().catch(()=>null);if(mine?.provider!=='google')return true;
  const id=mine.accountId,web=globalThis.somWeb;if(!quietMoment())return false;
  if(web?!web.agreed():!agreement.has(id)){if(web||askedTerms)return true;askedTerms=true;if(!await agreement.ensure(id))return true;void renderStorage();}
- const r=await people.visit(id,{agreed:agreement.versions()});
+ const known=await people.news(id),r=await people.visit(id,{agreed:agreement.versions()});if(r==='ok'&&known===null)void renderStorage(); // the button for product news
  if(r==='ask'){if(web)web.forgetYes();else agreement.forget(id);}
  else if(r==='full'&&(await activeStorage().catch(()=>null))?.accountId===id){await disconnectStorage('google');toast('Logged out. Your notes stay here.');}
  return true;
