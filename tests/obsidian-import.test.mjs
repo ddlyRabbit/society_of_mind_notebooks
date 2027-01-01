@@ -8,8 +8,8 @@ test('headings, lists, to-dos, quotes and callouts',()=>{
 test('code is kept exactly, and tables and pictures become blocks',()=>{
  const b=parseMarkdown('before\n```js\nconst a = **b**; // %%\n- not a list\n```\n| A | B |\n|---|:-:|\n| 1 | [[x\\|y]] |\n| **2** |\n\nsee ![[pic one.png|300]] here\n![alt](img/b.jpg)\n![web](https://x.co/a.png)');
  assert.deepEqual(b.map(x=>x.kind),['text','code','table','text','image','image','text']);assert.equal(b[1].text,'const a = **b**; // %%\n- not a list');assert.deepEqual(b[2].rows,[['A','B'],['1','y'],['**2**','']]);assert.deepEqual([b[4].target,b[4].width,b[5].target],['pic one.png',300,'img/b.jpg']);assert.equal(b[6].text,'web (https://x.co/a.png)');});
-test('notes go in their deepest folder, same-named folders stay apart, and pictures are found',()=>{
- const f=path=>({path}),p=planVault(['Top.md','Work/A.md','Work/2025/A.md','Work/2025/Q1/B.md','Home/2025/C.md','.obsidian/x.md','Work/files/p q.png','p.png','Ref/doc.pdf','x.canvas'].map(f));assert.deepEqual(p.notes.map(n=>[n.folder,n.title]),[['','Top'],['Work','A'],['2025 (Work)','A'],['Q1','B'],['2025 (Home)','C']]);assert.deepEqual(p.pdfs.map(n=>[n.folder,n.title]),[['Ref','doc']]);assert.equal(p.other,1);
+test('notes go in their top folder, however deep they are, and pictures are found',()=>{
+ const f=path=>({path}),p=planVault(['Top.md','Work/A.md','Work/2025/A.md','Work/2025/Q1/B.md','Home/2025/C.md','.obsidian/x.md','Work/files/p q.png','p.png','Ref/doc.pdf','x.canvas'].map(f));assert.deepEqual(p.notes.map(n=>[n.folder,n.title]),[['','Top'],['Work','A'],['Work','A'],['Work','B'],['Home','C']]);assert.deepEqual(p.pdfs.map(n=>[n.folder,n.title]),[['Ref','doc']]);assert.equal(p.other,1);
  assert.equal(p.find('p%20q.png','Top.md').path,'Work/files/p q.png');assert.equal(p.find('../p.png','Work/A.md').path,'p.png');assert.equal(p.find('nope.png','Top.md'),null);});
 test('long notes flow over pages without losing or overlapping anything',()=>{
  const words=Array.from({length:400},(_,i)=>i%7?'line '+i+' has some words in it':'- item '+i),rows=Array.from({length:120},(_,i)=>'| r'+i+' | v |').join('\n');

@@ -1,0 +1,49 @@
+name: Import notes
+on:
+  push:
+    branches: [claude/import-wizard]
+  pull_request:
+    branches: [main, 'dot/**']
+    paths: ['web/**', 'native/onenote/**', 'tests/notes-import*', 'tests/obsidian-*', 'tests/fixtures/notes-import/**', '.github/workflows/notes-import.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reader:
+    name: The OneNote reader comes from its source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: cd native/onenote && cargo test --release --locked
+      - run: cp web/vendor/onenote/onenote-reader.wasm "$RUNNER_TEMP/before.wasm" && native/onenote/build.sh && cmp "$RUNNER_TEMP/before.wasm" web/vendor/onenote/onenote-reader.wasm
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci --ignore-scripts && node scripts/pwa-shell-assets.mjs --check && node --test tests/notes-import.test.mjs tests/obsidian-import.test.mjs
+  wizard:
+    strategy:
+      fail-fast: false
+      matrix: {browser: [chromium, firefox, webkit]}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --package-lock=false playwright
+          cd "$RUNNER_TEMP/browser" && npx playwright install --with-deps ${{ matrix.browser }}
+      - run: mkdir -p shots && BROWSER=${{ matrix.browser }} SHOTS="$PWD/shots" PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright" node tests/notes-import-browser.cjs
+      - if: ${{ matrix.browser == 'chromium' && !cancelled() }}
+        run: PLAYWRIGHT="$RUNNER_TEMP/browser/node_modules/playwright" node tests/obsidian-guide-browser.cjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: {name: 'import-notes-${{ matrix.browser }}', path: shots, if-no-files-found: ignore}

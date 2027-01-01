@@ -151,6 +151,14 @@ impl Writer {
         self.json.text(page.link_target_id());
         self.json.key("title");
         self.json.text(page.title_text().unwrap_or(""));
+        // Only what was written in the title box. "title" falls back to the first words.
+        self.json.key("head");
+        self.json.0.push('[');
+        let mut first = true;
+        for outline in page.title().iter().flat_map(|title| title.contents()) {
+            self.elements(outline.items(), 0, &mut first);
+        }
+        self.json.0.push(']');
         self.json.key("level");
         self.json.number(page.level() as f64);
         self.json.key("created");
@@ -279,7 +287,22 @@ impl Writer {
             });
         }
         self.tags(text.note_tags());
-        self.json.flag("math", !text.math_inline_objects().is_empty());
+        let math = text.math_inline_objects();
+        if text.text_run_formatting().iter().any(|run| run.math_formatting()) {
+            // One for each run: what the equation part that starts there is, its columns and its signs.
+            self.json.key("math");
+            self.json.list(math, |json, part| {
+                json.0.push('[');
+                json.number(part.object_type() as u32 as f64);
+                json.0.push(',');
+                json.number(part.column().unwrap_or(0) as f64);
+                for sign in [part.char(), part.char1(), part.char2()] {
+                    json.0.push(',');
+                    json.text(&sign.map(String::from).unwrap_or_default());
+                }
+                json.0.push(']');
+            });
+        }
         if !text.embedded_objects().is_empty() {
             self.json.key("ink");
             self.json.list(text.embedded_objects(), |json, object| match object {

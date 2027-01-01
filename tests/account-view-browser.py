@@ -25,9 +25,10 @@ with sync_playwright() as p:
   assert page.evaluate("[...document.querySelector('#library>footer').children].map(n=>n.id)")==FOOTER,platform
   assert page.evaluate("[...document.querySelector('#library>.storage-panel').children].map(n=>n.id)")==['storagePanel','localAIPanel','importObsidian'],platform
   assert page.locator('#documents').is_visible()
-  options=['#trashOpen','#exportAll','#importObsidian']
+  options=['#trashOpen','#exportAll']
   assert page.locator('#accountsMenu').is_visible()
   for q in options:assert page.locator(q).is_hidden(),(platform,q)
+  assert page.locator('#importNotes').is_hidden();page.locator('#noteImport').click();assert page.locator('#importNotes').is_visible() and page.locator('#importPdf').is_visible();page.locator('#noteImport').click()
   open_account(page)
   assert page.locator('#documents').is_hidden()
   for q in options:assert page.locator(q).is_visible(),(platform,q)
@@ -35,10 +36,10 @@ with sync_playwright() as p:
   page.context.close();print('PASS',platform,size[0],'keeps its drawer',flush=True)
  for platform in ['linux','macos',None]:
   page=start(platform);open_library(page)
-  for q in ['#trashOpen','#exportAll','#importObsidian','#storagePanel','#tourOpen','#updatesOpen','#networkState']:assert not page.locator(q).is_visible(),(platform,q)
+  for q in ['#trashOpen','#exportAll','#importNotes','#storagePanel','#tourOpen','#updatesOpen','#networkState']:assert not page.locator(q).is_visible(),(platform,q)
   button=page.locator('#accountButton');assert button.get_attribute('aria-label')=='Account' and button.locator('svg').count()==1
   button.click();assert page.evaluate('document.activeElement.id')=='accountClose' and not page.locator('#documents').is_visible() and not page.locator('#newNotebook').is_visible()
-  for q in ['#trashOpen','#exportAll','#importObsidian','#storagePanel','#tourOpen','#updatesOpen','#networkState','#accountOpen']:assert page.locator(q).is_visible(),(platform,q)
+  for q in ['#trashOpen','#exportAll','#importNotes','#storagePanel','#tourOpen','#updatesOpen','#networkState','#accountOpen']:assert page.locator(q).is_visible(),(platform,q)
   assert page.locator('#accountView').evaluate('e=>e.scrollWidth<=e.clientWidth')
   # Each option still does what it did.
   page.locator('#accountOpen').click();page.get_by_role('heading',name='Society of Mind account').wait_for();page.keyboard.press('Escape');page.locator('#dialog').wait_for(state='hidden')
