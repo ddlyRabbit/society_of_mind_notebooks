@@ -13,7 +13,7 @@ try {
   ok((await signup()).includes('Only 500 spots remain.'), 'the sync card shows availability');
   ok((await fetch(S.url + '/api/people', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"pass":"made.up.pass"}'})).status >= 401, 'a made-up pass gets nothing');
   S.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${PLACES}) INSERT INTO people (id, name, email, terms, privacy, agreed, joined, seen, stop) SELECT 'p' || i, 'Person ' || i, 'p' || i || '@example.test', 'x', 'x', 1, 1, ${Date.now()}, 's' || i FROM n`); await new Promise(r => setTimeout(r, 11000)); ok((await counts()).open === false, 'then it is full');
-  front = await (await fetch(S.url + '/')).text(); ok(/All spots are taken/.test(front) && !/example\.test/.test(front), 'and the front page says so, without a name');
+  front = await (await fetch(S.url + '/')).text(); ok(!front.includes('id="sign-up"') && !/example\.test/.test(front), 'the home page has no signup section or personal details');
   ok((await signup()).includes('All 500 spots are taken.'), 'the sync card shows when signups close');
   {const boss = user(); await boss.call('POST', 'session', {credential: S.token(PEOPLE.owner)}); const l = await boss.call('GET', 'people'); ok(l.people?.length === PLACES, 'the owner sees the list'); const other = user(); await other.call('POST', 'session', {credential: S.token(PEOPLE.bilal)}); ok((await other.call('GET', 'people')).status === 404 && (await user().call('GET', 'people')).status === 404, 'and nobody else');}
   S.sql('DELETE FROM people');

@@ -4,7 +4,7 @@ import {PLACES} from '../site-src/community/settings.js';
 export function live(html, t) {
   const status = t ? availability(t.signups, PLACES) : null;
   return html.replace(/<!--live-->([\s\S]*?)<!--\/live-->/g, (_, line) => t ? line : '')
-    .replace(/(<span data-live="(home|invite|spots|installs)">)[^<]*/g, (all, tag, key) =>
+    .replace(/(<span data-live="(invite|spots|installs)">)[^<]*/g, (all, tag, key) =>
       !t ? all : tag + (key === 'installs' ? t.installs : status[key]));
 }
 export async function onRequest({request, next, env}) {

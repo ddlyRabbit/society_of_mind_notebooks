@@ -26,12 +26,15 @@ const P=['','how-it-works','privacy','download','sign-up','source-code','remarka
   const t=await (await fetch(s.url+'/'+x)).text();
   ok(!/data-price|[$₹€]\s?\d|pricing|perpetual|three months|checkout|paid sync|payments/i.test(t),(x||'home')+' has no purchase offer');
  }
+ const home=await (await fetch(s.url+'/')).text();
+ ok(!home.includes('id="sign-up"')&&home.includes('href="/sign-up"'),'home keeps Sign Up in navigation only');
+ ok(['Obsidian','OneNote','Apple Notes','Samsung Notes'].every(name=>home.split('id="try"')[1]?.includes(name)),'Try it covers all four import sources');
  const redirects=fs.readFileSync(__dirname+'/../../site/_redirects','utf8');
  for(const from of ['/pricing','/pricing/'])ok(redirects.includes(from+' /sign-up 301'),'redirect '+from);
  for(const js of [true,false])for(const [count,message] of [[341,'Only 159 spots remain.'],[499,'Only 1 spot remains.'],[500,'All 500 spots are taken.']]){
   const c=await b.newContext({javaScriptEnabled:js,viewport:{width:390,height:844},extraHTTPHeaders:{'x-test-signups':String(count)}}),q=await c.newPage();
   const response=await q.goto(s.url+'/sign-up'),card=q.locator('.signup .sync');
-  ok(await q.locator('.signup>div').count()===2&&await card.locator('[data-live="spots"]').innerText()===message&&(await card.innerText()).includes('Connect Google Drive to sign up.')===(count<500),message+' JS '+js);
+  ok(await q.locator('.signup>div').count()===2&&await card.locator('[data-live="spots"]').innerText()===message&&(await card.innerText()).includes('Download Notebooks or open the web app. Connect Google Drive to sign up.')===(count<500),message+' JS '+js);
   ok(!response.headers().etag&&response.headers()['cache-control']==='private, no-cache, no-transform','revalidate count');
   await c.close();
  }
