@@ -1,0 +1,24 @@
+info webkit 27.2
+pass a new person signs up
+pass and is counted: 1
+pass asking for a place says nothing about who: GET 
+pass the page sends no name, address or note: pass,device,agreed
+pass Google told our server who it is
+pass back in after a reload
+pass the same person in another browser
+pass is a second device: 2
+pass and is not counted again: 1
+pass full, a new person reads: Signups are full. The apps work without signing in.
+pass nothing was made in their Drive
+pass and no sign-in was kept
+pass the count stays: 500
+pass after a reload they are still outside
+pass full, somebody who is in already gets in
+pass the eleventh browser lists the ten
+pass closing it logs out
+pass one tap makes room
+pass not now opens the notebooks
+pass and today it is not asked again
+pass our server is down: a new person gets in
+pass no errors 
+pass no odd requests 
