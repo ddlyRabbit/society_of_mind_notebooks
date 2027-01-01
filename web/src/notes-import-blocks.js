@@ -32,7 +32,7 @@ function inkBlocks(strokes,inks,{unit=1/SHEET}={}){
  const all=boxOf(strokes),wide=Math.max(1,all.right-all.left);let scale=Math.min(unit,ROOM/wide);
  // One stroke taller than a sheet, such as a long margin line: everything gets smaller together.
  const tallest=Math.max(...strokes.map(s=>{const b=boxOf([s]);return b.bottom-b.top;}));if(tallest*scale*RATIO>TALLEST)scale=TALLEST/(tallest*RATIO);
- const high=TALLEST/(scale*RATIO),x=Math.max(.02,Math.min(all.left*scale,.98-wide*scale));
+ const high=TALLEST/(scale*RATIO),x=Math.max(.05,Math.min(all.left*scale,.97-wide*scale));
  return partsOf(strokes,high).map(part=>{
   const w=Math.max(.06,wide*scale),h=Math.max(.012,(part.bottom-part.top)*scale*RATIO),id='ink:'+inks.length;
   inks.push({strokes:part.strokes,scale,left:all.left-x/scale,top:part.top});

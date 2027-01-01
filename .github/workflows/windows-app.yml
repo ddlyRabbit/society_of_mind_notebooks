@@ -248,6 +248,10 @@ jobs:
         run: |
           powershell -NoProfile -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
           node tests/fixes.cjs
+      - name: Import notes from OneNote, Samsung Notes and a folder, in the app
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: PLAYWRIGHT="$(cygpath -w "$PWD/tests/in-app.cjs")" node ../tests/notes-import-browser.cjs
       # One after the other: a slow computer with four windows at once is no fair test.
       - name: What the page does, in the app
         if: ${{ !cancelled() }}

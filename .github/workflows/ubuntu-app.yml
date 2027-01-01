@@ -147,6 +147,9 @@ jobs:
           cd desktop && xvfb-run -a -s '-screen 0 1360x900x24' node tests/journey.cjs kept
           xvfb-run -a -s '-screen 0 1360x900x24' node tests/editor-smoke.cjs
           PROFILE=/home/runner/notebooks-account xvfb-run -a -s '-screen 0 1360x900x24' node tests/account.cjs
+      - name: Import notes from OneNote, Samsung Notes and a folder, in the installed app
+        if: ${{ !cancelled() }}
+        run: cd desktop && PLAYWRIGHT="$PWD/tests/in-app.cjs" xvfb-run -a -s '-screen 0 1360x900x24' node ../tests/notes-import-browser.cjs
       - name: Copy PDF, and paste it in Google Chrome
         if: ${{ !cancelled() }}
         run: |

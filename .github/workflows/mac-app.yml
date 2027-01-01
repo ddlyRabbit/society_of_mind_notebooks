@@ -80,6 +80,10 @@ jobs:
         timeout-minutes: 8
         if: ${{ !cancelled() }}
         run: PROFILE=/tmp/mac-profile node tests/mac.cjs
+      - name: Import notes from OneNote, Samsung Notes and a folder
+        timeout-minutes: 8
+        if: ${{ !cancelled() }}
+        run: PLAYWRIGHT="$PWD/tests/in-app.cjs" node ../tests/notes-import-browser.cjs
       - name: Copy PDF, and paste it in Google Chrome
         if: ${{ !cancelled() }}
         timeout-minutes: 6

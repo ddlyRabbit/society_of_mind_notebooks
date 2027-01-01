@@ -525,7 +525,7 @@ dialog.hello::backdrop{background:var(--bg)}
 @keyframes vault-say2{0%,22%{opacity:.66}28%,56%{opacity:1}62%,100%{opacity:.66}}
 @keyframes vault-say3{0%,56%{opacity:.66}62%,94%{opacity:1}100%{opacity:.66}}
 /* Import notes */
-.notes-import{display:grid;gap:10px;width:min(440px,100%)}.notes-import>p{margin:0}.notes-import h3{margin:6px 0 0;font-size:14px}.notes-import progress{width:100%;accent-color:var(--accent)}
-.notes-import-apps{display:grid;gap:8px}.notes-import-app{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:10px 14px;font-size:15px;text-align:left}
+.notes-import{display:grid;gap:10px}.notes-import>p{margin:0}.notes-import h3{margin:6px 0 0;font-size:14px}.notes-import progress{width:100%;accent-color:var(--accent)}
+.notes-import-apps{display:grid;gap:8px}#dialog .notes-import-app{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:10px 14px;font-size:15px;text-align:left}
 .notes-import-steps{display:grid;gap:5px;margin:0;padding-left:22px}.notes-import-steps li{padding-left:2px}.notes-import-steps li::marker{font-weight:700;color:var(--accent)}
 .notes-import-sum{font-size:16px;font-weight:600}.notes-import-folders{display:grid;gap:4px;margin:0;padding:0;list-style:none;max-height:38vh;overflow:auto}.notes-import-folders li{display:flex;justify-content:space-between;gap:12px;padding:7px 10px;border:1px solid var(--border);border-radius:8px}.notes-import-folders span{min-width:0;overflow-wrap:anywhere}

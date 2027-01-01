@@ -211,6 +211,10 @@ jobs:
         run: |
           adb install -r journey/earlier.apk && node tests/android-journey.cjs seed-older
           adb install -r journey/new.apk && node tests/android-journey.cjs updated share kept camera edits-meet
+      - name: Import notes from OneNote and Samsung Notes
+        if: ${{ !cancelled() && matrix.part == 'notes' }}
+        timeout-minutes: 10
+        run: node tests/android-notes-import.cjs
       - name: Handwriting to text with Gemma 4
         if: matrix.part == 'notes'
         timeout-minutes: 40
