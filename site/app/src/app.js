@@ -2135,11 +2135,11 @@ async function runSync(provider,expectedAccountId=null){
 }
 function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});tellTabs();}
 // Two tabs of the web app share what is saved in this browser. Each says when it changed something,
-// and the other reads it again once it is looked at.
+// and the other reads it again once it is looked at, and once it has opened: two readings at a start would undo each other.
 const tabs=globalThis.somWeb&&globalThis.BroadcastChannel?{line:new BroadcastChannel('som-notebooks:'+globalThis.somWeb.account),timer:0,news:false,hearing:false,later:false}:null;
 function tellTabs(){if(!tabs)return;if(tabs.hearing){tabs.later=true;return;}tabs.timer||=setTimeout(()=>{tabs.timer=0;tabs.line.postMessage('changed');},300);}
 async function hearTabs(){
- if(!tabs?.news||tabs.hearing||document.visibilityState!=='visible')return;tabs.hearing=true;
+ if(!tabs?.news||tabs.hearing||openingLast||document.visibilityState!=='visible')return;tabs.hearing=true;
  try{while(tabs.news){tabs.news=false;await refreshLibrary();if(current)await refreshCurrentFromSync();}}finally{tabs.hearing=false;if(tabs.later){tabs.later=false;tellTabs();}}
 }
 if(tabs){tabs.line.onmessage=()=>{tabs.news=true;void hearTabs().catch(report);};document.addEventListener('visibilitychange',()=>void hearTabs().catch(report));}
@@ -2197,7 +2197,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;void hearTabs().catch(report);showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,...(window.Capacitor?.getPlatform?.()==='ios'?{textAction:'Add to page',textNote:()=>'Goes on the open page of '+current.title+'.',onText:async link=>{if(!canEditWorkspace()){blockedEdit();return;}const title=current.title;if(link.url)await study.keep(link);await objectEditor.placeShared(link);toast('Added to '+title+'.');}}:{onText:study.showAdd}),onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}
