@@ -496,10 +496,11 @@ function pushMeetings(page,top,bottom){
  if(moved)continuous.relayout(null);
 }
 async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.delete(key);const v=continuous.insets.get(key);if(v&&current?.id===doc&&canEditWorkspace())await moveBlock({sectionId:key.slice(8)},{pageId:v.pageId,y:v.y},from);}}
-// Something typed or put on the last page is followed by another page, as with the pen: once the box is closed.
-let wordsOnLast=null;
-function noteWords(d){const last=d.pages.at(-1)?.id,on=doc=>(doc?.objects||[]).filter(o=>o.pageId===last&&!o.paperBackground),now=on(d);if(now.length&&current.pages.some(p=>p.id===last)&&JSON.stringify(now)!==JSON.stringify(on(current))&&now.length>=on(current).length)wordsOnLast=last;}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id)growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+// Something typed on the last page is followed by another page, as with the pen: once the box is closed. A long note that made
+// its last page itself needs none: Undo takes the note and its pages back together.
+let wordsOnLast=null,takingBack=false;
+function noteWords(d){if(takingBack)return;const last=d.pages.at(-1)?.id,on=doc=>(doc?.objects||[]).filter(o=>o.pageId===last&&o.kind==='text'),now=on(d);if(now.length&&current.pages.some(p=>p.id===last)&&JSON.stringify(now)!==JSON.stringify(on(current))&&now.length>=on(current).length)wordsOnLast=last;}
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id&&!editOrder.madeWithLast(wordsOnLast))growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
 let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
@@ -1121,7 +1122,7 @@ $('shapeKind').onchange=()=>{if($('shapeKind').value)selectTool($('shapeKind').v
 const editOrder=new EditOrder({ink,history:objectEditor.history});
 // Presses in quick succession wait their turn, so that each of them counts and Redo finds what Undo took back.
 let lastStep=Promise.resolve();
-function takeBack(redo){const step=lastStep.then(()=>takeStep(redo));lastStep=step.catch(()=>{});return step;}
+function takeBack(redo){const step=lastStep.then(async()=>{takingBack=true;try{await takeStep(redo);}finally{takingBack=false;}});lastStep=step.catch(()=>{});return step;}
 async function takeStep(redo){
  if(!canEditWorkspace()||!currentPage())return;await objectEditor.commitText();selectedInk=[];const doc=current,pg=currentPage().id,inkId=inkDocumentId(doc),stroke=async(page=pg)=>{await ink[redo?'redo':'undo'](inkId,page);if(page===pg)await reloadInk();else{continuous.invalidate([page]);scheduleSync();}},
   typed=async page=>{if(page===pg)return objectEditor.changeHistory(redo);const updated=await objectEditor.history[redo?'redo':'undo'](doc.id,page);if(updated)await objectEditor.onChange(updated);};
