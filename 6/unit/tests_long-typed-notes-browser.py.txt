@@ -1,0 +1,19 @@
+PASS notebook: every line is kept, in order
+PASS notebook: one Undo takes the note and its new pages back
+PASS notebook: Redo brings all of it
+PASS notebook of 200 lines: on the screen
+PASS notebook of 200 lines: flattened PDF
+PASS notebook of 200 lines: editable PDF
+PASS notebook: 21,000 characters are all kept
+PASS a page in use is not written over
+PASS PDF: a note longer than the page is kept whole
+PASS PDF: and it says that its end is not shown
+PASS PDF: every line is kept
+PASS PDF, 20 lines low on the page: on the screen
+PASS PDF, 20 lines low on the page: flattened PDF
+PASS PDF, 20 lines low on the page: editable PDF
+PASS phone: every line is kept, in order
+PASS phone, 200 lines: on the screen
+PASS phone, 200 lines: flattened PDF
+PASS phone, 200 lines: editable PDF
+PASS no page errors

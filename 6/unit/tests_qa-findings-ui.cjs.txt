@@ -1,0 +1,23 @@
+11:26:25 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+11:26:28 PASS Escape closes the colour chooser that a click opened
+11:26:29 PASS no tool is in hand that the toolbar does not show
+11:26:29 PASS the edge of the drawer says how wide it is
+11:26:29 PASS the list of folders holds folders only, and New folder still works
+11:26:31 PASS the tour is three short steps
+11:26:33 PASS Export all takes an unlocked folder along, and leaves a locked one out
+11:26:34 PASS a folder locked during the export, as it begins, is not in the zip
+11:26:34 PASS a folder locked during the export, after its PDF went in, is not in the zip
+11:26:35 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+11:26:35 PASS terms and privacy, one box each
+11:26:35 PASS connected: Saved in Google DriveLogoutWithdraw consent
+11:26:37   Synced
+11:26:37 PASS the starters joined an empty Drive, in their order
+11:26:38 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+11:26:38 PASS connected without asking again
+11:26:39   Synced
+11:26:44 PASS a course PDF stays in the library through every sync, and notes on it come over
+11:26:54 PASS one summary edited on two devices that were apart keeps both edits
+11:26:55 PASS first start: Getting started, This week, Week plan, Quick notes, Lecture notes, Homework, Revision, Dates and deadlines, Practice
+11:26:57 no pen seen by this browser, so no drawing tools
+11:26:59 PASS the pencil stays on tablets, and their tour is three steps too
+PASS the findings of 30 December
