@@ -1,0 +1,26 @@
+info webkit 27.2
+pass one sign-in, and the key is in a cookie no page can read
+pass nor is it anywhere in the open
+pass a notebook is in Drive
+pass the pass is renewed while the page is open
+pass syncing goes on, with no bar and no tap
+pass after an hour away the app opens and syncs by itself
+pass with one renewal: 1
+pass two tabs share one renewal: 1
+pass also in a new tab later
+pass a pass that Google drops early is replaced
+info bar true toast ""
+pass switched off: the plain bar, and no error
+pass one tap carries on
+pass a wrong secret: signs in the plain way
+pass access removed at Google: the bar, and the key is gone
+pass one tap carries on again
+pass signed in with a key again
+pass signing out deletes the key
+pass the next person has their own
+pass and renews only theirs
+pass someone else’s key is never used
+pass and one tap puts it right
+pass withdrawing deletes the key too
+pass no odd requests 
+0 failures
