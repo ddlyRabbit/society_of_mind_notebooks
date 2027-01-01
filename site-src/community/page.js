@@ -61,8 +61,17 @@ const bar = el('div', {class: 'who small'});
 function account() {
   bar.replaceChildren(); if (!me.signedIn) return;
   bar.append(...[el('span', {}, me.name ? me.name + (me.owner ? ' (owner)' : '') : 'Signed in'), me.ready && button('Rename', async () => { const name = prompt('Public name', me.name); if (name === null) return; me = await ask('PUT', 'me', {name}); account(); await route(); }),
+    me.owner && button('Users', () => people()),
     button('Sign out', async () => { await ask('DELETE', 'session'); me = {signedIn: false}; account(); await route(); }),
     me.name && button('Delete my account', async () => { if (!confirm('Take your name, posts and comments off the site for good?')) return; await ask('DELETE', 'me'); me = {signedIn: false}; account(); go('/community'); })].filter(Boolean));
+}
+
+// ---- The people who sync, for the owner only
+async function people() {
+  const {people: list, installs} = await ask('GET', 'people'), day = t => new Date(t).toLocaleDateString(undefined, {dateStyle: 'medium'}), sum = installs.reduce((n, i) => n + i.n, 0);
+  root.replaceChildren(bar, back(), el('h2', {}, list.length + (list.length === 1 ? ' user' : ' users')), el('p', {class: 'small'}, 'Installs: ' + sum + (sum ? ' (' + installs.map(i => i.kind + ' ' + i.n).join(', ') + ')' : '') + '. Product news: ' + list.filter(p => p.news).length + '.'),
+    el('p', {}, el('a', {class: 'btn', href: '/api/community/people?file', download: 'notebooks-users.csv'}, 'Download list')),
+    ...list.slice(0, 500).map(p => el('p', {class: 'small'}, el('b', {}, p.name || 'No name'), ' ' + p.email + ' · joined ' + day(p.joined) + ' · ' + p.devices + (p.devices === 1 ? ' device' : ' devices') + (p.news ? ' · news' : ''))));
 }
 
 // ---- The list

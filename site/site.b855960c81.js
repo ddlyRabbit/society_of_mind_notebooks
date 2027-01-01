@@ -130,3 +130,6 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
   for(const n of at){const [app,name]=(n.dataset.newest||n.dataset.sum).split(' '),v=all[app],f=v?.files?.[name];if(!f)continue;
   if(n.dataset.newest)n.textContent='Version '+v.version+', '+Math.round(f.size/1e6)+' MB';else $('code',n).textContent=(app==='mac'?'shasum -a 256 ':app==='windows'?'certutil -hashfile ':'sha256sum ')+own(app,v.version,name)[1]+(app==='windows'?' SHA256':'')+'\n'+f.sha256;n.hidden=false;}}).catch(()=>{});
 }
+// The live numbers: filled in when the page is sent, and looked at again while somebody reads it.
+const numbers=$$('[data-live]');
+if(numbers.length){const look=async()=>{if(document.hidden)return;try{const t=await (await fetch('/api/places',{cache:'no-store'})).json();if(!Number.isInteger(t.signups))return;const v={signups:t.signups,installs:t.installs,left:Math.max(0,t.places-t.signups)};for(const n of numbers)n.textContent=v[n.dataset.live];}catch{/* the numbers from before stay */}};setInterval(look,30000);document.addEventListener('visibilitychange',look);}

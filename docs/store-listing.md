@@ -33,7 +33,7 @@ YOUR AI, YOUR CHOICE
 YOUR FILES, YOUR DRIVE
 • Works offline, with no account
 • Connect Google Drive and your notebooks, meeting recordings included, are copied to your own Drive. The app can reach only the files it made or that you opened with it
-• No ads, and no tracking by us
+• No ads
 
 WHAT YOU NEED
 • Recording and transcription: Android 8 and 6 GB of memory. The transcription model is a 575 MB download that starts by itself on Wi-Fi

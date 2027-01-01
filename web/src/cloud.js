@@ -163,6 +163,8 @@ async function jsonApi(c,url,init={}){return (await rawApi(c,url,init)).json();}
 async function identify(c){if(c.provider==='google'){const data=await jsonApi(c,mkurl(`${GOOGLE}/about`,{fields:'user(permissionId,displayName)'}));if(!data?.user?.permissionId)throw Error('Could not identify Google account');return {...c,accountId:data.user.permissionId,displayName:data.user.displayName||'Google Drive'};}
   const root=await jsonApi(c,`${GRAPH}/me/drive/special/approot?$select=id,name,parentReference,shared`);const driveId=root?.parentReference?.driveId;if(!driveId||!root.id)throw Error('Could not identify OneDrive account');return {...c,accountId:driveId,displayName:'OneDrive',folderId:root.id};
 }
+/** Runs fn with the pass for the account's Drive, and again with a fresh one where a 401 comes back. For our own server, which asks Google whose it is. */
+export const withPass=(fn,accountId)=>withConnection('google',c=>fn(c.accessToken),{accountId});
 /** Where Google keeps the photo of the person whose Drive this is, or ''. The Drive permission already covers it. */
 export async function accountPhotoLink(provider,options={}){
  if(assertProvider(provider)!=='google')return '';

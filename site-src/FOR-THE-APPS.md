@@ -10,7 +10,7 @@ Two things the website and the web app already do and the installed apps don't y
 |---|---|
 | Terms | https://notebooks.societyofmind.co/terms |
 | Privacy policy | https://notebooks.societyofmind.co/privacy-policy |
-| Versions | `TERMS` and `PRIVACY` in `site-src/community/settings.js`, both `2026-12-27` |
+| Versions | `TERMS` and `PRIVACY` in `site-src/community/settings.js`, both `2027-01-02` |
 | Working code | `agree()` and `withdraw()` in `site-src/app/gate.js`, the boxes in `site-src/app/door.html` |
 
 **When someone connects Google Drive in an app**
@@ -19,9 +19,10 @@ Two things the website and the web app already do and the installed apps don't y
 2. Look for `accepted/terms-<TERMS>.json` and `accepted/privacy-<PRIVACY>.json`. Skip the box for each one that is there. This is how one yes counts on every device.
 3. Show the boxes that are left, never ticked beforehand, each with its link:
    - I’m 18 or over and agree to the [terms]
-   - I agree to the [privacy policy]
+   - I agree to the [privacy policy]. We keep your Google name and email.
+   - Above them, and never needed: Email me product news (optional)
 4. When all are ticked, go on. No extra button.
-5. Save each yes with `uploadPrivate`: `{"document":"terms","version":"2026-12-27","accepted":"<ISO time>"}`, and `"privacy"` the same way. Remember it on the device too, per account.
+5. Save each yes with `uploadPrivate`: `{"document":"terms","version":"2027-01-02","accepted":"<ISO time>"}`, and `"privacy"` the same way. Remember it on the device too, per account.
 6. If a version changes later, only that box comes back.
 
 **People who never sign in.** Notebooks works without an account, and there is no Drive to keep the yes in. Show the same two boxes once at the first start and save version and date on the device. If they connect Drive later, upload the same files.

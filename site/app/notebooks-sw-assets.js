@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="bc7c7f6e81951e376db1";
+const SHELL_VERSION="f323b3872c985299ce83";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -128,6 +128,7 @@ const SHELL_FILES=[
  "src/pdf-export-core.js",
  "src/pdf-export-worker.js",
  "src/pdf-words.js",
+ "src/people.js",
  "src/phone-editor.js",
  "src/phone-gemma.js",
  "src/places.js",

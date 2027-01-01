@@ -1,6 +1,6 @@
 export const meta={title:'Notebooks pricing: sync free for life for the first 500',description:'Free without sync. The first 500 signups get sync free for life. After that it is monthly or one payment.'};
 export const body=({money,facts,PLACES,WHY,either})=>`
-<section class="sheet pagehead"><div class="wrap"><h1>${either(`First ${PLACES} signups: sync free for life`,'Free without sync')}</h1></div></section>
+<section class="sheet pagehead"><div class="wrap"><h1>${either(`First ${PLACES} signups: sync free for life`,'Free without sync')}</h1><!--live--><p class="live"><span data-live="signups">0</span> of ${PLACES} signed up. <span data-live="left">${PLACES}</span> left.</p><!--/live--></div></section>
 <section class="band flush"><div class="wrap"><div class="price three">
 <div class="a"><h2>Without sync</h2><p class="amount">Free</p><p>Forever.</p></div>
 ${either(`<div class="b"><p class="tag">First ${PLACES}</p><h2>Sync</h2><p class="amount">Free</p><p>For life. Connect Google Drive to sign up.</p></div>`,`<div class="b"><h2>Sync</h2><p class="amount">Full</p><p>All ${PLACES} free places are taken.</p></div>`)}

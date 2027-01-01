@@ -230,6 +230,17 @@ async function answer(context) {
       const body = words(input.body, 4000, 'The text', true); await limit('edit'); await run('UPDATE comments SET body = ?, edited = ? WHERE id = ?', body, now, c.id); return json({ok: true});
     }
 
+    // The people who sync (functions/api/people.js). For the owner's eyes only, on the page or as a file.
+    if (what === 'people' && !id && method === 'GET') {
+      if (!boss) refuse(404, 'There’s nothing here.');
+      const rows = await all('SELECT p.name, p.email, p.news, p.joined, p.seen, p.stop, (SELECT count(*) FROM devices d WHERE d.person = p.id) AS devices FROM people p ORDER BY p.joined DESC'), installs = await all('SELECT kind, SUM(n) AS n FROM installs GROUP BY kind ORDER BY kind');
+      if (!url.searchParams.has('file')) return json({people: rows.map(({stop, ...r}) => ({...r, news: Boolean(r.news)})), installs});
+      // A name that starts like a formula must stay a name in a spreadsheet.
+      const cell = v => '"' + String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"', date = t => new Date(t).toISOString().slice(0, 10);
+      const lines = [['Name', 'Email', 'Product news', 'Joined', 'Last seen', 'Devices', 'Unsubscribe link'], ...rows.map(r => [r.name, r.email, r.news ? 'yes' : 'no', date(r.joined), date(r.seen), r.devices, url.origin + '/api/people?stop=' + r.stop])];
+      return new Response('\ufeff' + lines.map(l => l.map(cell).join(',')).join('\r\n') + '\r\n', {headers: {'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="notebooks-users.csv"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer'}});
+    }
+
     // Blocking is by post or comment, so no account number ever reaches a page.
     if (what === 'block' && !id && method === 'POST') {
       if (!boss) refuse(403, 'Only the site’s owner can do that.');

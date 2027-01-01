@@ -215,3 +215,4 @@ main:focus{outline:0}.tall{min-height:calc(100svh - 66px);display:grid;align-ite
 @media(prefers-color-scheme:dark){.comm .ok{color:#8FD9A8}}
 @media(max-width:600px){.tools{grid-template-columns:minmax(0,1fr)}}
 .price .b .small a{color:inherit}.legal :is(p,li){max-width:none}.legal>ul,.legal nav ol{margin:0;padding-left:22px}
+.live{margin-top:12px;font-variant-numeric:tabular-nums}.live span{font-weight:700}

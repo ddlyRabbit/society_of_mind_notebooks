@@ -53,6 +53,7 @@ async function open(browser,{web,profile,google,originals}){
  await context.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url()),method=req.method(),headers=req.headers();
   if(u.origin===ORIGIN){
+   if(u.pathname==='/api/people')return route.fulfill({contentType:'application/json',body:'{"ok":true,"known":true,"news":false}'});
    if(u.pathname==='/api/places')return route.fulfill({contentType:'application/json',body:'{"open":true}'});
    if(u.pathname==='/src/web-cloud-config.js'&&google)return route.fulfill({contentType:'text/javascript',body:'export const webCloudConfig='+JSON.stringify({google,membership:{enabled:false},microsoft:{enabled:false}})});
    return appFile(route,web,u.pathname==='/'?'/index.html':u.pathname);

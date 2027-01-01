@@ -26,7 +26,7 @@ Made for your hardware. Notebooks tries the graphics chips in your PC, from NVID
 
 Your AI, your choice. One switch turns local AI off, deletes its large model and frees the space. Meetings still record and transcribe.
 
-Your files, your Drive. Everything works offline, with no account. If you connect Google Drive, your notebooks and recordings are copied to your own Drive and are there on your other devices. The app can reach only the files it made or that you opened with it. No ads, and no tracking by us.
+Your files, your Drive. Everything works offline, with no account. If you connect Google Drive, your notebooks and recordings are copied to your own Drive and are there on your other devices. The app can reach only the files it made or that you opened with it. No ads. If you sync, we keep your Google name and email address, and a scrambled mark for each of your devices, on a list that only the owner can open. Without signing in, an installed app is only counted, as a number.
 
 What you need: transcripts need 5 GB of memory and a 575 MB download that starts by itself. Summaries and handwriting to text need 12 GB of memory and a download of about 5 GB, only when you ask.
 
@@ -41,7 +41,7 @@ What you need: transcripts need 5 GB of memory and a 575 MB download that starts
 - Uses the graphics chip in your PC, whoever made it
 - Works offline, with no account
 - Syncs to your own Google Drive if you connect it
-- No ads and no tracking
+- No ads
 
 **Search terms:** handwriting, notes, notebook, PDF annotation, meeting transcript, pen, offline AI
 

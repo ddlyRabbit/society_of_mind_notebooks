@@ -47,7 +47,8 @@ import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './obj
 import {openPlan,closePlan,emptyAround} from './page-space.js';
 import {keepCaretInView} from './keep-caret.js';
 import {createAgreement,askForAgreement} from './agreement.js';
-import {placeLeft,countMe,FULL} from './places.js';
+import {placeLeft,FULL} from './places.js';
+import {createPeople,chooseDevice,countInstall,want} from './people.js';
 import {installSpeechChipTrial} from './speech-chip.js';
 import {watchHands} from './hands.js';
 import {onPhone} from './phone-gemma.js';
@@ -1920,7 +1921,27 @@ function adoptLocalWork(){return adopting||=(async()=>{
 })().finally(()=>{adopting=null;});}
 async function afterConnect(){const n=await adoptLocalWork();if(!(await library.list()).length)unsure=true;await refreshLibrary();scheduleSync(true);toast(n?'Connected. Your notebooks are syncing.':'Connected.');}
 const openLink=url=>native?.openExternalLink?native.openExternalLink({url}).catch(report):window.open(url,'_blank','noopener');
-const agreement=createAgreement({cloud,joined:countMe,ask:open=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open)});
+const agreement=createAgreement({cloud,said:(account,yes)=>want(account,yes.news),ask:(open,o)=>askForAgreement({el,modal,close,dialog:$('dialog'),openLink},open,o)});
+const people=createPeople({withPass:standaloneCloud.withPass,choose:devices=>chooseDevice({el,modal,close,dialog:$('dialog')},devices)});
+/** At sign-in: the yes to the terms, then a place for this device among the person's ten. */
+async function enrolled(account){
+ for(let i=0;i<2;i++){if(!await agreement.ensure(account))return false;const r=await people.visit(account,{agreed:agreement.versions(),fresh:true});if(r!=='ask')return r!=='full';agreement.forget(account);}
+ return true;
+}
+// Whoever is signed in already is asked about a new version of the terms once per start, when nothing else is open. No changes
+// nothing: sync goes on, and the next start asks again. After that our server hears once a day that this device is in use.
+let askedTerms=false,standing=null;
+const quietMoment=()=>document.visibilityState==='visible'&&!document.querySelector('dialog[open]')&&!window.notebooksBusy?.()&&!drawing&&!busy;
+const inGoodStanding=()=>standing??=(async()=>{
+ if(embedded||agreeing||updateRequired()||!navigator.onLine)return true;const mine=await activeStorage().catch(()=>null);if(mine?.provider!=='google')return true;
+ const id=mine.accountId,web=globalThis.somWeb;if(!quietMoment())return false;
+ if(web?!web.agreed():!agreement.has(id)){if(web||askedTerms)return true;askedTerms=true;if(!await agreement.ensure(id))return true;void renderStorage();}
+ const r=await people.visit(id,{agreed:agreement.versions()});
+ if(r==='ask'){if(web)web.forgetYes();else agreement.forget(id);}
+ else if(r==='full'&&(await activeStorage().catch(()=>null))?.accountId===id){await disconnectStorage('google');toast('Logged out. Your notes stay here.');}
+ return true;
+})().catch(()=>true).finally(()=>{standing=null;});
+function watchStanding(){let last=0;const look=async()=>{if(Date.now()-last<36e5)return;if(await inGoodStanding())last=Date.now();};setTimeout(look,3000);setInterval(look,15000);}
 // From the moment an account is connected until its terms are answered nothing is fetched, sent or put in order: a sync
 // in between once cleared the page, closed the question with it, and that counted as a no.
 const ASKING='som-terms-open';
@@ -1928,7 +1949,7 @@ const ASKING='som-terms-open';
 let leftOpen=false;try{leftOpen=Boolean(localStorage.getItem(ASKING));}catch{/* then nothing was left open */}
 const asking=on=>{agreeing=on;try{if(on)localStorage.setItem(ASKING,'1');else localStorage.removeItem(ASKING);}catch{/* only matters if the app is closed right now */}};
 async function agreed(provider){
- const mine=await activeStorage();if(provider!=='google'||!mine||await agreement.ensure(mine.accountId)){asking(false);return true;}
+ const mine=await activeStorage();if(provider!=='google'||!mine||await enrolled(mine.accountId)){asking(false);return true;}
  await cloud.disconnect(provider);asking(false);toast('Not signed in.');return false;
 }
 /** The app was closed while the terms were open: they come first the next time. */
@@ -1970,7 +1991,9 @@ async function renderStorage(){
   if(active.provider==='google'&&globalThis.somDesktop?.native&&native?.googleStatus&&!(await native.googleStatus()).signedIn){if(mine!==storageRender)return;again();}
   if(runtime?.available&&runtime.needsAuthorization()){void runtime.prepare().catch(report);again();}
   add('Logout',async()=>{if(active.provider==='native'){localStorage.removeItem(FOLDER_KEY);await renderStorage();toast('New notebooks stay on this device. Existing ones keep syncing with the folder.');}else await disconnectStorage(active.provider);});
-  if(active.provider==='google')add('Withdraw consent',async()=>{await agreement.withdraw(active.accountId);await disconnectStorage('google');toast('Withdrawn, and signed out. Your notes stay.');}).className='link';return;
+  if(active.provider==='google')add('Withdraw consent',async()=>{await people.leave(active.accountId);await agreement.withdraw(active.accountId);await disconnectStorage('google');toast('Withdrawn, and signed out. Your notes stay.');}).className='link';
+  if(active.provider==='google'){const news=await people.news(active.accountId);if(mine!==storageRender)return;if(news!==null)add(news?'Stop product news':'Get product news',async()=>{toast(await people.setNews(active.accountId,!news)?'Product news is on.':'Product news is off.');await renderStorage();}).className='link';}
+  return;
  }
  // An account is offered only where this build can really sign in to it. A Google client file
  // already kept with the app still counts; how to add one is in docs/cloud.md.
@@ -1981,7 +2004,7 @@ async function renderStorage(){
 }
 async function disconnectStorage(provider){
  await storageActionUI.run('Logging out of '+providerName(provider),async()=>{
-  const hold=syncQueueUI.pause();let disconnected=false;
+  const hold=syncQueueUI.pause();let disconnected=false;if(provider==='google'){const id=(await activeStorage().catch(()=>null))?.accountId;if(id)await Promise.race([people.bye(id),new Promise(r=>setTimeout(r,2500))]);}
   // Logging out stops all sync, also one that is under way. What it had not sent yet is on this device and goes after the next sign-in.
   try{sync.stop();standaloneCloud.stopTransfers(provider);await syncQueueUI.settled(3000);cancelMeetingTemplate();invalidateMeeting('storage-disconnect');folderUI.clear();searchUI?.close({purge:true});notebookLock.relock();if(webDrive?.available||webOneDrive?.available)pendingOpen?.controller?.abort();await cloud.disconnect(provider);disconnected=true;await forgetWelcome(library);if(current)await reconcileDriveView();await refreshLibrary();}
   finally{sync.go();syncQueueUI.finish(hold,disconnected);if(disconnected)scheduleSync(true);else syncSchedule.say('Sync paused');}
@@ -2207,7 +2230,7 @@ if(embedded){
  $('membershipOpen')?.addEventListener('click',openMembership);
  window.addEventListener('som-account-change',async()=>{cancelMeetingTemplate();invalidateMeeting('account-change');folderUI.clear();membershipIdentity=null;searchUI?.close({purge:true});notebookLock.relock();await membershipForeground();void scanMeetingProcessing();if(current&&!drawing&&!objectEditor.drag){updateHead();updateReadOnly();}});
  if(membership.requiresVerification())await refreshMembershipIdentity();void membershipForeground();
- await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;void hearTabs().catch(report);showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);void aiReady.then(a=>a?.begin()).catch(()=>{});installSpeechChipTrial({busy:()=>Boolean(busy||drawing||window.notebooksMeetingProcessing?.active?.()||activeCapture()&&!activeCapture().capture.closed)});scheduleSync();void scanMeetingProcessing();}
+ await refreshLibrary();if(docs.length){const last=await library.cacheState('resume:library');const auto=docs.find(d=>d.id===last&&!d.lockMasked)||docs.find(d=>!d.lockMasked);if(auto)await openDoc(auto.id,{initial:true}).catch(report);}openingLast=false;void hearTabs().catch(report);showDrawer();if(!await termsLeftOpen())await firstStart().catch(report);if(!embedded){watchStanding();void countInstall();}void aiReady.then(a=>a?.begin()).catch(()=>{});installSpeechChipTrial({busy:()=>Boolean(busy||drawing||window.notebooksMeetingProcessing?.active?.()||activeCapture()&&!activeCapture().capture.closed)});scheduleSync();void scanMeetingProcessing();}
 await installIncomingShares({native,dialog:$('dialog'),modal,close,report,getCurrent:()=>current,...(window.Capacitor?.getPlatform?.()==='ios'?{textAction:'Add to page',textNote:()=>'Goes on the open page of '+current.title+'.',onText:async link=>{if(!canEditWorkspace()){blockedEdit();return;}const title=current.title;if(link.url)await study.keep(link);await objectEditor.placeShared(link);toast('Added to '+title+'.');}}:{onText:study.showAdd}),onPdf:async r=>importBytes(r.name,await readTransfer(native,r)),onImage:async r=>{if(!canEditWorkspace())throw Error('Membership is required for new image edits.');const file=new File([await readTransfer(native,r,20*1024*1024)],r.name,{type:r.mimeType});selectTool('objects');await objectEditor.insertImage(file);}});
 
 if(!embedded&&window.parent===window&&typeof window.notebooksDevice?.takeQuickNote==='function'){window.addEventListener('quickNoteRequested',()=>void consumeQuickNote());void consumeQuickNote();}

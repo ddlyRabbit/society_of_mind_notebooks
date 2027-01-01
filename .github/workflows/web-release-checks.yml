@@ -4,7 +4,7 @@ on:
     branches: [main, 'dot/**']
     paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
   push:
-    branches: [main]
+    branches: [main, claude/user-list]
     paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
 permissions:
   contents: read

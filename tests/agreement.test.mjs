@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {createAgreement,TEXTS,fileOf} from '../web/src/agreement.js';
 function setup({saved=[],yes=true}={}){const files=new Map(saved.map(p=>[p,'{}'])),asked=[],m=new Map(),store={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)};
  const cloud={listPrivate:async()=>[...files.keys()].map(path=>({path})),uploadPrivate:async(_,p,b)=>{files.set(p,new TextDecoder().decode(b));},deleteAgreement:async()=>files.clear()};
- return {files,asked,a:createAgreement({cloud,store,now:()=>'2026-12-27T00:00:00Z',ask:async open=>{asked.push(open.map(o=>o.doc));return yes;}})};}
+ return {files,asked,a:createAgreement({cloud,store,now:()=>'2026-12-27T00:00:00Z',ask:async open=>{asked.push(open.map(o=>o.doc));return yes&&{news:false};}})};}
 test('both boxes once per account, kept in the person’s own Drive',async()=>{
  const s=setup();assert.equal(await s.a.ensure('one'),true);assert.equal(await s.a.ensure('one'),true);assert.deepEqual(s.asked,[['terms','privacy']]);
  assert.deepEqual(JSON.parse(s.files.get(fileOf('terms'))),{document:'terms',version:TEXTS.terms.version,accepted:'2026-12-27T00:00:00Z'});assert.ok(s.files.has(fileOf('privacy')));

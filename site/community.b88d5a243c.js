@@ -3,10 +3,14 @@
 // Public settings shared by the community's server and its page.
 const CLIENT_ID = '1029426721779-4bbc11tes012flcho0f3n4k7o13n0j0q.apps.googleusercontent.com';
 /** The versions people agree to, one box each. Change one when its text changes, and everyone is asked for that one again. */
-const TERMS = '2026-12-29';
-const PRIVACY = '2026-12-29';
+const TERMS = '2027-01-02';
+const PRIVACY = '2027-01-02';
 /** So many people get sync free for life. Then nobody new can sign up, and the website says so by itself. A higher number opens it again. */
 const PLACES = 500;
+/** The first version of both texts that says we keep a list of the people who sync. Only a yes to this one, or a later one, puts someone on it. */
+const LISTED = '2027-01-02';
+/** On so many devices one person can sync. An installed app is one, and so is a browser. */
+const DEVICES = 10;
 const root = document.getElementById('comm'), API = '/api/community/';
 const KINDS = {question: 'Question', issue: 'Issue', feedback: 'Feedback'};
 const el = (tag, props = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v !== undefined && v !== null && v !== false) { if (k.startsWith('on')) n[k] = v; else if (k === 'class') n.className = v; else if (['value', 'checked', 'textContent', 'disabled', 'hidden'].includes(k)) n[k] = v; else n.setAttribute(k, v === true ? '' : v); } n.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false)); return n; };
@@ -67,8 +71,17 @@ const bar = el('div', {class: 'who small'});
 function account() {
   bar.replaceChildren(); if (!me.signedIn) return;
   bar.append(...[el('span', {}, me.name ? me.name + (me.owner ? ' (owner)' : '') : 'Signed in'), me.ready && button('Rename', async () => { const name = prompt('Public name', me.name); if (name === null) return; me = await ask('PUT', 'me', {name}); account(); await route(); }),
+    me.owner && button('Users', () => people()),
     button('Sign out', async () => { await ask('DELETE', 'session'); me = {signedIn: false}; account(); await route(); }),
     me.name && button('Delete my account', async () => { if (!confirm('Take your name, posts and comments off the site for good?')) return; await ask('DELETE', 'me'); me = {signedIn: false}; account(); go('/community'); })].filter(Boolean));
+}
+
+// ---- The people who sync, for the owner only
+async function people() {
+  const {people: list, installs} = await ask('GET', 'people'), day = t => new Date(t).toLocaleDateString(undefined, {dateStyle: 'medium'}), sum = installs.reduce((n, i) => n + i.n, 0);
+  root.replaceChildren(bar, back(), el('h2', {}, list.length + (list.length === 1 ? ' user' : ' users')), el('p', {class: 'small'}, 'Installs: ' + sum + (sum ? ' (' + installs.map(i => i.kind + ' ' + i.n).join(', ') + ')' : '') + '. Product news: ' + list.filter(p => p.news).length + '.'),
+    el('p', {}, el('a', {class: 'btn', href: '/api/community/people?file', download: 'notebooks-users.csv'}, 'Download list')),
+    ...list.slice(0, 500).map(p => el('p', {class: 'small'}, el('b', {}, p.name || 'No name'), ' ' + p.email + ' · joined ' + day(p.joined) + ' · ' + p.devices + (p.devices === 1 ? ' device' : ' devices') + (p.news ? ' · news' : ''))));
 }
 
 // ---- The list

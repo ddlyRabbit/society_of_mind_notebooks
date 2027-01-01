@@ -1,7 +1,7 @@
 name: Website check
 on:
   push:
-    branches: [website, website-check]
+    branches: [website, website-check, claude/user-list]
 permissions:
   contents: write
 concurrency: {group: 'website-check-${{ github.ref }}', cancel-in-progress: true}

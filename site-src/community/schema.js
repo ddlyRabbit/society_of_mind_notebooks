@@ -9,7 +9,12 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS accepted (user TEXT NOT NULL, doc TEXT NOT NULL CHECK (doc IN ('terms','privacy')), version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user, doc, version))`,
   // What Indian law has us keep for 180 days after an account closes or a post is removed for breaking the rules. Nobody sees it on the site.
   `CREATE TABLE IF NOT EXISTS kept (user TEXT NOT NULL, what TEXT NOT NULL, data TEXT NOT NULL, until INTEGER NOT NULL)`,
-  // How many people signed up for sync, day by day. Only numbers: nothing about who.
+  // The people who sync and agreed to be on this list. Only the owner can read it. id: their scrambled account number. stop: the mark in their way out of product news.
+  `CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, terms TEXT NOT NULL, privacy TEXT NOT NULL, agreed INTEGER NOT NULL, news INTEGER NOT NULL DEFAULT 0, news_at INTEGER, joined INTEGER NOT NULL, seen INTEGER NOT NULL, stop TEXT NOT NULL UNIQUE)`,
+  `CREATE TABLE IF NOT EXISTS devices (person TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, added INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (person, id))`,
+  // How often an app was installed, by day and system. Only numbers.
+  `CREATE TABLE IF NOT EXISTS installs (day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, kind))`,
+  // The count before the list, until 1 January 2027: a number for each day. Nothing is added to it any more.
   `CREATE TABLE IF NOT EXISTS places (day TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS kept_until ON kept (until)`,
   `CREATE INDEX IF NOT EXISTS posts_active ON posts (active DESC, id DESC)`,

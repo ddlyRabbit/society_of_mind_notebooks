@@ -5,11 +5,15 @@ const user = () => { let cookie = ''; const call = async (method, path, body, he
 const join = async (person, name) => { const u = user(); await u.call('POST', 'session', {credential: S.token(person)}); if (name) await u.call('PUT', 'me', {name, accept: BOTH}); return u; };
 try {
   const first = await Promise.all([1, 2, 3].map(() => fetch(API + 'posts'))); ok(first.every(r => r.status === 200), 'an empty database sets itself up');
-  // The count of sign-ups, in Cloudflare's own kind of database.
-  const places = async (method = 'GET') => (await (await fetch(S.url + '/api/places', {method, ...(method === 'POST' ? {headers: {'content-type': 'application/json'}, body: '{}'} : {})})).json()).open, sum = () => S.sql('SELECT COALESCE(SUM(n), 0) AS n FROM places')[0].n;
-  ok(await places() === true && sum() === 0, 'nobody signed up yet'); await Promise.all([1, 2, 3, 4].map(() => places('POST'))); ok(sum() === 4, 'four people at once are four: ' + sum());
-  S.sql(`INSERT INTO places VALUES ('2026-01-01', ${PLACES - 5})`); ok(await places('POST') === false && sum() === PLACES, 'the last place'); await places('POST'); ok(await places() === false && sum() === PLACES, 'then it is full: ' + sum());
-  ok(/All 500 free sync places are taken/.test(await (await fetch(S.url + '/')).text()), 'and the front page says so'); S.sql('DELETE FROM places');
+  // The totals, in Cloudflare's own kind of database.
+  const counts = async (method = 'GET') => (await fetch(S.url + '/api/places', {method, ...(method === 'POST' ? {headers: {'content-type': 'application/json'}, body: '{}'} : {})})).json(), install = () => fetch(S.url + '/api/installs', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"kind":"ubuntu"}'});
+  let n0 = await counts(); ok(n0.open === true && n0.signups === 0 && n0.installs === 0 && n0.places === PLACES, 'the numbers start at 0'); await counts('POST'); ok((await counts()).signups === 0, 'an older app no longer moves them'); await install(); await install(); ok((await counts()).installs === 2, 'two installs are two');
+  let front = await (await fetch(S.url + '/')).text(); ok(/<span data-live="signups">0<\/span> of 500 signed up/.test(front) && /Installs so far: <span data-live="installs">2</.test(front), 'the front page shows them');
+  ok((await fetch(S.url + '/api/people', {method: 'POST', headers: {'content-type': 'application/json'}, body: '{"pass":"made.up.pass"}'})).status >= 401, 'a made-up pass gets nothing');
+  S.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${PLACES}) INSERT INTO people (id, name, email, terms, privacy, agreed, joined, seen, stop) SELECT 'p' || i, 'Person ' || i, 'p' || i || '@example.test', 'x', 'x', 1, 1, ${Date.now()}, 's' || i FROM n`); await new Promise(r => setTimeout(r, 11000)); ok((await counts()).open === false, 'then it is full');
+  front = await (await fetch(S.url + '/')).text(); ok(/All 500 free sync places are taken/.test(front) && !/example\.test/.test(front), 'and the front page says so, without a name');
+  {const boss = user(); await boss.call('POST', 'session', {credential: S.token(PEOPLE.owner)}); const l = await boss.call('GET', 'people'); ok(l.people?.length === PLACES, 'the owner sees the list'); const other = user(); await other.call('POST', 'session', {credential: S.token(PEOPLE.bilal)}); ok((await other.call('GET', 'people')).status === 404 && (await user().call('GET', 'people')).status === 404, 'and nobody else');}
+  S.sql('DELETE FROM people');
   const nobody = user(); let r = await nobody.call('GET', 'posts'); ok(r.status === 200 && r.posts.length === 0 && r.headers.get('cache-control') === 'no-store', 'anyone can read');
   ok((await nobody.call('POST', 'posts', {kind: 'issue', title: 'a', body: 'b'})).status === 401, 'writing needs a sign-in');
   // Google's token
