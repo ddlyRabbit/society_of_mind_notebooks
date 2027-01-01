@@ -4,8 +4,7 @@ on:
     branches: [main, 'dot/**']
     paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
   push:
-    # Before merging: main only again.
-    branches: [main, claude/import-wizard]
+    branches: [main]
     paths: ['web/**','tests/**','scripts/pwa-shell-assets.mjs','.github/workflows/web-release-checks.yml']
 permissions:
   contents: read
