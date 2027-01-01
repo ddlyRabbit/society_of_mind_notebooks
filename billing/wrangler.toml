@@ -1,0 +1,12 @@
+name = "notebooks-billing-sandbox"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+# Local D1 only. No remote binding, public route or production configuration.
+[[d1_databases]]
+binding = "SANDBOX_DB"
+database_name = "notebooks-billing-sandbox"
+database_id = "local"

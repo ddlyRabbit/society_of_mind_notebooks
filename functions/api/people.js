@@ -24,7 +24,7 @@ const hex = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', 
 const clean = (v, max) => [...String(v ?? '').replace(/[\p{C}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 
 /** Whose pass is this, and was it given to one of our own apps? Google answers both. */
-async function person(go, pass) {
+export async function person(go, pass) {
   if (typeof pass !== 'string' || !/^[\w.~+/=-]{8,4096}$/.test(pass)) refuse(401, 'Sign in again.');
   const wait = {signal: AbortSignal.timeout(8000)};
   const [seen, about] = await Promise.all([go('https://oauth2.googleapis.com/tokeninfo', {method: 'POST', headers: {'content-type': 'application/x-www-form-urlencoded'}, body: 'access_token=' + encodeURIComponent(pass), ...wait}), go('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,displayName,emailAddress)', {headers: {authorization: 'Bearer ' + pass}, ...wait})]).catch(() => refuse(502, 'Google didn’t answer. Try again.'));

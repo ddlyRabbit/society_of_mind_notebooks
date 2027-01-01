@@ -1,0 +1,14 @@
+{
+  "name": "notebooks-billing-sandbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "dodopayments": "2.70.2"
+  },
+  "devDependencies": {
+    "standardwebhooks": "1.4.2"
+  }
+}
