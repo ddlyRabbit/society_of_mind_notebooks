@@ -21,15 +21,6 @@ jobs:
         env:
           SITE: ${{ contains(github.event.head_commit.message, '[preview]') && 'https://website.som-notebooks.pages.dev' || '' }}
       - if: always()
-        shell: bash
-        run: |
-          U=https://notebooks.societyofmind.co; { echo "places: $(curl -sS $U/api/places)"; echo "home: $(curl -sS $U/ | grep -o 'class="live".\{0,170\}')"; echo "pricing: $(curl -sS $U/pricing | grep -o 'class="live".\{0,170\}')"
-          echo "made-up pass: $(curl -sS -X POST -H 'content-type: application/json' -d '{"pass":"made.up.pass"}' $U/api/people)"; echo "list for a stranger: $(curl -sS -w ' %{http_code}' $U/api/community/people)"; echo "file for a stranger: $(curl -sS -w ' %{http_code}' "$U/api/community/people?file")"; echo "install from here: $(curl -sS -X POST -H 'content-type: application/json' -d '{"kind":"ubuntu"}' $U/api/installs)"; echo "old app: $(curl -sS -X POST -H 'content-type: application/json' -d '{}' $U/api/places)"; echo "after: $(curl -sS $U/api/places)"; echo "stop link: $(curl -sS -w ' %{http_code}' "$U/api/people?stop=$(printf 0%.0s {1..48})" | tail -c 200)"; echo "policy: $(curl -sS $U/privacy-policy | grep -o '2 January 2027' | head -1)"; } 2>&1 | tee out/numbers.txt
-          cat > site-src/look.mjs <<'X'
-          import {chromium} from 'playwright';const b=await chromium.launch(),p=await b.newPage({viewport:{width:1280,height:800}});for(const [n,u,q] of [['home','/','#price'],['try','/','#try'],['pricing','/pricing','h1']]){await p.goto('https://notebooks.societyofmind.co'+u);await p.locator(q).scrollIntoViewIfNeeded();await p.waitForTimeout(1500);await p.screenshot({path:'out/'+n+'.png'});}await b.close();
-          X
-          node site-src/look.mjs
-      - if: always()
         run: (node site-src/app/check/link.mjs || true; node site-src/app/check/link.mjs real || true) 2>&1 | tee out/link.txt
       - if: always()
         run: |

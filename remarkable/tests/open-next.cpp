@@ -1,3 +1,4 @@
+#include "screenlock.h"
 // A notebook opened straight after another one starts at its top, space opened there by a finger is saved, and so
 // are the words another device put into a typed note that is open here.
 // open-next-test <qml/Main.qml>
@@ -27,7 +28,7 @@ int main(int argc,char **argv){
  QGuiApplication app(argc,argv);if(argc<2)return 2;
  try{
   QTemporaryDir tmp;Workspace w(tmp.filePath("local"));Drive drive(&w,tmp.path());LinuxPen pen(tmp.path());qmlRegisterType<InkCanvas>("SoM.Ink",1,0,"InkCanvas");w.create("First","ruled");
-  QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&pen);
+  ScreenLock screenLock(tmp.path());QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("screenLock",&screenLock);engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&pen);
   engine.load(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));auto *win=qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));need(win,"the app's screen loads");win->resize(768,1024);win->show();wait(400);
   auto *view=win->findChild<QQuickItem*>("pages");need(view,"the pages");const auto at=[&]{return view->property("contentY").toDouble();};auto *finger=QTest::createTouchDevice();
   for(int round=0;round<3;round++){

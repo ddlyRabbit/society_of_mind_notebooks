@@ -1,4 +1,4 @@
-export const meta={title:'Private AI meeting notes, offline and without a bot',description:'Record a meeting and get the transcript, key points, action items and open questions. Written on your own Android phone, Mac or Ubuntu computer, not in a cloud.',crumb:'Meeting notes'};
+export const meta={title:'Private AI meeting notes and offline transcripts | Notebooks',description:'Record a meeting and get the transcript, key points, action items and open questions. Transcribe locally on Windows, Mac, Ubuntu or Android.',crumb:'Meeting notes'};
 const row=(job,model,size,needs)=>`<tr><th scope="row">${job}</th><td data-l="Model">${model}</td><td data-l="Download">${size}</td><td data-l="Needs">${needs}</td></tr>`;
 export const body=({show,films,faq,facts:f})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="scope" aria-hidden="true"></canvas><div class="wrap"><h1>Meeting notes made on your own device</h1><p class="lede">Press Record. Your own phone or computer writes the transcript and the summary. No bot joins the call. Copies go to your own Google Drive only if you connect it.</p><div class="row"><a class="btn" href="/download">Download</a></div></div></section>
@@ -19,6 +19,6 @@ ${show('film-copy','A transcript copied in the app, pasted into a chat window, a
 <section class="band tint"><div class="wrap"><div class="head"><h2>Questions about private meeting notes</h2></div>${faq([
 ['Where does the recording go?','It stays on the device that made it. If you connect Google Drive, a copy goes to your own Drive. It never comes to us.'],
 ['Does a bot join my call?','No. The app records on your own device, so nobody new appears in the meeting.'],
-['Does it work without internet?','Yes, on Android, Mac and Ubuntu, once the models are downloaded.'],
-['Can I record in the browser?','Yes. The web app records to your own Google Drive, and the Android, Mac or Ubuntu app writes the transcript and the summary.'],
+['Does it work without internet?','Yes, on supported Windows, Mac, Ubuntu and Android devices once the models are downloaded. See the <a href="/download">system requirements</a>.'],
+['Can I record in the browser?','Yes. The web app records to your own Google Drive, and the Windows, Mac, Ubuntu or Android app writes the transcript and the summary.'],
 ['What does it cost?','Nothing. Meetings are part of the free app.']])}</div></section>`;

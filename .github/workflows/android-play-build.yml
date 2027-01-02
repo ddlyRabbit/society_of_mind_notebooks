@@ -1,12 +1,13 @@
 name: Android app bundle for Google Play
-# Makes the signed file that the owner uploads in Play Console. Nothing is uploaded or
+# Every Android release (android-direct-release.yml) already attaches this file, built from the same commit
+# with the same version name and code as its APK. This run only makes it again from main. Nothing is uploaded or
 # published from here. It has the same recording, transcription and Gemma parts as the
 # app on GitHub; updates come from Google Play instead of GitHub.
 on:
   workflow_dispatch:
     inputs:
       version_name: {description: 'Version people see, such as 1.0.0', required: true, type: string}
-      version_code: {description: 'A whole number, one higher than the GitHub release has', required: true, type: number}
+      version_code: {description: 'The same number as the GitHub release of this version', required: true, type: number}
 permissions:
   contents: read
 jobs:

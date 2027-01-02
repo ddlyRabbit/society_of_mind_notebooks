@@ -1,4 +1,4 @@
-export const meta={title:'Handwritten and meeting notes on Android: Notebooks',description:'A handwriting app for Android tablets and phones. Write with a pen, mark up PDFs, record meetings and get the transcript on your own device.',crumb:'Android',app:'Android 7.0 or later'};
+export const meta={title:'Handwritten and meeting notes on Android: Notebooks',description:'A handwriting app for Android tablets and phones. Write with a pen, mark up PDFs, record meetings and get the transcript on your own device.',crumb:'Android'};
 export const body=({pic,release,check,faq,facts:f})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Handwritten notes on Android</h1><p class="lede">One long notebook for your tablet and your phone. Ink, typing, PDFs and meetings on the same page.</p><div class="row">${release('android')}</div></div></section>
 <section class="band tint"><div class="wrap two"><div class="hand tab">${pic('tablet-moon-38','A notebook with a hand-drawn Moon on an Android tablet','(max-width:1000px) 80vw, 560px')}</div><div class="stack"><h2>Made for a pen, and for a thumb</h2><p class="lede">On a tablet, pick up the pen and write. On a phone, tap to type and hold to insert a picture, a table or a meeting.</p></div></div></section>
@@ -17,4 +17,4 @@ export const body=({pic,release,check,faq,facts:f})=>`
 ['Which devices does it run on?',`64-bit phones and tablets with Android 7.0 or later. Transcripts need Android 8 and ${f.androidRecordGB} GB of memory, summaries and handwriting to text ${f.androidMemoryGB} GB.`],
 ['What if my phone has less memory?','Writing, typing and PDFs work as usual. Copy the transcript into ChatGPT or Claude for a summary, or let your computer write it through the same Google Drive.'],
 ['Does it need internet?','No. Your notes are on the device. Internet is used for downloads and for sync, if you connect Google Drive.'],
-['Is it free?',f.prices?f.freePlaces?`Yes. The first ${f.freePlaces} signups get sync free for life too. <a href="/pricing">Pricing</a>`:'Yes, without sync. <a href="/pricing">Pricing</a>':'Yes, every feature, sync between devices included.']])}</div></section>`;
+['Is it free?',`Yes. Sync is available to the first ${f.freePlaces} users. <a href="/sign-up">Sign Up</a>`]])}</div></section>`;

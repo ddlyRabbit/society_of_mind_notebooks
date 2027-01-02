@@ -58,7 +58,7 @@ const ops={
  /** What one note is called, what it holds and whether it can be read. */
  async check({index}){
   const n=open[index];
-  if(current==='onenote'){const [,s]=await section(n);let blobs=0;const walk=o=>{if(Array.isArray(o))o.forEach(walk);else if(o&&typeof o==='object'){if(o.blob!==undefined)blobs++;Object.values(o).forEach(walk);}};walk(s.pages);return {title:n.title,hash:await hash(sizes(s)+blobs)};}
+  if(current==='onenote'){const [,s]=await section(n);let blobs=0;const walk=o=>{if(Array.isArray(o))o.forEach(walk);else if(o&&typeof o==='object'){if(o.blob!==undefined)blobs++;Object.values(o).forEach(walk);}};walk(s.pages);return {title:n.title,hash:await hash(sizes(s)+blobs),pages:Math.max(1,s.pages?.length||0)};}
   const {note}=await samsung(n);return {title:note.title||n.title.replace(/_\d{6}_\d{6}$/,''),hash:await hash(sizes(note)),partly:note.unsupportedPages>0};
  },
  async read({index}){if(current==='onenote'){const [,s]=await section(open[index]);return {section:s};}const s=await samsung(open[index]);note=s;return {note:s.note};},

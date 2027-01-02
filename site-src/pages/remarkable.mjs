@@ -1,5 +1,5 @@
 export const meta={title:'Notebooks for reMarkable 1 and 2, with Google Drive sync',description:'A notes app for reMarkable 1 and 2. Write, mark up and export PDFs, read your meeting notes, and keep it all in sync through your own Google Drive.',
- crumb:'reMarkable',app:'reMarkable OS',film:{name:'film-remarkable',title:'Notebooks on a reMarkable tablet',text:'A tour of Notebooks on reMarkable: connecting Google Drive, highlighting and exporting a PDF, reading a meeting summary, search, drawing with the Marker, and a clean page.'}};
+ crumb:'reMarkable',film:{name:'film-remarkable',title:'Notebooks on a reMarkable tablet',text:'A tour of Notebooks on reMarkable: connecting Google Drive, highlighting and exporting a PDF, reading a meeting summary, search, drawing with the Marker, and a clean page.'}};
 export const body=({usb,remarkableReel,faq,facts})=>`
 <section class="sheet pagehead"><div class="wrap"><h1>Notebooks for reMarkable 1 and 2</h1><p class="lede">Your notes and PDFs in one library, in sync with your phone and computer through your own Google Drive.</p></div></section>
 <section class="band tint" id="film"><div class="wrap"><div class="head"><h2>A tour in 50 seconds</h2></div><div class="slate">${remarkableReel(true)}</div></div></section>
@@ -15,7 +15,7 @@ export const body=({usb,remarkableReel,faq,facts})=>`
 <div class="getit gap">${usb()}</div></div></section>
 <section class="band"><div class="wrap"><div class="head"><h2>Questions about Notebooks on reMarkable</h2></div>${faq([
 ['Which reMarkable tablets does it run on?','reMarkable 1 and reMarkable 2 with software 3.29.1. Setup checks this before it writes anything. Paper Pro, Paper Pro Move and Paper Pure are not supported.'],
-['Do I need a reMarkable subscription to sync?','No. It syncs through your own Google Drive. '+(!facts.prices?'It’s free.':(facts.freePlaces?`Free for life for the first ${facts.freePlaces} signups.`:'')+' <a href="/pricing">Pricing</a>')],
+['How do I sign up for sync?',`Connect Google Drive in Notebooks. Sync is free for the first ${facts.freePlaces} users. <a href="/sign-up">Sign Up</a>`],
 ['Does it replace the reMarkable software?','No. The tablet starts as usual, and your reMarkable notes stay where they are. Leave Notebooks and the built-in software is back. You can remove Notebooks with the same installer.'],
 ['Can it record meetings on the tablet?','The tablet has no microphone. Record on an Android phone, a Mac or Ubuntu computer, or in the web app, and read the notes on the tablet.'],
 ['Who makes it?','Society of Mind, not reMarkable AS.']])}</div></section>`;

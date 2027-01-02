@@ -132,4 +132,4 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 }
 // The live numbers: filled in when the page is sent, and looked at again while somebody reads it.
 const numbers=$$('[data-live]');
-if(numbers.length){const look=async()=>{if(document.hidden)return;try{const t=await (await fetch('/api/places',{cache:'no-store'})).json();if(!Number.isInteger(t.signups))return;const v={signups:t.signups,installs:t.installs,left:Math.max(0,t.places-t.signups)};for(const n of numbers)n.textContent=v[n.dataset.live];}catch{/* the numbers from before stay */}};setInterval(look,30000);document.addEventListener('visibilitychange',look);}
+if(numbers.length){const look=async()=>{if(document.hidden)return;try{const t=await (await fetch('/api/places',{cache:'no-store'})).json();if(!Number.isInteger(t.signups)||!Number.isInteger(t.places))return;const v={...availability(t.signups,t.places),installs:t.installs};for(const n of numbers)n.textContent=v[n.dataset.live];}catch{/* the numbers from before stay */}};setInterval(look,30000);document.addEventListener('visibilitychange',look);}

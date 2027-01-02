@@ -2,6 +2,7 @@
 // Everything else (the model that writes summaries, and handwriting to text) is this
 // person's choice, for this device alone: the choice is kept here and never synced.
 import {stayAwake} from './stay-awake.js';
+import {keepGoing} from './keep-going.js';
 import {tooSmall} from './text-models.js';
 import {speedLines} from './speed-log.js';
 const KEY='som.localAI.v1',MB=1e6;
@@ -21,7 +22,7 @@ async function readNetwork(){
 // Where Gemma reads handwriting itself, its reader is one more file of Gemma.
 const loadReader=async()=>desktop()?import('./gemma-reader.js'):null;
 async function erase(){const api=desktop()?native()?.MeetingInferenceNative:native()?.GemmaNative,call=api?.removeModels||api?.remove;return call?call.call(api,{}):{freed:0,left:0};}
-export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader,removeAll=erase,network=readNetwork,store=globalThis.localStorage,wake=stayAwake,wait=(ms,fn)=>setTimeout(fn,ms)}){
+export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader,removeAll=erase,network=readNetwork,store=globalThis.localStorage,wake=stayAwake,going=keepGoing,wait=(ms,fn)=>setTimeout(fn,ms)}){
  const listeners=new Set(),stops=new Set();
  let checked=false,busy=null,controller=null,timer=null,tries=0,forced=false,again=false,speechJob=null;
  const state={on:localAIOn(store),possible:false,reason:'',name:'',bytes:0,ready:false,progress:null,removing:false,problem:'',speech:{known:false,possible:false,reason:'',bytes:0,ready:false,progress:null,waiting:'',problem:''}};
@@ -39,15 +40,15 @@ export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader
  /** Downloads what this device needs for summaries and handwriting, after the person asked for it. */
  function download(){
   if(busy)return busy;if(!state.on)return Promise.reject(Error(LOCAL_AI_OFF));
-  controller=new AbortController();const signal=controller.signal;state.problem='';
+  controller=new AbortController();const signal=controller.signal;let told=()=>{};state.problem='';
   busy=(async()=>{
    await look();if(!state.possible)throw Error(state.reason);if(state.ready)return;const total=state.bytes;let done=total-state.remaining;state.progress={loaded:done,total};tell();
-   const move=n=>{state.progress={loaded:Math.min(total,done+n),total};tell();};
+   const move=n=>{state.progress={loaded:Math.min(total,done+n),total};tell();told(state.progress.loaded,total);};
    const p=await text();if(!state.textReady){const model=p.create({signal});try{await model.install(x=>move(x.loaded||0));}finally{model.stop();}done+=p.bytes;move(0);}
    if(signal.aborted)throw new DOMException('Stopped','AbortError');
    const m=await reader().catch(()=>null);if(m&&!await m.modelReady()){await m.downloadReader({signal,progress:n=>move(n)});done+=m.DOWNLOAD_SIZE;}
   })().catch(e=>{if(!signal.aborted)state.problem=String(e?.message||e);if(!signal.aborted)throw e;}).finally(async()=>{busy=null;controller=null;state.progress=null;await refresh();});
-  void wake(()=>busy.catch(()=>{}));return busy;
+  void wake(()=>busy.catch(()=>{}));void going('Downloading Gemma 4',far=>{told=far;return busy.catch(()=>{});});return busy;
  }
  const stop=()=>controller?.abort();
  async function turnOn(){try{store.setItem(KEY,'on');}catch{/* on is also what an unreadable store means */}state.on=true;state.problem='';await refresh();}
@@ -67,7 +68,7 @@ export function createLocalAI({getText,getSpeech,installSpeech,reader=loadReader
    await lookSpeech();const s=state.speech;s.waiting='';if(!s.possible||s.ready)return;
    const net=await network();if(!net.online||net.metered&&!forced){s.waiting=net.online?'wifi':'offline';later(60000);return;}
    s.problem='';s.progress={loaded:0,total:s.bytes};tell();
-   try{await installSpeech({onProgress:p=>{s.progress={loaded:p.loaded||0,total:p.total||s.bytes};tell();}});s.ready=true;tries=0;}
+   try{await going('Downloading transcription',far=>installSpeech({onProgress:p=>{s.progress={loaded:p.loaded||0,total:p.total||s.bytes};tell();far(s.progress.loaded,s.progress.total);}}));s.ready=true;tries=0;}
    catch(e){const offline=!(await network()).online;s.waiting=offline?'offline':'';s.problem=offline?'':String(e?.message||e);later(offline?60000:Math.min(30000*2**tries++,600000));}
   })().catch(()=>later(60000)).finally(async()=>{state.speech.progress=null;await lookSpeech().catch(()=>{});speechJob=null;tell();if(again){again=false;if(!state.speech.ready)later(0);}});
   return speechJob;

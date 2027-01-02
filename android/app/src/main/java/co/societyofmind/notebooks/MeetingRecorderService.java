@@ -231,7 +231,7 @@ public final class MeetingRecorderService extends Service {
     private void finish(String result,String reason){
         if(stopping)return;stopping=true;handler.removeCallbacks(rotate);
         try{if(state!=null){finishChunk();state.put("elapsedMs",timeline());state.put("state",result);if(!reason.isEmpty())state.put("reason",reason);save(dir,state);}}catch(Exception e){try{if(state!=null){state.put("state","interrupted");state.put("reason","Audio finalization interrupted; completed chunks retained");save(dir,state);}}catch(Exception ignored){}}
-        finally{if(recorder!=null){try{recorder.release();}catch(Exception ignored){}recorder=null;}if(scope!=null&&scope.equals(liveScope)&&id!=null&&id.equals(liveId)){liveScope=null;liveId=null;liveService=null;}if(foreground){ServiceCompat.stopForeground(this,ServiceCompat.STOP_FOREGROUND_REMOVE);foreground=false;}stopSelf();}
+        finally{if(recorder!=null){try{recorder.release();}catch(Exception ignored){}recorder=null;}if(scope!=null&&scope.equals(liveScope)&&id!=null&&id.equals(liveId)){liveScope=null;liveId=null;liveService=null;}if(foreground){if("stopped".equals(result))WorkService.afterRecording(getApplicationContext());ServiceCompat.stopForeground(this,ServiceCompat.STOP_FOREGROUND_REMOVE);foreground=false;}stopSelf();}
     }
     @Override public void onDestroy(){synchronized(GUARD){if(!stopping)finish("interrupted","Recording service stopped");}super.onDestroy();}
 }

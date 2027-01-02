@@ -1,7 +1,7 @@
 export const meta={title:'How Notebooks works: offline AI notes on your own device',crumb:'How it works',description:'What happens when you press Stop on a meeting or go offline with two devices, and which AI models run on your own hardware.'};
 const dev=(n,k)=>`<div class="dev" data-name="${n}"><h3>${n}<span class="net">Online</span></h3><ul></ul><div class="row"><button type="button" class="add">Write a note</button><button type="button" class="flip off">Go offline</button></div></div>`;
 const row=(job,model,size,needs)=>`<tr><th scope="row">${job}</th><td data-l="Model">${model}</td><td data-l="Download">${size}</td><td data-l="Needs">${needs}</td></tr>`;
-export const body=({pic,win,film,show,films,facts:f})=>`
+export const body=({pic,win,film,show,films,faq,facts:f})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="scope" aria-hidden="true"></canvas><div class="wrap"><h1>It all happens where you are</h1><p class="lede">Your own device does the work, with or without internet.</p></div></section>
 
 <section class="band tint"><div class="wrap"><div class="head"><h2>Meetings recorded right in your notebook</h2></div>
@@ -20,5 +20,13 @@ ${row('Handwriting to text','Gemma 4 E4B, the same one','0.6 GB more','12 GB of 
 
 ${(x=>x&&`<section class="band" id="chat"><div class="wrap"><div class="head"><h2>Rather use ChatGPT or Claude?</h2></div>
 ${x}</div></section>`)(show('film-copy','A transcript copied in the app, pasted into a chat window, and the answer pasted back as the summary',[[films.copy.at[0],'Copy transcript','One press in the meeting.'],[films.copy.at[1],'Paste it there','Into ChatGPT or Claude.'],[films.copy.at[3],'Paste summary','It sorts itself into the lists.']]))}
+
+<section class="band"><div class="wrap"><div class="head"><h2>Using Notebooks offline and online</h2></div>
+${faq([
+['Do I need an account to take notes?','No. In the installed apps you can write, draw, search and mark up PDFs offline for free. The web app requires a Google account and uses your Google Drive.'],
+['Can I use the AI without an internet connection?','Yes. Download the models once on a <a href="/download">supported Windows, Mac, Ubuntu or Android device</a>. The installed app can then transcribe and summarise meetings offline. The web app can record meetings, but the installed app runs the AI.'],
+['How do I sync between devices?','Connect the same Google Drive account on each device. Sync is free for the first ${f.freePlaces} users, with up to ten devices per account. <a href="/sign-up">Check availability</a>.'],
+['Can I bring my old notes?','Yes. Use <a href="/import-notes">Import notes</a> to move notes from Obsidian, OneNote, Apple Notes or Samsung Notes.']
+])}</div></section>
 
 <section class="band tint"><div class="wrap close"><h2>Who can see any of it?</h2><a class="btn" href="/privacy">Your data</a></div></section>`;

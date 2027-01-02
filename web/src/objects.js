@@ -62,8 +62,9 @@ export function scaleObject(o,by){
 }
 /** Where an item held at this box, in notebook pixels, lands: whole on one page, the one that takes it with the smallest step.
  * rows are the pages as they are laid out, a page with a meeting in it being two of them. */
-export function landingSpot(rows,layoutWidth,{left,top,width,height:own,foot=0}){
- if(!rows.length)return null;const height=own+foot,free=clamp(top,rows[0].top,Math.max(rows[0].top,rows.at(-1).top+rows.at(-1).h-height));let best=null;
+export function landingSpot(rows,layoutWidth,{left,top,width,height:own,foot=0,least=null}){
+ // A note needs room only for its first row: it goes on over the edge of a page.
+ if(!rows.length)return null;const height=least??own+foot,free=clamp(top,rows[0].top,Math.max(rows[0].top,rows.at(-1).top+rows.at(-1).h-height));let best=null;
  for(const whole of [false,true]){
   for(const row of rows){
    // Where no stretch of page is tall enough for it, it may lie across a meeting; that then moves down.
@@ -71,7 +72,7 @@ export function landingSpot(rows,layoutWidth,{left,top,width,height:own,foot=0})
    const at=clamp(free,from,Math.max(from,from+room-height)),off=Math.abs(at-free);if(!best||off<best.off)best={row,at,off};
   }if(best)break;
  }
- const {row,at}=best,w=Math.min(1,width/row.w),h=Math.min(1,own/row.fullH),edge=(layoutWidth-row.w)/2,x=clamp((left-edge)/row.w,0,1-w),y=clamp(row.start+(at-row.top)/row.fullH,0,Math.max(0,1-h-foot/row.fullH));
+ const {row,at}=best,w=Math.min(1,width/row.w),h=Math.min(1,own/row.fullH),edge=(layoutWidth-row.w)/2,x=clamp((left-edge)/row.w,0,1-w),y=clamp(row.start+(at-row.top)/row.fullH,0,Math.max(0,1-(least===null?h+foot/row.fullH:least/row.fullH)));
  return {pageId:row.id,x,y,w,h,left:edge+x*row.w,top:at,free};
 }
 export function updateObjectGeometry(object,dx,dy,mode='move'){
@@ -119,6 +120,10 @@ export function wrapText(ctx,text,width){
  }
  return lines;
 }
+// Headings are blue, dark to light. Words in a light colour stand on dark paper: there the blues are light enough to read.
+const HEADING_BLUE=[null,'#123a7a','#2260b8','#3d84d9'],ON_DARK=[null,'#6ea6f2','#93bdf7','#b8d4fb'];
+const light=c=>{const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return r*.3+g*.59+b*.11>165;};
+export const headingColor=(level,color)=>(light(color)?ON_DARK:HEADING_BLUE)[level]||color;
 const HEAD=[null,1.7,1.35,1.12],TABLE_FILL='#fffdf8';
 export {parseLine};
 export function headingsOf(doc){
@@ -142,8 +147,6 @@ function wrapStyled(ctx,styled,size,source,width){
   end();
  }return out;
 }
-/** Wrapped rows back to one stored line; a space between two bold words is bold. */
-function rowsSource(rows){const runs=[];for(const r of rows){const own=r.runs||[{text:r.text,bold:false,underline:false}],last=runs.at(-1);if(last)runs.push({text:' ',bold:last.bold&&own[0].bold,underline:last.underline&&own[0].underline});runs.push(...own);}return writeInline(runs);}
 /** Width of the first n characters of a laid-out row. */
 export function rowWidth(ctx,r,n=Infinity){let at=0,x=0;for(const p of r.runs||[{text:r.text,bold:false}]){const text=p.text.slice(0,Math.max(0,n-at));at+=p.text.length;if(!text)continue;font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);x+=ctx.measureText(text).width;}return x;}
 /** Every row of text with its place inside the box, in pixels from the box corner. */
@@ -151,8 +154,8 @@ export function textLayout(ctx,object,width,height){
  const size=Math.max(1,object.fontSize*Math.min(width,height)),rows=[];if(object.table)return tableLayout(ctx,object,width,height,size);
  const pad=Math.max(2,size*.22),inner=Math.max(size*.25,object.w*width-pad*2);let top=pad;
  numberLines(object.text.split('\n').map(parseLine)).forEach((line,para)=>{
-  const {level,text,list}=line,scale=HEAD[level]||1,styled=level?{...object,bold:true}:object,indent=list?Math.min(inner*.6,size*LIST_INDENT*(line.depth+1)):0;font(ctx,styled,size*scale);
-  for(const [i,part] of wrapStyled(ctx,styled,size*scale,text,inner-indent).entries()){rows.push({...part,level,para,size:size*scale,styled,top,x:pad+indent,list,done:line.done,mark:list&&!i?line:null});top+=size*scale*1.35;}
+  const {level,text,list}=line,scale=HEAD[level]||1,styled=level?{...object,bold:true}:object,indent=list?Math.min(inner*.6,size*scale*LIST_INDENT*(line.depth+1)):0;font(ctx,styled,size*scale);
+  for(const [i,part] of wrapStyled(ctx,styled,size*scale,text.trimEnd(),inner-indent).entries()){rows.push({...part,level,para,size:size*scale,styled,top,x:pad+indent,list,done:line.done,mark:list&&!i?line:null});top+=size*scale*1.35;}
  });
  return {size,pad,rows,lines:rows.map(r=>r.text),lineHeight:size*1.35,requiredHeight:(top+pad)/height};
 }
@@ -173,9 +176,54 @@ export function splitOverflow(ctx,object,width,height){
  // A list item moves whole; only one too long for a page is divided.
  if(list&&para>0)return {first:paras.slice(0,para).join('\n'),rest:paras.slice(para).join('\n')};
  const line=parseLine(paras[para]),part=text=>formatLine({...line,text});
- const first=[...paras.slice(0,para),...(same.length?[part(rowsSource(same))]:[])].join('\n');
- const rest=[part(rowsSource(rows.slice(cut).filter(r=>r.para===para))),...paras.slice(para+1)].join('\n');
- return {first,rest};
+ // Cut where the row ends, between two words or inside one that is longer than a row. Nothing is added or lost.
+ let at=0;const runs=parseInline(line.text),plain=runs.map(r=>r.text).join('');for(const r of same)at=plain.indexOf(r.text,at)+r.text.length;const word=same.length>0&&/\s/.test(plain[at]||'');
+ const slice=(from,to)=>{let n=0;const out=[];for(const r of runs){const text=r.text.slice(Math.max(0,from-n),Math.max(0,to-n));n+=r.text.length;if(text)out.push({...r,text});}return writeInline(out);};
+ const first=[...paras.slice(0,para),...(same.length?[part(slice(0,at))]:[])].join('\n');
+ const rest=[part(same.length?slice(word?at+1:at,Infinity):line.text),...paras.slice(para+1)].join('\n');
+ return {first,rest,...(word?{word}:{})};
+}
+/** The first row of b would not have fitted on the last row of a: one line of words was cut there, and this is what stood between. */
+function cutBetween(ctx,a,b,width,height,marked=false){
+ const last=a.text.split('\n').at(-1),first=b.text.split('\n')[0],end=parseLine(last),start=parseLine(first);
+ if(!end.text.trim()||!start.text.trim()||start.list||start.level!==end.level||end.list)return null;
+ const size=Math.max(1,a.fontSize*Math.min(width,height))*(HEAD[end.level]||1),inner=a.w*width-Math.max(2,size*.22)*2,row=wrapStyled(ctx,end.level?{...a,bold:true}:a,size,end.text,inner).at(-1).text,words=stripInline(start.text);
+ font(ctx,{...a,bold:a.bold||end.level>0},size);const wide=t=>ctx.measureText(t).width;
+ if(marked)return wide(row+' '+words.split(/\s/)[0])>inner*.9?'':null;
+ if(!/\s/.test(row.trim())&&wide(row+words[0])>inner)return '';
+ return wide(row+' '+words.split(/\s/)[0])>inner&&!/[.!?:;]["')\]]*$/.test(row)&&/^[\p{Ll}\d(]/u.test(words)?' ':null;
+}
+/** A note that reached the foot of a page goes on in a box of its own at the head of the next one. Together they are one note. */
+export function goesOn(a,b){
+ return a.kind==='text'&&b.kind==='text'&&!a.cleanup&&!b.cleanup&&Math.abs(a.x-b.x)<.002&&Math.abs(a.w-b.w)<.002&&a.fontSize===b.fontSize&&a.fontFamily===b.fontFamily&&a.color===b.color&&a.align===b.align&&a.table?.widths.length===b.table?.widths.length&&(Math.abs(b.y-.004)<.0005||Math.abs(b.y-.035)<.0005&&Math.abs(b.x-.06)<.0005)&&(a.y+a.h>.9||/[ \n]$/.test(a.text));
+}
+/** A note with every box it has on the pages before and after this one, in order. */
+export function noteChain(doc,o){
+  if(!o.id||o.kind!=='text'||o.cleanup||doc?.type!=='notebook')return [o];const pages=doc.pages,at=pages.findIndex(p=>p.id===o.pageId),on=i=>pages[i]?(doc.objects||[]).filter(x=>x.pageId===pages[i].id&&x.kind==='text'):[],all=[o];
+  for(let i=at-1;i>=0;i--){const a=on(i).filter(x=>goesOn(x,all[0])).sort((x,y)=>y.y-x.y)[0];if(!a)break;all.unshift(a);}
+  for(let i=at+1;i<pages.length;i++){const b=on(i).filter(x=>goesOn(all.at(-1),x)).sort((x,y)=>x.y-y.y)[0];if(!b)break;all.push(b);}
+  return all;
+}
+const tallness=new WeakMap();
+/** What to draw of the notes of a page on the screen, where a notebook has no page edges: the rows of a note stand evenly over
+ * the edge. Stored places, and a PDF, keep to the pages. joined(id): nothing stands between that page and the one before it. */
+export function onSheet(ctx,doc,pageId,w,h,joined=()=>true){
+ const at=doc?.pages.findIndex(p=>p.id===pageId)??-1,out=new Map(),peeks=[];if(at<0||doc.type!=='notebook')return {out,peeks};
+ const ratio=id=>{const g=pageGeometry(doc.pages.find(p=>p.id===id));return g.height/g.width;},rows=o=>{const kept=tallness.get(o);if(kept?.ratio===h/w)return kept.v;const H=1000*h/w,l=textLayout(ctx,o,1000,H),v={end:l.requiredHeight-l.pad/H,pad:l.pad/H};tallness.set(o,{ratio:h/w,v});return v;};
+ for(const o of doc.objects||[]){
+  if(o.kind!=='text'||o.cleanup||o.pageId!==pageId&&o.pageId!==doc.pages[at+1]?.id)continue;const chain=noteChain(doc,o),n=chain.indexOf(o);if(n<1)continue;let y=chain[0].y;
+  for(let i=1;i<=n;i++){const a=chain[i-1],b=chain[i],same=joined(b.pageId)&&Math.abs(ratio(a.pageId)-ratio(b.pageId))<.001;y=same?Math.min(b.y,y+rows(a).end-1-rows(b).pad):b.y;}
+  if(o.pageId===pageId)out.set(o.id,{...o,y});else if(y<0)peeks.push({...o,y:y+1});
+ }
+ return {out,peeks};
+}
+/** The words of two such boxes as they stood before the page cut them. A space or an empty line at the end of the first says how. */
+export function joinText(ctx,a,b,width,height){
+ if(a.table)return a.text+'\n'+b.text;if(/\n$/.test(a.text))return a.text+b.text;
+ const between=cutBetween(ctx,a,b,width,height,/ $/.test(a.text));if(between===null)return a.text+'\n'+b.text;
+ // Each part of a line that was cut carries the mark of its heading or list.
+ const end=parseLine(a.text.split('\n').at(-1)),[first,...more]=b.text.split('\n'),start=parseLine(first),same=end.level===start.level&&end.list===start.list;
+ return a.text+between+[same?start.text:first,...more].join('\n');
 }
 // One note stores this many characters at most.
 const MAX_WORDS=16000;
@@ -183,9 +231,14 @@ const MAX_WORDS=16000;
 function headOf(text,table){
  if(text.length<=MAX_WORDS)return [text,''];const line=text.lastIndexOf('\n',MAX_WORDS),space=text.lastIndexOf(' ',MAX_WORDS),at=line>0?line:!table&&space>0?space:MAX_WORDS;return [text.slice(0,at),text.slice(at)];
 }
+const wholeLine=(text,first)=>text.startsWith(first+'\n');
 /** As much of a text as a note shows before its page ends, and the rest. A first part that is empty: nothing fits here. */
 export function fillPage(ctx,object,text,width,height){
- const [head,more]=headOf(text,object.table),split=splitOverflow(ctx,{...object,text:head},width,height);if(split)return {first:split.first,rest:split.rest+more};
+ const [head,more]=headOf(text,object.table),split=splitOverflow(ctx,{...object,text:head},width,height);if(split){
+  // How the two parts belong together stays readable from the first one: see joinText.
+  const {first,rest,word}=split,own=wholeLine(text,first),mark=!first||object.table?'':word?' ':own&&(/(^|\n| )$/.test(first)||cutBetween(ctx,{...object,text:first},{text:rest},width,height)!==null)?'\n':'';
+  return {first:first+mark,rest:rest+more};
+ }
  return {first:head,rest:object.table?more.replace(/^\n/,''):more.replace(/^[\n ]/,'')};
 }
 /** The caption under a table or picture, centred and wrapped to its width. */
@@ -224,8 +277,8 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
   const {pad,rows,grid}=phoneWidth?phoneTextLayout(ctx,o,w,h,phoneWidth):textLayout(ctx,o,w,h);ctx.fillStyle=o.color;ctx.textBaseline='top';
   if(grid){ctx.save();ctx.fillStyle=TABLE_FILL;ctx.fillRect(x,y,bw,Math.min(bh,grid.tops.at(-1)));ctx.strokeStyle='#8a8794';ctx.lineWidth=Math.max(1,w/900);const l=ctx.lineWidth/2,end=grid.tops.at(-1);ctx.beginPath();for(const t of grid.tops){const v=clamp(t,l,Math.max(l,bh-l));ctx.moveTo(x,y+v);ctx.lineTo(x+bw,y+v);}for(const t of grid.lefts){const v=clamp(t,l,bw-l);ctx.moveTo(x+v,y);ctx.lineTo(x+v,y+Math.min(bh,end));}ctx.stroke();ctx.restore();}
   for(const r of rows){
-   if(r.top+r.size>bh+1)break;const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
-   if(r.mark)drawMark(ctx,r,x,y,o.color);if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
+   if(r.top+r.size>bh+1)break;ctx.fillStyle=headingColor(r.level,o.color);const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
+   if(r.mark)drawMark(ctx,r,x,y,headingColor(r.level,o.color));if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
    if(!r.runs){font(ctx,r.styled,r.size);ctx.fillText(r.text,tx,y+r.top+r.size*.17);}
    else{let at=left?tx:tx-wide*(o.align==='center'?.5:1);ctx.textAlign='left';for(const p of r.runs){font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);const w=ctx.measureText(p.text).width;ctx.fillText(p.text,at,y+r.top+r.size*.17);if(p.underline)ctx.fillRect(at,y+r.top+r.size*1.1,w,Math.max(1,r.size*.055));at+=w;}}
    if(r.done){ctx.fillRect(left?tx:tx-wide*(o.align==='center'?.5:1),y+r.top+r.size*.72,wide,Math.max(1,r.size*.06));ctx.globalAlpha=1;}
@@ -254,10 +307,11 @@ async function imageFor(doc,o,readAsset){
  return decodeImage(bytes,o.mime);
 }
 function pageObjects(doc,pageId){const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),background=doc.pages?.find(p=>p.id===pageId)?.paper?.backgroundId;return objects.filter(o=>!o.paperBackground||o.id===background).sort((a,b)=>Number(b.paperBackground===true)-Number(a.paperBackground===true));}
-export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null,phoneWidth=0}={}){
+export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null,phoneWidth=0,sheet=null}={}){
  await ensureFonts(fontsOf((doc.objects||[]).filter(o=>o.pageId===pageId)));
- for(const o of pageObjects(doc,pageId)){
-  let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
+ const view=sheet?onSheet(ctx,doc,pageId,w,h,sheet.joined):null;if(view)for(const o of view.peeks)if(!sheet.hidden?.has(o.id))renderObject(ctx,o,w,h,null,true,projection,phoneWidth);
+ for(const stored of pageObjects(doc,pageId)){
+  const o=view?.out.get(stored.id)||stored;let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
   catch(error){if(strict)throw error;}
   try{renderObject(ctx,o,w,h,image,!strict,projection,phoneWidth);}finally{image?.close?.();}
  }
@@ -267,8 +321,8 @@ function options(values,value){const select=html('select');for(const [v,label] o
 function formButton(title,fn,css=''){const b=html('button',{type:'button',class:css},title);b.addEventListener('click',fn);return b;}
 const PICTURES='image/png,image/jpeg,.png,.jpg,.jpeg';
 export class ObjectEditor {
- constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,turnTo=async()=>false,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
-  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,turnTo,takenOn,roomAt,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.docId=null;this.pageId=null;
+ constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,turnTo=async()=>false,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,wayFor=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
+  Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,turnTo,takenOn,roomAt,wayFor,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.leaving=new Set();this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.holdCorner(this.outline.firstChild);this.watchPinch();
@@ -308,10 +362,11 @@ export class ObjectEditor {
  }
  paint(preview=null){
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
-  const phoneWidth=this.phoneWidth();
-  for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
+  const phoneWidth=this.phoneWidth(),view=this.sheetView(),gone=new Set((this.veiled||[]).map(o=>o.id));for(const o of view.peeks)if(!gone.has(o.id))renderObject(c,o,w,h,null,true,this.cleanupProjection,phoneWidth);
+  for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted||gone.has(o.id))continue;const value=preview?.id===o.id?preview:view.out.get(o.id)||o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
   this.positionSelection(preview||this.getSelection());
  }
+ sheetView(){const pages=this.pages?.();return pages?.enabled&&this.canvas.width?this.measure(c=>onSheet(c,this.getDoc(),this.pageId,this.canvas.width,this.canvas.height,id=>pages.joined(id))):{out:new Map(),peeks:[]};}
  phoneWidth(){return !this.rawInk?.length&&document.body.matches('.phone-paper.no-pen')?this.canvas.clientWidth:0;}
  refreshCleanup(rawStrokes){
   this.rawInk=rawStrokes;  this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);const selected=this.getSelection();if(selected?.cleanup&&!this.cleanupProjection.fallback.has(selected.id)&&!(this.cleanupProjection.lines.get(selected.id)||[]).length)this.clearSelection();this.paint();return this.cleanupProjection.visible;
@@ -381,33 +436,34 @@ export class ObjectEditor {
   const o=d.object,W=this.canvas.width,H=this.canvas.height,ghost=html('canvas',{class:'object-ghost','aria-hidden':'true'}),mark=html('div',{class:'object-landing',hidden:'','aria-hidden':'true'}),c=ghost.getContext('2d'),foot=o.caption?this.measure(m=>captionLayout(m,o,W,H).height):0;
   ghost.width=Math.max(1,Math.round(o.w*W));ghost.height=Math.max(1,Math.round((o.h+foot)*H));c.translate(-o.x*W,-o.y*H);renderObject(c,o,W,H,this.images.get(o.assetHash),true,this.cleanupProjection,this.phoneWidth());
   Object.assign(ghost.style,{width:box.width+'px',height:box.height*(o.h+foot)/o.h+'px'});pages.root.append(mark,ghost);
-  const carry=d.carry={ghost,mark,dx,dy,x,y,width:box.width,height:box.height,foot:box.height*foot/o.h,frame:0,spot:null},area=pages.area;this.lifted=o.id;this.paint();let last=performance.now();
+  const carry=d.carry={ghost,mark,dx,dy,x,y,width:box.width,height:box.height,foot:box.height*foot/o.h,least:this.flows(o)?Math.min(box.height,o.fontSize*Math.min(box.width/o.w,box.height/o.h)*3.2):null,frame:0,spot:null},area=pages.area;this.lifted=o.id;this.paint();d.chain=this.chainOf(o);this.veil(d.chain);let last=performance.now();
   const step=now=>{
    const r=area.getBoundingClientRect(),edge=Math.min(70,r.height/5),dt=Math.min(32,now-last);last=now;const out=Math.min(0,carry.y-r.top-edge)+Math.max(0,carry.y-r.bottom+edge);
    if(out)area.scrollTop+=Math.sign(out)*Math.min(1,Math.abs(out)/edge)*dt;this.carryTo(d);carry.frame=requestAnimationFrame(step);
   };this.carryTo(d);carry.frame=requestAnimationFrame(step);return true;
  }
  carryTo(d){
-  const c=d.carry,pages=this.pages(),r=pages.root.getBoundingClientRect(),spot=c.spot=landingSpot(pages.rows,pages.layoutWidth,{left:c.x-r.left-c.dx,top:c.y-r.top-c.dy,width:c.width,height:c.height,foot:c.foot});if(!spot)return;
+  const c=d.carry,pages=this.pages(),r=pages.root.getBoundingClientRect(),spot=c.spot=landingSpot(pages.rows,pages.layoutWidth,{left:c.x-r.left-c.dx,top:c.y-r.top-c.dy,width:c.width,height:c.height,foot:c.foot,least:c.least});if(!spot)return;
   Object.assign(c.ghost.style,{left:spot.left+'px',top:spot.free+'px'});c.mark.hidden=Math.abs(spot.top-spot.free)<3;Object.assign(c.mark.style,{left:spot.left+'px',top:spot.top+'px',width:c.width+'px',height:c.height+'px'});
  }
- setDown(d=this.drag){if(!d?.carry)return;cancelAnimationFrame(d.carry.frame);d.carry.ghost.remove();d.carry.mark.remove();d.carry=null;this.lifted=null;}
+ setDown(d=this.drag){if(!d?.carry)return;cancelAnimationFrame(d.carry.frame);d.carry.ghost.remove();d.carry.mark.remove();d.carry=null;this.lifted=null;this.veil(null);}
  /** Let go: it stays where it was put, on this page or another one. */
  async land(d){
   const {carry,object}=d,{spot}=carry,pages=this.pages();cancelAnimationFrame(carry.frame);carry.mark.remove();
-  const same=(a,b)=>Math.abs(a-b)<1e-6?b:a,geom=spot&&objectGeometry({x:Math.min(spot.x,1-same(spot.w,object.w)),y:Math.min(spot.y,1-same(spot.h,object.h)),w:same(spot.w,object.w),h:same(spot.h,object.h)});let fresh=object,to=d.page;
+  const same=(a,b)=>Math.abs(a-b)<1e-6?b:a,tall=spot&&carry.least!==null&&spot.y+spot.h>1,geom=spot&&objectGeometry({x:Math.min(spot.x,1-same(spot.w,object.w)),y:tall?spot.y:Math.min(spot.y,1-same(spot.h,object.h)),w:same(spot.w,object.w),h:tall?1-spot.y:same(spot.h,object.h)});let fresh=object,to=d.page;
   try{
    if(!geom||spot.pageId===d.page&&['x','y'].every(k=>Math.abs(geom[k]-object[k])<1e-4))return;
    Object.assign(carry.ghost.style,{left:spot.left+'px',top:spot.top+'px'});this.onGrow(spot.pageId,geom.y,geom.y+geom.h);let updated;
-   if(spot.pageId===d.page){updated=await this.library.updateObject(d.doc,object.id,geom);fresh=updated.objects.find(o=>o.id===object.id);this.history.record(d.doc,d.page,object,fresh);}
+   if(tall||d.chain?.length>1){const note=await this.settle(d.doc,d.chain,spot.pageId,geom);updated=note.updated;fresh=note.head;to=spot.pageId;}
+   else if(spot.pageId===d.page){updated=await this.library.updateObject(d.doc,object.id,geom);fresh=updated.objects.find(o=>o.id===object.id);this.history.record(d.doc,d.page,object,fresh);}
    else{
     const done=await this.library.movePageItems(d.doc,[{item:object,pageId:spot.pageId,...geom}],this.getDoc()?.lockTokens||[]);updated=done.doc;to=spot.pageId;fresh=updated.objects.find(o=>o.id===done.moved.get(object.id));
     await this.together(async()=>{this.history.record(d.doc,d.page,object,null);this.history.record(d.doc,to,null,fresh);});
    }
    await this.onChange(updated);
   }finally{
-   const put=()=>{carry.ghost.remove();if(this.lifted===object.id)this.lifted=null;if(this.docId===d.doc)this.paint();};
-   if(to===d.page){put();if(d.reopen&&this.docId===d.doc&&this.pageId===to&&fresh)this.openText(this.objects.find(o=>o.id===fresh.id)||fresh);}
+   const put=()=>{carry.ghost.remove();this.veil(null);if(this.lifted===object.id)this.lifted=null;if(this.docId===d.doc)this.paint();};
+   if(to===d.page){put();if(d.reopen&&this.docId===d.doc&&this.pageId===to&&fresh)void this.openNote(this.objects.find(o=>o.id===fresh.id)||fresh).catch(this.report);}
    else void this.follow(d,to,fresh,spot).catch(this.report).finally(put);
   }
  }
@@ -416,7 +472,7 @@ export class ObjectEditor {
   const pages=this.pages();for(let i=0;i<40&&!pages.canSelect();i++)await new Promise(r=>setTimeout(r,30));
   if(this.docId!==d.doc||this.drag||this.editing)return;await pages.request(to,true,pages.rowAt(to,spot.y)?.key);
   if(this.docId!==d.doc||this.pageId!==to||this.drag||this.editing)return;const o=this.objects.find(v=>v.id===fresh.id);if(!o)return;
-  if(d.reopen)this.openText(o);else if(o.kind!=='text'){this.selected=o.id;this.positionSelection(o);}
+  if(d.reopen)await this.openNote(o);else if(o.kind!=='text'){this.selected=o.id;this.positionSelection(o);}
  }
  /** The bar above an open text box or table carries the box, over the edge of a page too. */
  dragText(e,edit){
@@ -463,7 +519,7 @@ export class ObjectEditor {
   if(!this.drag||this.drag.pointerId!==e.pointerId)return;const d=this.drag;
   if(d.carry){if(!cancelled){d.carry.x=e.clientX;d.carry.y=e.clientY;this.carryTo(d);}if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId){this.setDown(d);this.drag=null;this.paint();return;}this.drag=null;try{await this.land(d);}catch(error){this.report(error);}return;}
   this.drag=null;this.paint();if(cancelled||!this.canEdit()||d.doc!==this.docId||d.page!==this.pageId)return;
-  const geom=objectGeometry(d.preview),previous=objectGeometry(d.object);if(JSON.stringify(geom)===JSON.stringify(previous)){if(d.object.kind==='text'&&!d.object.cleanup&&d.start)this.openText(d.object,d.start);return;}
+  const geom=objectGeometry(d.preview),previous=objectGeometry(d.object);if(JSON.stringify(geom)===JSON.stringify(previous)){if(d.object.kind==='text'&&!d.object.cleanup&&d.start)await this.openNote(d.object,d.start);return;}
   try{this.onGrow(d.page,geom.y,geom.y+geom.h);const updated=await this.library.updateObject(d.doc,d.object.id,geom);this.history.record(d.doc,d.page,d.object,updated.objects.find(o=>o.id===d.object.id));await this.onChange(updated);}catch(error){this.report(error);}
  }
  /** Room for a caption: near the foot of a page the item moves up a little. */
@@ -498,12 +554,12 @@ export class ObjectEditor {
  }
  /** Tick or untick a to-do box at this point of the page. */
  toggleTodoAt(p){
-  if(!this.canEdit())return false;const W=this.canvas.width,H=this.canvas.height;
-  for(const o of this.objects){
-   if(o.kind!=='text'||o.cleanup||o.table||o.id===this.editing?.object.id||!o.text.includes('- ['))continue;
+  if(!this.canEdit())return false;const W=this.canvas.width,H=this.canvas.height,view=this.objects.some(o=>o.text?.includes('- ['))?this.sheetView():null;
+  for(const stored of this.objects){
+   const o=view?.out.get(stored.id)||stored;if(o.kind!=='text'||o.cleanup||o.table||o.id===this.editing?.object.id||!o.text.includes('- ['))continue;
    const row=this.measure(c=>textLayout(c,o,W,H).rows.find(r=>{if(r.mark?.list!=='todo')return false;const b=todoBox(r),x=p.x*W-o.x*W-b.x,y=p.y*H-o.y*H-b.y,m=b.s*.2;return x>=-m&&x<=b.s+m&&y>=-m&&y<=b.s+m;}));
    if(!row)continue;
-   void (async()=>{const page=this.pageId,updated=await this.library.updateObject(this.docId,o.id,{text:toggleTodo(o.text,row.para)});this.history.record(updated.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);})().catch(this.report);return true;
+   void (async()=>{const page=this.pageId,updated=await this.library.updateObject(this.docId,o.id,{text:toggleTodo(o.text,row.para)});this.history.record(updated.id,page,stored,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);})().catch(this.report);return true;
   }return false;
  }
  async insertImage(file,y){
@@ -568,7 +624,7 @@ export class ObjectEditor {
  addImage(file){return this.insertImage(file);}
  /** Click in text mode: edit the box under the pointer, or start a new one there. */
  clickAt(p){
-  if(!this.canEdit())return;const found=objectAt(this.objects.filter(o=>o.kind==='text'&&!o.cleanup),p.x,p.y);if(found){if(!this.toggleTodoAt(p))this.openText(found,p);return;}
+  if(!this.canEdit())return;const found=objectAt(this.objects.filter(o=>o.kind==='text'&&!o.cleanup),p.x,p.y);if(found){if(!this.toggleTodoAt(p))void this.openNote(found,p).catch(this.report);return;}
   const other=objectAt(this.objects.filter(o=>!o.paperBackground&&o.kind!=='text'),p.x,p.y);if(other){this.selected=other.id;this.positionSelection(other);return;}
   const x=clamp(p.x-.01,0,.9);this.openText({...createTextObject('',this.newStyle()),x,y:clamp(p.y-.012,.013,.96),w:Math.min(.55,1-x),h:.035});
  }
@@ -591,11 +647,27 @@ export class ObjectEditor {
   if(!this.canEdit()||!this.getDoc()||!this.getPage())return;
   const place=findPlacement(this.objects.filter(o=>!o.paperBackground),.55,.06)||{x:.06,y:.06};return this.openText({...createTextObject(text,{...this.newStyle(),...opts}),...place,w:.55,h:.06});
  }
- async editSelected(){const o=this.getSelection();if(this.canEdit()&&o?.kind==='text'&&!o.cleanup)this.openText(o);}
- openText(object,at=null){
+ async editSelected(){const o=this.getSelection();if(this.canEdit()&&o?.kind==='text'&&!o.cleanup)await this.openNote(o);}
+ /** Typed words in a notebook go on from page to page; on a PDF page they stay. */
+ flows(o){return o.kind==='text'&&!o.cleanup&&this.getDoc()?.type==='notebook';}
+ /** A note with every box it has on the pages before and after this one, in order. */
+ chainOf(o,doc=this.getDoc()){return noteChain(doc,o);}
+ wholeText(chain){return this.measure(c=>chain.slice(1).reduce((a,b)=>({...b,text:joinText(c,a,b,this.canvas.width,this.canvas.height)}),chain[0]).text);}
+ /** While a note is open or on the move, its boxes on other pages are not drawn. */
+ veil(chain){const pages=this.pages?.();if(!pages?.hide)return;const was=this.veiled||[];if(!chain&&!was.length)return;this.veiled=(chain||[]).slice(1);pages.hide(this.veiled.map(o=>o.id),[...was,...this.veiled].map(o=>o.pageId));}
+ /** Open a note whole, from wherever on it someone clicked. */
+ async openNote(object,at=null){
+  const chain=this.chainOf(object);if(chain.length<2||this.editing)return this.openText(object,at);
+  const r=this.canvas.getBoundingClientRect(),click=at?{x:r.left+at.x*r.width,y:r.top+at.y*r.height}:null,[head]=chain,doc=this.docId,pages=this.pages();
+  if(head.pageId!==this.pageId){if(!pages?.enabled)return this.openText(object,at);await pages.request(head.pageId,true,pages.rowAt(head.pageId,head.y)?.key);if(this.docId!==doc||this.pageId!==head.pageId||this.editing||this.drag)return;}
+  const now=this.objects.find(o=>o.id===head.id);if(!now)return;const whole=this.chainOf(now);this.openText(now,null,whole);const edit=this.editing;if(!edit||!whole[1])return;
+  if(click){const range=document.caretRangeFromPoint?.(click.x,click.y)||(p=>{if(!p)return null;const x=document.createRange();x.setStart(p.offsetNode,p.offset);return x;})(document.caretPositionFromPoint?.(click.x,click.y));if(range&&edit.lines.contains(range.startContainer)){const sel=getSelection();sel.removeAllRanges();sel.addRange(range);}}
+ }
+ openText(object,at=null,chain=[object]){
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page||this.editing)return;this.clearSelection();
   const box=html('div',{class:'text-box'}),grip=html('div',{class:'grip',title:'Drag to move'}),side=html('div',{class:'side',title:'Drag to set the width'}),lines=html('div',{class:'text-lines',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Text box'});
-  const edit=this.editing={object:{...object},original:object.id?object:null,doc:doc.id,page:page.id,box,lines,timer:0,saving:null};
+  if(chain.length>1){object={...object,text:this.wholeText(chain)};this.veil(chain);}
+  const edit=this.editing={object:{...object},original:chain[0].id?chain[0]:null,chain,tail:chain.slice(1).map(o=>o.id),doc:doc.id,page:page.id,box,lines,timer:0,saving:null};
   if(!object.table){for(const line of numberLines(object.text.split('\n').map(parseLine)))lines.append(this.lineNode(line.text,line));if(this.pending&&!object.text)this.styleLine(lines.firstChild,this.pending);this.renumber();}this.pending=null;
   const remove=formButton('×',()=>{edit.removed=true;void this.commitText();},'remove');remove.setAttribute('aria-label',object.table?'Delete table':'Delete text box');remove.addEventListener('pointerdown',e=>e.stopPropagation());
   box.append(grip,remove,lines,side);
@@ -650,7 +722,7 @@ export class ObjectEditor {
  lineNode(text,line={}){const d=html('div');if(text)this.fillStyled(d,text);else d.append(html('br'));this.styleLine(d,line);if(line.list==='number'&&line.n>1)d.dataset.start=line.n;return d;}
  styleLine(d,{level=0,list=null,depth=0,done=false}={}){
   d.className=level?'h'+level:'';for(const k of ['list','done','start','mark'])delete d.dataset[k];d.style.removeProperty('--depth');
-  if(list&&!level){d.dataset.list=list;d.style.setProperty('--depth',depth);if(done)d.dataset.done='';}
+  if(list&&!(level&&list==='todo')){d.dataset.list=list;d.style.setProperty('--depth',depth);if(done)d.dataset.done='';}
  }
  lineStyle(d){return {level:Number(/^h([123])$/.exec(d.className)?.[1])||0,list:d.dataset.list||null,depth:Number(d.style.getPropertyValue('--depth'))||0,done:'done' in d.dataset};}
  numbered(){
@@ -663,8 +735,8 @@ export class ObjectEditor {
  // Enter continues a list and an empty item ends it; Tab changes its level.
  lineKey(e){
   const line=this.currentLine();if(!line)return;const style=this.lineStyle(line),plain=()=>{e.preventDefault();this.styleLine(line);this.renumber();this.saveSoon();},depth=d=>{e.preventDefault();this.styleLine(line,{...style,depth:d});this.renumber();this.saveSoon();};
-  if(e.key==='Enter'){if(style.list&&!line.textContent){if(style.depth)depth(style.depth-1);else plain();return;}setTimeout(()=>{const next=this.currentLine();if(!next||next===line)return;delete next.dataset.start;delete next.dataset.done;if(!next.textContent&&next.className)next.className='';this.renumber();});}
-  else if(e.key==='Backspace'&&style.list&&this.atLineStart(line)){if(style.depth)depth(style.depth-1);else plain();}
+  if(e.key==='Enter'){if(style.list&&!line.textContent){if(style.depth)depth(style.depth-1);else plain();return;}setTimeout(()=>{const next=this.currentLine();if(!next||next===line)return;delete next.dataset.start;delete next.dataset.done;if(!next.textContent&&next.className&&!next.dataset.list)next.className='';this.renumber();});}
+  else if(e.key==='Backspace'&&style.list&&this.atLineStart(line)){if(style.depth)depth(style.depth-1);else{plain();if(style.level)this.styleLine(line,{level:style.level});}}
   else if(e.key==='Tab'&&this.pickedLines().length>1){
    e.preventDefault();for(const n of this.pickedLines()){const s=this.lineStyle(n);if(s.list)this.styleLine(n,{...s,depth:clamp(s.depth+(e.shiftKey?-1:1),0,MAX_DEPTH)});}this.renumber();this.saveSoon();
   }
@@ -672,9 +744,9 @@ export class ObjectEditor {
  }
  // Typing "- ", "1. " or "[] " at the start of a line begins a list.
  autoList(){
-  const line=this.currentLine(),s=getSelection();if(!line||line.className||line.dataset.list&&line.dataset.list!=='bullet'||!s.rangeCount)return;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);
-  const m=/^(?:([-*])|(\d{1,3})[.)]|\[([xX\s]?)\])\s$/.exec(r.toString());if(!m||line.dataset.list&&m[3]===undefined)return;const {depth}=this.lineStyle(line);r.deleteContents();if(!line.textContent)line.replaceChildren(html('br'));
-  this.styleLine(line,{list:m[1]?'bullet':m[2]?'number':'todo',done:/x/i.test(m[3]||''),depth});if(Number(m[2])>1)line.dataset.start=Number(m[2]);const c=document.createRange();c.setStart(line,0);c.collapse(true);s.removeAllRanges();s.addRange(c);
+  const line=this.currentLine(),s=getSelection();if(!line||line.dataset.list&&line.dataset.list!=='bullet'||!s.rangeCount)return;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);
+  const m=/^(?:([-*])|(\d{1,3})[.)]|\[([xX\s]?)\])\s$/.exec(r.toString());if(!m||line.dataset.list&&m[3]===undefined)return;const {depth,level}=this.lineStyle(line);if(level&&!m[1]&&!m[2])return;r.deleteContents();if(!line.textContent)line.replaceChildren(html('br'));
+  this.styleLine(line,{list:m[1]?'bullet':m[2]?'number':'todo',done:/x/i.test(m[3]||''),depth,level});if(Number(m[2])>1)line.dataset.start=Number(m[2]);const c=document.createRange();c.setStart(line,0);c.collapse(true);s.removeAllRanges();s.addRange(c);
  }
  openTable(edit,at){
   const o=edit.object,grid=html('table',{class:'table-grid'}),cols=html('colgroup'),body=html('tbody'),tools=html('div',{class:'table-tools'}),foot=html('div',{class:'table-foot'}),columnBar=html('div',{class:'column-bar'}),rowBar=html('div',{class:'row-bar'});edit.lines.replaceWith(grid);edit.lines=grid;grid.append(cols,body);edit.edges=[];edit.box.classList.add('has-table');
@@ -737,7 +809,8 @@ export class ObjectEditor {
  setBlock({level=0,list=null}){
   if(!this.editing||this.editing.object.table)return false;const nodes=this.selectedLines();if(!nodes.length)return false;
   const off=nodes.every(n=>{const s=this.lineStyle(n);return level?s.level===level:s.list===list;});
-  for(const n of nodes)this.styleLine(n,off?{}:{level,list,depth:this.lineStyle(n).depth});this.renumber();this.saveSoon();return true;
+  // A heading can be a bulleted or numbered line too: each button sets only its own.
+  for(const n of nodes){const s=this.lineStyle(n),next=level?{level:off?0:level,list:s.list==='todo'?null:s.list}:{level:list==='todo'?0:s.level,list:off?null:list};this.styleLine(n,{...next,depth:s.depth});if(!off&&list&&list!==s.list)delete n.dataset.start;}this.renumber();this.saveSoon();return true;
  }
  newStyle(){return {color:this.textColor||'#000000',...this.textStyle};}
  /** Font or size: changes the open text box, and is used for the next one. */
@@ -746,7 +819,7 @@ export class ObjectEditor {
  showStyle(){const o=this.editing?.object;this.onStyle({color:o?.color||this.textColor||'#000000',fontFamily:o?.fontFamily||this.textStyle.fontFamily,fontSize:o?.fontSize||this.textStyle.fontSize,editing:!!o,...this.markState()});}
  setTextColor(color){this.textColor=color;if(!this.editing)return false;this.editing.object.color=color;this.placeText();this.saveSoon();return true;}
  placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,actual=o.fontSize*Math.min(w,h),expand=!o.table&&document.body.classList.contains('phone-paper')&&actual<14,size=expand?16:actual;
-  e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
+  e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});for(const n of [1,2,3])e.lines.style.setProperty('--h'+n,headingColor(n,o.color));if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
  /** Every word in the open box: a note that is too long for one box goes on in others when it is closed. */
  readText(){
   const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td))));
@@ -756,7 +829,7 @@ export class ObjectEditor {
  saveSoon(){const e=this.editing;if(!e)return;clearTimeout(e.timer);e.timer=setTimeout(()=>void this.saveText().catch(this.report),1200);}
  measure(fn){const c=this.canvas.getContext('2d');c.save();try{return fn(c);}finally{c.restore();}}
  /** The open box as it stands on the screen. */
- openState(){const e=this.editing,o=e.object;return {text:this.readText().slice(0,MAX_WORDS),...Object.fromEntries(OWN.map(k=>[k,o[k]])),...(o.table?{table:o.table,caption:(e.caption?.textContent||'').replace(/\s+/g,' ').trim()}:{})};}
+ openState(){const e=this.editing,o=e.object;return {text:e.tail?.length?this.readText():this.readText().slice(0,MAX_WORDS),...Object.fromEntries(OWN.map(k=>[k,o[k]])),...(o.table?{table:o.table,caption:(e.caption?.textContent||'').replace(/\s+/g,' ').trim()}:{})};}
  /** What was changed in the open box, put onto the box as it is stored now: it may have become newer meanwhile. */
  overNewer(e,mine,now){
   const {was,stored}=e,out={...mine},as=(k,v)=>JSON.stringify(v[k]);let both=false;const words=(k,merge)=>{if((now[k]||'')===(stored[k]||'')&&!e.ahead?.includes(k))return;const r=merge(was[k]||'',now[k]||'',mine[k]||'');out[k]=r.text;both||=r.both;};
@@ -774,29 +847,45 @@ export class ObjectEditor {
    if(!this.canEdit())return null;const o=e.object,mine=structuredClone(this.openState()),W=this.canvas.width,H=this.canvas.height;
    // Untouched since it was opened or last saved: nothing of it is written again, for it may be newer elsewhere by now.
    if(e.removed||!o.table&&!mine.text.trim()||e.was&&JSON.stringify(e.was)===JSON.stringify(mine))return null;
+   if(e.tail?.length)return this.saveChain(e,mine);
    const now=e.was&&o.id?(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id):null,{out,both}=now?this.overNewer(e,mine,now):{out:mine},next={...o,...out};
    const need=this.measure(c=>textLayout(c,next,W,H).requiredHeight)+.004,patch={...out,h:Math.min(1-next.y,Math.max(.02,need)),...(o.table?this.withCaption({...next,h:Math.min(1-next.y,need)},out.caption):{})};let updated;
    if(o.id)updated=await this.library.updateObject(e.doc,o.id,patch);else{updated=await this.library.addObject(e.doc,e.page,{...o,...patch});o.id=updated.objects.at(-1).id;}
    // Where more was stored than the box shows, the next save must add to that as well.
    e.ahead=['text','caption'].filter(k=>(out[k]||'')!==(mine[k]||''));e.was=mine;e.stored=updated.objects.find(x=>x.id===o.id)||patch;e.updated=updated;if(both)this.toast(BOTH_KEPT);this.onSaved(updated);return updated;
   };e.saving=(e.saving||Promise.resolve()).catch(()=>{}).then(run);return e.saving;}
+ /** The boxes of a note as they are stored now. */
+ stored(e,doc){return [e.object.id,...e.tail].map(id=>doc?.objects?.find(o=>o.id===id)).filter(Boolean);}
+ /** A note over several pages is saved into the boxes it has; the last one holds what is over until the note is closed. */
+ async saveChain(e,mine){
+  let doc=await this.library.get(e.doc);const parts=this.stored(e,doc);if(!parts.length||parts[0].id!==e.object.id)throw Error('Object not found');
+  const {out,both}=this.overNewer(e,mine,{...parts[0],text:this.wholeText(parts)}),writes=[];let words=out.text,updated=null;
+  for(const [i,part] of parts.entries()){
+   const [W,H]=this.sizeOf(doc,part.pageId),note={...part,...out,y:i?part.y:out.y,h:part.h},last=i===parts.length-1,cut=last?{first:headOf(words,note.table)[0],rest:''}:this.measure(c=>fillPage(c,note,words,W,H)),h=Math.min(1-note.y,Math.max(.02,this.measure(c=>textLayout(c,{...note,text:cut.first},W,H).requiredHeight)+.004));
+   writes.push([part,{...out,text:cut.first,y:note.y,h,...(out.table?{caption:last?out.caption:part.caption||''}:{})}]);words=cut.rest;
+  }
+  // From the last page back to the first, so that no word is ever in no place.
+  for(const [part,patch] of writes.reverse())if(Object.keys(patch).some(k=>JSON.stringify(patch[k])!==JSON.stringify(part[k])))updated=await this.library.updateObject(e.doc,part.id,patch);
+  doc=updated||doc;e.ahead=['text','caption'].filter(k=>(out[k]||'')!==(mine[k]||''));e.was=mine;e.stored={...this.stored(e,doc)[0],text:out.text};e.whole=out.text;e.updated=doc;if(both)this.toast(BOTH_KEPT);this.onSaved(doc);return doc;
+ }
  async commitText(){
   const e=this.editing;if(!e||e.closing)return e?.closing;clearTimeout(e.timer);
   e.closing=(async()=>{
-   let updated=null;const whole=this.readText(),text=whole.slice(0,MAX_WORDS),tail=whole.slice(MAX_WORDS),o=e.object,empty=e.removed||!o.table&&!text.trim();
+   let updated=null;const whole=this.readText(),long=e.tail?.length>0,text=long?whole:whole.slice(0,MAX_WORDS),tail=long?'':whole.slice(MAX_WORDS),o=e.object,empty=e.removed||!o.table&&!text.trim();
    try{
     // Opening a note to read it must not rewrite it, its height or its pages.
     if(o.id&&!e.removed&&!e.saving&&!tail&&JSON.stringify(e.was)===JSON.stringify(this.openState())){queueMicrotask(()=>this.onClosed());return;}
     await this.saveText();updated=e.updated?await this.library.get(e.doc)||e.updated:null;
     // Words emptied here go, unless newer ones came in that nobody here has seen.
-    if(empty){const now=o.id&&(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id);if(now&&!e.removed&&e.stored&&now.text!==e.stored.text)updated=await this.library.get(e.doc);else if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
+    if(empty&&long)updated=await this.removeNote(e);
+    else if(empty){const now=o.id&&(await this.library.get(e.doc))?.objects?.find(x=>x.id===o.id);if(now&&!e.removed&&e.stored&&now.text!==e.stored.text)updated=await this.library.get(e.doc);else if(o.id)updated=await this.library.removeObject(e.doc,o.id);}
     else{
      // What was stored may hold more than the box shows, when something newer came in while it was open.
-     const kept={...o,text,...updated?.objects.find(x=>x.id===o.id)};updated=await this.flow(e,kept,kept.text+tail)||updated;
+     const kept={...o,text,...updated?.objects.find(x=>x.id===o.id)};updated=await this.flow(e,kept,long?e.whole??text:kept.text+tail)||updated;
     }
-    if(updated&&empty&&e.original&&!updated.objects.some(x=>x.id===o.id))this.history.record(e.doc,e.page,e.original,null);
+    if(updated&&empty&&!long&&e.original&&!updated.objects.some(x=>x.id===o.id))this.history.record(e.doc,e.page,e.original,null);
    }catch(error){this.report(error);}
-   finally{e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
+   finally{if(long)this.veil(null);e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
    // A box closed without a change still lets go of the page.
    if(updated)await this.onChange(updated);else this.onClosed();
   })();return e.closing;
@@ -806,31 +895,49 @@ export class ObjectEditor {
  /** A note that was just closed goes on over as many pages as its words need, as one step for Undo. Where no page can
   * follow, as in a PDF, it moves up as far as it must, and what still does not fit is kept and said. */
  flow(e,kept,words){return this.together(async()=>{
-  const parts=[];let doc=await this.library.get(e.doc),note=kept,cut=false,lost=false;
+  const parts=[],own=new Set(e.tail||[]),origin=new Map((e.chain||[]).map(o=>[o.id,o]));let doc=await this.library.get(e.doc),note=kept,cut=false,lost=false;this.leaving=new Set([...own,...(e.leave?[e.leave.id]:[])]);
   for(let page=e.page;;){
    const [W,H]=this.sizeOf(doc,page),{first,rest}=this.measure(c=>fillPage(c,note,words,W,H)),height=text=>this.measure(c=>textLayout(c,{...note,text},W,H).requiredHeight)+.004;
    // Empty lines at the end need no page of their own.
    if(!(note.table?rest:rest.trim())){parts.push({note,page,text:first,h:height(first)});break;}
-   const after=doc.pages[doc.pages.findIndex(p=>p.id===page)+1]?.id,follows=after&&doc.objects?.find(x=>x.pageId===after&&x.kind==='text'&&Math.abs(x.x-kept.x)<.002&&Math.abs(x.w-kept.w)<.002&&x.y<.02&&x.table?.widths.length===kept.table?.widths.length),next=first||note.y>.02?await this.nextPage(page,!follows,e.doc):null;
+   const after=doc.pages[doc.pages.findIndex(p=>p.id===page)+1]?.id,on=after?doc.objects?.filter(x=>x.pageId===after&&x.kind==='text'&&x.id!==e.leave?.id)||[]:[],mine=on.find(x=>own.has(x.id)),follows=mine||!e.planned&&on.find(x=>goesOn({...kept,y:0,h:1},x)&&x.y<.02);
+   let next=null;if(first||note.y>.02){const {id,pageId,...fresh}=kept,more={...fresh,y:.004};
+    // What stands on the next page makes way for the last words of a note. Whole pages of words get pages of their own.
+    if(!e.planned&&!follows&&after&&!this.measure(c=>fillPage(c,more,rest,W,H)).rest.trim())next=await this.wayFor?.(page,this.measure(c=>textLayout(c,{...more,text:rest},W,H).requiredHeight)+.008,e.doc);
+    else if(mine&&!e.planned){const need=this.measure(c=>textLayout(c,{...mine,text:rest},W,H).requiredHeight)+.008;if(need<1&&need>mine.h)await this.wayFor?.(page,mine.y+need,e.doc);next=after;}
+    next??=await this.nextPage(page,!follows&&!e.planned,e.doc);}
    if(!next){
     const [text,more]=headOf(words,note.table),h=height(text),y=Math.max(0,Math.min(note.y,1-h));lost=Boolean(more.trim());cut=h-.004>1;parts.push({note:{...note,y},page,text,h,moved:y!==note.y});break;
    }
    parts.push({note,page,text:first,h:first?height(first):0});doc=await this.library.get(e.doc);
-   if(follows&&next===follows.pageId){note=follows;words=rest+'\n'+follows.text;}else{const {id,pageId,...fresh}=kept;note={...fresh,y:.004};words=rest;}
+   if(follows&&next===follows.pageId){note=doc.objects.find(x=>x.id===follows.id)||follows;words=mine?rest:rest+(/^\n|\n$/.test(rest)?'':'\n')+follows.text;if(mine){const {id,pageId,y,...style}=kept;note={...note,...style,y:note.y};}}else{const {id,pageId,...fresh}=kept;note={...fresh,y:.004};words=rest;}
    page=next;
   }
   // From the last page back to the first, so that no word is ever in no place.
-  let updated=null;const done=[];
+  let updated=null;const done=[],used=new Set(parts.map(p=>p.note.id)),was=id=>origin.get(id)||doc.objects.find(x=>x.id===id)||null;
   for(const p of [...parts].reverse()){
-   const {id,pageId,...fresh}=p.note,h=Math.min(1-p.note.y,Math.max(.02,p.h));if(id===kept.id&&parts.length===1&&!p.moved&&p.text===kept.text)continue;
-   if(!id)updated=await this.library.addObject(e.doc,p.page,{...fresh,text:p.text,h});
-   else if(!p.text)updated=await this.library.removeObject(e.doc,id);
-   else updated=await this.library.updateObject(e.doc,id,{text:p.text,...(id!==kept.id||p.moved?{x:p.note.x,y:p.note.y,w:p.note.w,h}:{})});
-   if(id!==kept.id)done.push([p.page,id?p.note:null,id?updated.objects.find(x=>x.id===id):updated.objects.at(-1)]);
+   const {id,pageId,...fresh}=p.note,h=Math.min(1-p.note.y,Math.max(.02,p.h)),first=p===parts[0];if(id&&id===kept.id&&parts.length===1&&!p.moved&&!e.moved&&p.text===kept.text)continue;
+   const caption=p.note.table?{caption:p===parts.at(-1)?kept.caption||'':''}:{};
+   if(!id)updated=await this.library.addObject(e.doc,p.page,{...fresh,...caption,text:p.text,h});
+   else if(!p.text&&!first)updated=await this.library.removeObject(e.doc,id);
+   else{const at=first&&parts.length===1&&!p.moved&&!e.moved?{}:{x:p.note.x,y:p.note.y,w:p.note.w,h},style=own.has(id)?Object.fromEntries(['fontSize','fontFamily','color','align','bold','italic'].map(k=>[k,p.note[k]])):{};updated=await this.library.updateObject(e.doc,id,{text:p.text,...at,...style});}
+   if(!first||!id)done.push([p.page,id?was(id):null,id?updated.objects.find(x=>x.id===id)||null:updated.objects.at(-1),first]);
   }
-  const now=updated||await this.library.get(e.doc);this.history.record(e.doc,e.page,e.original,now?.objects.find(x=>x.id===kept.id)||null);for(const [page,before,after] of done)this.history.record(e.doc,page,before,after);
+  // Boxes it no longer needs go last.
+  const now=updated||await this.library.get(e.doc);if(kept.id)this.history.record(e.doc,e.page,e.original,now?.objects.find(x=>x.id===kept.id)||null);for(const [page,before,after] of done)this.history.record(e.doc,page,before,after);
+  for(const id of [...own,...(e.leave?[e.leave.id]:[])])if(!used.has(id)){const o=now.objects.find(x=>x.id===id);if(!o)continue;updated=await this.library.removeObject(e.doc,id);this.history.record(e.doc,o.pageId,origin.get(id)||o,null);}
+  this.leaving=new Set();this.placed=done.find(d=>d[3])?.[2]?.id||kept.id;
   if(lost)this.toast('A note here can hold 16,000 characters. What came after that was not kept.');else if(cut)this.toast('This note is longer than the page. All of it is kept, but its end can’t be shown here or in a PDF. Make it shorter, wider or smaller.');
   return updated;
- });}
+ }).finally(()=>{this.leaving=new Set();});}
+ /** All boxes of an open note go, as one step for Undo. */
+ removeNote(e){return this.together(async()=>{let updated=null;const doc=await this.library.get(e.doc);for(const o of this.stored(e,doc).reverse()){updated=await this.library.removeObject(e.doc,o.id);this.history.record(e.doc,o.pageId,e.chain.find(x=>x.id===o.id)||o,null);}return updated;});}
+ /** A note begins somewhere else on the sheet, and goes on from there over as many pages as it needs. planned: what stands there
+  * has made way already. */
+ async settle(doc,chain,pageId,geom,{planned=false}={}){
+  const [head]=chain,stay=pageId===head.pageId,{id,...rest}=head,kept={...(stay?head:rest),...geom,pageId,h:Math.min(1-geom.y,geom.h??head.h)};
+  const updated=await this.flow({doc,page:pageId,original:head,chain,tail:chain.slice(1).map(o=>o.id),moved:true,planned,leave:stay?null:head},kept,chain.length>1?this.wholeText(chain):head.text),now=updated||await this.library.get(doc);
+  return {updated:now,head:now.objects.find(o=>o.id===this.placed)};
+ }
  async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
 }

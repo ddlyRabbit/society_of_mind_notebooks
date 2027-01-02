@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import {createRequire} from 'node:module';
-import {offer,priced} from '../functions/_middleware.js';
+import {live} from '../functions/_middleware.js';
 import {placeLeft} from '../web/src/places.js';
 const {signupPlaces}=createRequire(import.meta.url)('../desktop/src/places.cjs');
 /** Cloudflare's database is SQLite; this is the part of its interface that the server uses. */
@@ -11,9 +11,12 @@ test('without a database, or with a broken one, people get in',async()=>{
  const go=await server();assert.equal(await open(await go({request:ask('GET'),env:{}})),true);assert.equal(await open(await go({request:ask('POST')})),true);
  const broken={prepare(){throw Error('down');},batch(){throw Error('down');}};assert.equal(await open(await (await server())({request:ask('POST'),env:{DB:broken}})),true);
 });
-test('the pages say open, then full, in the visitor’s money',()=>{
- const html='<h1><!--open-->First 500<!--full Taken--></h1><p><!--open-->Then <span data-price="month">$0.99</span><!--full Later <span data-price="month">$0.99</span>--></p>';
- assert.equal(offer(html,true),'<h1>First 500</h1><p>Then <span data-price="month">$0.99</span></p>');assert.equal(priced(offer(html,false),'IN'),'<h1>Taken</h1><p>Later <span data-price="month">₹49</span></p>');
+test('the sync card changes its invitation and count together',()=>{
+ const html='<span data-live="invite"></span><span data-live="spots"></span>';
+ for(const [signups,text] of [[0,'Only 500 spots remain.'],[341,'Only 159 spots remain.'],[499,'Only 1 spot remains.'],[500,'All 500 spots are taken.'],[501,'All 500 spots are taken.']]){
+  const out=live(html,{signups});assert.ok(out.includes(text));assert.equal(out.includes('Connect Google Drive'),signups<500);
+ }
+ assert.equal(live(html,null),html);
 });
 test('the app stops only when the server says full',async()=>{
  assert.equal(await placeLeft(async()=>({open:false})),false);assert.equal(await placeLeft(async()=>({open:true})),true);

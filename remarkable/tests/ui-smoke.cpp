@@ -1,3 +1,4 @@
+#include "screenlock.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -21,8 +22,10 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QThread>
+void testScreenLock();
 int main(int argc,char **argv){
  QGuiApplication app(argc,argv);
+ testScreenLock();
  if(argc<3)return 2;
  const QDir fonts(QFileInfo(QString::fromLocal8Bit(argv[1])).absolutePath()+"/../../web/fonts");for(const auto &name:fonts.entryList({"*.ttf"},QDir::Files))QFontDatabase::addApplicationFont(fonts.filePath(name));
  QTemporaryDir tmp;
@@ -32,7 +35,7 @@ int main(int argc,char **argv){
  config.write(R"({"client_id":"test.apps.googleusercontent.com","client_secret":"fixture"})");
  config.close();
  Workspace w(tmp.filePath("local"));Drive drive(&w,tmp.path());LinuxPen penInput(tmp.path());qmlRegisterType<InkCanvas>("SoM.Ink",1,0,"InkCanvas");
- bool broken=false;QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&penInput);
+ bool broken=false;ScreenLock screenLock(tmp.path());QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("screenLock",&screenLock);engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&penInput);
  QObject::connect(&engine,&QQmlApplicationEngine::warnings,&app,[&](const QList<QQmlError> &warnings){for(const auto &e:warnings){qWarning()<<e.toString();if(e.toString().contains("Error")||e.toString().contains("Binding loop"))broken=true;}});
  engine.load(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));if(engine.rootObjects().isEmpty())return 3;
  auto *win=qobject_cast<QQuickWindow*>(engine.rootObjects().first());if(!win)return 4;win->resize(768,1024);win->show();
@@ -152,6 +155,27 @@ int main(int argc,char **argv){
    if(signIn->isVisible()||accounts->property("visible").toBool()){app.exit(33);return;}
    if(item("newFolder")->isVisible()!=(size.width()>420)){app.exit(34);return;}
   }
+  // Cover a live modal dialog and check the actual pixels, including the edges.
+  if(!tap("pinSettings")){app.exit(71);return;}
+  settle();
+  auto keyPin=[&]{for(int i=1;i<=6;++i)if(!tap(qPrintable("pinKey"+QString::number(i))))return false;return true;};
+  if(!keyPin()||!keyPin()||screenLock.stage()!="manage"){app.exit(72);return;}
+  screenLock.cancel();settle();
+  if(!tap("accountsButton")){app.exit(73);return;}
+  settle();
+  QKeyEvent sleep(QEvent::KeyPress,Qt::Key_Sleep,Qt::NoModifier);
+  QCoreApplication::sendEvent(win,&sleep);
+  settle();
+  const auto black=win->grabWindow();
+  if(black.isNull()||!screenLock.blanking()){app.exit(74);return;}
+  for(int y=0;y<black.height();y++)for(int x=0;x<black.width();x++)
+   if(black.pixelColor(x,y)!=QColor(Qt::black)){qWarning()<<"Uncovered pixel"<<x<<y;app.exit(75);return;}
+  wait(500);picture("locked");
+  if(!screenLock.covered()||screenLock.blanking()||!keyPin()||screenLock.covered()){app.exit(76);return;}
+  settle();
+  if(!tap("closeAccounts")){app.exit(77);return;}
+  settle();
+  qInfo()<<"Sleep covered all pixels over a dialog. PIN unlocked it.";
   qInfo()<<"Accounts opens and closes, Drive controls stay inside it and the folder sidebar retains its original layout.";
   auto button=win->findChild<QObject*>("newNotebook");if(!button){app.exit(5);return;}
   QMetaObject::invokeMethod(button,"clicked");

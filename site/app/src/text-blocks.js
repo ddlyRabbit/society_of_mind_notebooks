@@ -1,6 +1,7 @@
 // How typed notes store headings, lists and tables. Everything is plain text, so
 // it syncs, searches, exports and reaches the meeting summary like any note:
 //   "# Heading"  "## Subheading"  "### Smaller"  "- bullet"  "1. numbered"  "- [ ] to do"
+// A bulleted or numbered line can be a heading as well: "- # Heading"  "1. ## Subheading".
 // Two spaces per level indent a list. A table keeps one row per line with cells
 // separated by tabs; a line break inside a cell is U+2028.
 // Inside a line, **words** are bold and <u>words</u> underlined, as in Markdown
@@ -31,15 +32,21 @@ const BREAK='\u2028';
 export function parseLine(line){
  const h=/^(#{1,3}) ([^]*)$/.exec(line);if(h)return {level:h[1].length,text:h[2]};
  const m=/^((?: {2}){0,3})(?:-(?: \[([ xX])\])?|(\d{1,4})\.) ([^]*)$/.exec(line);if(!m)return {level:0,text:line};
- const base={level:0,text:m[4],depth:m[1].length/2};
+ const both=m[2]===undefined&&/^(#{1,3}) ([^]*)$/.exec(m[4]),base={level:both?both[1].length:0,text:both?both[2]:m[4],depth:m[1].length/2};
  return m[3]!==undefined?{...base,list:'number',n:Number(m[3])}:m[2]!==undefined?{...base,list:'todo',done:m[2]!==' '}:{...base,list:'bullet'};
 }
 export function formatLine({level=0,list,depth=0,done=false,n=1,text}){
- return level?'#'.repeat(level)+' '+text:list?'  '.repeat(depth)+(list==='number'?n+'.':list==='todo'?'- ['+(done?'x':' ')+']':'-')+' '+text:text;
+ const head=level?'#'.repeat(level)+' ':'';if(level&&list==='todo')list=null;
+ return (list?'  '.repeat(depth)+(list==='number'?n+'.':list==='todo'?'- ['+(done?'x':' ')+']':'-')+' ':'')+head+text;
 }
-/** Give numbered lines their number. A run starts from its first line's own n. */
+/** Give numbered lines their number. A run starts from its first line's own n. Numbered headings count on over what stands
+ * below each of them, up to a heading of a higher level. */
 export function numberLines(lines){
- const at=[];return lines.map(l=>{
+ const at=[],heads=new Map();return lines.map(l=>{
+  if(l.level){
+   at.length=0;for(const k of [...heads.keys()])if(k>l.level*10+9)heads.delete(k);if(l.list!=='number')return l;
+   const k=l.level*10+(l.depth||0),first=!heads.has(k),n=first?l.n||1:heads.get(k)+1;heads.set(k,n);return {...l,n,first};
+  }
   if(!l.list){at.length=0;return l;}const d=l.depth||0;at.length=Math.min(at.length,d+1);
   if(l.list!=='number'){at.length=Math.min(at.length,d);return l;}
   const first=at[d]===undefined;at[d]=first?l.n||1:at[d]+1;return {...l,n:at[d],first};

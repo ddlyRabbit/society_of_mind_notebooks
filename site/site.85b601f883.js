@@ -1,3 +1,12 @@
+// Used both when serving the page and when its count changes in an open tab.
+function availability(signups, places) {
+  const left = Math.max(0, places - signups);
+  return {
+    invite: left ? 'Download Notebooks or open the web app. Connect Google Drive to sign up.' : 'Existing users can still sign in.',
+    spots: left === 0 ? `All ${places} spots are taken.` :
+      left === 1 ? 'Only 1 spot remains.' : `Only ${left} spots remain.`
+  };
+}
 // The ink here is the app's own: nibWidth, fillNib, penStroke and renderInk are
 // copied from web/src/ink.js, so a line drawn on this page looks as it does in the app.
 const nibWidth=(s,p)=>s.width*Math.max(.2,p[2]*1.5);
@@ -132,4 +141,4 @@ const calm=()=>still.matches||document.documentElement.classList.contains('still
 }
 // The live numbers: filled in when the page is sent, and looked at again while somebody reads it.
 const numbers=$$('[data-live]');
-if(numbers.length){const look=async()=>{if(document.hidden)return;try{const t=await (await fetch('/api/places',{cache:'no-store'})).json();if(!Number.isInteger(t.signups))return;const v={signups:t.signups,installs:t.installs,left:Math.max(0,t.places-t.signups)};for(const n of numbers)n.textContent=v[n.dataset.live];}catch{/* the numbers from before stay */}};setInterval(look,30000);document.addEventListener('visibilitychange',look);}
+if(numbers.length){const look=async()=>{if(document.hidden)return;try{const t=await (await fetch('/api/places',{cache:'no-store'})).json();if(!Number.isInteger(t.signups)||!Number.isInteger(t.places))return;const v={...availability(t.signups,t.places),installs:t.installs};for(const n of numbers)n.textContent=v[n.dataset.live];}catch{/* the numbers from before stay */}};setInterval(look,30000);document.addEventListener('visibilitychange',look);}

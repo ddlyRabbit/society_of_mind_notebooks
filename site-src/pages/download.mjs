@@ -1,6 +1,6 @@
-export const meta={title:'Download Notebooks for Android, Mac, Ubuntu and reMarkable',description:'Get Notebooks for Android phones and tablets, for Mac or for Ubuntu, or use the web app. Also for reMarkable 1 and 2. iPhone and iPad are coming.'};
+export const meta={title:'Download Notebooks for Windows, Mac, Ubuntu and Android',description:'Get Notebooks for Windows, Mac, Ubuntu, Android or reMarkable 1 and 2, or open the web app. Check system requirements for writing and on-device AI.'};
 export const body=({usb,source,facts,release,check,file,releases,anyOut,win,windows,esc})=>`
-<section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Downloads</h1><p class="lede">${facts.prices?facts.freePlaces?`Free. Sync too, for life, for the first ${facts.freePlaces} signups.`:'Free without sync.':'Everything is free.'}</p></div></section>
+<section class="sheet pagehead"><canvas class="ink" data-ink="nib" aria-hidden="true"></canvas><div class="wrap"><h1>Downloads</h1><p class="lede">Free forever without sync. Sync is available to the first ${facts.freePlaces} users. <a href="/sign-up">Sign Up</a></p></div></section>
 <section class="band"><div class="wrap plat">
 <article id="ubuntu"><h2>Ubuntu</h2><div><p>24.04 or later, 64-bit Intel or AMD. Meetings need 5 GB of memory for transcripts and 12 GB for summaries.</p>
 <p><a href="/linux">Notebooks on Linux</a></p>${source('ubuntu')||`<pre tabindex="0"><code>sudo apt install ./${esc(file('ubuntu'))}</code></pre>`}${check('ubuntu')}</div><div>${release('ubuntu')}</div></article>
