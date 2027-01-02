@@ -80,9 +80,8 @@ python scripts/make-update-manifest.py /path/to/verified-signed.apk \
 The generator verifies the APK signature, package name, stable version,
 direct-channel installer permission, expected release certificate and actual
 SHA-256/size. It **does not publish anything**. 
-The manual **Publish signed Notebooks direct APK** workflow is the supported
-mechanism. It runs only for an explicit run of the workflow "Release" from main in the
-pinned repo; it skips builds if any signing settings are missing. Configure
+The workflow **Release** (`releases.md`) is the supported mechanism. It runs only
+when started by hand from main in the pinned repo; it skips builds if any signing settings are missing. Configure
 the dedicated repository secrets `ANDROID_RELEASE_KEYSTORE_B64`,
 `ANDROID_RELEASE_KEYSTORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS`,
 `ANDROID_RELEASE_KEY_PASSWORD`, and public repository variable
