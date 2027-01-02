@@ -64,13 +64,13 @@ export function openNotesImport(app){
   check(from,found,reader);
  }
  function check(from,found,reader){
-  const todo=found.notes.filter(n=>n.state!=='here'),here=found.notes.length-todo.length,groups=new Map();for(const n of todo)groups.set(n.folder,(groups.get(n.folder)||0)+1);
+  const todo=found.notes.filter(n=>n.state!=='here'),size=list=>list.reduce((a,n)=>a+(n.pages||1),0),here=size(found.notes)-size(todo),groups=new Map();for(const n of todo)groups.set(n.folder,(groups.get(n.folder)||0)+(n.pages||1));
   const inFolders=[...groups.keys()].filter(Boolean).length,left=[...(here?[here.toLocaleString()+' already here']:[]),...(found.locked?[found.locked.toLocaleString()+' locked, left out']:[]),...(found.bad.length?[many(found.bad.length,'file')+' could not be read: '+names(found.bad)]:[])];
   const leave=()=>{reader.end();dialog.removeEventListener('close',gone);app.close();},gone=()=>reader.end();
   if(!todo.length){reader.end();finish([here?'Nothing new. '+left[0]+'.':'Nothing to import.',...left.slice(here?1:0).map(t=>t+'.')]);return;}
   dialog.addEventListener('close',gone,{once:true});
   const ul=el('ul',undefined,{class:'notes-import-folders'});for(const [name,n] of [...groups].sort((a,b)=>!a[0]-!b[0]||a[0].localeCompare(b[0]))){const li=el('li');li.append(el('span',name||'No folder'),el('b',n.toLocaleString()));ul.append(li);}
-  screen('From '+guideFor(from).name,[line((inFolders?many(inFolders,'folder')+', ':'')+many(todo.length,'note'),{class:'notes-import-sum'}),ul,...left.map(t=>line(t+'.',{class:'muted small'}))],[button('Cancel',leave),button('Import',()=>{dialog.removeEventListener('close',gone);return bring(from,found,reader);},'primary')]);
+  screen('From '+guideFor(from).name,[line((inFolders?many(inFolders,'folder')+', ':'')+many(size(todo),'note'),{class:'notes-import-sum'}),ul,...left.map(t=>line(t+'.',{class:'muted small'}))],[button('Cancel',leave),button('Import',()=>{dialog.removeEventListener('close',gone);return bring(from,found,reader);},'primary')]);
  }
  async function bring(from,found,reader){
   const controller=new AbortController(),{signal}=controller;start(controller);

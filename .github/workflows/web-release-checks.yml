@@ -65,3 +65,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/qa-dec31-ui.cjs
+      - name: One sheet, notes, Undo and space over page edges
+        if: ${{ !cancelled() }}
+        run: |
+          CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright as p; x=p().start(); print(x.chromium.executable_path); x.stop()')" PLAYWRIGHT="$PWD/desktop/node_modules/playwright-core" node tests/one-sheet-browser.cjs

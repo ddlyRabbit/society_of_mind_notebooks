@@ -11,6 +11,7 @@ import {createUpdatesUI} from './updates.js';
 import {createReleasePolicyGate,prepareWebRelease} from './release-policy.js';
 import {cloudConfig} from './config.js';
 import {stayAwake} from './stay-awake.js';
+import {followMeetings,worksHidden} from './keep-going.js';
 import {releasePolicyPublicKey,notebooksWebBuild} from './release-policy-config.js';
 import {mountReleasePolicyBanner} from './release-policy-ui.js';
 import {logWork,lastTextBackend} from './speed-log.js';
@@ -44,7 +45,7 @@ import {erasePath,selectLasso,selectionBounds,transformSelection,shapePoints} fr
 import {fold} from './search-index.js';
 import {createStudyUI,matchesStudy,sortStudy,sharedText,installIncomingShares,openReference} from './study.js';
 import {ObjectEditor,prepareImage,headingsOf,captionLayout,objectAt} from './objects.js';
-import {openPlan,closePlan,emptyAround} from './page-space.js';
+import {openPlan,closePlan,emptyAround,wayPlan,FOOT} from './page-space.js';
 import {keepCaretInView} from './keep-caret.js';
 import {createAgreement,askForAgreement} from './agreement.js';
 import {placeLeft,FULL} from './places.js';
@@ -263,7 +264,7 @@ async function makeProcessingJournal(docId,sectionId,recordingId,{grant=null}={}
  await check();const competing=processingJournals.get(key);if(competing&&!competing.signal.aborted){journal.dispose();return competing;}processingJournals.set(key,journal);return journal;
 }
 async function enqueueDetachedProcessing(docId,sectionId,recordingId,grant){const queue=await processingQueue();if(!queue?.enqueue)return;const journal=await makeProcessingJournal(docId,sectionId,recordingId,{grant});const r=(await journal.getRecords()).meetingSessions?.[recordingId];if(!r?.processing||!['queued','running'].includes(r.processing.state)||!finalizedMeetingEligible(r)){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}
-async function scanMeetingProcessing(){if(embedded||meetingUpdateRequired()||document.visibilityState!=='visible')return;if(processingScanning){processingScanPending=true;return;}processingScanning=true;const generation=processingScanGeneration;try{const queue=await processingQueue();for(const doc of await library.list()){if(generation!==processingScanGeneration)return;if(doc.type!=='notebook'||doc.trashed||doc.deleted||!await notebookLock.canRead(doc.id))continue;let authority;try{authority=await reliability.authority(doc);}catch{continue;}const binding=authority.local?null:authority;let origin;try{origin=localStorage.getItem('som-meeting-device');}catch{}if(!origin)continue;for(const section of sectionsFor(doc))for(const session of Object.values(section.records?.meetingSessions||{})){if(generation!==processingScanGeneration)return;if(!queue?.enqueue||!finalizedMeetingEligible(session)||!['queued','running'].includes(session.processing?.state)||session.processing.origin!==origin||section.records?.meetingAudioDeletion?.[session.recordingId])continue;try{const journal=await makeProcessingJournal(doc.id,section.id,session.recordingId);if(generation!==processingScanGeneration){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}catch{/* locked, unavailable or read-only; resume after authorized reopen */}}}}finally{processingScanning=false;if(processingScanPending){processingScanPending=false;queueMicrotask(()=>void scanMeetingProcessing());}}}
+async function scanMeetingProcessing(){if(embedded||meetingUpdateRequired()||document.visibilityState!=='visible'&&!worksHidden())return;if(processingScanning){processingScanPending=true;return;}processingScanning=true;const generation=processingScanGeneration;try{const queue=await processingQueue();for(const doc of await library.list()){if(generation!==processingScanGeneration)return;if(doc.type!=='notebook'||doc.trashed||doc.deleted||!await notebookLock.canRead(doc.id))continue;let authority;try{authority=await reliability.authority(doc);}catch{continue;}const binding=authority.local?null:authority;let origin;try{origin=localStorage.getItem('som-meeting-device');}catch{}if(!origin)continue;for(const section of sectionsFor(doc))for(const session of Object.values(section.records?.meetingSessions||{})){if(generation!==processingScanGeneration)return;if(!queue?.enqueue||!finalizedMeetingEligible(session)||!['queued','running'].includes(session.processing?.state)||session.processing.origin!==origin||section.records?.meetingAudioDeletion?.[session.recordingId])continue;try{const journal=await makeProcessingJournal(doc.id,section.id,session.recordingId);if(generation!==processingScanGeneration){journal.dispose();return;}void Promise.resolve(queue.enqueue(journal)).catch(()=>journal.dispose());}catch{/* locked, unavailable or read-only; resume after authorized reopen */}}}}finally{processingScanning=false;if(processingScanPending){processingScanPending=false;queueMicrotask(()=>void scanMeetingProcessing());}}}
 function sectionSignature(section){return JSON.stringify([section.title,section.type,section.records,section.pageIds]);}
 // Never cut through a word or a line of text: slide to the nearest clear gap.
 async function occupiedBands(doc,pageId){
@@ -501,7 +502,7 @@ async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.de
 // its last page itself needs none: Undo takes the note and its pages back together.
 let wordsOnLast=null,takingBack=false;
 function noteWords(d){if(takingBack)return;const last=d.pages.at(-1)?.id,on=doc=>(doc?.objects||[]).filter(o=>o.pageId===last&&o.kind==='text'),now=on(d);if(now.length&&current.pages.some(p=>p.id===last)&&JSON.stringify(now)!==JSON.stringify(on(current))&&now.length>=on(current).length)wordsOnLast=last;}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id&&!editOrder.madeWithLast(wordsOnLast))growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id&&!editOrder.madeWithLast(wordsOnLast))growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),wayFor:(id,h,doc)=>wayFor(id,h,doc),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
 let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
@@ -919,12 +920,26 @@ function showStray(s){
   x.clearRect(0,0,target.width,target.height);x.drawImage(run.under,0,0);renderInk(x,[{...run,tool:s.tool,color:s.color}],target.width,target.height,{live:true});
  }
 }
-async function commitStray(s){
- showStray(s);for(const run of s.runs)run.target=run.under=null;const doc=current;for(const run of s.runs){const saved=await ink.addStroke(inkDocumentId(doc),run.page,{points:run.points,color:s.color,width:run.width,tool:s.tool});notifySectionStroke({doc:inkDocumentId(doc),page:run.page},saved);if(current?.id!==doc.id)return;if(run.page===currentPage()?.id)await reloadInk({slices:false});growNotebook(run.page);}
+async function commitStray(s,joined=false){
+ showStray(s);for(const run of s.runs)run.target=run.under=null;const doc=current,one=joined?run=>run():run=>editOrder.together(run);await one(async()=>{for(const run of s.runs){const saved=await ink.addStroke(inkDocumentId(doc),run.page,{points:run.points,color:s.color,width:run.width,tool:s.tool});notifySectionStroke({doc:inkDocumentId(doc),page:run.page},saved);if(current?.id!==doc.id)return;if(run.page===currentPage()?.id)await reloadInk({slices:false});growNotebook(run.page);}});
  scheduleSync();
+}
+// Erasing goes on over the edge of a page: what it meets on other pages goes with the rest, as one step.
+function rubAt(rub,e){const hit=continuous.locate(e.clientX,e.clientY);if(!hit)return;let on=rub.get(hit.id);if(!on){on=[];rub.set(hit.id,on);}on.push({x:hit.x,y:hit.y});}
+async function rubOut(rub,tool,doc){
+ const inkId=inkDocumentId(doc);for(const [page,points] of rub){
+  const all=await ink.getPage(inkId,page),row=continuous.rowAt(page),size={width:row?.w||fitSize.w,height:row?.fullH||fitSize.h};if(points.length===1)points.push(points[0]);
+  const changes=erasePath(all,points,tool==='eraser'?Math.max(10,Number(width.value)*2):Math.max(4,Number(width.value)),size);if(!changes.length)continue;
+  if(tool==='eraser')await ink.erase(inkId,page,changes.map(c=>c.id));else await ink.replaceStrokes(inkId,page,changes);
+  if(current?.id!==doc.id)return;if(page===currentPage()?.id)await reloadInk();else continuous.invalidate([page]);
+ }scheduleSync();
 }
 function previewPointer(id,e,key=null){
  if(!canEditWorkspace()||e.button!==0||stray||drawing||activePointer!==null||e.pointerType==='touch'||e.pointerType==='tap'&&glide.caught!==null||(android||e.pointerType==='tap')&&e.pointerType!=='pen'&&tool!=='objects')return false;
+ if(['eraser','partial-eraser'].includes(tool)){
+  const s=stray={tool,runs:[]},rub=new Map(),doc=current;rubAt(rub,e);const move=m=>{if(m.pointerId===e.pointerId)for(const x of m.getCoalescedEvents?.()||[m])rubAt(rub,x);},end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);void editOrder.together(()=>rubOut(rub,s.tool,doc)).catch(report).finally(()=>{stray=null;replayDeferredView();});};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);return true;
+ }
  if(!['pen','pencil','highlighter'].includes(tool)){
   const {clientX,clientY}=e;void (async()=>{await objectEditor.commitText();await continuous.request(id,true,key);if(tool==='objects'&&currentPage()?.id===id){const hit=continuous.locate(clientX,clientY);if(hit?.id===id)objectEditor.clickAt(hit);}})().catch(report);return true;
  }
@@ -970,7 +985,7 @@ function movePointer(e){
   if(panStart.tap&&Math.hypot(e.clientX-panStart.x,e.clientY-panStart.y)<8)return;
   panStart.tap=false;panStart.speed.add(e.timeStamp,-e.clientX,-e.clientY);$('pageArea').scrollLeft=panStart.left+panStart.x-e.clientX;$('pageArea').scrollTop=panStart.top+panStart.y-e.clientY;return;}
  if(inkMove){inkMove.point=point(e);const changes=transformSelection(strokes,selectedInk,{dx:inkMove.point.x-inkMove.start.x,dy:inkMove.point.y-inkMove.start.y});const ids=new Set(selectedInk);baseCtx.clearRect(0,0,base.width,base.height);renderInk(baseCtx,[...strokes.filter(s=>!ids.has(s.id)),...changes.flatMap(c=>c.fragments)],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);return;}
- if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(e.nativePencil)drawing.ahead=!drawing.stray&&['pen','highlighter'].includes(drawing.tool)?e.getPredictedEvents().map(point):[];if(drawing.tool!=='eraser')preview(drawing);
+ if(!drawing)return;e.preventDefault();for(const m of (e.getCoalescedEvents?.()||[e])){if(['pen','pencil','highlighter'].includes(drawing.tool)&&continuous.enabled&&(drawing.stray||continuous.locate(m.clientX,m.clientY)?.key!==continuous.activeKey)){drawing.stray??={tool:drawing.tool,color:drawing.color,runs:[],from:continuous.activeKey,last:drawing.points.at(-1),points:drawing.points};strayPoint(drawing.stray,m);continue;}if(['eraser','partial-eraser'].includes(drawing.tool)&&continuous.enabled){const hit=continuous.locate(m.clientX,m.clientY);if(hit&&hit.id!==drawing.page){rubAt(drawing.rub??=new Map(),m);continue;}}const p=point(m);if(drawing.tool==='eraser')eraseNear(p);else if(drawing.points.length<250000&&!(drawing.tool==='pencil'&&crowded(drawing.points.at(-1),p)))drawing.points.push(p);}if(e.nativePencil)drawing.ahead=!drawing.stray&&['pen','highlighter'].includes(drawing.tool)?e.getPredictedEvents().map(point):[];if(drawing.tool!=='eraser')preview(drawing);
 }
 async function finish(e,cancelled=false){
  if(e.pointerType==='touch'){
@@ -991,15 +1006,19 @@ async function finish(e,cancelled=false){
  if(tool==='objects'){if(e.pointerType!=='touch')await objectEditor.pointerUp(e,cancelled);return;}
  if(activePointer!==e.pointerId)return;activePointer=null;
 
- if(inkMove){const move=inkMove;inkMove=null;if(!cancelled){const dx=move.point.x-move.start.x,dy=move.point.y-move.start.y;if(Math.hypot(dx,dy)<.006){selectionDialog();paint();return;}const result=await ink.replaceStrokes(inkDocumentId(current),currentPage().id,transformSelection(strokes,selectedInk,{dx,dy}));selectedInk=result.map(s=>s.id);}await reloadInk();return;}
+ if(inkMove){const move=inkMove;inkMove=null;if(!cancelled){const dx=move.point.x-move.start.x,dy=move.point.y-move.start.y;if(Math.hypot(dx,dy)<.006){selectionDialog();paint();return;}const b=selectionBounds(strokes,selectedInk),middle=(b.ymin+b.ymax)/2+dy,here=currentPage().id,to=middle<0||middle>1?current.pages[current.pages.findIndex(p=>p.id===here)+(middle<0?-1:1)]?.id:null;
+  // Let go over the edge of the page, it goes on to the page there.
+  if(to&&current.type==='notebook'){const inkId=inkDocumentId(current),ids=selectedInk,moved=transformSelection(strokes,ids,{dx,dy:dy-Math.sign(middle)});selectedInk=[];await editOrder.together(async()=>{await ink.addStrokes(inkId,to,moved.flatMap(m=>m.fragments));await ink.erase(inkId,here,ids);});continuous.invalidate([to]);growNotebook(to);}
+  else{const result=await ink.replaceStrokes(inkDocumentId(current),here,transformSelection(strokes,selectedInk,{dx,dy}));selectedInk=result.map(s=>s.id);}}await reloadInk();return;}
  if(!drawing)return;const d=drawing;drawing=null;if(!cancelled&&!d.stray&&e.type==='pointerup'&&d.points.length<250000){const end=point(e),last=d.points.at(-1);/* A lifted pencil presses and leans no more; its last mark stays as it was. */d.points.push(d.tool==='pencil'?{...end,pressure:last.pressure,tilt:last.tilt}:end);}
  if(cancelled&&d.points.length<=1&&!d.erased.size){paint();return;}
  let committed=null;try{
  if(d.tool==='lasso'){selectedInk=selectLasso(strokes,d.points);paint();if(selectedInk.length)toast('Drag selection to move it; tap inside to resize or delete.');else toast('No ink selected.');return;}
- if(d.tool==='eraser'){if(d.erased.size)await ink.erase(d.doc,d.page,[...d.erased]);}
+ if(d.rub)await editOrder.together(async()=>{if(d.tool==='eraser'){if(d.erased.size)await ink.erase(d.doc,d.page,[...d.erased]);}else{const changes=erasePath(strokes,d.points,Math.max(4,Number(width.value)),{width:fitSize.w,height:fitSize.h});if(changes.length)await ink.replaceStrokes(d.doc,d.page,changes);}await rubOut(d.rub,d.tool,current);});
+ else if(d.tool==='eraser'){if(d.erased.size)await ink.erase(d.doc,d.page,[...d.erased]);}
  else if(d.tool==='partial-eraser'){const changes=erasePath(strokes,d.points,Math.max(4,Number(width.value)),{width:fitSize.w,height:fitSize.h});if(changes.length)await ink.replaceStrokes(d.doc,d.page,changes);}
- else if(d.points.length){const shape=['line','rectangle','ellipse','arrow'].includes(d.tool);committed=await ink.addStroke(d.doc,d.page,{points:shape?shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h}):d.points,color:d.color,width:d.width,tool:shape?'pen':d.tool,...(shape?{nonHandwriting:true}:{})});}
- if(committed){notifySectionStroke(d,committed);if(d.stray)await commitStray(d.stray);growNotebook(d.page);}
+ else if(d.points.length)await editOrder.together(async()=>{const shape=['line','rectangle','ellipse','arrow'].includes(d.tool);committed=await ink.addStroke(d.doc,d.page,{points:shape?shapePoints(d.tool,d.points[0],d.points.at(-1),{width:fitSize.w,height:fitSize.h}):d.points,color:d.color,width:d.width,tool:shape?'pen':d.tool,...(shape?{nonHandwriting:true}:{})});if(d.stray)await commitStray(d.stray,true);});
+ if(committed){notifySectionStroke(d,committed);growNotebook(d.page);}
  if(current&&inkDocumentId(current)===d.doc&&currentPage()?.id===d.page){const raw=await ink.getPage(d.doc,d.page);if(current&&inkDocumentId(current)===d.doc&&currentPage()?.id===d.page){const before=strokes,next=objectEditor.refreshCleanup(raw);const append=committed&&next.length===before.length+1&&next.at(-1)?.id===committed.id&&before.every((stroke,i)=>stroke.id===next[i]?.id);strokes=next;rememberRenderedInk(current,currentPage(),raw);if(append){renderInk(baseCtx,[committed],base.width,base.height);ctx.clearRect(0,0,canvas.width,canvas.height);if(drawing)preview(drawing);else drawSelection();}else paint(drawing);if(writingMode?.auto&&!drawing&&d.points.at(-1)?.x>.9)writingMode.advance=true;}}scheduleSync();
  }catch(e){report(e);paint();}
 }
@@ -1125,10 +1144,17 @@ const editOrder=new EditOrder({ink,history:objectEditor.history});
 let lastStep=Promise.resolve();
 function takeBack(redo){const step=lastStep.then(async()=>{takingBack=true;try{await takeStep(redo);}finally{takingBack=false;}});lastStep=step.catch(()=>{});return step;}
 async function takeStep(redo){
- if(!canEditWorkspace()||!currentPage())return;await objectEditor.commitText();selectedInk=[];const doc=current,pg=currentPage().id,inkId=inkDocumentId(doc),stroke=async(page=pg)=>{await ink[redo?'redo':'undo'](inkId,page);if(page===pg)await reloadInk();else{continuous.invalidate([page]);scheduleSync();}},
-  typed=async page=>{if(page===pg)return objectEditor.changeHistory(redo);const updated=await objectEditor.history[redo?'redo':'undo'](doc.id,page);if(updated)await objectEditor.onChange(updated);};
- // Marks from an earlier session are not in the order list; ink still remembers its own.
- if(!await editOrder.step(redo,[doc.id,inkId],pg,(kind,page)=>kind.on?null:kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page)))await stroke();
+ if(!canEditWorkspace()||!currentPage())return;await objectEditor.commitText();selectedInk=[];const doc=current,inkId=inkDocumentId(doc),open=()=>currentPage()?.id,spots=[];
+ const top=s=>Math.min(...s.points.map(p=>p.y)),stroke=async(page=open())=>{
+  const before=await ink.getPage(inkId,page);await ink[redo?'redo':'undo'](inkId,page);const after=await ink.getPage(inkId,page),other=(a,b)=>{const ids=new Set(b.map(s=>s.id));return a.filter(s=>!ids.has(s.id));},changed=[...other(before,after),...other(after,before)];if(changed.length)spots.push([page,Math.min(...changed.map(top))]);
+  if(page===open())await reloadInk();else{continuous.invalidate([page]);scheduleSync();}},
+  typed=async page=>{const done=()=>{const e=objectEditor.history._state(doc.id,page)[redo?'past':'future'].at(-1),o=e?.before||e?.after;if(o)spots.push([page,o.y]);};if(page===open()){const out=await objectEditor.changeHistory(redo);if(out)done();return out;}const updated=await objectEditor.history[redo?'redo':'undo'](doc.id,page);if(updated){done();await objectEditor.onChange(updated);}};
+ if(!await editOrder.step(redo,[doc.id,inkId],(kind,page)=>kind.on?null:kind.addedPage?undoAddedPage(kind.addedPage,redo):kind.removedPage?undoAddedPage(kind.removedPage,!redo):typeof kind==='object'?moveBlock(kind,redo?kind.after:kind.before,redo?kind.before:kind.after):kind==='ink'?stroke(page):typed(page))){
+  // Marks from an earlier session are not in the order list; ink still remembers its own, on whichever page was written on last.
+  if(redo&&editOrder.knows(doc.id))return;const last=redo?open():await ink.lastPage(inkId);if(last&&doc.pages.some(p=>p.id===last))await stroke(last);
+ }
+ // What changed is brought into sight when it is somewhere else in the notebook.
+ if(current?.id===doc.id&&continuous.enabled&&spots.length&&!spots.some(([id,y])=>continuous.inSight(id,y))){const [id,y]=spots[0],at=continuous.topOf(id,y);if(at!==null)$('pageArea').scrollTop=Math.max(0,at-$('pageArea').clientHeight*.3);}
 }
 $('undo').onclick=safe(()=>takeBack(false));$('redo').onclick=safe(()=>takeBack(true));
 document.addEventListener('keydown',e=>{if(e.key==='Tab')document.body.classList.add('by-keys');},true);document.addEventListener('pointerdown',()=>document.body.classList.remove('by-keys'),true);
@@ -1446,8 +1472,8 @@ const SPACE='open-space',captionShare=o=>o.caption?objectEditor.measure(c=>capti
 let spacing=null;
 async function openSpace(hit,clientY){
  const doc=current;if(spacing||!hit||!canEditWorkspace()||doc?.type!=='notebook'||!continuous.enabled||busy||!pencilReady||pendingOpen)return null;
- const area=$('pageArea'),mine=spacing={},gone=()=>spacing!==mine||current?.id!==doc.id;let frame=0,rows=0,at=clientY;
- const cancel=()=>{cancelAnimationFrame(frame);if(spacing===mine)spacing=null;continuous.setInset(SPACE,null,null);};
+ const area=$('pageArea'),mine=spacing={},gone=()=>spacing!==mine||current?.id!==doc.id;let frame=0,rows=0,at=clientY;const more=new Set();
+ const cancel=()=>{cancelAnimationFrame(frame);if(spacing===mine)spacing=null;continuous.setInset(SPACE,null,null);for(const key of more)continuous.setInset(key,null,null);};
  try{
   await objectEditor.commitText();const bands=gone()?[]:await occupiedBands(current,hit.id);if(gone()){cancel();return null;}
   const page=current.pages.find(p=>p.id===hit.id);if(!page){cancel();return null;}
@@ -1458,8 +1484,10 @@ async function openSpace(hit,clientY){
   const row=rowShare(page),height=continuous.rowAt(hit.id,y).fullH*row,most=Math.floor(.9/row),from=clientY+area.scrollTop,gap=el('div',undefined,{class:'open-space','aria-hidden':'true'});
   continuous.setInset(SPACE,hit.id,gap,y);
   // Down opens space at the line. Up closes the empty space around it, down to a row, and never takes anything else.
-  let empty=null,up=0;void pagesFrom(current,hit.id,y).then(pages=>{if(gone())return;empty=emptyAround(pages,y,row);up=Math.min(empty.rows,most);size();}).catch(report);
-  const size=()=>{const next=Math.max(-up,Math.min(most,Math.round((at+area.scrollTop-from)/height)));if(next===rows)return;if(next<0!==rows<0)continuous.setInset(SPACE,hit.id,gap,next<0?empty.edge:y);rows=next;continuous.sizeInset(SPACE,Math.max(0,rows)*height,Math.max(0,-rows)*row);};
+  let empty=null,sheet=null,up=0;void sheetFrom(current,hit.id,y,true).then(found=>{if(gone())return;sheet=found.pages;empty=emptyAround(sheet,found.y,row);up=Math.min(empty.rows,most);size();}).catch(report);
+  // What goes is hidden right above what comes next, on as many pages as it lies on.
+  const close=n=>{const end=empty.edge,start=end-n*row,keys=new Set();for(let p=Math.ceil(end-1e-9)-1,first=true;p>=0&&p+1>start+1e-9;p--,first=false){const z=Math.min(1,end-p),cut=Math.min(.998,z-Math.max(0,start-p)),key=first?SPACE:SPACE+p;if(!first){keys.add(key);more.add(key);}continuous.setInset(key,sheet[p].id,first?gap:continuous.insets.get(key)?.element||el('div',undefined,{'aria-hidden':'true'}),z);continuous.sizeInset(key,0,cut);}for(const key of more)if(!keys.has(key)){continuous.setInset(key,null,null);more.delete(key);}};
+  const size=()=>{const next=Math.max(-up,Math.min(most,Math.round((at+area.scrollTop-from)/height)));if(next===rows)return;if(next<0)close(-next);else{for(const key of more)continuous.setInset(key,null,null);more.clear();if(rows<0)continuous.setInset(SPACE,hit.id,gap,y);continuous.sizeInset(SPACE,next*height,0);}rows=next;};
   const tick=()=>{const r=area.getBoundingClientRect(),edge=Math.min(60,r.height/6),by=Math.max(0,at-r.bottom+edge)-Math.max(0,r.top+edge-at);if(rows&&by){area.scrollTop+=Math.max(-14,Math.min(14,by/4));size();}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
   return {get rows(){return rows;},move(y){at=y;size();},cancel,
    async commit(least=0){
@@ -1471,53 +1499,70 @@ async function openSpace(hit,clientY){
 /** Everything on a page. at: from that height on, a line above it means that it stands below. */
 async function thingsOn(doc,pageId){
  const out=[];
- for(const o of doc.objects||[])if(o.pageId===pageId&&!o.paperBackground)out.push({top:o.y,bottom:Math.min(1,o.y+o.h+captionShare(o)),at:o.y+.005,object:o,fixed:Boolean(o.cleanup)});
+ const g=pageGeometry(doc.pages.find(p=>p.id===pageId)),unit=Math.min(g.width,g.height)/g.height;
+ for(const o of doc.objects||[])if(o.pageId===pageId&&!o.paperBackground&&!objectEditor.leaving.has(o.id)){
+  const t={top:o.y,bottom:Math.min(1,o.y+o.h+captionShare(o)),at:o.y+.005,object:o,fixed:Boolean(o.cleanup)};out.push(t);if(o.kind!=='text'||o.cleanup||doc.type!=='notebook')continue;
+  // A note is one thing, over as many pages as it has.
+  const chain=objectEditor.chainOf(o,doc);if(chain[0].id!==o.id)t.rest=chain[0].id;else Object.assign(t,{note:o.id,chain,tall:chain.reduce((n,x)=>n+x.h,0)+captionShare(o),line:o.fontSize*unit*1.35});
+ }
  // A stroke goes with the side its middle is on.
  for(const s of await ink.getPage(inkDocumentId(doc),pageId)){let low=1,high=0;for(const p of s.points){low=Math.min(low,p.y);high=Math.max(high,p.y);}out.push({top:low,bottom:Math.min(1,high+s.width/2),at:(low+high)/2,stroke:s});}
  for(const s of sectionsFor(doc))if(s.type!=='handwritten'&&s.pageIds.length){const spot=blockSpot(doc,s);if(spot.pageId===pageId)out.push({top:spot.y,bottom:spot.y,at:spot.y,section:s,spot});}
  return out;
 }
-/** This page and those after it, as far as they matter: up to the page after the next one with anything on it. */
-async function pagesFrom(doc,id,y){
- const held=new Set(sectionsFor(doc).filter(s=>s.type!=='handwritten').flatMap(s=>s.pageIds)),out=[];let found=false;
- for(const p of doc.pages.slice(doc.pages.findIndex(p=>p.id===id))){
-  const g=pageGeometry(p),things=await thingsOn(doc,p.id);out.push({id:p.id,things,size:[g.width,g.height],held:held.has(p.id)});if(found)break;found=out.length>1?things.length>0:things.some(t=>t.at>=y);
- }
- return out;
+/** This page and those after it, as far as a change here can reach. back: from the page of what stands above the line, when that
+ * is an earlier one. y: the line, as a height on the sheet that begins with the first of these pages. */
+async function sheetFrom(doc,id,y,back=false){
+ const held=new Set(sectionsFor(doc).filter(s=>s.type!=='handwritten').flatMap(s=>s.pageIds)),at=doc.pages.findIndex(p=>p.id===id),known=new Map(),on=async i=>{if(!known.has(i))known.set(i,await thingsOn(doc,doc.pages[i].id));return known.get(i);},out=[];
+ let from=at;if(back)while(from>0&&at-from<8&&!(await on(from)).some(t=>from<at||t.at<y))from--;
+ let found=-1;for(let i=from;i<doc.pages.length&&i<from+18;i++){const p=doc.pages[i],g=pageGeometry(p),things=await on(i);out.push({id:p.id,things,size:[g.width,g.height],held:held.has(p.id)});if(found<0&&i>=at&&things.some(t=>i>at||t.at>=y))found=i;if(found>=0&&i>found+8)break;}
+ return {pages:out,y:y+at-from};
 }
 const unmovable=plan=>{if(plan.fixed)throw Error('Text made from handwriting by an earlier version can’t be moved.');};
+/** The pages a plan needs, made. */
+async function pagesMade(plan,pages,doc){const added=[];for(let i=0,after=pages[plan.add]?.id;after&&i<plan.news;i++){after=await appendPage(after);if(!after||current?.id!==doc.id)return null;added.push(after);}return added;}
+const jobsFor=(plan,pages,added)=>{const name=n=>typeof n==='string'?added[Number(n.slice(3)||0)]:pages[n].id;return plan.jobs.map(j=>[name(j.from),name(j.to),j.things,j.by]);};
 async function makeRoom({id,y},delta,row){
- const doc=current,pages=await pagesFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;const plan=openPlan(pages,y,delta,row);unmovable(plan);
- const added=plan.add===null?null:await appendPage(pages[plan.add].id);if(plan.add!==null&&!added||current?.id!==doc.id)return;
+ const doc=current,{pages}=await sheetFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;const plan=openPlan(pages,y,delta,row);unmovable(plan);
+ const added=plan.add===null?[]:await pagesMade(plan,pages,doc);if(!added||plan.add!==null&&!added.length||current?.id!==doc.id)return;
  // Nothing stands below anywhere: the room is a blank page after this one. Nobody is asked; one Undo takes it back.
- if(!plan.jobs.length){await editOrder.together(async()=>editOrder.note({addedPage:added},doc.id,id));return;}
- const name=n=>n==='new'?added:pages[n].id,over=plan.jobs.find(j=>j.from!==j.to);
- await moveThings(doc,pages[plan.at].id,plan.jobs.map(j=>[name(j.from),name(j.to),j.things,j.by]),{added,on:id});if(over&&current?.id===doc.id)growNotebook(name(over.to));
+ if(!plan.jobs.length){await editOrder.together(async()=>{for(const page of added)editOrder.note({addedPage:page},doc.id,id);});return;}
+ const jobs=jobsFor(plan,pages,added);await moveThings(doc,pages[plan.at].id,jobs,{added,on:id});if(current?.id===doc.id&&jobs.some(([from,to])=>from!==to))growNotebook(current.pages.at(-1).id===jobs[0][1]?jobs[0][1]:null);
+}
+/** A note goes on to the page after this one, so far down: what stands there makes way. Null where it cannot. */
+async function wayFor(id,down,owner){
+ const doc=current,next=doc?.pages[doc.pages.findIndex(p=>p.id===id)+1];if(doc?.id!==owner||doc.type!=='notebook'||!next)return null;
+ const {pages}=await sheetFrom(doc,next.id,0),plan=wayPlan(pages,down,rowShare(next));if(plan.fixed||plan.add===-1)return null;
+ const added=plan.add===null?[]:await pagesMade(plan,pages,doc);if(!added)return null;
+ if(plan.jobs.length)await moveThings(doc,next.id,jobsFor(plan,pages,added),{added,grouped:true,quiet:true});return next.id;
 }
 /** Empty space goes; what comes after it moves up, over the edge of a page too. A page left with nothing goes to Trash. */
 async function closeRoom({id,y},delta,row){
- const doc=current,pages=await pagesFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;
- const plan=closePlan(pages,y,delta,row,pages.at(-1).id===doc.pages.at(-1).id);unmovable(plan);
+ const doc=current,{pages,y:line}=await sheetFrom(doc,id,y,true);if(current?.id!==doc.id||!canEditWorkspace())return;
+ const plan=closePlan(pages,line,delta,row,pages.at(-1).id===doc.pages.at(-1).id);unmovable(plan);
  await editOrder.together(async()=>{
-  if(!plan.jobs.length&&plan.remove!==null)editOrder.note({on:true},doc.id,id);
-  if(plan.jobs.length)await moveThings(doc,id,plan.jobs.map(j=>[pages[j.from].id,pages[j.to].id,j.things,j.by]),{grouped:true});if(plan.remove===null||current?.id!==doc.id)return;
-  const gone=pages[plan.remove].id,updated=await library.trashPage(doc.id,gone);editOrder.note({removedPage:gone},doc.id,id);if(current?.id!==doc.id)return;
+  if(!plan.jobs.length&&plan.removes.length)editOrder.note({on:true},doc.id,id);
+  if(plan.jobs.length)await moveThings(doc,id,jobsFor(plan,pages,[]),{grouped:true});if(!plan.removes.length||current?.id!==doc.id)return;
+  let updated=current;for(const n of [...plan.removes].reverse()){const gone=pages[n].id;if(updated.objects.some(o=>o.pageId===gone)||(await ink.getPage(inkDocumentId(doc),gone)).length)continue;updated=await library.trashPage(doc.id,gone);editOrder.note({removedPage:gone},doc.id,id);}if(current?.id!==doc.id)return;
   const open=currentPage()?.id;current=updated;pageIndex=Math.min(current.pages.length-1,Math.max(0,current.pages.findIndex(p=>p.id===open)));await showPage();await refreshLibrary();scheduleSync();
  });
 }
 /** jobs: [from page, to page, things, how far down]. Everything in them is one step for Undo, noted on the page called at. */
-async function moveThings(doc,at,jobs,{added=null,grouped=false,on=at}={}){
+async function moveThings(doc,at,jobs,{added=[],grouped=false,on=at,quiet=false}={}){
  const inkId=inkDocumentId(doc);selectedInk=[];const pages=[...new Set(jobs.flatMap(j=>[j[0],j[1]]))],together=grouped?run=>run():run=>editOrder.together(run);
  await together(async()=>{
   // Undo belongs to the page the finger was on, also when only the page after it changed.
   editOrder.note({on:true},doc.id,on);
-  if(added)editOrder.note({addedPage:added},doc.id,at);
-  const objects=jobs.flatMap(([from,to,list,by])=>list.filter(t=>t.object).map(t=>({item:t.object,pageId:to,from,y:Math.max(0,Math.min(1-t.object.h,t.object.y+by))})));
+  for(const page of added)editOrder.note({addedPage:page},doc.id,at);
+  // A note that lies over the edge of a page, before or after, is laid out anew from where it begins.
+  const flows=(t,by)=>t.chain&&(t.chain.length>1||t.object.y+by+t.tall>FOOT+.004);
+  const objects=jobs.flatMap(([from,to,list,by])=>list.filter(t=>t.object&&!flows(t,by)).map(t=>({item:t.object,pageId:to,from,y:Math.max(0,Math.min(1-t.object.h,t.object.y+by))})));
   if(objects.length){
    const {doc:updated,moved}=await library.movePageItems(doc.id,objects,doc.lockTokens||[]),now=new Map(updated.objects.map(o=>[o.id,o]));
    for(const m of objects){const fresh=now.get(moved.get(m.item.id));if(m.from===m.pageId)objectEditor.history.record(doc.id,m.from,m.item,fresh);else{objectEditor.history.record(doc.id,m.from,m.item,null);objectEditor.history.record(doc.id,m.pageId,null,fresh);}}
    if(current?.id===doc.id)current=updated;
   }
+  for(const [,to,list,by] of jobs)for(const t of list.filter(t=>flows(t,by)).reverse()){const o=t.object,{updated}=await objectEditor.settle(doc.id,t.chain,to,{x:o.x,w:o.w,y:Math.max(0,Math.min(.98,o.y+by))},{planned:true});if(current?.id===doc.id)current=updated;}
   for(const [from,to,list,by] of jobs){
    const strokes=list.filter(t=>t.stroke).map(t=>t.stroke);if(!strokes.length)continue;const ids=strokes.map(s=>s.id),moved=transformSelection(strokes,ids,{dy:by});
    if(from===to)await ink.replaceStrokes(inkId,from,moved);else{await ink.addStrokes(inkId,to,moved.flatMap(m=>m.fragments));await ink.erase(inkId,from,ids);}
@@ -1525,6 +1570,7 @@ async function moveThings(doc,at,jobs,{added=null,grouped=false,on=at}={}){
   for(const [,to,list,by] of jobs)for(const {section,spot} of list.filter(t=>t.section)){const after={pageId:to,y:Math.round(Math.max(0,Math.min(.999,spot.y+by))*1e4)/1e4};await moveBlock({sectionId:section.id},after,spot);editOrder.note({sectionId:section.id,before:spot,after},doc.id,at);}
  });
  if(current?.id!==doc.id)return;
+ if(quiet){continuous.invalidate(pages);return;}
  await objectEditor.onChange(current);continuous.invalidate(pages);await reloadInk();
 }
 /** Room for something h tall where someone tapped a full page. Returns the height it starts at. */
@@ -1765,7 +1811,7 @@ $('exportAll').onclick=()=>void exportLibrary();
 const reliability=createReliabilityUI({restored:async id=>{const doc=await library.get(id);if(!doc||isCoursePdf(doc))return;const a=await reliability.authority(doc),to=await folderUI.bringBack(doc,a.local?null:a);if(to?.lock)folderLocks.opened(to.id,to.lock);/* a password still shuts it when Notebooks closes */toast(to?'Restored to '+to.name+'.':'Restored.');},hiddenDoc:d=>inLockedFolder(d),shutInTrash:d=>folderLocks.shutInTrash(d),openInTrash:(id,password)=>folderLocks.unlock(id,password),library,ink,sync,cloud,embedded,modal,close,el,button,actions,input,toast,refreshLibrary,clearCurrent:async()=>{await clearCourseView();await pdf?.destroy();pdf=null;$('library').classList.add('open');},openDoc,getCurrent:()=>current,scheduleSync,refreshCurrent:refreshCurrentFromSync,canRead:id=>notebookLock.canRead(id),unlock:id=>notebookLock.unlock(id),assertDocAccess:async doc=>{if(isCoursePdf(doc))await privatePdfs.assertAccess(doc);else if(doc.course&&!doc.trashed)await courses.assertAccess(doc);}});
 const notebookLock=new NotebookLock({library,owner:async doc=>sha256(new TextEncoder().encode(JSON.stringify(await reliability.authority(doc)))),folderLocked:inLockedFolder,onRelock:id=>{cancelMeetingTemplate();maskedLockedIds.add(id);searchUI?.lockChanged(id);if(current?.id===id){void clearCourseView();}invalidateMeeting('relock',id);docs=docs.map(d=>d.id===id?lockedSummary(d):d);renderLibrary();void refreshLibrary();},onUnlock:id=>{maskedLockedIds.delete(id);void refreshLibrary();if(!embedded)void scanMeetingProcessing();}});
 courses.canReadLocked=id=>notebookLock.canRead(id);
-if(!embedded){window.addEventListener('online',()=>void scanMeetingProcessing());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void scanMeetingProcessing();});}
+if(!embedded){followMeetings(window);window.addEventListener('online',()=>void scanMeetingProcessing());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void scanMeetingProcessing();});}
 if(!embedded)mountRecordingIndicator($('recordingIndicator'),{report,canResume:()=>!meetingUpdateRequired(),open:async active=>{
  await active.capture.authorize?.();
  const d=await library.get(active.docId),anchor=sectionsFor(d).find(s=>s.id===active.sectionId)?.pageIds[0];
@@ -2015,7 +2061,9 @@ async function disconnectStorage(provider){
 async function cloudDialog(){if(embedded){hostSend({type:'som-notebooks:connect'});return;}await renderStorage();}
 $('cloudOpen').onclick=safe(cloudDialog);
 // Local AI, beside sign-in. Only installed apps have it; see local-ai.js.
-let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);return ai;});
+let ai=null;const aiReady=embedded?Promise.resolve(null):localAI().catch(()=>null).then(found=>{ai=found;const host=$('localAIPanel');if(!ai||!host)return ai;host.hidden=false;mountLocalAIPanel(host,ai,{el,button,toast});ai.whenOff(stopReading);
+ // Transcription arrived while nobody looked: meetings that waited for it need not wait for the app to be opened.
+ let could=ai.state.speech.ready;ai.onChange(s=>{const now=s.speech.ready===true;if(now&&!could&&document.visibilityState!=='visible')void scanMeetingProcessing();could=now;});return ai;});
 // ---- The first start: a welcome, one choice, and a library to work in. Only for someone who has nothing here and
 // never had. With an account connected that is known only after the first sync, so it waits for one that worked.
 let hello=null,unsure=false,early=false,choosing=false,sawFirstSync=[];

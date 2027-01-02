@@ -1,5 +1,6 @@
-// Import an Obsidian vault: each Markdown note becomes a notebook, filed under its
-// top folder, however deep it is. Files are only read; the vault never changes.
+// Import an Obsidian vault: each Markdown note becomes a notebook, filed under the
+// folder that held it, however deep it is. Files are only read; the vault never changes.
+import {placeNotes} from './import-folders.js';
 import {formatLine,parseLine,writeCells,MAX_COLUMNS,MAX_DEPTH} from './text-blocks.js';
 import {createTextObject,createImageObject,prepareImage,textLayout,splitOverflow} from './objects.js';
 import {sha256} from './library.js';
@@ -93,7 +94,8 @@ export function planVault(files){
  const seen=files.filter(f=>!f.path.split('/').some(p=>p.startsWith('.'))),notes=seen.filter(f=>/\.(md|markdown)$/i.test(f.path)),pdfs=seen.filter(f=>/\.pdf$/i.test(f.path)),byPath=new Map(),byName=new Map();
  for(const f of seen){byPath.set(f.path.toLowerCase(),f);const n=baseName(f.path).toLowerCase();if(!byName.has(n)||byName.get(n).path.length>f.path.length)byName.set(n,f);}
  const find=(target,from)=>{let t=target.split(/[?#]/)[0];try{t=decodeURIComponent(t);}catch{}t=t.replace(/\\/g,'/').toLowerCase();const dir=from.split('/').slice(0,-1),parts=[...dir];for(const p of t.split('/')){if(p==='..')parts.pop();else if(p&&p!=='.')parts.push(p);}return byPath.get(parts.join('/').toLowerCase())||byPath.get(t.replace(/^\/|^\.\//,''))||byName.get(baseName(t))||null;};
- const describe=f=>({file:f,title:stem(f.path),folder:f.path.includes('/')?f.path.split('/')[0]:''});
+ const all=[...notes,...pdfs],placed=placeNotes(all.map(f=>({path:f.path.split('/').slice(0,-1),title:''}))),folderOf=new Map(all.map((f,i)=>[f,placed[i].folder]));
+ const describe=f=>({file:f,title:stem(f.path),folder:folderOf.get(f)});
  return {notes:notes.map(describe),pdfs:pdfs.map(describe),find,other:seen.filter(f=>!/\.(md|markdown|pdf)$/i.test(f.path)&&!IMAGE.test(f.path)).length};
 }
 /**

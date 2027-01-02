@@ -54,6 +54,9 @@
 
         <service android:name=".MeetingRecorderService" android:exported="false"
             android:foregroundServiceType="microphone" android:stopWithTask="false" />
+        <!-- Transcripts, summaries and their models' downloads go on while the app is minimised or the phone is locked. -->
+        <service android:name=".WorkService" android:exported="false"
+            android:foregroundServiceType="dataSync" android:stopWithTask="true" />
         <!-- Transcription on the graphics chip, apart from the app so that a driver fault cannot close it. -->
         <service android:name=".SpeechGpuService" android:exported="false" android:process=":speechgpu" />
 
@@ -81,6 +84,8 @@
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />

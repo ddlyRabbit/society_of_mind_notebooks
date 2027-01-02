@@ -195,7 +195,7 @@ body[data-release-required=true] .shell{height:calc(100dvh - 66px - env(safe-are
 .text-box .grip{position:absolute;left:-1px;right:-1px;top:-15px;height:15px;background:var(--accent);border-radius:5px 5px 0 0;cursor:move;touch-action:none}.text-box .side{position:absolute;top:0;right:-7px;width:13px;height:100%;cursor:ew-resize;touch-action:none}
 .text-box .open-link{position:absolute;left:0;top:calc(100% + 6px);min-height:34px;height:34px;padding:0 13px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:14px;line-height:34px}
 .text-box .remove{position:absolute;right:0;top:-15px;min-height:15px;height:15px;padding:0 7px;border:0;background:none;color:#fff;font-size:12px;line-height:14px}
-.text-lines{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;min-height:1.35em}.text-lines .h1{font-size:1.7em;font-weight:700}.text-lines .h2{font-size:1.35em;font-weight:700}.text-lines .h3{font-size:1.12em;font-weight:700}
+.text-lines{outline:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;min-height:1.35em}.text-lines .h1{font-size:1.7em;font-weight:700;color:var(--h1)}.text-lines .h2{font-size:1.35em;font-weight:700;color:var(--h2)}.text-lines .h3{font-size:1.12em;font-weight:700;color:var(--h3)}
 /* Icons alone below this width, so the tools stay on one row. */
 @media(max-width:1480px){.bar .group:first-of-type button span{display:none}.bar .group:first-of-type button{min-width:36px;padding:5px}.bar{gap:3px 2px;padding:3px 4px}.bar button{padding:5px;font-size:13px}.bar button.icon{min-width:32px}.bar .spacer{display:none}.bar .swatch{width:24px;min-width:24px}.papers button{min-width:30px}}
 
@@ -405,6 +405,7 @@ dialog.phone-reader{padding-top:env(safe-area-inset-top);height:100dvh;max-heigh
 .phone-reader h1{margin:10px 0 24px;font-size:30px;line-height:1.15;letter-spacing:-1px}
 .phone-reader article{margin:0 0 17px}
 .phone-reader :is(p,h2,h3,h4){margin:0;white-space:pre-wrap}
+.phone-reader article h2{color:#123a7a}.phone-reader article h3{color:#2260b8}.phone-reader article h4{color:#3d84d9}
 .phone-reader article[role=button]:active{color:#514399}
 @media(max-width:600px){
  .android-notes #library:not(.in-accounts){padding-inline:17px}
