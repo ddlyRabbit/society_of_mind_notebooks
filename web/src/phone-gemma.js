@@ -73,7 +73,12 @@ export class PhoneGemma {
  async status(){return this.ready(await this.request('status'));}
  async install(progress){const r=this.ready(await this.request('install',{confirmed:true},4*3600000,progress));if(!r.installed)throw Error('Gemma 4 did not pass its check on this phone.');return r;}
  answer(r){if(r?.modelId!==PHONE_MODEL.id||r.verified!==true||!BACKENDS.includes(r.backend)||typeof r.text!=='string')throw Error('Local text model unavailable');noteTextBackend('phone-'+r.backend);return r.text;}
- async generate({prompt,grammar}){return this.answer(await this.request('generate',{...chatParts(prompt),regex:grammarRegex(grammar)}));}
+ async generate({prompt,grammar}){
+  // One call now writes both sections. CPU inference can exceed the
+  // single-answer timeout, especially when there is no GPU for the model.
+  const timeout=grammar.includes('keyPoints')?1200000:600000;
+  return this.answer(await this.request('generate',{...chatParts(prompt),regex:grammarRegex(grammar)},timeout));
+ }
  async selectSources(entries){const rows=checkEvidence(entries),r=await this.request('generate',selectionRequest(rows)),selection=readSelection(this.answer(r),rows);return {modelId:PHONE_MODEL.id,verified:true,backend:'phone-'+r.backend,selection};}
  async readHandwriting(png,language,options){return readingText(this.answer(await this.request('generate',{...readingRequest(language,options),png},120000)));}
  stop(error=new DOMException('Local processing cancelled','AbortError')){

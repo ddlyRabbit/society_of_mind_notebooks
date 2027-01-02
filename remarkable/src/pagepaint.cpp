@@ -119,7 +119,7 @@ static void paintTable(QPainter &p,const QRectF &rect,double foot,const QString 
 // rows on every screen and in a PDF, and takes the height it was given when it was written.
 namespace {
 constexpr double MEASURE=100;
-struct Piece{QString text;QFont font;bool underline;double x,width;};
+struct Piece{QString text;QFont font;bool underline;double x,width;QColor color;};
 struct Row{int line,upto,level,depth;QString list,mark;bool done,first;double top,em,indent,wide;QList<Piece> pieces;};
 struct Laid{QList<Row> rows;double pad,height,unit;}; // in units of a hundredth of the text size; unit: one of them on this page
 QFont faceOf(const QVariantMap &o){
@@ -140,11 +140,17 @@ Laid layText(const QVariantMap &o,QSizeF page){
   int said=0;const auto fresh=[&](bool first){return Row{n,said,level,depth,list,line["mark"].toString(),line["done"].toBool(),first,0,em,indent,0,{}};};
   // Words into rows. A word wider than the box is divided.
   QList<Row> rows{fresh(true)};double used=0;
-  const auto put=[&](const QString &text,const QFont &f,bool underline,double width,double shown){
+  QColor color;const auto put=[&](const QString &text,const QFont &f,bool underline,double width,double shown){
    if(used>0&&used+shown>room+.01){rows.append(fresh(false));used=0;}
-   said+=text.size();auto &row=rows.last();row.pieces.append({text,f,underline,used,width});row.upto=said;used+=width;if(shown>0)row.wide=used-width+shown;};
+   said+=text.size();auto &row=rows.last();row.em=qMax(row.em,double(f.pixelSize()));row.pieces.append({text,f,underline,used,width,color});row.upto=said;used+=width;if(shown>0)row.wide=used-width+shown;};
   for(const auto &r:line["runs"].toList()){
-   const auto run=r.toMap();QFont f=font;if(run["bold"].toBool())f.setBold(true);const QFontMetricsF fm(f);const bool under=run["underline"].toBool();
+   const auto run=r.toMap();QFont f=font;color=QColor();
+   if(!level){
+    color=QColor(run["color"].toString());
+    if(run.contains("fontFamily"))f.setFamily(faceOf(run).family());
+    if(run.contains("fontSize"))f.setPixelSize(qMax(1,qRound(MEASURE*run["fontSize"].toDouble()/o["fontSize"].toDouble())));
+   }
+   if(run["bold"].toBool())f.setBold(true);const QFontMetricsF fm(f);const bool under=!level&&run["underline"].toBool();
    static const QRegularExpression word("\\S+|\\s+");auto words=run["text"].toString();for(auto &c:words)if(c=='\t'||c==QChar(0x2028)||c=='\r')c=' ';
    auto it=word.globalMatch(words);
    while(it.hasNext()){const auto t=it.next().captured();const double w=fm.horizontalAdvance(t);
@@ -152,7 +158,7 @@ Laid layText(const QVariantMap &o,QSizeF page){
     if(w<=room){put(t,f,under,w,w);continue;}
     for(qsizetype i=0;i<t.size();){const int step=t[i].isHighSurrogate()&&i+1<t.size()?2:1;const auto c=t.mid(i,step);const double cw=fm.horizontalAdvance(c);put(c,f,under,cw,cw);i+=step;}}
   }
-  for(auto &row:rows){row.top=top;top+=em*1.35;out.rows.append(row);}
+  for(auto &row:rows){row.top=top;top+=row.em*1.35;out.rows.append(row);}
  }
  out.height=top+out.pad;return out;
 }
@@ -181,8 +187,8 @@ void paintText(QPainter &p,QSizeF page,const QVariantMap &o){
   auto parts=row.pieces;
   // Words from right to left are put in order by the painter, so such a row is drawn as a whole.
   bool turned=false;for(const auto &part:parts)for(const auto &c:part.text)turned=turned||c.direction()==QChar::DirR||c.direction()==QChar::DirAL;
-  if(turned){QList<Piece> whole;for(const auto &part:parts)if(!whole.isEmpty()&&whole.last().font==part.font&&whole.last().underline==part.underline){whole.last().text+=part.text;whole.last().width+=part.width;}else whole.append(part);parts=whole;}
-  for(const auto &part:parts){const double x=from+part.x*u;p.setFont(sized(part.font));if(!part.text.trimmed().isEmpty())p.drawText(QPointF(x,baseline),part.text);if(part.underline)p.fillRect(QRectF(x,top+em*1.1,part.width*u,qMax(1.,em*.055)),ink);}
+  if(turned){QList<Piece> whole;for(const auto &part:parts)if(!whole.isEmpty()&&whole.last().color==part.color&&whole.last().font==part.font&&whole.last().underline==part.underline){whole.last().text+=part.text;whole.last().width+=part.width;}else whole.append(part);parts=whole;}
+  for(const auto &part:parts){const double x=from+part.x*u;auto fitted=sized(part.font);fitted.setPixelSize(qMax(1,qRound(part.font.pixelSize()*u)));p.setFont(fitted);p.setPen(part.color.isValid()?part.color:ink);if(!part.text.trimmed().isEmpty())p.drawText(QPointF(x,baseline),part.text);if(part.underline)p.fillRect(QRectF(x,top+em*1.1,part.width*u,qMax(1.,em*.055)),p.pen().color());}
   if(row.done){p.fillRect(QRectF(from,top+em*.72,wide,qMax(1.,em*.06)),ink);p.setOpacity(1);}
  }
  p.restore();

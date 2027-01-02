@@ -56,7 +56,7 @@ export function draftRequest(timed,language,count=5,notes=null){
   'actions: up to twelve explicit commitments still pending at the end. Include an owner or deadline only when explicitly assigned to that task. Exclude suggestions, requests without acceptance, hypothetical, completed or canceled work. Never invent a task to solve an unresolved matter. '+
   'Use the timestamped transcript as evidence. Use typed and handwritten notes for context and explicit unchecked tasks. Give each item once, without timestamps or commentary.'+DATA;
  return {prompt:chatPrompt(system,'Transcript:\n'+timed+(extra?'\n\n'+extra:'')),grammar:String.raw`root ::= "{" ws "\"keyPoints\"" ws ":" ws "[" ws (item (ws "," ws item){0,4})? ws "]" ws "," ws "\"actions\"" ws ":" ws "[" ws (item (ws "," ws item){0,11})? ws "]" ws "}"
-item ::= "\"" [^\x00-\x1f"\\]{1,512} "\""
+item ::= "\"" [^\x00-\x1f"\\]+ "\""
 ws ::= [ \n\t]{0,4}
 `};
 }
@@ -72,7 +72,7 @@ const YES_NO='root ::= "YES" | "NO"\n';
 // Its answer can only be YES or NO, so text in a meeting cannot steer it far.
 const ask=(text,question)=>({prompt:chatPrompt('Answer YES or NO.',text+'\n\n'+question),grammar:YES_NO});
 const truthCheck=(text,item)=>ask('Text: '+text,'According to the text, is this true: "'+item+'"?');
-const taskCheck=(text,item)=>ask('Text: '+text,'Is this explicitly committed work still pending at the end, with every stated owner and deadline supported by this text? Exclude ideas and completed, superseded or canceled tasks. "'+item+'"');
+const taskCheck=(text,item)=>ask('Text: '+text,'Does the text confirm this task is agreed and still pending? "'+item+'"');
 const words=t=>new Set(String(t).normalize('NFKC').toLocaleLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu)||[]);
 export function sameStatement(a,b){const x=words(a),y=words(b);if(!x.size||!y.size)return false;let n=0;for(const w of x)if(y.has(w))n++;return n/Math.min(x.size,y.size)>=.75&&n/Math.max(x.size,y.size)>=.45;}
 const restatesTitle=(point,title)=>{const t=words(title);if(!t.size)return false;const rest=[...words(point)].filter(w=>!t.has(w));return [...t].every(w=>words(point).has(w))&&rest.length<=5;};
@@ -92,10 +92,18 @@ export async function translateText(text,language,generate){
 // Measured in bytes: one Hindi letter takes three, and the engine counts bytes.
 const utf8=new TextEncoder(),weight=t=>utf8.encode(t).length;
 function batches(sentences,limit,max=Infinity){const out=[];let row=[],size=0;for(const s of sentences){const n=weight(s)+1;if(row.length&&(size+n>limit||row.length>=max)){out.push(row);row=[];size=0;}row.push(s);size+=n;}if(row.length)out.push(row);return out;}
-const NUMBERS=new Map('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ').map((w,i)=>[w,String(i)]).concat('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ').map((w,i)=>[w,String(i+1)]),[['thirty','30'],['forty','40'],['fifty','50'],['thirtieth','30']]));
+const NUMBERS=new Map('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' ').map((w,i)=>[w,String(i)]).concat('first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ').map((w,i)=>[w,String(i+1)]),[['thirty','30'],['forty','40'],['fifty','50'],['sixty','60'],['seventy','70'],['eighty','80'],['ninety','90'],['thirtieth','30']]));
 const STOP=new Set('the a an and or to of in on for with is are was were be been will would should must need needs needed have has had it its this that these those we they he she you our their his her as at by from before after then so not no all any some do does did done get still yet can could send sent maybe perhaps might possibly'.split(' '));
 const stem=w=>NUMBERS.has(w)?NUMBERS.get(w):/^\d+(st|nd|rd|th)$/.test(w)?w.replace(/\D+$/,''):w.length>4?w.replace(/(ations?|ings?|ions?|ed|es|s)$/,''):w;
-const content=t=>[...words(t)].filter(w=>!STOP.has(w)&&(w.length>2||/\d|\P{ASCII}/u.test(w))).map(stem);
+// A transcript may spell out a number that the draft gives in digits.
+function figures(text){
+ return text.replace(/\b(?:(?:one|two|three|four|five|six|seven|eight|nine) hundred(?: and)?[ -])?(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?\b|\b(?:one|two|three|four|five|six|seven|eight|nine) hundred\b/gi,m=>{
+  const parts=m.toLowerCase().split(/[ -]/);let n=0;
+  for(const w of parts)if(w==='hundred')n*=100;else if(w!=='and')n+=Number(NUMBERS.get(w));
+  return String(n);
+ });
+}
+const content=t=>[...words(figures(t))].filter(w=>!STOP.has(w)&&(w.length>2||/\d|\P{ASCII}/u.test(w))).map(stem);
 /** How much of one statement's own words another text contains, from 0 to 1. */
 export function covered(item,text){const own=content(item),said=content(text);if(!own.length)return 0;return own.filter(w=>said.some(s=>s===w||w.length>3&&s.length>3&&(s.startsWith(w)||w.startsWith(s)))).length/own.length;}
 const MONTHS='January|February|March|April|May|June|July|August|September|October|November|December',DAYS=/\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,nth=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
@@ -123,7 +131,15 @@ export function onlyMaybe(item,text){
  if(/^(maybe|perhaps|possibly)\b/i.test(item))return true;const own=content(item),about=splitSentences(text).filter(t=>covered(item,t)>=.4);
  return about.length>0&&about.every(t=>{const said=plainWords(t),first=said.findIndex(w=>own.some(o=>near(o,stem(w))));return first>0&&/\b(maybe|perhaps|might|possibly)\b/.test(said.slice(Math.max(0,first-6),first).join(' '));});
 }
-const NOT_TASK=/^(so |well |okay |ok )?let['’]?s (see|talk|start|begin|hope|wait and see)\b|^(be|become|await|wait)\b|\bwill (then |now |soon |all |also )*be (ready|able|fine|good|great|available)\b/i;
+// Keep a direct promise when the model overlooks a verbatim commitment.
+// Any later statement on the subject still requires model verification.
+function directPromise(item,sentences){
+ const norm=s=>plainWords(s).filter(w=>!['the','her','his','their'].includes(w)).join(' ');
+ if(!/^\p{Lu}[\p{L}’'-]+ will (?!not |be |probably |possibly )\p{Ll}/u.test(item)||/\b(if|unless|maybe|might|or)\b/i.test(item))return false;
+ const related=sentences.filter(t=>covered(item,t)>=.35);
+ return related.length>0&&related.every(t=>!/[?]$/.test(t)&&norm(item)===norm(t));
+}
+const NOT_TASK=/^(someone|somebody|anyone) (needs to|should|could|can|must)\b|^(so |well |okay |ok )?let['’]?s (see|talk|start|begin|hope|wait and see)\b|^(be|become|await|wait)\b|\bwill (then |now |soon |all |also )*be (ready|able|fine|good|great|available)\b/i;
 const ABOUT_ITSELF=/^the (meeting|transcript|discussion|topic|speakers?|notes?)\b|^(meeting )?(participants?|objective|topic|attendees)\b|\bin (the|this) (transcript|recording|meeting)\b/i;
 /** What the meeting was about, in a few words, and who took part. */
 export function aboutRequest(text,language){
@@ -181,7 +197,8 @@ export async function summarizeText(parts,language,generate,{notes={},progress=(
    const task=field==='actions';
    if(task?NOT_TASK.test(point):restatesTitle(point,kept.title))continue;
    const item=task?settleOwner(point,sentences):point;
-   if(!await yes((task?taskCheck:truthCheck)(source,item)))continue;
+   const direct=task&&language==='en'&&directPromise(point,sentences);
+   if(!direct&&!await yes((task?taskCheck:truthCheck)(source,point)))continue;
    // Inspect later, relevant speech even when the correction is many chunks away.
    let superseded=false;
    for(const next of later.slice(i+1)){

@@ -43,3 +43,10 @@ test('the pen matches Learn: 1.8 pt, nib 0.4 + 1.2 x pressure, constant for mous
 test('an action that starts with "write to" or "talk to" keeps its first word',()=>{const said=['I will write to the principal tomorrow morning.','Talk to customers about the price.'];
  for(const item of ['Write to the principal tomorrow morning.','Talk to customers about the price.','Speak to her about it.','Reply to suppliers.'])assert.equal(settleOwner(item,said),item);
  assert.equal(settleOwner('Mark to call the bank.',['Mark, can you call the bank?']),'Call the bank (Mark).');});
+test('explicit promises survive a false negative, requests and later cancellations do not',async()=>{
+ const draft={keyPoints:['Ticket sales reached 140, up from 90.'],actions:['Maya will call the bank by Friday.','Someone needs to ask Peter.','Ana will send the letter.']};
+ const answer=async({prompt})=>prompt.includes('Summarize the meeting')?JSON.stringify(draft):prompt.includes('is this true')?'YES':'NO';
+ const text='Ticket sales reached one hundred and forty, up from ninety. Maya will call her bank by Friday. Can someone ask Peter? Ana will send the letter. Cancel the letter, Ana.';
+ const s=await summarizeText([{atMs:0,text}],'en',answer);
+ assert.deepEqual(s.actions,[{text:'Call the bank by Friday (Maya).'}]);assert.equal(s.keyPoints[0].text,draft.keyPoints[0]);
+});

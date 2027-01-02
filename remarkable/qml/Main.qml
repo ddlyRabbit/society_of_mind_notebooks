@@ -25,6 +25,13 @@ Window {
     property bool showFolders: false
     property bool paletteOpen: false
     property var order: workspace.libraryOrder()
+    Connections {
+        target: workspace
+        function onLibraryOrderChanged() {
+            win.order = workspace.libraryOrder();
+            trashDialog.close();
+        }
+    }
     readonly property string sortKey: order.sort || "Modified"
     function remember(next) {
         if (workspace.saveLibraryOrder(next))
@@ -1072,6 +1079,7 @@ Window {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: itemId !== ""
+                                objectName: "reorderFolder_" + folderEntry.modelData.name
                                 itemId: folderEntry.modelData.id
                                 view: folders
                                 folder: true
@@ -1200,6 +1208,7 @@ Window {
                                     OrderGrip {
                                         visible: !win.selecting
                                         view: documents
+                                        objectName: "reorderDoc_" + doc.modelData.title
                                         itemId: doc.modelData.id
                                     }
                                     Rectangle {

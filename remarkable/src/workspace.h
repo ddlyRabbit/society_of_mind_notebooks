@@ -89,7 +89,7 @@ public:
   void reload();
 signals:
  void strokeAppended(const QString &page,const QVariantMap &stroke);
- void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
+ void libraryOrderChanged(); void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
 private:
  QDir root_; QString active_,error_,selectedFolder_,search_; qint64 clock_=0;
  Reducer reducer_; std::unique_ptr<PdfDocument> pdf_; QJsonArray folderEvents_; QMap<QString,QJsonObject> folderMap_; QMap<QString,QString> unlocked_; bool folderCatalogOk_=true;

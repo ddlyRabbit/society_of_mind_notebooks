@@ -30,7 +30,7 @@ int indexOf(const QJsonArray &a,const QString &id){for(int i=0;i<a.size();i++)if
 Workspace::Workspace(const QString &root,QObject *parent):QObject(parent),root_(root){
  reload();
 }
-void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();search_.clear();unlocked_.clear();root_=QDir(path);reload();}
+void Workspace::switchRoot(const QString &path){active_.clear();pdf_.reset();selectedFolder_.clear();search_.clear();unlocked_.clear();root_=QDir(path);emit libraryOrderChanged();reload();}
 void Workspace::reload(){
  finishStarters();
  auto priorUnlocked=unlocked_;events_.clear();docs_.clear();ink_.clear();inkRows_.clear();inkLru_.clear();history_.clear();renamed_.clear();folderEvents_=QJsonArray();folderMap_.clear();unlocked_.clear();broken_.clear();folderCatalogOk_=true;clock_=0;

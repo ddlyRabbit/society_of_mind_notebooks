@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="18752e7b63d515401aa0";
+const SHELL_VERSION="6249dc245e2c17c18145";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -152,6 +152,7 @@ const SHELL_FILES=[
  "src/section-model.js",
  "src/section-templates.js",
  "src/share-output.js",
+ "src/sheet-lasso.js",
  "src/speed-log.js",
  "src/starter-notebooks.js",
  "src/starter-workspace.js",
