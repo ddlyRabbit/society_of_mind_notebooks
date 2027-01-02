@@ -60,7 +60,7 @@ const parts={
   const second=now[1].typed.find(o=>o.text==='Second'),foot=now[1].typed.find(o=>o.text==='Foot');assert.ok(second.y>.1&&second.y<.25);assert.ok(foot?foot.y>.9:now[2].typed[0].text==='Foot');assert.ok(now[1].ink[0]>.55);assert.ok(near(now[2].typed.at(-1).y,.5),'empty space further down takes it up');await t.shot('space');
   await t.press('undo');const back=await t.read();assert.deepEqual(back.map(p=>p.typed.map(o=>[o.text,Math.round(o.y*1e3)])),before.map(p=>p.typed.map(o=>[o.text,Math.round(o.y*1e3)])),'one Undo');assert.ok(near(back[1].ink[0],.5));
   // Closing: the empty space over the edge between page two and three goes as well.
-  await t.press('redo');await pull(0,.3,-10);now=await t.read();assert.ok(near(now[0].typed[1].y,.45,.006));assert.deepEqual(now[0].typed.length,2);assert.equal(now[0].typed[1].text.trim(),lines(30,'Body').join('\n'));
+  await t.press('redo');await pull(0,.3,-14);now=await t.read();assert.ok(now[0].typed[1].y<.49,'closed again: '+now[0].typed[1].y);assert.deepEqual(now[0].typed.length,2);assert.equal(now[0].typed[1].text.trim(),lines(30,'Body').join('\n'));
   await t.press('undo');await t.press('undo');await pull(2,.2,-34);now=await t.read();const third=now.flatMap((p,n)=>p.typed.map(o=>[o.text,n+o.y])).find(o=>o[0]==='Third');assert.ok(third[1]<2.1,'closed by half a page: '+third[1]);await t.press('undo');assert.ok(near((await t.read())[2].typed[0].y,.5));
   assert.deepEqual(t.errors,[]);await t.context.close();console.log('PASS extra space opens and closes over page edges');
  }

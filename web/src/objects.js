@@ -193,6 +193,26 @@ function cutBetween(ctx,a,b,width,height,marked=false){
 export function goesOn(a,b){
  return a.kind==='text'&&b.kind==='text'&&!a.cleanup&&!b.cleanup&&Math.abs(a.x-b.x)<.002&&Math.abs(a.w-b.w)<.002&&a.fontSize===b.fontSize&&a.fontFamily===b.fontFamily&&a.color===b.color&&a.align===b.align&&a.table?.widths.length===b.table?.widths.length&&(Math.abs(b.y-.004)<.0005||Math.abs(b.y-.035)<.0005&&Math.abs(b.x-.06)<.0005)&&(a.y+a.h>.9||/[ \n]$/.test(a.text));
 }
+/** A note with every box it has on the pages before and after this one, in order. */
+export function noteChain(doc,o){
+  if(!o.id||o.kind!=='text'||o.cleanup||doc?.type!=='notebook')return [o];const pages=doc.pages,at=pages.findIndex(p=>p.id===o.pageId),on=i=>pages[i]?(doc.objects||[]).filter(x=>x.pageId===pages[i].id&&x.kind==='text'):[],all=[o];
+  for(let i=at-1;i>=0;i--){const a=on(i).filter(x=>goesOn(x,all[0])).sort((x,y)=>y.y-x.y)[0];if(!a)break;all.unshift(a);}
+  for(let i=at+1;i<pages.length;i++){const b=on(i).filter(x=>goesOn(all.at(-1),x)).sort((x,y)=>x.y-y.y)[0];if(!b)break;all.push(b);}
+  return all;
+}
+const tallness=new WeakMap();
+/** What to draw of the notes of a page on the screen, where a notebook has no page edges: the rows of a note stand evenly over
+ * the edge. Stored places, and a PDF, keep to the pages. joined(id): nothing stands between that page and the one before it. */
+export function onSheet(ctx,doc,pageId,w,h,joined=()=>true){
+ const at=doc?.pages.findIndex(p=>p.id===pageId)??-1,out=new Map(),peeks=[];if(at<0||doc.type!=='notebook')return {out,peeks};
+ const ratio=id=>{const g=pageGeometry(doc.pages.find(p=>p.id===id));return g.height/g.width;},rows=o=>{const kept=tallness.get(o);if(kept?.ratio===h/w)return kept.v;const H=1000*h/w,l=textLayout(ctx,o,1000,H),v={end:l.requiredHeight-l.pad/H,pad:l.pad/H};tallness.set(o,{ratio:h/w,v});return v;};
+ for(const o of doc.objects||[]){
+  if(o.kind!=='text'||o.cleanup||o.pageId!==pageId&&o.pageId!==doc.pages[at+1]?.id)continue;const chain=noteChain(doc,o),n=chain.indexOf(o);if(n<1)continue;let y=chain[0].y;
+  for(let i=1;i<=n;i++){const a=chain[i-1],b=chain[i],same=joined(b.pageId)&&Math.abs(ratio(a.pageId)-ratio(b.pageId))<.001;y=same?Math.min(b.y,y+rows(a).end-1-rows(b).pad):b.y;}
+  if(o.pageId===pageId)out.set(o.id,{...o,y});else if(y<0)peeks.push({...o,y:y+1});
+ }
+ return {out,peeks};
+}
 /** The words of two such boxes as they stood before the page cut them. A space or an empty line at the end of the first says how. */
 export function joinText(ctx,a,b,width,height){
  if(a.table)return a.text+'\n'+b.text;if(/\n$/.test(a.text))return a.text+b.text;
@@ -283,10 +303,11 @@ async function imageFor(doc,o,readAsset){
  return decodeImage(bytes,o.mime);
 }
 function pageObjects(doc,pageId){const objects=(doc.objects||[]).filter(o=>o.pageId===pageId),background=doc.pages?.find(p=>p.id===pageId)?.paper?.backgroundId;return objects.filter(o=>!o.paperBackground||o.id===background).sort((a,b)=>Number(b.paperBackground===true)-Number(a.paperBackground===true));}
-export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null,phoneWidth=0}={}){
+export async function drawObjects(ctx,doc,pageId,w,h,readAsset,{strict=false,projection=null,phoneWidth=0,sheet=null}={}){
  await ensureFonts(fontsOf((doc.objects||[]).filter(o=>o.pageId===pageId)));
- for(const o of pageObjects(doc,pageId)){
-  let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
+ const view=sheet?onSheet(ctx,doc,pageId,w,h,sheet.joined):null;if(view)for(const o of view.peeks)if(!sheet.hidden?.has(o.id))renderObject(ctx,o,w,h,null,true,projection,phoneWidth);
+ for(const stored of pageObjects(doc,pageId)){
+  const o=view?.out.get(stored.id)||stored;let image;try{if(o.kind==='image')image=await imageFor(doc,o,readAsset);}
   catch(error){if(strict)throw error;}
   try{renderObject(ctx,o,w,h,image,!strict,projection,phoneWidth);}finally{image?.close?.();}
  }
@@ -337,10 +358,11 @@ export class ObjectEditor {
  }
  paint(preview=null){
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
-  const phoneWidth=this.phoneWidth();
-  for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted)continue;const value=preview?.id===o.id?preview:o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
+  const phoneWidth=this.phoneWidth(),view=this.sheetView(),gone=new Set((this.veiled||[]).map(o=>o.id));for(const o of view.peeks)if(!gone.has(o.id))renderObject(c,o,w,h,null,true,this.cleanupProjection,phoneWidth);
+  for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted||gone.has(o.id))continue;const value=preview?.id===o.id?preview:view.out.get(o.id)||o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
   this.positionSelection(preview||this.getSelection());
  }
+ sheetView(){const pages=this.pages?.();return pages?.enabled&&this.canvas.width?this.measure(c=>onSheet(c,this.getDoc(),this.pageId,this.canvas.width,this.canvas.height,id=>pages.joined(id))):{out:new Map(),peeks:[]};}
  phoneWidth(){return !this.rawInk?.length&&document.body.matches('.phone-paper.no-pen')?this.canvas.clientWidth:0;}
  refreshCleanup(rawStrokes){
   this.rawInk=rawStrokes;  this.cleanupProjection=projectPageCleanup(this.objects,rawStrokes);const selected=this.getSelection();if(selected?.cleanup&&!this.cleanupProjection.fallback.has(selected.id)&&!(this.cleanupProjection.lines.get(selected.id)||[]).length)this.clearSelection();this.paint();return this.cleanupProjection.visible;
@@ -528,12 +550,12 @@ export class ObjectEditor {
  }
  /** Tick or untick a to-do box at this point of the page. */
  toggleTodoAt(p){
-  if(!this.canEdit())return false;const W=this.canvas.width,H=this.canvas.height;
-  for(const o of this.objects){
-   if(o.kind!=='text'||o.cleanup||o.table||o.id===this.editing?.object.id||!o.text.includes('- ['))continue;
+  if(!this.canEdit())return false;const W=this.canvas.width,H=this.canvas.height,view=this.objects.some(o=>o.text?.includes('- ['))?this.sheetView():null;
+  for(const stored of this.objects){
+   const o=view?.out.get(stored.id)||stored;if(o.kind!=='text'||o.cleanup||o.table||o.id===this.editing?.object.id||!o.text.includes('- ['))continue;
    const row=this.measure(c=>textLayout(c,o,W,H).rows.find(r=>{if(r.mark?.list!=='todo')return false;const b=todoBox(r),x=p.x*W-o.x*W-b.x,y=p.y*H-o.y*H-b.y,m=b.s*.2;return x>=-m&&x<=b.s+m&&y>=-m&&y<=b.s+m;}));
    if(!row)continue;
-   void (async()=>{const page=this.pageId,updated=await this.library.updateObject(this.docId,o.id,{text:toggleTodo(o.text,row.para)});this.history.record(updated.id,page,o,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);})().catch(this.report);return true;
+   void (async()=>{const page=this.pageId,updated=await this.library.updateObject(this.docId,o.id,{text:toggleTodo(o.text,row.para)});this.history.record(updated.id,page,stored,updated.objects.find(x=>x.id===o.id));await this.onChange(updated);})().catch(this.report);return true;
   }return false;
  }
  async insertImage(file,y){
@@ -625,12 +647,7 @@ export class ObjectEditor {
  /** Typed words in a notebook go on from page to page; on a PDF page they stay. */
  flows(o){return o.kind==='text'&&!o.cleanup&&this.getDoc()?.type==='notebook';}
  /** A note with every box it has on the pages before and after this one, in order. */
- chainOf(o,doc=this.getDoc()){
-  if(!o.id||o.kind!=='text'||o.cleanup||doc?.type!=='notebook')return [o];const pages=doc.pages,at=pages.findIndex(p=>p.id===o.pageId),on=i=>pages[i]?(doc.objects||[]).filter(x=>x.pageId===pages[i].id&&x.kind==='text'):[],all=[o];
-  for(let i=at-1;i>=0;i--){const a=on(i).filter(x=>goesOn(x,all[0])).sort((x,y)=>y.y-x.y)[0];if(!a)break;all.unshift(a);}
-  for(let i=at+1;i<pages.length;i++){const b=on(i).filter(x=>goesOn(all.at(-1),x)).sort((x,y)=>x.y-y.y)[0];if(!b)break;all.push(b);}
-  return all;
- }
+ chainOf(o,doc=this.getDoc()){return noteChain(doc,o);}
  wholeText(chain){return this.measure(c=>chain.slice(1).reduce((a,b)=>({...b,text:joinText(c,a,b,this.canvas.width,this.canvas.height)}),chain[0]).text);}
  /** While a note is open or on the move, its boxes on other pages are not drawn. */
  veil(chain){const pages=this.pages?.();if(!pages?.hide)return;const was=this.veiled||[];if(!chain&&!was.length)return;this.veiled=(chain||[]).slice(1);pages.hide(this.veiled.map(o=>o.id),[...was,...this.veiled].map(o=>o.pageId));}

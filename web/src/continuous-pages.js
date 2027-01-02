@@ -53,7 +53,7 @@ export function scrollAnchor(rows,scrollTop){
 export function anchorPosition(rows,anchor){const row=rows.find(r=>(r.key??r.id)===anchor?.id);return row?Math.max(0,row.top+row.h*anchor.relative):null;}
 const node=(tag,klass)=>{const x=document.createElement(tag);if(klass)x.className=klass;return x;};
 const idle=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,alive=()=>true,maxPixels=750_000,maxSide=1400,size=null,onDimensions=()=>{},onTask=()=>{},releasePage=()=>false}){
+export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,alive=()=>true,maxPixels=750_000,maxSide=1400,size=null,sheet=null,onDimensions=()=>{},onTask=()=>{},releasePage=()=>false}){
  const page=doc.pages[index];if(!page||!alive())return false;
  let dim=pageGeometry(page),pdfPage=null;
  try{if(doc.type==='pdf'){if(!pdf)return false;pdfPage=await pdf.getPage(index+1);if(!alive())return false;dim=pdfPage.getViewport({scale:1});}
@@ -67,7 +67,7 @@ export async function renderPagePreview({doc,index,pdf,readInk,readAsset,canvas,
  const raw=await readInk(doc,page);if(!alive())return false;
  const projection=projectPageCleanup((doc.objects||[]).filter(o=>o.pageId===page.id),raw);
  const phoneWidth=size&&!raw.length&&canvas.closest?.('.phone-paper.no-pen .continuous-preview')?size.w:0;
- await drawObjects(ctx,doc,page.id,canvas.width,canvas.height,readAsset,{projection,phoneWidth});if(!alive())return false;
+ await drawObjects(ctx,doc,page.id,canvas.width,canvas.height,readAsset,{projection,phoneWidth,sheet});if(!alive())return false;
  renderInk(ctx,projection.visible,canvas.width,canvas.height);return true;}finally{if(pdfPage&&releasePage(page.id))try{pdfPage.cleanup();}catch{}}
 }
 
@@ -148,7 +148,9 @@ export class ContinuousPages{
   if(old&&!changed){
    const oldPages=new Map(old.pages.map(p=>[p.id,p]));for(const p of doc.pages){const prior=oldPages.get(p.id);if(JSON.stringify(prior?.paper)!==JSON.stringify(p.paper)||prior?.template!==p.template){this.dimensions.delete(p.id);this.drop(p.id);}}
    // Page metadata/objects can change without a new active raster.
-   if(old.objects!==doc.objects){const byPage=objects=>{const m=new Map();for(const o of objects||[]){if(!m.has(o.pageId))m.set(o.pageId,[]);m.get(o.pageId).push(o);}return m;};const a=byPage(old.objects),b=byPage(doc.objects);for(const pid of new Set([...this.views.values()].map(v=>v.id)))if(JSON.stringify(a.get(pid))!==JSON.stringify(b.get(pid)))this.drop(pid);}
+   if(old.objects!==doc.objects){const byPage=objects=>{const m=new Map();for(const o of objects||[]){if(!m.has(o.pageId))m.set(o.pageId,[]);m.get(o.pageId).push(o);}return m;};const a=byPage(old.objects),b=byPage(doc.objects);const differs=id=>id&&JSON.stringify(a.get(id))!==JSON.stringify(b.get(id));
+    // The rows of a note stand over the edge, so a page also shows a little of what is beside it.
+    for(const pid of new Set([...this.views.values()].map(v=>v.id))){const i=doc.pages.findIndex(p=>p.id===pid);if([i,i+1,i-1].some(n=>differs(doc.pages[n]?.id)))this.drop(pid);}}
   }
   this.relayout(anchor);
   const fromScroll=this.fromScroll===id;this.fromScroll=null;
@@ -224,6 +226,8 @@ export class ContinuousPages{
  hide(ids,pages){
   this.hidden=new Set(ids);for(const view of this.views.values())if(pages.includes(view.id)&&!view.redraw){view.redraw=true;this.queue.push(view);}this.pump();
  }
+ /** Nothing stands between the top of this page and the page before it. */
+ joined(id){const row=this.rows.find(r=>r.id===id&&!r.start);return Boolean(row&&row.index>0&&!row.inset&&![...this.insets.values()].some(v=>v.y>=1&&v.height&&v.pageId===this.doc?.pages[row.index-1]?.id));}
  /** Is a height on a page in sight? */
  inSight(id,y){const top=this.topOf(id,y),from=this.area.scrollTop;return top!==null&&top>=from-4&&top<=from+this.area.clientHeight-24;}
  /** Drop every preview of a page. */
@@ -256,7 +260,7 @@ export class ContinuousPages{
   const index=view.doc.pages.findIndex(p=>p.id===id),row=this.rows.find(r=>r.key===view.key);if(index<0||!row)return;
   // A page already on screen stays until its sharper copy is ready.
   const canvas=view.redraw?document.createElement('canvas'):view.canvas;view.redraw=false;
-  try{await idle();if(!alive())return;const hidden=this.hidden,doc=hidden.size?{...view.doc,objects:(view.doc.objects||[]).filter(o=>!hidden.has(o.id))}:view.doc,drawn=await renderPagePreview({doc,index,pdf:this.pdf,canvas,size:{w:row.w,h:row.fullH},alive,readInk:this.readInk,readAsset:this.readAsset,onDimensions:(id,d)=>this.setDimensions(id,d,{fromPreview:true}),onTask:t=>view.task=t,releasePage:id=>id!==this.activeId});if(drawn&&alive()){if(canvas!==view.canvas){canvas.className=view.canvas.className;canvas.style.cssText=view.canvas.style.cssText;view.canvas.replaceWith(canvas);view.canvas.width=1;view.canvas=canvas;}view.element.classList.add('rendered');}}
+  try{await idle();if(!alive())return;const hidden=this.hidden,doc=hidden.size?{...view.doc,objects:(view.doc.objects||[]).filter(o=>!hidden.has(o.id))}:view.doc,drawn=await renderPagePreview({doc,index,pdf:this.pdf,canvas,size:{w:row.w,h:row.fullH},sheet:{joined:id=>this.joined(id),hidden},alive,readInk:this.readInk,readAsset:this.readAsset,onDimensions:(id,d)=>this.setDimensions(id,d,{fromPreview:true}),onTask:t=>view.task=t,releasePage:id=>id!==this.activeId});if(drawn&&alive()){if(canvas!==view.canvas){canvas.className=view.canvas.className;canvas.style.cssText=view.canvas.style.cssText;view.canvas.replaceWith(canvas);view.canvas.width=1;view.canvas=canvas;}view.element.classList.add('rendered');}}
   catch(e){if(alive()){view.element.classList.add('failed');}}
  }
  maybeSelect(){

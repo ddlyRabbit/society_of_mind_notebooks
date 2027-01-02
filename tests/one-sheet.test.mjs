@@ -1,6 +1,6 @@
 // A notebook is one sheet: what a page cuts is put together again exactly as it was, also in notebooks from before.
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createTextObject,fillPage,joinText,goesOn,textLayout} from '../web/src/objects.js';
+import {createTextObject,fillPage,joinText,goesOn,textLayout,onSheet,noteChain} from '../web/src/objects.js';
 import {openPlan,closePlan,emptyAround,wayPlan} from '../web/src/page-space.js';import {EditOrder} from '../web/src/edit-order.js';
 const ctx={measureText:t=>({width:t.length*5}),save(){},restore(){}},W=600,H=848,box={...createTextObject('',{fontSize:.0165}),id:'a',pageId:'p',x:.06,y:.3,w:.55,h:.7};
 const cutUp=text=>{const parts=[];let words=text,y=.3;for(let i=0;i<60;i++){const {first,rest}=fillPage(ctx,{...box,y},words,W,H);parts.push({...box,y,text:first,h:1-y});if(!rest)break;words=rest;y=.004;}return parts;},together=parts=>parts.slice(1).reduce((a,b)=>({...b,text:joinText(ctx,a,b,W,H)}),parts[0]).text;
@@ -16,6 +16,13 @@ test('boxes that an earlier version cut are one note as well',()=>{
  assert.equal(joinText(ctx,a,{...b,text:'dings of it'},W,H),a.text+' dings of it');assert.equal(joinText(ctx,a,{...b,text:'Another line'},W,H),a.text+'\nAnother line');
  assert.ok(!goesOn(a,{...b,x:.2}));assert.ok(!goesOn(a,{...b,y:.2}));assert.ok(!goesOn({...a,h:.3},b));assert.ok(!goesOn(a,{...b,fontSize:.03}));
  assert.equal(textLayout(ctx,{...box,text:'word '},W,H).rows.length,1);
+});
+test('on the screen the rows of a note stand evenly over the edge, and not where a meeting stands between',()=>{
+ const text=Array.from({length:130},(_,i)=>'Line '+i).join('\n'),parts=cutUp(text).map((p,i)=>({...p,id:'o'+i,pageId:'p'+i})),doc={type:'notebook',pages:parts.map(p=>({id:p.pageId})),objects:[...parts,{...box,id:'x',pageId:'p1',x:.7,w:.2,y:.5,h:.1,text:'beside'}]};
+ assert.ok(parts.length>2);assert.deepEqual(noteChain(doc,parts[1]).map(o=>o.id),parts.map(o=>o.id));const tops=[];
+ parts.forEach((p,i)=>{const o=onSheet(ctx,doc,p.pageId,W,H).out.get(p.id)||p;for(const r of textLayout(ctx,o,W,H).rows)tops.push(i*H+o.y*H+r.top);});
+ for(let i=2;i<tops.length;i++)assert.ok(Math.abs(tops[i]-tops[i-1]-(tops[1]-tops[0]))<.2,'row '+i);const v=onSheet(ctx,doc,'p0',W,H);assert.equal(v.peeks[0].id,'o1');assert.ok(v.peeks[0].y>.9);
+ assert.equal(onSheet(ctx,doc,'p0',W,H,()=>false).peeks.length,0);assert.equal(onSheet(ctx,doc,'p1',W,H,()=>false).out.get('o1').y,.004);assert.equal(onSheet(ctx,{...doc,type:'pdf'},'p1',W,H).out.size,0);
 });
 const row=1/68,thing=(top,bottom)=>({top,bottom,at:(top+bottom)/2}),sheet=(...things)=>({things,size:[595,842],held:false}),where=(pages,plan)=>{const all=plan.jobs.flatMap(j=>j.things.map(t=>({t,to:j.to,y:t.top+j.by,end:t.bottom+j.by})));return t=>all.find(a=>a.t===t);};
 test('opening space never leaves an empty page: later pages make way, as far as they must',()=>{
