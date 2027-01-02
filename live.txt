@@ -1,0 +1,62 @@
+pass /pricing leads to Sign Up
+pass / 200 is the committed page
+pass / has no purchase offer
+pass /how-it-works 200 is the committed page
+pass /how-it-works has no purchase offer
+pass /privacy 200 is the committed page
+pass /privacy has no purchase offer
+pass /sign-up 200 is the committed page
+pass /sign-up has no purchase offer
+pass /download 200 is the committed page
+pass /download has no purchase offer
+pass /source-code 200 is the committed page
+pass /source-code has no purchase offer
+pass /remarkable 200 is the committed page
+pass /remarkable has no purchase offer
+pass /android 200 is the committed page
+pass /android has no purchase offer
+pass /linux 200 is the committed page
+pass /linux has no purchase offer
+pass /meeting-notes 200 is the committed page
+pass /meeting-notes has no purchase offer
+pass /import-notes 200 is the committed page
+pass /import-notes has no purchase offer
+pass /terms 200 is the committed page
+pass /terms has no purchase offer
+pass /community 200 is the committed page
+pass /community has no purchase offer
+pass /privacy-policy 200 is the committed page
+pass /privacy-policy has no purchase offer
+pass the community answers 200 
+pass the link server answers 405 {"error":"Use the web app."}
+pass the link server answers 401 {"error":"Sign in again."}
+pass the link server answers 403 {"error":"Use the web app."}
+pass the renewal server answers, renewal is on
+pass and refuses other sites 403
+info the secret is set, and Google accepts it 401
+pass a missing page answers 404
+pass 406 of 406 files are exactly the committed ones
+pass /app/ 200
+info app policy default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+pass Notebooks.apk is android 1.0.13, 95.2 MB, the same as on its release notebooks-android-1.0.13
+pass Notebooks-ubuntu-amd64.deb is ubuntu 1.0.17, 131.6 MB, the same as on its release notebooks-ubuntu-1.0.17
+pass Notebooks-mac-apple-silicon.dmg is mac 1.0.17, 128.3 MB, the same as on its release notebooks-mac-1.0.17
+pass Notebooks-Mac-Apple-Silicon.zip is remarkable 1.0.73, 2.8 MB, the same as on its release remarkable-v1.0.73
+pass Notebooks-Mac-Intel.zip is remarkable 1.0.73, 3.1 MB, the same as on its release remarkable-v1.0.73
+pass Notebooks-Windows-x64.zip is remarkable 1.0.73, 3.1 MB, the same as on its release remarkable-v1.0.73
+pass Notebooks-Ubuntu-x64.zip is remarkable 1.0.73, 3.1 MB, the same as on its release remarkable-v1.0.73
+pass home has no errors 
+info home talks to notebooks.societyofmind.co
+pass film-link plays
+pass film-meeting plays
+pass film-sync plays
+pass film-remarkable plays
+pass the web app’s sign-in button is ready, so Google’s script loaded
+pass the web app has no errors 
+info app talks to notebooks.societyofmind.co,accounts.google.com
+pass Google shows its sign-in page: Sign in with Google Sign in to continue to societyofmind.co Email or phone Forgot email? Before using this app, you can review societyofmind.co’s Privacy Policy and Terms of Service. Next Afrikaans azərbaycan bosanski català Čeština Cymraeg Dansk Deutsch eesti English (United Kingdom) English (Unite
+pass on Windows the first button is Microsoft’s installer
+pass the Windows part offers https://get.microsoft.com/installer/download/9MX6KWND8Z6D and https://apps.microsoft.com/detail/9MX6KWND8Z6D
+pass Microsoft sends its installer, 0.8 MB, attachment; filename="SoM Notebooks Installer.exe"; filename*=UTF-8''SoM%20Notebooks%20Installer.exe
+pass the Store page shows SoM Notebooks
+0 failures
