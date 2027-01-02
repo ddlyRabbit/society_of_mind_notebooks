@@ -1,6 +1,6 @@
 // Runs a notes import: looks through the chosen files, then brings the notes in one at a time. It can be stopped or cut
 // off anywhere and run again: what is complete is left alone, and what was cut off is finished.
-import {placeNotes,tellApart} from './notes-import-folders.js';
+import {placeNotes,tellApart} from './import-folders.js';
 import {oneNoteSheets,oneNotePageTitle,samsungSheets,appleSheets,markdownSheets} from './notes-import-blocks.js';
 import {prepareImage} from './objects.js';
 import {rasterFile} from './obsidian-import.js';

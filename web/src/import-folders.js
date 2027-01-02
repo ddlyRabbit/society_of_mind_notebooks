@@ -1,4 +1,4 @@
-// The folder rule of the notes import: every note goes into the folder that held it, however deep that was. Folders that
+// The folder rule of the notes and Obsidian imports (loaded early with Obsidian, so it is not named notes-import): every note goes into the folder that held it, however deep that was. Folders that
 // share a name are told apart by the folder they were in, then by the account, then by a number. Nothing else is in here.
 export const MAX_NAME=80;
 const cut=s=>s.replace(/\s+/g,' ').trim().slice(0,MAX_NAME).trim(),numbered=(name,n)=>cut(name.slice(0,MAX_NAME-String(n).length-1))+' '+n;

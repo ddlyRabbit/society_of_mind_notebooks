@@ -1,7 +1,7 @@
 // The notes import without a screen: the folder rule, the zip reader, and real OneNote and Samsung Notes files through
 // the worker's own code into our sheets. The wizard itself is in tests/notes-import-browser.cjs.
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {deflateRawSync} from 'node:zlib';
-import {placeNotes,tellApart} from '../web/src/notes-import-folders.js';import {openZip} from '../web/src/notes-import-zip.js';
+import {placeNotes,tellApart} from '../web/src/import-folders.js';import {openZip} from '../web/src/notes-import-zip.js';
 import {oneNoteSheets,samsungSheets,wordsOf,oneNoteText} from '../web/src/notes-import-blocks.js';
 import {validateOp} from '../web/src/ink.js';import {cleanObject} from '../web/src/object-model.js';
 const at=f=>new URL('fixtures/notes-import/'+f,import.meta.url),file=f=>new Blob([readFileSync(at(f))]),p=s=>{const q=s.split('/');return {title:q.pop(),path:q};},show=rows=>rows.map(r=>(r.folder||'-')+' | '+r.title);

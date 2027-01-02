@@ -1,6 +1,6 @@
 // Import an Obsidian vault: each Markdown note becomes a notebook, filed under the
 // folder that held it, however deep it is. Files are only read; the vault never changes.
-import {placeNotes} from './notes-import-folders.js';
+import {placeNotes} from './import-folders.js';
 import {formatLine,parseLine,writeCells,MAX_COLUMNS,MAX_DEPTH} from './text-blocks.js';
 import {createTextObject,createImageObject,prepareImage,textLayout,splitOverflow} from './objects.js';
 import {sha256} from './library.js';
