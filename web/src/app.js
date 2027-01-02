@@ -1519,11 +1519,11 @@ async function sheetFrom(doc,id,y,back=false){
 }
 const unmovable=plan=>{if(plan.fixed)throw Error('Text made from handwriting by an earlier version can’t be moved.');};
 /** The pages a plan needs, made. */
-async function pagesFor(plan,pages,doc){const added=[];for(let i=0,after=pages[plan.add]?.id;after&&i<plan.news;i++){after=await appendPage(after);if(!after||current?.id!==doc.id)return null;added.push(after);}return added;}
+async function pagesMade(plan,pages,doc){const added=[];for(let i=0,after=pages[plan.add]?.id;after&&i<plan.news;i++){after=await appendPage(after);if(!after||current?.id!==doc.id)return null;added.push(after);}return added;}
 const jobsFor=(plan,pages,added)=>{const name=n=>typeof n==='string'?added[Number(n.slice(3)||0)]:pages[n].id;return plan.jobs.map(j=>[name(j.from),name(j.to),j.things,j.by]);};
 async function makeRoom({id,y},delta,row){
  const doc=current,{pages}=await sheetFrom(doc,id,y);if(current?.id!==doc.id||!canEditWorkspace())return;const plan=openPlan(pages,y,delta,row);unmovable(plan);
- const added=plan.add===null?[]:await pagesFor(plan,pages,doc);if(!added||plan.add!==null&&!added.length||current?.id!==doc.id)return;
+ const added=plan.add===null?[]:await pagesMade(plan,pages,doc);if(!added||plan.add!==null&&!added.length||current?.id!==doc.id)return;
  // Nothing stands below anywhere: the room is a blank page after this one. Nobody is asked; one Undo takes it back.
  if(!plan.jobs.length){await editOrder.together(async()=>{for(const page of added)editOrder.note({addedPage:page},doc.id,id);});return;}
  const jobs=jobsFor(plan,pages,added);await moveThings(doc,pages[plan.at].id,jobs,{added,on:id});if(current?.id===doc.id&&jobs.some(([from,to])=>from!==to))growNotebook(current.pages.at(-1).id===jobs[0][1]?jobs[0][1]:null);
@@ -1532,7 +1532,7 @@ async function makeRoom({id,y},delta,row){
 async function wayFor(id,down,owner){
  const doc=current,next=doc?.pages[doc.pages.findIndex(p=>p.id===id)+1];if(doc?.id!==owner||doc.type!=='notebook'||!next)return null;
  const {pages}=await sheetFrom(doc,next.id,0),plan=wayPlan(pages,down,rowShare(next));if(plan.fixed||plan.add===-1)return null;
- const added=plan.add===null?[]:await pagesFor(plan,pages,doc);if(!added)return null;
+ const added=plan.add===null?[]:await pagesMade(plan,pages,doc);if(!added)return null;
  if(plan.jobs.length)await moveThings(doc,next.id,jobsFor(plan,pages,added),{added,grouped:true,quiet:true});return next.id;
 }
 /** Empty space goes; what comes after it moves up, over the edge of a page too. A page left with nothing goes to Trash. */

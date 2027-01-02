@@ -1,7 +1,7 @@
 // Where things go when space is opened or closed in a notebook. A notebook is one sheet: pages are only how it is kept and
 // printed. Heights are shares of a page, and a height on the sheet is the page's place in the list plus the height on it.
 export const FOOT=.995;
-const HEAD=.012,TOP=.004;
+const HEAD=.012;
 // Later pages make way, or close up, for so many pages. After that a page goes between, or the empty space there takes it.
 const REACH=8;
 // As much empty space as this between two things, and the later one stays where it is when a gap above is closed.
@@ -25,7 +25,7 @@ const rowsDown=(v,row)=>Math.ceil(v/row-1e-6)*row;
 /** One band from its own height on the sheet to a new one: whole on one page, or for a note alone over the edge. */
 function put(band,top,row){
  const note=band.items.length===1&&band.items[0].note?band.items[0]:null,page=Math.floor(top+1e-9),high=band.bottom-band.top;
- if(note){if(page+1-top<note.line*2.2)top=page+1+TOP;const end=top+note.tall;return {top,bottom:end+(Math.floor(end)-Math.floor(top+1e-9))*note.line*1.5};}
+ if(note){if(page+1-top<note.line*2.2)top=page+1+HEAD;const end=top+note.tall;return {top,bottom:end+(Math.floor(end)-Math.floor(top+1e-9))*note.line*1.5};}
  if(top-page+high>FOOT){top+=rowsDown(page+1+HEAD-top,row);if(top-page-1+high>1)top=page+1+Math.max(0,1-high);}
  return {top,bottom:top+high};
 }
@@ -37,15 +37,15 @@ function jobsOf(moves){
 }
 /** Everything from a page on makes way for what ends at bottom. push: what the things asked for on the first page move by. */
 function makeWay(pages,first,asked,push,bottom,row){
- const moves=[],gone=new Set();let p=first,fixed=false;
+ const moves=[],gone=new Set();let p=first,fixed=false,room=false;
  for(;p<pages.length;p++){
-  const page=pages[p],later=p>first||!asked;if(later&&bottom<=p)break;
+  const page=pages[p],later=p>first||!asked;if(later&&bottom<=p){room=true;break;}
   const own=later?page.things:asked,list=bands(own.filter(t=>!t.rest)),stuck=own.filter(t=>t.rest&&!gone.has(t.rest));
   for(const t of stuck)bottom=Math.max(bottom,p+t.bottom);
   if(later){
    // A page of another size, or one that cannot move, is never mixed with this one.
    if(!alike(pages[first],page)||page.things.some(t=>t.fixed)||p-first>=REACH)break;
-   if(!list.length)continue;const top=p+list[0].top;if(top>=bottom)break;push=Math.ceil((bottom-top)/row+.1)*row;
+   if(!list.length)continue;const top=p+list[0].top;if(top>=bottom){room=true;break;}push=Math.ceil((bottom-top)/row+.1)*row;
   }
   for(const band of list){
    if(band.items.some(t=>t.fixed))fixed=true;const at=p+band.top,{top,bottom:end}=put(band,at+push,row);push=Math.max(push,top-at);bottom=Math.max(bottom,end);
@@ -53,7 +53,7 @@ function makeWay(pages,first,asked,push,bottom,row){
   }
  }
  // What reaches past the pages that made way needs pages of its own.
- const news=Math.max(0,Math.ceil(bottom-1e-9)-p),jobs=jobsOf(moves);for(const j of jobs)if(j.to>=p)j.to='new'+(j.to-p||'');
+ const news=room?0:Math.max(0,Math.ceil(bottom-1e-9)-p),jobs=jobsOf(moves);for(const j of jobs)if(!room&&j.to>=p)j.to='new'+(j.to-p||'');
  return {jobs,add:news?p-1:null,news,fixed};
 }
 /** Room below a line: what moves where. add: after which page new ones go. With nothing below, only that. */

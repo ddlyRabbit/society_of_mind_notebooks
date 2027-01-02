@@ -14,7 +14,8 @@ export class EditOrder{
  knows(doc){return this.touched.has(book(doc));}
  /** Was this page made by the change that was made last? */
  madeWithLast(page){const {group}=this.past.at(-1)||{};return !!group&&this.past.some(e=>e.group===group&&e.kind?.addedPage===page);}
- async together(run){const mine=this.group={};try{return await run();}finally{if(this.group===mine)this.group=null;}}
+ /** Several changes as one step. One inside another belongs to it. */
+ async together(run){if(this.group)return run();const mine=this.group={};try{return await run();}finally{if(this.group===mine)this.group=null;}}
  /** apply(kind, page) does one step, on whichever page it was made. Returns false when this notebook has nothing noted. */
  async step(redo,docs,apply){
   const from=redo?this.future:this.past,to=redo?this.past:this.future,start=from.findLastIndex(e=>docs.includes(e.doc));if(start<0)return false;const {group}=from[start],member=()=>group?from.findLastIndex(e=>e.group===group):-1;

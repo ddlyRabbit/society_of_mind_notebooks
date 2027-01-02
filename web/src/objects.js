@@ -191,7 +191,7 @@ function cutBetween(ctx,a,b,width,height,marked=false){
 }
 /** A note that reached the foot of a page goes on in a box of its own at the head of the next one. Together they are one note. */
 export function goesOn(a,b){
- return a.kind==='text'&&b.kind==='text'&&!a.cleanup&&!b.cleanup&&Math.abs(a.x-b.x)<.002&&Math.abs(a.w-b.w)<.002&&a.fontSize===b.fontSize&&a.fontFamily===b.fontFamily&&a.color===b.color&&a.align===b.align&&a.table?.widths.length===b.table?.widths.length&&b.y<.037&&(a.y+a.h>.9||/[ \n]$/.test(a.text));
+ return a.kind==='text'&&b.kind==='text'&&!a.cleanup&&!b.cleanup&&Math.abs(a.x-b.x)<.002&&Math.abs(a.w-b.w)<.002&&a.fontSize===b.fontSize&&a.fontFamily===b.fontFamily&&a.color===b.color&&a.align===b.align&&a.table?.widths.length===b.table?.widths.length&&(Math.abs(b.y-.004)<.0005||Math.abs(b.y-.035)<.0005&&Math.abs(b.x-.06)<.0005)&&(a.y+a.h>.9||/[ \n]$/.test(a.text));
 }
 /** The words of two such boxes as they stood before the page cut them. A space or an empty line at the end of the first says how. */
 export function joinText(ctx,a,b,width,height){
@@ -898,7 +898,7 @@ export class ObjectEditor {
    const caption=p.note.table?{caption:p===parts.at(-1)?kept.caption||'':''}:{};
    if(!id)updated=await this.library.addObject(e.doc,p.page,{...fresh,...caption,text:p.text,h});
    else if(!p.text&&!first)updated=await this.library.removeObject(e.doc,id);
-   else{const at=first&&!p.moved&&!e.moved?{}:{x:p.note.x,y:p.note.y,w:p.note.w,h},style=own.has(id)?Object.fromEntries(['fontSize','fontFamily','color','align','bold','italic'].map(k=>[k,p.note[k]])):{};updated=await this.library.updateObject(e.doc,id,{text:p.text,...at,...(parts.length>1&&first?{h}:{}),...style});}
+   else{const at=first&&parts.length===1&&!p.moved&&!e.moved?{}:{x:p.note.x,y:p.note.y,w:p.note.w,h},style=own.has(id)?Object.fromEntries(['fontSize','fontFamily','color','align','bold','italic'].map(k=>[k,p.note[k]])):{};updated=await this.library.updateObject(e.doc,id,{text:p.text,...at,...style});}
    if(!first||!id)done.push([p.page,id?was(id):null,id?updated.objects.find(x=>x.id===id)||null:updated.objects.at(-1),first]);
   }
   // Boxes it no longer needs go last.
