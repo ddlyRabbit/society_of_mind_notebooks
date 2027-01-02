@@ -63,6 +63,7 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    // Stop on the recording's own notification, with the app minimised: its notes are made at once, not when the app is opened.
    else if(step==='stop-locked'){allowed();const name='Stopped from outside';
     await J.notebook(page,name);await J.tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first(),record=bar.getByRole('button',{name:'● Record',exact:true});await record.waitFor({timeout:30000});await record.click();await bar.locator('.meeting-live').waitFor({timeout:60000});await sleep(6000);
+    const top=page.locator('.ask-dialog',{hasText:'Show recordings at the top of the screen?'});if(await top.isVisible())await top.getByRole('button',{name:'Not now'}).click();
     // Paused, because a running clock in the shade never lets Android describe what is on the screen.
     await bar.getByRole('button',{name:'Pause',exact:true}).click();await bar.getByRole('button',{name:'Resume',exact:true}).waitFor({timeout:15000});
     adb('shell','input','keyevent','KEYCODE_HOME');await sleep(20000);adb('shell','cmd','statusbar','expand-notifications');await sleep(2500);if(!await tap(/^Stop$/i,8)){await device.screenshot({path:'/tmp/shots/no-stop.png'});throw Error('No Stop on the notification: '+seen());}
