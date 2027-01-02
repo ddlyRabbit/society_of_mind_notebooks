@@ -63,8 +63,8 @@ const shots=process.env.SHOTS,log=t=>console.log('PASS '+engine+': '+t),ANDROID=
    if(!inMac){
     await t.page.getByText('On a Mac, our Mac app brings in everything, with folders.').waitFor();assert.equal(await t.page.locator('.notes-import-steps li').count(),4);await t.shot('7-apple');await t.press('Back');await t.press('Cancel');
     if(engine!=='webkit'){
-     await t.choose('Apple Notes','Choose folder',path.join(tmp,'Apple'));await t.page.locator('.notes-import-sum').waitFor();assert.equal(await t.sum(),'1 folder, 4 notes');assert.deepEqual(await t.folders(),{Work:3,'No folder':1});const said=await t.bring();assert.deepEqual(said,['4 notes imported.','1 picture could not be read.']);
-     const a=await t.read();assert.deepEqual(a.map(d=>[d.folder,d.title,d.pictures,d.done]),[['','Loose',0,true],['Work','Acme',0,true],['Work','Lease',0,true],['Work','Plan',1,true]]);
+     await t.choose('Apple Notes','Choose folder',path.join(tmp,'Apple'));await t.page.locator('.notes-import-sum').waitFor();assert.equal(await t.sum(),'2 folders, 4 notes');assert.deepEqual(await t.folders(),{Clients:1,Work:2,'No folder':1});const said=await t.bring();assert.deepEqual(said,['4 notes imported.','1 picture could not be read.']);
+     const a=await t.read();assert.deepEqual(a.map(d=>[d.folder,d.title,d.pictures,d.done]),[['','Loose',0,true],['Clients','Acme',0,true],['Work','Lease',0,true],['Work','Plan',1,true]]);
      await t.choose('Apple Notes','Choose folder',path.join(tmp,'Apple'));await t.page.getByText('Nothing new. 4 already here.').waitFor();await t.press('Done');assert.deepEqual(await t.read(),a);log('Apple Notes: Markdown files come in with their picture and PDF, once');
     }
     await t.choose('Apple Notes','Choose files',[md('notes.zip',library.zip([['notes/Work/Plan.md','Plan B'],['notes/Home/Deep/List.md','- one']]))]);await t.page.locator('.notes-import-sum').waitFor();assert.deepEqual(await t.folders(),{Deep:1,Work:1});await t.bring();

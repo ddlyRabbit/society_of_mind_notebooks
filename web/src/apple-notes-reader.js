@@ -74,11 +74,12 @@ export async function markdownFiles(files,root=''){
  for(const f of files){if(!/\.zip$/i.test(f.path)){out.push(f);continue;}for(const e of await openZip(await f.read()))out.push({path:[...(alone?[]:[stem(f.path.split('/').pop())]),...e.path,e.name].join('/'),read:async()=>new File([await e.read()],e.name)});}
  return {files:out.filter(f=>!f.path.split('/').some(p=>p.startsWith('.'))),root:alone?files[0].path:root,zip:alone};
 }
-/** Markdown files, with their pictures and PDFs beside them. */
+/** Markdown files, with their pictures and PDFs beside them. Notes saves attached files in an Attachments folder next to
+ * the notes, so a PDF there goes into the folder of its notes. */
 export class MarkdownReader{
  constructor(files){this.plan=planVault(files);this.files=new Map(files.map(f=>[f.path,f]));this.open=null;}
  async ask(op,{file,path,blob}={}){
-  if(op==='list'){this.open={path,bytes:new Uint8Array(await file.arrayBuffer())};return [{path:path.split('/').slice(0,-1),inside:[],title:stem(path.split('/').pop()),key:path}];}
+  if(op==='list'){this.open={path,bytes:new Uint8Array(await file.arrayBuffer())};const folders=path.split('/').slice(0,-1);if(/\.pdf$/i.test(path)&&/^Attachments$/i.test(folders.at(-1)||''))folders.pop();return [{path:folders,inside:[],title:stem(path.split('/').pop()),key:path}];}
   if(op==='blob'){const f=blob==='self'?this.files.get(this.open.path):this.plan.find(blob,this.open.path);if(!f)throw Error('no file');return new Uint8Array(await (await f.read()).arrayBuffer());}
   if(op==='check')return {hash:await hash(this.open.bytes)};
   return /\.pdf$/i.test(this.open.path)?{pdf:true}:{markdown:parseMarkdown(utf8.decode(this.open.bytes))};
