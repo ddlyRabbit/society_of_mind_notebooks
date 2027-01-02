@@ -1,3 +1,4 @@
+import {decodeClip} from './meeting-opus.js';
 // Plays a whole meeting behind one bar. A recording is many short pieces, and a
 // browser writes them with no length inside, so the browser's own bar jumps to
 // the end. The lengths are known here, so the bar covers the meeting from start
@@ -16,7 +17,7 @@ export function createPlayer({list,read,report=()=>{}}){
  bar.value='0';node.preload='auto';box.append(toggle,bar,time,node);
  const C=globalThis.AudioContext||globalThis.webkitAudioContext,ready=new Map();let context=null,now=-1,next=-1,position=0,wanted=false,held=false,turn=0,closed=false,url=null;
  // Plain sound of one piece: it has a length and starts anywhere, in every browser.
- const piece=i=>{if(!list[i])return null;let p=ready.get(i);if(p)return p;p=(async()=>{const {id,c}=list[i],bytes=await read(id,c);try{context??=new C();const d=await context.decodeAudioData(bytes.slice().buffer),keep=lengths[i]<c.durationMs/1000?Math.round(lengths[i]*d.sampleRate):d.length,mono=d.getChannelData(0).subarray(0,keep);if(d.numberOfChannels>1){const mix=mono.slice(),other=d.getChannelData(1);for(let k=0;k<mix.length;k++)mix[k]=(mix[k]+other[k])/2;return new Blob([pcmWav(mix,d.sampleRate)],{type:'audio/wav'});}return new Blob([pcmWav(mono,d.sampleRate)],{type:'audio/wav'});}catch(e){if(closed)throw e;return new Blob([bytes],{type:c.mime});}})();p.catch(()=>ready.delete(i));ready.set(i,p);return p;};
+ const piece=i=>{if(!list[i])return null;let p=ready.get(i);if(p)return p;p=(async()=>{const {id,c}=list[i],bytes=await read(id,c);try{context??=new C();const d=await decodeClip(context,bytes),keep=lengths[i]<c.durationMs/1000?Math.round(lengths[i]*d.sampleRate):d.length,mono=d.getChannelData(0).subarray(0,keep);if(d.numberOfChannels>1){const mix=mono.slice(),other=d.getChannelData(1);for(let k=0;k<mix.length;k++)mix[k]=(mix[k]+other[k])/2;return new Blob([pcmWav(mix,d.sampleRate)],{type:'audio/wav'});}return new Blob([pcmWav(mono,d.sampleRate)],{type:'audio/wav'});}catch(e){if(closed)throw e;return new Blob([bytes],{type:c.mime});}})();p.catch(()=>ready.delete(i));ready.set(i,p);return p;};
  const draw=()=>{const s=held?Number(bar.value):position;if(!held)bar.value=String(Math.min(total,position));bar.style.setProperty('--at',(total?Math.min(100,s/total*100):0)+'%');bar.setAttribute('aria-valuetext',playTime(s)+' of '+playTime(total));time.textContent=playTime(s)+' / '+playTime(total);/* Safari drops a press when the sign under it is replaced meanwhile, so it changes only when it has to */const sign=wanted?'❚❚':'▶';if(toggle.textContent!==sign){toggle.textContent=sign;toggle.setAttribute('aria-label',wanted?'Pause':'Play');}};
  const at=s=>{let i=0;while(i<list.length-1&&s>=starts[i+1])i++;return i;};
  async function go(s,play){

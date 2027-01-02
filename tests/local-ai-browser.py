@@ -90,19 +90,17 @@ with sync_playwright() as p:
           await put('meetingSessions',recordingId,{recordingId,state:'stopped',startedAt:Date.now(),elapsedMs:15000,processing:{state:'complete'}});
           await put('meetingChunks','session1-0',{recordingId,index:0,startMs:0,durationMs:15000,mime:'audio/mp4',size:40000,sha256:'a'.repeat(64)});
           await put('meetingText','part',{recordingId,text:'Try gravel on Friday.',startMs:1200});
-          await put('meetingSummary',recordingId,{recordingId,schema:3,generatedAt:Date.now(),keyPoints:[{text:'Stable gait.'}],actions:[{text:'Repeat on gravel.'}],questions:[{text:'What about rain?'}]});
+          await put('meetingSummary',recordingId,{recordingId,schema:4,generatedAt:Date.now(),keyPoints:[{text:'Stable gait.'}],actions:[{text:'Repeat on gravel.'}]});
         }""")
         page.reload();page_ready(page);open_library(page)
         page.locator('#documents .document',has_text='Review').first.click()
         sheet=page.locator('.meeting-sheet').first
-        sheet.locator('.meeting-part[data-part=questions]').wait_for()
+        sheet.locator('.meeting-part[data-part=actions]').wait_for()
+        assert sheet.locator('.meeting-part').count()==2
         assert sheet.get_by_role('textbox',name='Title').input_value()=='Locomotion review'
         for w,h in [(390,844),(870,1392),(1392,870),(320,700)]:
             page.set_viewport_size({'width':w,'height':h})
-            page.wait_for_function("""stacked=>{
-              const y=part=>document.querySelector('.meeting-part[data-part='+part+']').getBoundingClientRect().top;
-              return (y('actions')<y('questions'))===stacked
-            }""",arg=w<500)
+            assert sheet.evaluate("s=>s.querySelector('[data-part=actions]').getBoundingClientRect().width>=s.querySelector('[data-part=keyPoints]').getBoundingClientRect().width-2")
             assert sheet.evaluate("""s=>[s,...s.querySelectorAll('div,summary,header')].every(e=>e.scrollWidth<=e.clientWidth+2)"""),w
             assert sheet.get_by_role('button',name='Play',exact=True).is_visible()
             assert sheet.get_by_role('button',name='Delete audio').is_visible()

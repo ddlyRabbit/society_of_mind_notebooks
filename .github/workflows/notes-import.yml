@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {persist-credentials: false, ref: 1238a0083de054898169200661aa1fba72a8c924, path: released}
+        with: {persist-credentials: false, ref: 93aecd80dd6329bc737f24fca952843f0c184dd7, path: released}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - run: |

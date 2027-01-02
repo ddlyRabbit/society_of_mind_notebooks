@@ -24,7 +24,59 @@ Window {
     property string tab: "Draw"
     property bool showFolders: false
     property bool paletteOpen: false
-    property string sortKey: "Modified"
+    property var order: workspace.libraryOrder()
+    Connections {
+        target: workspace
+        function onLibraryOrderChanged() {
+            win.order = workspace.libraryOrder();
+            trashDialog.close();
+        }
+    }
+    readonly property string sortKey: order.sort || "Modified"
+    function remember(next) {
+        if (workspace.saveLibraryOrder(next))
+            order = next;
+    }
+    function manual(items, key) {
+        const ids = order[key] || [];
+        const rank = new Map(ids.map((id, i) => [id, i]));
+        return items.slice().sort((a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length));
+    }
+    component OrderGrip: MouseArea {
+        id: grip
+        required property ListView view
+        required property string itemId
+        property bool folder: false
+        implicitWidth: 37 * win.u
+        implicitHeight: 44 * win.u
+        preventStealing: true
+        onReleased: mouse => {
+            const p = mapToItem(view.contentItem, mouse.x, mouse.y);
+            const target = view.indexAt(p.x, p.y);
+            const ids = view.model.map(d => d.id);
+            const source = ids.indexOf(itemId);
+            if (source < 0 || target < 0 || !ids[target] || source === target)
+                return;
+            ids.splice(target, 0, ids.splice(source, 1)[0]);
+            if (folder)
+                ids.shift();
+            const key = folder ? "folders" : "documents";
+            const saved = win.order[key] || [];
+            const shown = new Set(ids);
+            let i = 0;
+            const next = Object.assign({}, win.order);
+            next[key] = saved.concat(ids.filter(id => !saved.includes(id))).map(id => shown.has(id) ? ids[i++] : id);
+            if (!folder)
+                next.sort = "Manual";
+            win.remember(next);
+        }
+        Copy {
+            anchors.centerIn: parent
+            text: "≡"
+            color: grip.pressed ? win.ink : win.muted
+            font.pixelSize: 25 * win.u
+        }
+    }
     readonly property var currentPage: pageNumber > 0 ? pageModel.get(pageNumber - 1) : null
     readonly property int pageNumber: {
         for (let i = 0; i < pageModel.count; i++)
@@ -92,6 +144,8 @@ Window {
         selectedDocs = ids;
     }
     function orderedDocuments(items, key) {
+        if (key === "Manual")
+            return manual(items, "documents");
         const docs = items.slice();
         if (key === "Name")
             return docs.sort((a, b) => a.title.localeCompare(b.title));
@@ -593,6 +647,8 @@ Window {
     }
     Sheet {
         id: trashDialog
+        property var pending: []
+        onClosed: pending = []
         title: "Trash"
         contentItem: ListView {
             id: trashList
@@ -616,10 +672,23 @@ Window {
             }
         }
         footer: RowLayout {
+            TouchButton {
+                objectName: "emptyTrash"
+                enabled: !drive.busy && trashList.count > 0
+                text: trashDialog.pending.length ? "Permanently delete " + trashDialog.pending.length + " notebooks?" : "Empty Trash…"
+                onClicked: {
+                    if (!trashDialog.pending.length) {
+                        trashDialog.pending = workspace.trash.slice();
+                        return;
+                    }
+                    workspace.emptyTrash(trashDialog.pending);
+                    trashDialog.close();
+                }
+            }
             Item { Layout.fillWidth: true }
             TouchButton {
                 objectName: "closeTrash"
-                text: "Done"
+                text: trashDialog.pending.length ? "Cancel" : "Done"
                 quiet: true
                 Layout.margins: 12 * win.u
                 onClicked: trashDialog.close()
@@ -750,7 +819,7 @@ Window {
         title: "Sort by"
         contentItem: ColumnLayout {
             Repeater {
-                model: ["Name", "Created", "Modified"]
+                model: ["Name", "Created", "Modified", "Manual"]
                 TouchButton {
                     required property string modelData
                     Layout.fillWidth: true
@@ -758,7 +827,7 @@ Window {
                     quiet: true
                     selected: win.sortKey === modelData
                     onClicked: {
-                        win.sortKey = modelData;
+                        win.remember(Object.assign({}, win.order, {sort: modelData}));
                         sortDialog.close();
                     }
                 }
@@ -999,11 +1068,22 @@ Window {
                                 id: "",
                                 locked: false
                             }
-                        ].concat(workspace.folders.slice().sort((a, b) => a.name.localeCompare(b.name)))
+                        ].concat(win.manual(workspace.folders.slice().sort((a, b) => a.name.localeCompare(b.name)), "folders"))
                         ScrollIndicator.vertical: ScrollIndicator {}
                         delegate: TouchButton {
                             required property var modelData
+                            id: folderEntry
                             width: folders.width
+                            rightPadding: 39 * win.u
+                            OrderGrip {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: itemId !== ""
+                                objectName: "reorderFolder_" + folderEntry.modelData.name
+                                itemId: folderEntry.modelData.id
+                                view: folders
+                                folder: true
+                            }
                             height: 54 * win.u
                             text: modelData.name
                             symbol: modelData.locked ? "lock" : "folder"
@@ -1125,6 +1205,12 @@ Window {
                                 }
                                 contentItem: RowLayout {
                                     spacing: 14 * win.u
+                                    OrderGrip {
+                                        visible: !win.selecting
+                                        view: documents
+                                        objectName: "reorderDoc_" + doc.modelData.title
+                                        itemId: doc.modelData.id
+                                    }
                                     Rectangle {
                                         Layout.leftMargin: 6 * win.u
                                         implicitWidth: 45 * win.u
@@ -1914,7 +2000,7 @@ Window {
                                         visible: summary.checked
                                         Layout.fillWidth: true
                                         Repeater {
-                                            model: [["Key points", modelData.keyPoints], ["Action items", modelData.actions], ["Open questions", modelData.questions]]
+                                            model: [["Key points", modelData.keyPoints], ["Action items", modelData.actions]]
                                             delegate: ColumnLayout {
                                                 required property var modelData
                                                 Layout.fillWidth: true

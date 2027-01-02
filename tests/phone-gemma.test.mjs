@@ -2,18 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PHONE_MODEL,PhoneGemma,probePhoneGemma,chatParts,selectionRequest,readSelection,readingRequest,readingText,phoneReason} from '../web/src/phone-gemma.js';
 import {grammarRegex} from '../web/src/grammar-regex.js';
-import {draftRequest,keyPointRequest,translationRequest,readDraft,chatPrompt} from '../web/src/meeting-compose.js';
+import {draftRequest,translationRequest,readDraft,chatPrompt} from '../web/src/meeting-compose.js';
 const row={modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes,installed:true,verified:true,backend:'gpu'};
 const cap=(api,platform='android')=>({isNativePlatform:()=>true,getPlatform:()=>platform,Plugins:{GemmaNative:{probe:async()=>({available:true,modelId:PHONE_MODEL.id,bytes:PHONE_MODEL.bytes}),status:async()=>row,install:async()=>row,generate:async()=>({...row,text:'x'}),close:async()=>{},addListener:async()=>({remove:async()=>{}}),...api}}});
 const rows=[{id:'s1',text:'We agreed to ship.',source:'transcript'},{id:'s2',text:'Aman will test.',source:'typed-note'}];
 // \u{250} and \x00 work in JavaScript with the u flag, so the same rule can be tried here.
 const matches=(regex,text)=>new RegExp('^(?:'+regex+')$','u').test(text);
 test('the Ubuntu answer rules mean the same as regular expressions',()=>{
- const draft=grammarRegex(draftRequest('[0:00] x','en',4).grammar),good='Key points:\n- The shop closes in July.\nAction items:\n- None\nOpen questions and blockers:\n- Blocker: no staff.\n';
+ const draft=grammarRegex(draftRequest('[0:00] x','en').grammar),good='{"keyPoints":["The shop closes in July."],"actions":[]}';
  assert.ok(matches(draft,good));assert.deepEqual(readDraft(good).keyPoints,['The shop closes in July.']);
- for(const bad of [good.replace('Action items','Tasks'),good.replace('- None','none'),good.replace('July','{July}'),good.trimEnd(),good.replace('shop','दुकान')])assert.equal(matches(draft,bad),false,bad);
+ for(const bad of [good.replace('actions','tasks'),good.replace('[]','null'),good.slice(0,-1),good.replace('July','July\n2'),JSON.stringify({keyPoints:Array(6).fill('Too many'),actions:[]})])assert.equal(matches(draft,bad),false,bad);
  assert.ok(matches(grammarRegex(translationRequest('x','hi').grammar),'हम कल मिलेंगे।'));assert.equal(matches(grammarRegex(translationRequest('x','en').grammar),'हम'),false);
- const points=grammarRegex(keyPointRequest('[0:00] x','de',2).grammar);assert.ok(matches(points,'- Größe.\n- Zwei.\n'));assert.equal(matches(points,'- a1.\n- b2.\n- c3.\n'),false);
+ assert.ok(matches(draft,good.replace('shop','दुकान')));
  assert.ok(matches(grammarRegex('root ::= "YES" | "NO"\n'),'NO'));assert.equal(matches(grammarRegex('root ::= "YES" | "NO"\n'),'YESNO'),false);
  for(const bad of ['','root ::= root "a"','root ::= missing','root ::= "a','x ::= "a"'])assert.throws(()=>grammarRegex(bad),/Unsupported answer rule/);
 });
@@ -23,7 +23,7 @@ test('one prompt text becomes the two parts the phone needs, text in a meeting c
  assert.throws(()=>chatParts('plain'),/Invalid/);
 });
 test('sources are chosen only from the ones given',()=>{
- const {regex}=selectionRequest(rows),ok='{"overview": ["s1", "s2"], "decisions": ["s1"], "actions": [], "questions": []}';
+ const {regex}=selectionRequest(rows),ok='{"overview": ["s1", "s2"], "decisions": ["s1"], "actions": []}';
  assert.ok(matches(regex,ok));assert.equal(matches(regex,ok.replace('"s2"','"s9"')),false);
  assert.deepEqual(readSelection(ok,rows).overview,['s1','s2']);assert.throws(()=>readSelection(ok.replace('"s2"','"s9"'),rows),/Invalid/);
 });

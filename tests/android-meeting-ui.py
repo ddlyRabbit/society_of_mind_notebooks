@@ -18,7 +18,7 @@ seed="""async()=>{
  await put('meetingSessions',id,{recordingId:id,state:'stopped',startedAt:1700000000000,elapsedMs:61000,processing:{state:'complete'}});
  const lines=['My name is Mira. We tried two surfaces.','What about gravel?','We will test that on Friday.'].map((text,index)=>({recordingId:id,index,startMs:1000+index*6000,endMs:6500+index*6000,text,speakerLabel:index===1?'Speaker 2':'Speaker 1'}));
  for(const item of lines)await put('meetingText','part'+item.index,item);
- const summary={recordingId:id,schema:3,generatedAt:Date.now(),keyPoints:[{text:'Ramp stability tests.'},{text:'The robot held a steady gait.'}],actions:[{text:'Test on gravel.'}],questions:[{text:'How does the gait change on wet ground?'}]};
+ const summary={recordingId:id,schema:4,generatedAt:Date.now(),keyPoints:[{text:'Ramp stability tests.'},{text:'The robot held a steady gait.'}],actions:[{text:'Test on gravel.'}]};
  await put('meetingSummary',id,{...summary,suggestions:suggestions(summary,lines)});
  l.db.close();
 }"""
@@ -87,7 +87,7 @@ def exercise(browser,w,h,android=True):
     page.get_by_role('button',name='Done',exact=True).click()
     page.reload();page_ready(page);point.wait_for();page.wait_for_timeout(280)
     assert page.locator('#pageArea').evaluate("e=>e.classList.contains('tinted')")
-    assert page.locator('.meeting-list li').all_text_contents()==['Ramp stability tests. Edited','The robot held a steady gait.','Test on gravel.','Compare slopes','How does the gait change on wet ground?'],page.locator('.meeting-list li').all_text_contents()
+    assert page.locator('.meeting-list li').all_text_contents()==['Ramp stability tests. Edited','The robot held a steady gait.','Test on gravel.','Compare slopes'],page.locator('.meeting-list li').all_text_contents()
     assert page.locator('.speaker-label').all_text_contents()==['Mira','Speaker 2','Speaker 2']
     assert not errors,errors
     print('PASS',w,'px, drag, cancel, undo, summary, speakers, warmth, restart',flush=True)

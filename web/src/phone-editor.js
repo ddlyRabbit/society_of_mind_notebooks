@@ -1,4 +1,5 @@
 import {scrollJumps} from './scroll-jumps.js';
+import {FONTS} from './fonts.js';
 import {Speed} from './glide.js';
 // The paper keeps its shared coordinates. Only gestures and editor chrome are local.
 import {objectAt} from './objects.js';
@@ -120,7 +121,11 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
    for(const l of numberLines(text.split('\n').map(parseLine))){
     const p=node(l.level?'h'+(l.level+1):'p');
     if(l.list){p.style.paddingLeft=(l.depth*16)+'px';p.append((l.list==='number'?listMark(l.n,l.depth):l.list==='todo'?(l.done?'☑':'☐'):'•')+' ');}
-    for(const run of parseInline(l.text)){const span=node('span','',run.text);if(run.bold)span.style.fontWeight='700';if(run.underline)span.style.textDecoration='underline';p.append(span);}
+    for(const run of parseInline(l.text)){const span=node('span','',run.text);if(!l.level){
+      if(run.bold)span.style.fontWeight='700';if(run.underline)span.style.textDecoration='underline';
+      if(run.color)span.style.color=run.color;if(run.fontFamily)span.style.fontFamily=FONTS[run.fontFamily]?.css||'';
+      if(run.fontSize&&o.fontSize)span.style.fontSize=run.fontSize/o.fontSize+'em';
+     }p.append(span);}
     block.append(p);
    }
    view.append(block);

@@ -12,7 +12,7 @@ namespace NotebookPdf{
 namespace {
 // The measures of the other apps, for a page 885 wide.
 constexpr double Wide=885,Left=55,Card=775,In=78,Inner=729,Top=24,Bottom=20,Room=230;constexpr int MostSheets=2000;
-enum Box{Head,When,Points,Actions,Questions};
+enum Box{Head,When,Points,Actions};
 const QString Ink="#1c1e2a",Muted="#5d5e68",Deep="#3e3475",WarmInk="#7e4220";
 QFont face(int size,bool bold){QFont f("Carlito");f.setPixelSize(size);f.setBold(bold);return f;}
 QStringList wrap(const QString &text,int size,bool bold,double width){
@@ -35,10 +35,10 @@ QList<Row> rows(const QVariantMap &m){
  foot(14,Head);out.last().keep=true;gap(16);
  if(!when.isEmpty()){put(when,46,In+21,15,false,Ink,When);gap(12);}
  const auto heading=[&](const QString &text){put(text,46,In,18,true,Ink,-1,true);out.last().rule=true;};
- bool summary=false;for(const auto &k:{"keyPoints","actions","questions"})summary|=!m[k].toStringList().isEmpty();
+ bool summary=false;for(const auto &k:{"keyPoints","actions"})summary|=!m[k].toStringList().isEmpty();
  if(summary){heading("Summary");if(m["partialAudio"].toBool()){put("Part of this recording is missing.",24,In,15,false,Muted);gap(4);}}
  struct Part{const char *key;QString head;int box;QString color;};
- for(const auto &part:{Part{"keyPoints","Key points",Points,Deep},Part{"actions","Action items",Actions,WarmInk},Part{"questions","Open questions",Questions,Deep}}){
+ for(const auto &part:{Part{"keyPoints","Key points",Points,Deep},Part{"actions","Action items",Actions,WarmInk}}){
   const auto list=m[part.key].toStringList();if(list.isEmpty())continue;put(part.head,36,In+16,16,true,part.color,part.box,true);
   for(const auto &item:list){bool first=true;for(const auto &l:wrap(item,16,false,Inner-54)){put(l,25,In+36,16,false,Ink,part.box);out.last().dot=first;first=false;}}
   foot(12,part.box);gap(10);
@@ -92,7 +92,7 @@ void write(QPdfWriter &writer,const QList<Page> &pages){
   // The card first, then the tinted parts, then the words.
   for(int i=0;i<s.lines.size();){int j=i;double a=-1,b=0;for(;j<s.lines.size()&&s.lines[j].meeting==s.lines[i].meeting;j++)if(s.lines[j].row.inside){if(a<0)a=s.lines[j].at/k;b=s.lines[j].at/k+s.lines[j].row.h;}if(a>=0)box({Left,a,Card,b-a},18,"#ffffff","#c8c1dd");i=j;}
   for(int i=0;i<s.lines.size();){const int kind=s.lines[i].row.box;int j=i;while(j<s.lines.size()&&s.lines[j].row.box==kind&&s.lines[j].meeting==s.lines[i].meeting)j++;
-   if(kind>=0){const double a=s.lines[i].at/k,b=s.lines[j-1].at/k+s.lines[j-1].row.h;if(kind==Head)box({Left,a,Card,b-a},18,"#e9e4f4","#c8c1dd");else box({In,a,Inner,b-a},13,kind==Actions?"#faecde":kind==Questions?"#ffffff":"#efeaf6",kind==Questions?"#c8c1dd":"");}i=j;}
+   if(kind>=0){const double a=s.lines[i].at/k,b=s.lines[j-1].at/k+s.lines[j-1].row.h;if(kind==Head)box({Left,a,Card,b-a},18,"#e9e4f4","#c8c1dd");else box({In,a,Inner,b-a},13,kind==Actions?"#faecde":"#efeaf6","");}i=j;}
   for(const auto &line:s.lines){const double y=line.at/k;const auto &r=line.row;
    if(r.rule){p.setPen(QPen(QColor("#dad4e8"),1));p.drawLine(QPointF(In,y),QPointF(In+Inner,y));}
    if(r.pill)box({In,y+r.h/2-11,62,22},11,"#efeaf6","");if(r.dot){p.setPen(Qt::NoPen);p.setBrush(QColor(r.box==Actions?WarmInk:Deep));p.drawEllipse(QPointF(In+22,y+r.h/2),2.8,2.8);}

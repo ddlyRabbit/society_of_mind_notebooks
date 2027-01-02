@@ -35,7 +35,7 @@ export function cleanRecord(value){
 // What people type into a meeting. Two devices can change one of these while neither sees the other. A write therefore
 // says what stood in the fields it changed (was), and every device puts the changes together in the same order.
 // An older app ignores `was` and takes the last write, as before.
-const TYPED=new Set(['meetingSummary','meetingText','meetingInfo']),WORDS=new Set(['text','title','participants']),LISTS=['keyPoints','actions','questions'];
+const TYPED=new Set(['meetingSummary','meetingText','meetingInfo']),WORDS=new Set(['text','title','participants']),LISTS=['keyPoints','actions'];
 const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null),plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 /** The fields of prior that next changes, as they were; null for one that was not there. Null when nothing changed. */
 export function changedFrom(prior,next){

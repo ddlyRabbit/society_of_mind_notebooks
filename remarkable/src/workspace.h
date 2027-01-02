@@ -65,6 +65,9 @@ public:
   * typed words become a note of their own on that page, which is then answered. */
  Q_INVOKABLE QString editTyped(const QString &id,const QString &text,const QString &was,const QString &page={});
  Q_INVOKABLE void trashDocument(const QString &id);
+ Q_INVOKABLE QVariantMap libraryOrder() const;
+ Q_INVOKABLE bool saveLibraryOrder(const QVariantMap &order);
+ Q_INVOKABLE void emptyTrash(const QVariantList &observed);
  Q_INVOKABLE void restoreDocument(const QString &id);
  Q_INVOKABLE void importPdf(const QUrl &path);
  Q_INVOKABLE QImage pdfImage(const QString &page,int width,int height);
@@ -86,7 +89,7 @@ public:
   void reload();
 signals:
  void strokeAppended(const QString &page,const QVariantMap &stroke);
- void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
+ void libraryOrderChanged(); void changed(); void inkChanged(const QString &page); void errorChanged(); void pdfRequested(const QString &id);
 private:
  QDir root_; QString active_,error_,selectedFolder_,search_; qint64 clock_=0;
  Reducer reducer_; std::unique_ptr<PdfDocument> pdf_; QJsonArray folderEvents_; QMap<QString,QJsonObject> folderMap_; QMap<QString,QString> unlocked_; bool folderCatalogOk_=true;

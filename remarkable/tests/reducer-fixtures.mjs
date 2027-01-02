@@ -9,7 +9,7 @@ const meeting=[
  evt('meeting-doc','m1',1,'create',{type:'notebook',title:'Planning 📝',pages:[p('p1')]}),
  evt('meeting-doc','m2',2,'patch',sec('create','meeting-1',{title:'Client',type:'meeting',pageId:'p1',afterId:null})),
  evt('meeting-doc','m3',3,'patch',sec('record','meeting-1',{collection:'meetingTranscriptBlocks',recordId:'b1',value:{recordingId:'rec-1',startMs:0,text:'Hello नमस्ते'}})),
- evt('meeting-doc','m4',4,'patch',sec('record','meeting-1',{collection:'meetingSummaries',recordId:'rec-1',value:{recordingId:'rec-1',schema:2,keyPoints:[{text:'Reviewed scope'}],actions:[],questions:[]}})),
+ evt('meeting-doc','m4',4,'patch',sec('record','meeting-1',{collection:'meetingSummaries',recordId:'rec-1',value:{recordingId:'rec-1',schema:2,keyPoints:[{text:'Reviewed scope'}],actions:[]}})),
  evt('meeting-doc','m5',5,'patch',{folderV1:{v:1,id:'f1'}}),
  evt('meeting-doc','m6',6,'object-add',{object:{id:'o1',pageId:'p1',kind:'text',x:.1,y:.1,w:.8,h:.2,text:'Typed note',color:'#000000',fontSize:.02,fontFamily:'system',bold:false,italic:false,align:'left'}})
 ];

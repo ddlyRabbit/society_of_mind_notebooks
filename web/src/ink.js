@@ -54,12 +54,43 @@ export class InkStore{
  async _records(doc,page){const key=pageKey(doc,page);const tx=await this._begin('ops');const done=transactionDone(tx);const rows=await request(tx.objectStore('ops').index('byPage').getAll(key));await done;return rows}
  async getPage(doc,page){return materialize((await this._records(doc,page)).map(x=>x.op))}
  // Page identities only: avoids loading or decoding ink across a notebook at startup.
- async pageIds(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=await this._begin('ops'),done=transactionDone(tx),pages=new Set();await new Promise((ok,no)=>{const r=tx.objectStore('ops').index('byPage').openKeyCursor(IDBKeyRange.bound([doc,''],[doc,'\uffff']), 'nextunique');r.onerror=()=>no(r.error);r.onsuccess=()=>{const c=r.result;if(!c){ok();return;}pages.add(c.key[1]);c.continue();};});await done;return [...pages];}
+ async pageIds(doc){
+  if(!validId(doc))throw Error('Invalid ink document');
+  const tx=await this._begin('ops'),done=transactionDone(tx),store=tx.objectStore('ops'),pages=new Set();
+  // WebKit can fail opening a key cursor just after restarting. Read
+  // primary keys in batches. An array sorts after any valid page or id,
+  // so we can skip the rest of the last page, even on a very large sheet.
+  const end=[doc,[]],limit=1024;
+  let start=[doc];
+  for(;;){
+   const keys=await request(store.getAllKeys(IDBKeyRange.bound(start,end),limit));
+   for(const [,page] of keys)pages.add(page);
+   if(keys.length<limit)break;
+   start=[doc,keys.at(-1)[1],[]];
+  }
+  await done;return [...pages];
+ }
 
  async _apply(doc,page,make){
- const key=pageKey(doc,page), tx=await this._begin(['ops','history'],'readwrite'), done=transactionDone(tx), os=tx.objectStore('ops'), hs=tx.objectStore('history');
+  return (await this._applyPages(doc,new Map([[page,make]]))).get(page);
+ }
+ // Moving between pages must either write every fragment and undo record
+ // or leave all pages intact, even if a sync deleted one of the sources.
+ async changeSelection(doc,changes){
+  const jobs=new Map();
+  for(const [page,{ids,add}] of changes)jobs.set(page,ops=>{
+   const keep=new Set(ids),before=materialize(ops).filter(s=>keep.has(s.id));
+   if(before.length!==ids.length)throw Error('Handwriting changed. Select it again.');
+   return this._change(doc,page,before,add,before);
+  });
+  return this._applyPages(doc,jobs);
+ }
+ async _applyPages(doc,jobs){
+ const tx=await this._begin(['ops','history'],'readwrite'),done=transactionDone(tx),os=tx.objectStore('ops'),hs=tx.objectStore('history');
+ const result=new Map(),changed=[];
  try{
- const rows=await request(os.index('byPage').getAll(key)), history=await request(hs.index('byPage').getAll(key));
+ for(const [page,make] of jobs){
+ const key=pageKey(doc,page),rows=await request(os.index('byPage').getAll(key)), history=await request(hs.index('byPage').getAll(key));
  const out=make(rows.map(r=>r.op),history);const byId=new Map(rows.map(x=>[x.id,x.op]));
  for(const op of out.ops){validateOp(op);if(op.doc!==doc||op.page!==page)throw new Error('Operation belongs to a different document/page');const twin=byId.get(op.id);if(twin){checkSame(twin,op);if(leaned(op)&&!leaned(twin)){byId.set(op.id,op);const row=rows.find(r=>r.id===op.id);if(row)os.put({...row,op});}continue;}byId.set(op.id,op);os.add({doc,page,id:op.id,op,pending:out.remote?0:1});}
  if(out.history)hs.add({...out.history,doc,page,seq:1+history.reduce((max,h)=>Math.max(max,h.seq||0),0)});
@@ -73,7 +104,10 @@ export class InkStore{
  if(changed)hs.put(next);
  }
  if(out.newHistory)hs.put({...out.newHistory,doc,page});
- await done;if(byId.size>rows.length&&this.onChange){const change={doc,page};queueMicrotask(()=>{try{this.onChange?.(change);}catch{}});}return out.result;
+ result.set(page,out.result);if(byId.size>rows.length)changed.push({doc,page});
+ }
+ await done;if(this.onChange)for(const change of changed)queueMicrotask(()=>{try{this.onChange?.(change);}catch{}});
+ return result;
  }catch(e){try{tx.abort()}catch{} await done.catch(()=>{});throw e}
  }
  _op(doc,page,kind,details){return {id:uuid(),doc,page,time:Date.now(),kind,...details}}
@@ -116,7 +150,18 @@ export class InkStore{
  return {ops:newOps,undone:h.key,remap:new Map(h.after.map((s,i)=>[s.id,added[i].id])),newHistory:{...h,state:'undo',before:selected,after:added.map(o=>({id:o.id})),redoOrder:0},result:true};
  });}
  async pending(doc,page){return (await this._records(doc,page)).filter(x=>x.pending===1).map(x=>x.op)}
- async pendingPages(){const tx=await this._begin('ops'), done=transactionDone(tx), result=new Map();await new Promise((resolve,reject)=>{const req=tx.objectStore('ops').index('pending').openKeyCursor(IDBKeyRange.only(1));req.onerror=()=>reject(req.error);req.onsuccess=()=>{const c=req.result;if(!c){resolve();return;}const [doc,page]=c.primaryKey;result.set(JSON.stringify([doc,page]),{doc,page});c.continue()}});await done;return [...result.values()]}
+ async pendingPages(){
+  const tx=await this._begin('ops'),done=transactionDone(tx),result=[];
+  // The pending index returns primary keys in (doc,page,id) order.
+  // Never read the stroke payloads or acknowledge them during discovery.
+  const keys=await request(tx.objectStore('ops').index('pending').getAllKeys(1));
+  await done;
+  for(const [doc,page] of keys){
+   const prev=result.at(-1);
+   if(!prev||prev.doc!==doc||prev.page!==page)result.push({doc,page});
+  }
+  return result;
+ }
  async getOperations(doc,page){return (await this._records(doc,page)).map(r=>r.op)}
  async markSynced(doc,page,ids){pageKey(doc,page);const idSet=new Set(ids),tx=await this._begin('ops','readwrite'),done=transactionDone(tx),store=tx.objectStore('ops');const rows=await request(store.index('byPage').getAll([doc,page]));for(const row of rows){if(idSet.has(row.id)&&row.pending===1){row.pending=0;store.put(row)}}await done}
  async operationIds(doc,page){const tx=await this._begin('ops'),finished=transactionDone(tx),keys=await request(tx.objectStore('ops').index('byPage').getAllKeys(pageKey(doc,page)));await finished;return keys.map(k=>k[2]).sort();}

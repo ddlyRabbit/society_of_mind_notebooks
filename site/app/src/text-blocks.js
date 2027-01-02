@@ -7,24 +7,35 @@
 // Inside a line, **words** are bold and <u>words</u> underlined, as in Markdown
 // notes. A mark typed as ordinary text is stored with a backslash before it.
 // The patterns stay with what the reMarkable app's JavaScript knows: no look-behind, no "s" flag.
-const INLINE=/\\(\*\*|<\/?u>)|\*\*|<u>|<\/u>/g;
-export const hasInline=t=>t.includes('**')||/<\/?u>/.test(t);
+// Optional colour, face and size (millionths of the short page edge). The
+// token is data, never HTML. Only identifiers, hex colours and numbers fit.
+const FORMAT=/<fmt:(?:[A-Fa-f0-9]{6})?,[a-z0-9-]{0,32},\d{0,6}>|<\/fmt>/;
+const TOKEN=new RegExp('\\\\?('+FORMAT.source+'|\\*\\*|<\\/?u>)','g');
+export const hasInline=t=>t.includes('**')||/<\/?u>/.test(t)||FORMAT.test(t);
+export const sameStyle=(a,b)=>!!a.bold===!!b.bold&&!!a.underline===!!b.underline&&a.color===b.color&&a.fontFamily===b.fontFamily&&a.fontSize===b.fontSize;
 /** One line of stored text → [{text,bold,underline}]. */
 export function parseInline(line){
- const runs=[];let bold=false,underline=false,at=0;if(!hasInline(line))return [{text:line,bold,underline}];
- const push=text=>{if(!text)return;const last=runs.at(-1);if(last&&last.bold===bold&&last.underline===underline)last.text+=text;else runs.push({text,bold,underline});};
- for(const m of line.matchAll(INLINE)){
+ const runs=[];let bold=false,underline=false,at=0,style=null;if(!hasInline(line))return [{text:line,bold,underline}];
+ const push=text=>{if(!text)return;const last=runs.at(-1);const r={text,bold,underline,...style};if(last&&sameStyle(last,r))last.text+=text;else runs.push(r);};
+ for(const m of line.matchAll(TOKEN)){
   push(line.slice(at,m.index));at=m.index+m[0].length;const rest=line.slice(at);
-  if(m[1])push(m[1]);
+  if(m[0][0]==='\\')push(m[1]);
+  else if(m[0].startsWith('<fmt:')){
+   if(style||!/(^|[^\\])<\/fmt>/.test(rest)){push(m[0]);continue;}
+   const [hex,fontFamily,n]=m[0].slice(5,-1).split(','),fontSize=Number(n)/1e6;
+   style={...(hex&&{color:'#'+hex}),...(fontFamily&&{fontFamily}),...(fontSize>=.008&&fontSize<=.2&&{fontSize})};
+  }else if(m[0]==='</fmt>'){if(style)style=null;else push(m[0]);}
   else if(m[0]==='**'){if(bold)bold=false;else if(/(^|[^\\])\*\*/.test(rest))bold=true;else push('**');}
   else if(m[0]==='<u>'){if(!underline&&/(^|[^\\])<\/u>/.test(rest))underline=true;else push('<u>');}
   else if(underline)underline=false;else push('</u>');
  }
  push(line.slice(at));return runs.length?runs:[{text:'',bold:false,underline:false}];
 }
-export const plainInlineText=t=>t.replace(/\*\*|<\/?u>/g,m=>'\\'+m);
-const joinRuns=runs=>runs.reduce((out,r)=>{const last=out.at(-1);if(!r.text)return out;if(last&&!!last.bold===!!r.bold&&!!last.underline===!!r.underline)last.text+=r.text;else out.push({...r});return out;},[]);
-export const writeInline=runs=>joinRuns(runs).map(r=>{let t=plainInlineText(r.text);if(r.bold)t='**'+t+'**';return r.underline?'<u>'+t+'</u>':t;}).join('');
+export const plainInlineText=t=>t.replace(TOKEN,m=>'\\'+m);
+const joinRuns=runs=>runs.reduce((out,r)=>{const last=out.at(-1);if(!r.text)return out;if(last&&sameStyle(last,r))last.text+=r.text;else out.push({...r});return out;},[]);
+export const writeInline=runs=>joinRuns(runs).map(r=>{let t=plainInlineText(r.text);if(r.bold)t='**'+t+'**';if(r.underline)t='<u>'+t+'</u>';
+ const hex=/^#[0-9a-f]{6}$/i.test(r.color)?r.color.slice(1):'',face=/^[a-z0-9-]{1,32}$/.test(r.fontFamily||'')?r.fontFamily:'',size=r.fontSize>=.008&&r.fontSize<=.2?Math.round(r.fontSize*1e6):'';
+ return hex||face||size?'<fmt:'+hex+','+face+','+size+'>'+t+'</fmt>':t;}).join('');
 /** Stored text without its bold and underline marks, for search, contents and summaries. */
 export const stripInline=text=>hasInline(text)?text.split('\n').map(l=>parseInline(l).map(r=>r.text).join('')).join('\n'):text;
 export const MAX_COLUMNS=12,LIST_INDENT=1.55,MAX_DEPTH=3;

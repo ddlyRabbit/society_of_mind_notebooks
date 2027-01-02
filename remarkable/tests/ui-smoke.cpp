@@ -126,6 +126,23 @@ int main(int argc,char **argv){
   picture("welcome-3");
   for(const auto &d:w.documents())if(d.toMap()["title"]=="Getting started")w.open(d.toMap()["id"].toString());
   if(w.pages().size()!=6){app.exit(47);return;}picture("welcome-4");w.open("");settle();
+  // A drag changes the visible order and writes the IDs in that order.
+  const auto reorder=[&](const char *from,const char *to,const QString &key){
+   auto *a=item(from),*b=item(to);if(!a||!b)return false;
+   auto src=a->mapToScene(a->boundingRect().center()),dst=b->mapToScene(b->boundingRect().center());
+   auto one=a->property("itemId").toString(),two=b->property("itemId").toString();
+   for(auto type:{QEvent::MouseButtonPress,QEvent::MouseMove,QEvent::MouseButtonRelease}){
+    const auto pos=type==QEvent::MouseButtonPress?src:dst;
+    QMouseEvent e(type,pos,pos,win->mapToGlobal(pos.toPoint()),type==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton,type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
+    QCoreApplication::sendEvent(win,&e);
+   }
+   settle();auto ids=w.libraryOrder()[key].toStringList();
+   return ids.contains(one)&&ids.contains(two)&&(ids.indexOf(one)<ids.indexOf(two))==(src.y()>dst.y());
+  };
+  if(!reorder("reorderDoc_Quick notes","reorderDoc_Getting started","documents")||w.libraryOrder()["sort"]!="Manual"||
+     !reorder("reorderFolder_My first course","reorderFolder_Exams","folders")){
+   qWarning()<<"Drag order failed"<<w.libraryOrder()<<w.folders();app.exit(81);return;
+  }
   // Hold a folder, then Duplicate structure.
   auto folder=item("folder_My first course");if(!folder){app.exit(48);return;}
   {const auto pos=folder->mapToScene(folder->boundingRect().center()),global=QPointF(win->mapToGlobal(pos.toPoint()));QMouseEvent press(QEvent::MouseButtonPress,pos,pos,global,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&press);wait(1100);QMouseEvent release(QEvent::MouseButtonRelease,pos,pos,global,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);QCoreApplication::sendEvent(win,&release);}
@@ -139,6 +156,8 @@ int main(int argc,char **argv){
   // One press on a notebook's cross, and back from Trash.
   if(!tap("trash_Quick notes")||win->property("updateNotice").toString()!="Moved to Trash."||w.documents().size()!=1||w.trash().size()!=4||!w.active().isEmpty()){app.exit(56);return;}settle();
   if(!tap("openTrash")){app.exit(57);return;}picture("trash");if(!tap("restore_Quick notes")||w.documents().size()!=2||w.trash().size()!=3){app.exit(58);return;}settle();if(!tap("closeTrash")){app.exit(59);return;}settle();
+  if(!tap("openTrash")||!tap("emptyTrash")||w.trash().size()!=3||!tap("closeTrash")||w.trash().size()!=3){app.exit(82);return;}settle();
+  if(!tap("openTrash")||!tap("emptyTrash")||!tap("emptyTrash")||!w.trash().isEmpty()||w.documents().size()!=2){qWarning()<<"Empty Trash failed"<<w.error();app.exit(83);return;}settle();
   // Signed out with everything thrown away: the welcome is back at once, and the choice gives new notebooks.
   {const auto folders=w.folders();for(const auto &d:w.documents())w.trashDocument(d.toMap()["id"].toString());for(const auto &f:folders){w.selectFolder(f.toMap()["id"].toString());for(const auto &d:w.documents())w.trashDocument(d.toMap()["id"].toString());}w.selectFolder("");settle();
    if(welcome->isVisible()||!w.isNew()){qWarning()<<"Nothing left"<<w.documents().size();app.exit(69);return;}win->setProperty("signedIn",true);emit drive.changed();settle();if(!welcome->isVisible()){app.exit(69);return;}if(!tap("helloStart")){app.exit(69);return;}settle();if(!tap("persona_founder")){app.exit(69);return;}settle();if(welcome->isVisible()||w.isNew()||w.isEmpty()){app.exit(69);return;}}

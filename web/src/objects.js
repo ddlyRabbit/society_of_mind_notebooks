@@ -1,6 +1,6 @@
 import {projectPageCleanup} from './page-cleanup.js';
 import {sha256} from './library.js';
-import {listMark,parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
+import {listMark,parseLine,formatLine,numberLines,toggleTodo,readCells,writeCells,changeColumns,hasInline,parseInline,sameStyle,writeInline,plainInlineText,stripInline,copyCells,pasteCells,LIST_INDENT,MAX_DEPTH,MAX_COLUMNS} from './text-blocks.js';
 import {sharedText,openReference} from './study.js';
 import {openCamera} from './camera.js';
 import {mergeText,mergeCells,BOTH_KEPT} from './keep-both.js';
@@ -12,7 +12,23 @@ import {pageGeometry} from './paper.js';
 import {MAX_IMAGE_BYTES,MAX_IMAGE_INPUT_BYTES,MAX_IMAGE_PIXELS,MAX_PHOTO_PIXELS,MAX_CAPTION,imageInfo,validateAsset,objectGeometry} from './object-model.js';
 // What someone sets on a text box by hand; its height follows from the words.
 const SPOT=['x','y','w'],OWN=['color','fontSize','fontFamily','align','bold','italic',...SPOT];
-const familyCss=id=>(FONTS[id]||FONTS.sans).css;
+const familyCss=id=>(Object.hasOwn(FONTS,id)?FONTS[id]:FONTS.sans).css;
+const inlineStyle=node=>{
+ const style={};
+ for(let el=node?.nodeType===3?node.parentElement:node;el&&!el.hasAttribute('contenteditable');el=el.parentElement){
+  if(el.dataset.color)style.color??=el.dataset.color;
+  if(el.dataset.face)style.fontFamily??=el.dataset.face;
+  if(el.dataset.size)style.fontSize??=Number(el.dataset.size);
+ }
+ return style;
+};
+function styledSpan(style,child){
+ const span=html('span');
+ if(style.color){span.dataset.color=style.color;span.style.color=style.color;}
+ if(style.fontFamily){span.dataset.face=style.fontFamily;span.style.fontFamily=familyCss(style.fontFamily);}
+ if(style.fontSize){span.dataset.size=style.fontSize;span.style.fontSize='calc(var(--unit) * '+style.fontSize+')';}
+ span.append(child);return span;
+}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const cleanName=s=>String(s||'Screenshot').trim().slice(0,180)||'Image';
 const html=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [k,v] of Object.entries(attrs)){if(k==='class')node.className=v;else node.setAttribute(k,v);}if(text!==undefined)node.textContent=text;return node;};
@@ -104,7 +120,7 @@ function placeObject(doc,page,object,near=null,taken=(doc.objects||[]).filter(o=
 }
 export function objectAt(objects,x,y){return [...objects].reverse().find(o=>x>=o.x&&x<=o.x+o.w&&y>=o.y&&y<=o.y+o.h)||null;}
 function font(ctx,o,size){ctx.font=(o.italic?'italic ':'')+(o.bold?'700 ':'400 ')+size+'px '+familyCss(o.fontFamily);}
-const fontsOf=objects=>objects.flatMap(o=>[...(o.kind==='text'?[o.fontFamily]:[]),...(o.caption?[DEFAULT_FONT]:[])]);
+const fontsOf=objects=>objects.flatMap(o=>[...(o.kind==='text'?[o.fontFamily,...[...(o.text||"").matchAll(/<fmt:[^,>]*,([a-z0-9-]+),/g)].map(m=>m[1]).filter(k=>Object.hasOwn(FONTS,k))]:[]),...(o.caption?[DEFAULT_FONT]:[])]);
 export function wrapText(ctx,text,width){
  const lines=[];
  for(const para of String(text).split('\n')){
@@ -132,38 +148,42 @@ export function headingsOf(doc){
  return out.sort((a,b)=>order.get(a.pageId)-order.get(b.pageId)||a.y-b.y||a.x-b.x);
 }
 /** Wrap one stored line, or a table cell, keeping its bold and underlined words. */
+const runSize=(o,r,size)=>r.fontSize?size*r.fontSize/o.fontSize:size;
+function runFont(ctx,o,r,size){font(ctx,{...o,fontFamily:r.fontFamily||o.fontFamily,bold:o.bold||r.bold},runSize(o,r,size));}
 function wrapStyled(ctx,styled,size,source,width){
  if(!hasInline(source))return wrapText(ctx,source,width).map(text=>({text}));
- const out=[],wide=(text,bold)=>{font(ctx,{...styled,bold:styled.bold||bold},size);return ctx.measureText(text).width;};
+ const out=[],wide=(text,r)=>{runFont(ctx,styled,r,size);return ctx.measureText(text).width;};
  for(const para of source.split('\n')){
   // Words may change style part-way, so a word is a list of pieces.
-  const words=[];let kind=null;for(const r of parseInline(para))for(const text of r.text.match(/\s+|\S+/gu)||[]){const k=/^\s/u.test(text);if(k!==kind)words.push([]);kind=k;words.at(-1).push({...r,text,width:wide(text,r.bold)});}
-  let line=[],used=0;const end=()=>{while(line.length&&!line.at(-1).text.trim())line.pop();if(line.length)line.at(-1).text=line.at(-1).text.trimEnd();const runs=[];for(const p of line){const last=runs.at(-1);if(last&&last.bold===p.bold&&last.underline===p.underline)last.text+=p.text;else runs.push({text:p.text,bold:p.bold,underline:p.underline});}out.push({text:runs.map(r=>r.text).join(''),runs});line=[];used=0;};
+  const words=[];let kind=null;for(const r of parseInline(para))for(const text of r.text.match(/\s+|\S+/gu)||[]){const k=/^\s/u.test(text);if(k!==kind)words.push([]);kind=k;words.at(-1).push({...r,text,width:wide(text,r)});}
+  let line=[],used=0;const end=()=>{while(line.length&&!line.at(-1).text.trim())line.pop();if(line.length)line.at(-1).text=line.at(-1).text.trimEnd();const runs=[];for(const p of line){const last=runs.at(-1);if(last&&sameStyle(last,p))last.text+=p.text;else{const {width,...run}=p;runs.push(run);}}out.push({text:runs.map(r=>r.text).join(''),runs,height:runs.reduce((h,r)=>Math.max(h,runSize(styled,r,size)),size)});line=[];used=0;};
   for(const word of words){
    const w=word.reduce((n,p)=>n+p.width,0),space=!word[0].text.trim();if(used+w<=width){line.push(...word.map(p=>({...p})));used+=w;continue;}
    if(line.some(p=>p.text.trim()))end();else{line=[];used=0;}if(space)continue;if(w<=width){line=word.map(p=>({...p}));used=w;continue;}
-   for(const p of word)for(const c of p.text){const cw=wide(c,p.bold);if(used&&used+cw>width)end();line.push({...p,text:c});used+=cw;}
+   for(const p of word)for(const c of p.text){const cw=wide(c,p);if(used&&used+cw>width)end();line.push({...p,text:c});used+=cw;}
   }
   end();
  }return out;
 }
 /** Width of the first n characters of a laid-out row. */
-export function rowWidth(ctx,r,n=Infinity){let at=0,x=0;for(const p of r.runs||[{text:r.text,bold:false}]){const text=p.text.slice(0,Math.max(0,n-at));at+=p.text.length;if(!text)continue;font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);x+=ctx.measureText(text).width;}return x;}
+export function rowWidth(ctx,r,n=Infinity){let at=0,x=0;for(const p of r.runs||[{text:r.text,bold:false}]){const text=p.text.slice(0,Math.max(0,n-at));at+=p.text.length;if(!text)continue;runFont(ctx,r.styled,p,r.baseSize||r.size);x+=ctx.measureText(text).width;}return x;}
 /** Every row of text with its place inside the box, in pixels from the box corner. */
 export function textLayout(ctx,object,width,height){
  const size=Math.max(1,object.fontSize*Math.min(width,height)),rows=[];if(object.table)return tableLayout(ctx,object,width,height,size);
  const pad=Math.max(2,size*.22),inner=Math.max(size*.25,object.w*width-pad*2);let top=pad;
  numberLines(object.text.split('\n').map(parseLine)).forEach((line,para)=>{
   const {level,text,list}=line,scale=HEAD[level]||1,styled=level?{...object,bold:true}:object,indent=list?Math.min(inner*.6,size*scale*LIST_INDENT*(line.depth+1)):0;font(ctx,styled,size*scale);
-  for(const [i,part] of wrapStyled(ctx,styled,size*scale,text.trimEnd(),inner-indent).entries()){rows.push({...part,level,para,size:size*scale,styled,top,x:pad+indent,list,done:line.done,mark:list&&!i?line:null});top+=size*scale*1.35;}
+  for(const [i,part] of wrapStyled(ctx,styled,size*scale,(level?plainInlineText(stripInline(text)):text).trimEnd(),inner-indent).entries()){
+   const baseSize=size*scale,h=part.height||baseSize;
+   rows.push({...part,level,para,size:h,baseSize,styled,top,x:pad+indent,list,done:line.done,mark:list&&!i?line:null});top+=h*1.35;}
  });
  return {size,pad,rows,lines:rows.map(r=>r.text),lineHeight:size*1.35,requiredHeight:(top+pad)/height};
 }
 function tableLayout(ctx,object,width,height,size){
  const w=object.w*width,px=size*.35,py=size*.22,lefts=[0],tops=[0],rows=[];for(const c of object.table.widths)lefts.push(lefts.at(-1)+c*w);font(ctx,object,size);
  for(const [para,cells] of readCells(object.text,object.table.widths.length).entries()){
-  let most=1;for(const [c,text] of cells.entries()){const lines=wrapStyled(ctx,object,size,text,Math.max(size*.25,lefts[c+1]-lefts[c]-px*2));font(ctx,object,size);most=Math.max(most,lines.length);lines.forEach((part,i)=>rows.push({...part,level:0,para,size,styled:object,top:tops.at(-1)+py+i*size*1.35,x:lefts[c]+px}));}
-  tops.push(tops.at(-1)+most*size*1.35+py*2);
+  let most=size;for(const [c,text] of cells.entries()){const lines=wrapStyled(ctx,object,size,text,Math.max(size*.25,lefts[c+1]-lefts[c]-px*2));font(ctx,object,size);let offset=0;for(const part of lines){const h=part.height||size;rows.push({...part,level:0,para,size:h,baseSize:size,styled:object,top:tops.at(-1)+py+offset*1.35,x:lefts[c]+px});offset+=h;}most=Math.max(most,offset);}
+  tops.push(tops.at(-1)+most*1.35+py*2);
  }
  return {size,pad:0,rows,lines:rows.map(r=>r.text),lineHeight:size*1.35,grid:{lefts,tops},requiredHeight:tops.at(-1)/height};
 }
@@ -280,7 +300,7 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
    if(r.top+r.size>bh+1)break;ctx.fillStyle=headingColor(r.level,o.color);const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
    if(r.mark)drawMark(ctx,r,x,y,headingColor(r.level,o.color));if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
    if(!r.runs){font(ctx,r.styled,r.size);ctx.fillText(r.text,tx,y+r.top+r.size*.17);}
-   else{let at=left?tx:tx-wide*(o.align==='center'?.5:1);ctx.textAlign='left';for(const p of r.runs){font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);const w=ctx.measureText(p.text).width;ctx.fillText(p.text,at,y+r.top+r.size*.17);if(p.underline)ctx.fillRect(at,y+r.top+r.size*1.1,w,Math.max(1,r.size*.055));at+=w;}}
+   else{let at=left?tx:tx-wide*(o.align==='center'?.5:1);ctx.textAlign='left';for(const p of r.runs){runFont(ctx,r.styled,p,r.baseSize||r.size);const w=ctx.measureText(p.text).width,em=runSize(r.styled,p,r.baseSize||r.size);ctx.fillStyle=p.color||headingColor(r.level,o.color);ctx.fillText(p.text,at,y+r.top+r.size*.17+(r.size-em)*.8);if(p.underline)ctx.fillRect(at,y+r.top+r.size*1.1,w,Math.max(1,r.size*.055));at+=w;}}
    if(r.done){ctx.fillRect(left?tx:tx-wide*(o.align==='center'?.5:1),y+r.top+r.size*.72,wide,Math.max(1,r.size*.06));ctx.globalAlpha=1;}
   }
  }
@@ -324,6 +344,18 @@ export class ObjectEditor {
  constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,turnTo=async()=>false,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,wayFor=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
   Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,turnTo,takenOn,roomAt,wayFor,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.leaving=new Set();this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
+  const hover=this.hoverBox=html('div',{class:'text-hover',hidden:'','aria-hidden':'true'});
+  this.frame.append(hover);
+  const hide=()=>{hover.hidden=true;};
+  this.frame.addEventListener('pointerleave',hide);
+  this.frame.addEventListener('pointerdown',hide);
+  this.frame.addEventListener('pointermove',e=>{
+   if(e.pointerType!=='mouse'||e.buttons||this.drag||this.editing||!this.hoverTargets)return hide();
+   const p=this.point(e),o=objectAt(this.hoverTargets,p.x,p.y);
+   if(!o||o.kind!=='text'||o.cleanup)return hide();
+   Object.assign(hover.style,{left:o.x*100+'%',top:o.y*100+'%',width:o.w*100+'%',height:o.h*100+'%'});
+   hover.hidden=false;
+  });
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.holdCorner(this.outline.firstChild);this.watchPinch();
   this.bar=html('div',{class:'object-controls',hidden:''});
@@ -364,6 +396,8 @@ export class ObjectEditor {
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
   const phoneWidth=this.phoneWidth(),view=this.sheetView(),gone=new Set((this.veiled||[]).map(o=>o.id));for(const o of view.peeks)if(!gone.has(o.id))renderObject(c,o,w,h,null,true,this.cleanupProjection,phoneWidth);
   for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted||gone.has(o.id))continue;const value=preview?.id===o.id?preview:view.out.get(o.id)||o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
+  this.hoverBox.hidden=true;
+  this.hoverTargets=[...view.peeks,...this.objects.map(o=>view.out.get(o.id)||o)];
   this.positionSelection(preview||this.getSelection());
  }
  sheetView(){const pages=this.pages?.();return pages?.enabled&&this.canvas.width?this.measure(c=>onSheet(c,this.getDoc(),this.pageId,this.canvas.width,this.canvas.height,id=>pages.joined(id))):{out:new Map(),peeks:[]};}
@@ -490,6 +524,9 @@ export class ObjectEditor {
   },options);
   const end=m=>{
    if(m.pointerId!==id)return;stop.abort();try{area.releasePointerCapture(id);}catch{}if(m.type==='pointerup'){x=m.clientX;y=m.clientY;}
+   if(!moving&&m.type==='pointerup'&&this.editing===edit){
+    edit.all=true;edit.box.classList.add('box-selected');this.showStyle();return;
+   }
    if(stay){if(moving)this.saveSoon();}else void moving?.then(d=>d&&this.drag===d?this.pointerUp({pointerId:id,clientX:x,clientY:y},m.type!=='pointerup'):null).catch(this.report);
   };window.addEventListener('pointerup',end,options);window.addEventListener('pointercancel',end,options);
  }
@@ -665,7 +702,7 @@ export class ObjectEditor {
  }
  openText(object,at=null,chain=[object]){
   const doc=this.getDoc(),page=this.getPage();if(!doc||!page||this.editing)return;this.clearSelection();
-  const box=html('div',{class:'text-box'}),grip=html('div',{class:'grip',title:'Drag to move'}),side=html('div',{class:'side',title:'Drag to set the width'}),lines=html('div',{class:'text-lines',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Text box'});
+  const box=html('div',{class:'text-box'}),grip=html('div',{class:'grip',title:'Click to format the whole box or drag to move'}),side=html('div',{class:'side',title:'Drag to set the width'}),lines=html('div',{class:'text-lines',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Text box'});
   if(chain.length>1){object={...object,text:this.wholeText(chain)};this.veil(chain);}
   const edit=this.editing={object:{...object},original:chain[0].id?chain[0]:null,chain,tail:chain.slice(1).map(o=>o.id),doc:doc.id,page:page.id,box,lines,timer:0,saving:null};
   if(!object.table){for(const line of numberLines(object.text.split('\n').map(parseLine)))lines.append(this.lineNode(line.text,line));if(this.pending&&!object.text)this.styleLine(lines.firstChild,this.pending);this.renumber();}this.pending=null;
@@ -678,6 +715,8 @@ export class ObjectEditor {
   new ResizeObserver((_,ro)=>{if(this.editing!==edit)ro.disconnect();else this.onGrow(edit.page,edit.object.y,edit.object.y+box.offsetHeight/Math.max(1,this.frame.clientHeight));}).observe(box);
   const drag=(node,move)=>node.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();const r=this.frame.getBoundingClientRect(),from={...edit.object},sx=e.clientX,sy=e.clientY;node.setPointerCapture(e.pointerId);const on=m=>{move(edit.object,from,(m.clientX-sx)/r.width,(m.clientY-sy)/r.height);this.placeText();},off=()=>{node.removeEventListener('pointermove',on);node.removeEventListener('pointerup',off);node.removeEventListener('pointercancel',off);this.saveSoon();};node.addEventListener('pointermove',on);node.addEventListener('pointerup',off);node.addEventListener('pointercancel',off);});
   // Android gives a finger to the nearest thing that can be clicked, so the bar says that it can.
+  const deselect=()=>{edit.all=false;box.classList.remove('box-selected');};
+  lines.addEventListener('pointerdown',deselect);lines.addEventListener('keydown',deselect);
   grip.addEventListener('click',()=>{});grip.addEventListener('pointerdown',e=>{if(e.button===0)this.dragText(e,edit);});drag(side,(o,f,dx)=>{o.w=clamp(f.w+dx,.08,1-o.x);});
   if(!object.table)lines.addEventListener('input',e=>{for(const n of [...lines.childNodes])if(n.nodeName!=='DIV'){if(n.nodeType===3&&!n.data){n.remove();continue;}const d=html('div');n.replaceWith(d);d.append(n);this.caret(d);}if(!lines.firstChild)lines.append(this.lineNode(''));if(e.data===' ')this.autoList();this.renumber();this.saveSoon();});
   // Firefox takes everything typed in a row as one step to undo, however long the pauses. The first letter
@@ -701,12 +740,12 @@ export class ObjectEditor {
  }
  /** Stored text shown with real bold and underline; line breaks become <br>. */
  fillStyled(node,text){
-  node.replaceChildren();text.split('\n').forEach((line,i)=>{if(i)node.append(html('br'));for(const r of parseInline(line)){if(!r.text)continue;let n=document.createTextNode(r.text);if(r.bold){const b=html('b');b.append(n);n=b;}if(r.underline){const u=html('u');u.append(n);n=u;}node.append(n);}});return node;
+  node.replaceChildren();text.split('\n').forEach((line,i)=>{if(i)node.append(html('br'));for(const r of parseInline(line)){if(!r.text)continue;let n=document.createTextNode(r.text);if(r.bold){const b=html('b');b.append(n);n=b;}if(r.underline){const u=html('u');u.append(n);n=u;}node.append(r.color||r.fontFamily||r.fontSize?styledSpan(r,n):n);}});return node;
  }
  /** The reverse: what is typed in a line or cell, as stored text. */
  readStyled(node,{plain=false}={}){
   const lines=[[]],walk=(n,bold,underline)=>{for(const c of n.childNodes){
-   if(c.nodeType===3){c.data.replace(/\u00a0/g,' ').split('\n').forEach((text,i)=>{if(i)lines.push([]);if(text){const row=lines.at(-1),last=row.at(-1);if(last&&last.bold===bold&&last.underline===underline)last.text+=text;else row.push({text,bold,underline});}});continue;}
+   if(c.nodeType===3){c.data.replace(/\u200b/g,'').replace(/\u00a0/g,' ').split('\n').forEach((text,i)=>{if(i)lines.push([]);if(text){const row=lines.at(-1),last=row.at(-1);const run={text,bold,underline,...inlineStyle(c)};if(last&&sameStyle(last,run))last.text+=text;else row.push(run);}});continue;}
    if(c.nodeType!==1)continue;if(c.tagName==='BR'){lines.push([]);continue;}const w=c.style.fontWeight,d=c.style.textDecorationLine||c.style.textDecoration;if(/^(DIV|P)$/.test(c.tagName)&&(lines.length>1||lines[0].length))lines.push([]);
    walk(c,w?/^(bold|[6-9]00)/.test(w):bold||/^(B|STRONG)$/.test(c.tagName),d?/underline/.test(d):underline||c.tagName==='U');}};
   walk(node,false,false);if(lines.length>1&&!lines.at(-1).length)lines.pop();return lines.map(r=>plain?r.map(x=>x.text).join(''):writeInline(r)).join('\n');
@@ -714,7 +753,7 @@ export class ObjectEditor {
  /** Bold or underline the selected words, or what is typed next. */
  toggleMark(mark){
   if(!this.editing){this.marks[mark]=!this.marks[mark];this.showStyle();return false;}
-  if(this.editing.formatPicked?.(mark))return true;const line=!this.editing.object.table&&this.currentLine();if(mark==='bold'&&line&&this.lineStyle(line).level)return true;
+  if(this.formatGroup({},mark))return true;this.restoreRange();const line=!this.editing.object.table&&this.currentLine();if(getSelection().isCollapsed&&line&&this.lineStyle(line).level)return true;
   document.execCommand('styleWithCSS',false,false);document.execCommand(mark);this.showStyle();return true;
  }
  markState(){if(!this.editing)return {...this.marks};const inside=this.editing.lines.contains(getSelection().anchorNode);return {bold:inside&&document.queryCommandState('bold'),underline:inside&&document.queryCommandState('underline')};}
@@ -762,7 +801,7 @@ export class ObjectEditor {
   const read=p=>Array.from({length:p.r2-p.r1+1},(_,r)=>Array.from({length:p.c2-p.c1+1},(_,c)=>this.readStyled(body.rows[p.r1+r].cells[p.c1+c]))),clear=p=>{for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)body.rows[r].cells[c].textContent='';this.saveSoon();};
   const insert=rows=>{const p=block(),wide=Math.max(...rows.map(r=>r.length));while(lastR()<p.r1+rows.length-1&&lastR()<199)addRow(body.rows[lastR()]);while(lastC()<p.c1+wide-1&&addColumn(lastC()));rows.forEach((row,r)=>row.forEach((v,c)=>{const td=body.rows[p.r1+r]?.cells[p.c1+c];if(td)this.fillStyled(td,v);}));shape();const end={r:Math.min(lastR(),p.r1+rows.length-1),c:Math.min(lastC(),p.c1+wide-1)};go(body.rows[p.r1].cells[p.c1],true);pick({r:p.r1,c:p.c1},end);this.saveSoon();};
   const take=()=>{this.cellClip=read(block());mark();return copyCells(this.cellClip.map(r=>r.map(stripInline)));};
-  edit.formatPicked=kind=>{if(!picked)return false;const p=picked,all=[];for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)all.push(body.rows[r].cells[c]);const parsed=all.map(td=>this.readStyled(td).split('\n').map(parseInline)),on=!parsed.flat(2).filter(r=>r.text.trim()).every(r=>r[kind]);all.forEach((td,i)=>this.fillStyled(td,parsed[i].map(l=>writeInline(l.map(r=>({...r,[kind]:on})))).join('\n')));this.saveSoon();return true;};
+  edit.pickedCells=()=>{if(!picked)return null;const p=picked,all=[];for(let r=p.r1;r<=p.r2;r++)for(let c=p.c1;c<=p.c2;c++)all.push(body.rows[r].cells[c]);return all;};
   const selectLines=(axis,i,extend)=>{const row=axis==='row',from=extend&&anchor?.axis===axis?anchor.i:i;anchor={axis,i:from};go(row?body.rows[i].cells[0]:body.rows[0].cells[i],true);pick(row?{r:from,c:0}:{r:0,c:from},row?{r:i,c:lastC()}:{r:lastR(),c:i});};
   const bars=()=>{
    const part=(axis,i,total)=>{const n=html('button',{type:'button','aria-label':'Select '+axis+' '+(i+1),title:'Select this '+axis+'. Shift-click for more.'});n.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();selectLines(axis,i,e.shiftKey);n.setPointerCapture(e.pointerId);const on=m=>{const r=grid.getBoundingClientRect();let k=0;if(axis==='column'){let x=(m.clientX-r.left)/r.width;for(k=0;k<lastC()&&x>o.table.widths[k];k++)x-=o.table.widths[k];}else{k=[...body.rows].findIndex(tr=>m.clientY<tr.getBoundingClientRect().bottom);if(k<0)k=lastR();}selectLines(axis,k,true);},off=()=>{n.removeEventListener('pointermove',on);n.removeEventListener('pointerup',off);n.removeEventListener('pointercancel',off);};n.addEventListener('pointermove',on);n.addEventListener('pointerup',off);n.addEventListener('pointercancel',off);});n.addEventListener('keydown',e=>e.stopPropagation());return n;};
@@ -803,7 +842,7 @@ export class ObjectEditor {
  }
  caret(node){const range=document.createRange(),sel=getSelection();range.selectNodeContents(node);range.collapse(false);(node.closest?.('[contenteditable]')||this.editing?.lines)?.focus({preventScroll:true});sel.removeAllRanges();sel.addRange(range);}
  currentLine(){const lines=this.editing?.lines;let n=getSelection().anchorNode;if(!lines||!lines.contains(n))return lines?.lastElementChild||null;while(n&&n.parentNode!==lines)n=n.parentNode;return n?.nodeType===1?n:lines.firstElementChild;}
- selectedLines(){const lines=this.editing.lines,s=getSelection();if(!s.rangeCount||!lines.contains(s.anchorNode))return [this.currentLine()].filter(Boolean);const r=s.getRangeAt(0),all=[...lines.children].filter(n=>r.intersectsNode(n));return all.length?all:[this.currentLine()].filter(Boolean);}
+ selectedLines(){const lines=this.editing.lines;if(this.editing.all)return [...lines.children];this.restoreRange();const s=getSelection();if(!s.rangeCount||!lines.contains(s.anchorNode))return [this.currentLine()].filter(Boolean);const r=s.getRangeAt(0),all=[...lines.children].filter(n=>r.intersectsNode(n));return all.length?all:[this.currentLine()].filter(Boolean);}
  /** Make the selected lines a heading or list, or plain again if they all are
   * one already. Returns false when no text box is open. */
  setBlock({level=0,list=null}){
@@ -813,13 +852,69 @@ export class ObjectEditor {
   for(const n of nodes){const s=this.lineStyle(n),next=level?{level:off?0:level,list:s.list==='todo'?null:s.list}:{level:list==='todo'?0:s.level,list:off?null:list};this.styleLine(n,{...next,depth:s.depth});if(!off&&list&&list!==s.list)delete n.dataset.start;}this.renumber();this.saveSoon();return true;
  }
  newStyle(){return {color:this.textColor||'#000000',...this.textStyle};}
- /** Font or size: changes the open text box, and is used for the next one. */
- setTextStyle(patch){Object.assign(this.textStyle,patch);if(patch.fontFamily)void ensureFonts([patch.fontFamily]).then(()=>{if(this.editing)this.placeText();});if(this.editing){Object.assign(this.editing.object,patch);this.placeText();this.saveSoon();}this.showStyle();}
+ rememberRange(){
+  const e=this.editing,s=getSelection();
+  if(!e||!s.rangeCount||!e.lines.contains(s.anchorNode)||!e.lines.contains(s.focusNode))return;
+  e.range=s.getRangeAt(0).cloneRange();this.showStyle();
+ }
+ restoreRange(){
+  const e=this.editing,s=getSelection();
+  if(!e||s.rangeCount&&e.lines.contains(s.anchorNode)&&e.lines.contains(s.focusNode))return;
+  if(e.range&&e.lines.contains(e.range.startContainer)){this.focusText();s.removeAllRanges();s.addRange(e.range);}
+ }
+ formatGroup(patch,mark){
+  const e=this.editing,group=e.all?[...(e.object.table?e.lines.querySelectorAll('td'):e.lines.children)].filter(n=>!this.lineStyle(n).level):e.pickedCells?.();
+  if(!group)return false;
+  if(e.all)e.groupStyle={...e.groupStyle,...patch};
+  const parsed=group.map(n=>this.readStyled(n).split('\n').map(parseInline));
+  if(mark)patch[mark]=!parsed.flat(2).filter(r=>r.text).every(r=>r[mark]);
+  group.forEach((n,i)=>this.fillStyled(n,parsed[i].map(l=>writeInline(l.map(r=>({...r,...patch})))).join('\n')));
+  this.saveSoon();this.showStyle();return true;
+ }
+ formatWords(patch){
+  const e=this.editing;if(!e||this.formatGroup(patch))return;
+  this.restoreRange();const s=getSelection();
+  if(!s.rangeCount||!e.lines.contains(s.anchorNode)||!e.lines.contains(s.focusNode))return;
+  const range=s.getRangeAt(0),heading=n=>(n.nodeType===3?n.parentElement:n).closest('.h1,.h2,.h3');
+  if(range.collapsed){
+   if(heading(range.startContainer))return;
+   // A caret needs an editable host for the next character. Its marker is never stored.
+   const host=styledSpan({...inlineStyle(range.startContainer),...patch},document.createTextNode('\u200b'));
+   range.insertNode(host);s.collapse(host.firstChild,1);
+  }else{
+   const walker=document.createTreeWalker(e.lines,NodeFilter.SHOW_TEXT),picked=[];
+   for(let n=walker.nextNode();n;n=walker.nextNode()){
+    if(!range.intersectsNode(n)||heading(n))continue;
+    const from=n===range.startContainer?range.startOffset:0,to=n===range.endContainer?range.endOffset:n.length;
+    if(to>from)picked.push({n,from,to});
+   }
+   if(!picked.length)return;
+   for(const part of picked){
+    const {n,from,to}=part;if(to<n.length)n.splitText(to);
+    const leaf=part.leaf=from?n.splitText(from):n,span=styledSpan(patch,'');
+    leaf.replaceWith(span);span.append(leaf);
+   }
+   s.setBaseAndExtent(picked[0].leaf,0,picked.at(-1).leaf,picked.at(-1).leaf.length);
+   this.saveSoon();
+  }
+  this.rememberRange();
+ }
+ activeStyle(){
+  const e=this.editing;if(!e)return this.newStyle();
+  if(e.all)return {...e.object,...e.groupStyle};
+  const s=getSelection(),node=e.lines.contains(s.anchorNode)?s.anchorNode:e.range?.startContainer;
+  return {...e.object,...inlineStyle(node)};
+ }
+ setTextStyle(patch){
+  if(patch.fontFamily)void ensureFonts([patch.fontFamily]).then(()=>{if(this.editing)this.placeText();});
+  if(this.editing)this.formatWords(patch);else Object.assign(this.textStyle,patch);
+  this.showStyle();
+ }
  focusText(){const e=this.editing;(e?.object.table?e.cell:e?.lines)?.focus({preventScroll:true});}
- showStyle(){const o=this.editing?.object;this.onStyle({color:o?.color||this.textColor||'#000000',fontFamily:o?.fontFamily||this.textStyle.fontFamily,fontSize:o?.fontSize||this.textStyle.fontSize,editing:!!o,...this.markState()});}
- setTextColor(color){this.textColor=color;if(!this.editing)return false;this.editing.object.color=color;this.placeText();this.saveSoon();return true;}
+ showStyle(){const {color,fontFamily,fontSize}=this.activeStyle();this.onStyle({color,fontFamily,fontSize,editing:!!this.editing,...this.markState()});}
+ setTextColor(color){if(!this.editing){this.textColor=color;return false;}this.formatWords({color});this.showStyle();return true;}
  placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,actual=o.fontSize*Math.min(w,h),expand=!o.table&&document.body.classList.contains('phone-paper')&&actual<14,size=expand?16:actual;
-  e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});for(const n of [1,2,3])e.lines.style.setProperty('--h'+n,headingColor(n,o.color));if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
+  e.lines.style.setProperty('--unit',size/o.fontSize+'px');e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});for(const n of [1,2,3])e.lines.style.setProperty('--h'+n,headingColor(n,o.color));if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
  /** Every word in the open box: a note that is too long for one box goes on in others when it is closed. */
  readText(){
   const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td))));
@@ -887,7 +982,7 @@ export class ObjectEditor {
    }catch(error){this.report(error);}
    finally{if(long)this.veil(null);e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
    // A box closed without a change still lets go of the page.
-   if(updated)await this.onChange(updated);else this.onClosed();
+   if(updated)await this.onChange(updated,{textPage:e.page});else this.onClosed();
   })();return e.closing;
  }
  /** The pixels a page is measured in, at the width of the open one. */
@@ -939,5 +1034,5 @@ export class ObjectEditor {
   const updated=await this.flow({doc,page:pageId,original:head,chain,tail:chain.slice(1).map(o=>o.id),moved:true,planned,leave:stay?null:head},kept,chain.length>1?this.wholeText(chain):head.text),now=updated||await this.library.get(doc);
   return {updated:now,head:now.objects.find(o=>o.id===this.placed)};
  }
- async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
+ async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated,o.kind==='text'&&!o.cleanup?{textPage:o.pageId}:{});}
 }

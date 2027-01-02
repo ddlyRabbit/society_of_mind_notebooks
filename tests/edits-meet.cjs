@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const ID='edits-meet-recording',KEY=i=>ID+'-'+i,LINES=['We start with the hotl','La reunion empieza ahora','The robbot walks on friday','We meet at for'];
 const session={recordingId:ID,deviceKey:'11111111-1111-4111-8111-111111111111',state:'stopped',startedAt:1700000000000,elapsedMs:60000,engine:'native-aac',consent:true,mode:'in-person',sources:['microphone'],processing:{state:'complete',origin:'11111111-1111-4111-8111-111111111111'}};
 const line=(i,text,more={})=>['meetingText',KEY(i),{recordingId:ID,index:i,startMs:i*15000,endMs:i*15000+9000,text,language:'en',...more}];
-const summary=(keyPoints,actions,more={})=>['meetingSummary',ID,{recordingId:ID,schema:3,language:'en',generatedAt:1700000000000,keyPoints:keyPoints.map(text=>({text})),actions:actions.map(text=>({text})),questions:[],...more}];
+const summary=(keyPoints,actions,more={})=>['meetingSummary',ID,{recordingId:ID,schema:3,language:'en',generatedAt:1700000000000,keyPoints:keyPoints.map(text=>({text})),actions:actions.map(text=>({text})),...more}];
 const title=text=>['meetingInfo','header',{title:text,manual:{title:true}}];
 const rows=()=>[['meetingSessions',ID,session],...LINES.map((t,i)=>line(i,t,i===1?{untranslated:true,language:'es'}:{})),summary(['The hotl is booked','Ramp tests are done'],['Test on gravel']),title('Weekly')];
 /** Writes records on this very device, the way the notes model does, and says so the way it does. quiet: before anyone was told. */

@@ -14,13 +14,13 @@
 #include "workspace.h"
 using namespace NotebookPdf;
 static QVariantMap meeting(double y,int lines){QStringList words;for(int i=0;i<lines;i++)words<<QString("%1:%2  Mira: line %3 of what was said while the old planks came down one by one near the pier.").arg(i/60).arg(i%60,2,10,QChar('0')).arg(i);
- return {{"y",y},{"name","Meeting"},{"title","Harbour plan"},{"participants","Mira, Sam"},{"when","15 Nov 2023, 03:43 · 1:01"},{"partialAudio",false},{"keyPoints",QStringList{"The pier is safe."}},{"actions",QStringList{"Order ropes."}},{"questions",QStringList{"Who pays?"}},{"transcript",words}};}
+ return {{"y",y},{"name","Meeting"},{"title","Harbour plan"},{"participants","Mira, Sam"},{"when","15 Nov 2023, 03:43 · 1:01"},{"partialAudio",false},{"keyPoints",QStringList{"The pier is safe."}},{"actions",QStringList{"Order ropes."}},{"transcript",words}};}
 #define CHECK(x) if(!(x)){std::cerr<<"line "<<__LINE__<<": " #x "\n";return __LINE__%200+1;}
 int main(int argc,char **argv){
  QGuiApplication app(argc,argv);PagePaint::registerFonts();const QSizeF a4(595.28,841.89);const double h=a4.height();const auto none=[](QPainter &){};
  {const auto s=plan({{a4,none,{},1},{a4,none,{},0}});CHECK(s.size()==2&&s[0].cuts.size()==1&&s[0].size==a4&&s[1].size==a4);}
  // A short one: both halves of the page and the card on one sheet. Short enough with any font.
- {auto brief=meeting(.1,0);brief["actions"]=brief["questions"]=QStringList();const auto s=plan({{a4,none,{brief},.9}});CHECK(s.size()==1&&s[0].cuts.size()==2);const auto &l=s[0].lines;CHECK(std::abs(l.first().at-h*.1)<.1&&s[0].cuts[1].at>=l.last().at&&std::abs(s[0].size.height()-(s[0].cuts[1].at+h*.9))<.1);}
+ {auto brief=meeting(.1,0);brief["actions"]=QStringList();const auto s=plan({{a4,none,{brief},.9}});CHECK(s.size()==1&&s[0].cuts.size()==2);const auto &l=s[0].lines;CHECK(std::abs(l.first().at-h*.1)<.1&&s[0].cuts[1].at>=l.last().at&&std::abs(s[0].size.height()-(s[0].cuts[1].at+h*.9))<.1);}
  // A long one goes on; the paper below follows its last line; all sheets but the last are as tall as a page.
  for(double y=0;y<1;y+=.09){const auto s=plan({{a4,none,{meeting(y,150)},1}});CHECK(s.size()>5);int said=0;double from=0;for(const auto &x:s){for(const auto &c:x.cuts){CHECK(std::abs(c.from-from)<1e-9);from=c.to;}bool words=x.lines.isEmpty();for(const auto &l:x.lines){said+=l.row.pill;words|=!l.row.words.isEmpty();CHECK(l.at+l.row.h*a4.width()/885<=x.size.height()+.1);}CHECK(words);CHECK(!x.lines.isEmpty()||!x.cuts.isEmpty());}CHECK(said==150&&std::abs(from-1)<1e-9);CHECK(!s.last().cuts.isEmpty()||from==1);}
  // Nothing written below the last meeting: no blank rest. A page with the meeting at its top gives no blank sheet.

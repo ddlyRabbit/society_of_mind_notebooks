@@ -4,7 +4,7 @@ import {normalizeText} from './meeting-model.js';
 import {rosterEntries,rosterRecord,speakerName,assignmentFor,SPEAKERS} from './meeting-speakers.js';
 
 const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
-// The summary is three lists. Click one and type: Enter starts the next point, Backspace joins it to the one before.
+// The summary is two lists. Click one and type: Enter starts the next point, Backspace joins it to the one before.
 const plain=line=>line.replace(/^\s*(?:[-*•◦–]|\d+[.)])\s+/,'').replace(/^\[[ xX]?\]\s+/,'').trim();
 export const pastedPoints=text=>String(text).split(/\r?\n+/).map(plain).filter(Boolean);
 export function summaryEditor(summary,{parent,card,editable,save,report,note=()=>{}}){

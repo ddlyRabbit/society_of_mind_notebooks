@@ -53,7 +53,7 @@ export const space = ({ pages, page, y, rows, last }) => {
     const row = rowShare(page), line = lineAt(pages[0].things, y), around = emptyAround(pages, line, row);
     if (!rows) return { line, row, up: around.rows, edge: around.edge };
     const plan = rows > 0 ? openPlan(pages, line, rows * row, row) : closePlan(pages, line, Math.min(-rows, around.rows) * row, row, last);
-    return { line, row, add: plan.add ?? null, remove: plan.remove ?? null, fixed: plan.fixed,
+    return { line, row, add: plan.add ?? null, news: plan.news ?? 0, removes: plan.removes ?? [], fixed: plan.fixed,
         jobs: plan.jobs.map(j => ({ from: j.from, to: j.to, by: j.by, things: j.things.map(t => t.n) })) };
 };
 

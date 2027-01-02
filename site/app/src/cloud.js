@@ -54,7 +54,7 @@ const native=()=>globalThis.Capacitor?.Plugins?.WorkspaceNative ?? globalThis.wi
 // Explicit native HTTP rather than relying on the WebView fetch interceptor:
 // the Capacitor interceptor does not consistently forward redirect options.
 // The transport here disables native redirects and avoids the CORS origin on
-// OAuth exchanges. Browser fetch remains available for local unit tests only.
+// OAuth exchanges. Firefox and other web browsers use fetch directly.
 const getFetch=()=>networkRequest;
 // How far this device's date is ahead of Google's (behind: less than zero). Every answer of Google says its own time.
 let ahead=0;
@@ -64,14 +64,21 @@ async function networkRequest(url,init={}){
   const transport=globalThis.Capacitor?.Plugins?.CapacitorHttp ?? globalThis.window?.Capacitor?.Plugins?.CapacitorHttp;
   const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port)throw Error('Unsafe cloud network URL');
   const binary=init.responseType==='arraybuffer';const {responseType,...webInit}=init;
-  if(!transport?.request){const r=await globalThis.fetch(url,webInit);if(r?.headers)noteDate(u,r.headers);return r;}
+  if(!transport?.request){
+   try{const r=await globalThis.fetch(url,webInit);if(r?.headers)noteDate(u,r.headers);return r;}
+   catch(error){
+    if(init.signal?.aborted||error?.name==='AbortError')throw error;
+    if(error instanceof TypeError||error?.name==='NetworkError'||/network (is )?(not reachable|unreachable)/i.test(error?.message))throw transferError();
+    throw error;
+   }
+  }
   let data=init.body,dataType;
   if(data instanceof Blob)data=new Uint8Array(await data.arrayBuffer());
   if(data instanceof ArrayBuffer)data=new Uint8Array(data);
   if(ArrayBuffer.isView(data)){const view=new Uint8Array(data.buffer,data.byteOffset,data.byteLength);let b='';for(let i=0;i<view.length;i+=16384)b+=String.fromCharCode(...view.subarray(i,i+16384));data=btoa(b);dataType='file';}
   let result;
   goingOn(init.signal);try{result=await unlessStopped(transport.request({url,method:init.method||'GET',headers:init.headers||{},...(data!==undefined?{data}:{}),...(dataType?{dataType}:{}),responseType:binary?'arraybuffer':'text',disableRedirects:true,connectTimeout:30000,readTimeout:120000}),init.signal);}
-  catch{goingOn(init.signal);throw Error('Cloud network request failed. Check your connection and retry.');}
+  catch{goingOn(init.signal);throw transferError();}
   const headers=new Headers(result.headers||{}),status=Number(result.status);let payload=result.data;noteDate(u,headers);
   if(binary&&status>=200&&status<300){if(typeof payload!=='string')throw Error('Unexpected binary cloud response');if(payload.length>Math.ceil(config.maxCloudFileBytes/3)*4+8192)throw Error('Cloud file exceeds size limit');payload=Uint8Array.from(atob(payload),c=>c.charCodeAt(0));}
   else if(typeof payload!=='string'&&payload!=null)payload=JSON.stringify(payload);
@@ -158,7 +165,29 @@ async function tokenExchange(params){const authority=new URL(config.microsoftAut
 }
 function applyToken(c,t){const granted=typeof t.scope==='string'?t.scope.toLowerCase().split(/\s+/):[];const required=c.mode==='selected'?'files.readwrite.appfolder':'files.readwrite';if(!granted.includes(required))throw Error('Microsoft did not grant the requested file permission');if(c.mode==='selected'&&granted.some(s=>['files.readwrite','files.readwrite.all','files.read.all','files.read','sites.read.all','sites.readwrite.all'].includes(s)))throw Error('Microsoft returned broader permissions than selected. Revoke this app’s prior access before reconnecting.');return {...c,accessToken:t.access_token,refreshToken:t.refresh_token??c.refreshToken,expiresAt:Date.now()+Math.max(0,Number(t.expires_in||3600)-120)*1000};}
 async function googleToken(mode,interactive,force=false){const n=googleSessionRuntime?null:ensureBridge();if(!googleSessionRuntime&&typeof n.googleAuthorize!=='function')throw Error('Google Drive API connection requires the native Google authorization SDK. Use the Files picker to import from Drive in the meantime.');const requested=scopes.google[mode];let t=googleSessionRuntime?await googleSessionRuntime.authorize({scopes:requested,interactive,force}):await n.googleAuthorize({scopes:requested,interactive,force});if(!t?.accessToken)throw Error('Google authorization did not return an access token');if(!Array.isArray(t.grantedScopes)||requested.some(s=>!t.grantedScopes.includes(s)))throw Error('Google Drive access was not granted');if(mode==='selected'&&t.grantedScopes.some(s=>/^https:\/\/www\.googleapis\.com\/auth\/drive(?:\.readonly|\.metadata(?:\.readonly)?)?$/.test(s)))throw Error('Google returned broader permissions than selected. Revoke this app’s prior access before reconnecting.');return t.accessToken;}
-async function rawApi(c,url,init={},allowFailure=false){assertExternalContext(c);const session=sessionOf.get(c);goingOn(session);const signal=eitherSignal(init.signal,session);const response=await getFetch()(trustedUrl(url,c.provider),{...init,...(signal?{signal}:{}),credentials:'omit',redirect:'error',headers:{...init.headers,Authorization:`Bearer ${c.accessToken}`}});assertExternalContext(c);if(!response.ok&&!allowFailure)throw await errorResponse(response);return response;}
+function transferError(){return Object.assign(Error('Cloud network request failed. Check your connection and retry.'),{network:true});}
+// A connection may drop while two devices are catching up. Replay reads only,
+// with jitter. Keep account and cancellation checks on both sides of each try.
+async function rawApi(c,url,init={},allowFailure=false){
+ const session=sessionOf.get(c),signal=eitherSignal(init.signal,session);
+ const read=c.provider==='google'&&(!init.method||init.method==='GET');
+ const target=trustedUrl(url,c.provider);
+ for(let attempt=0;;attempt++){
+  goingOn(session);abortIfNeeded(signal);assertExternalContext(c);
+  try{
+   const response=await getFetch()(target,{...init,...(read?{cache:'no-store'}:{}),...(signal?{signal}:{}),credentials:'omit',redirect:'error',headers:{...init.headers,Authorization:`Bearer ${c.accessToken}`}});
+   assertExternalContext(c);goingOn(session);abortIfNeeded(signal);
+   if(!response.ok&&!allowFailure)throw await errorResponse(response);
+   return response;
+  }catch(error){
+   if(!read||attempt>=2||!error.network&&![408,429,502,503,504].includes(error.status))throw error;
+   const wait=error.retryAfter?Number(error.retryAfter)*1000:0;
+   if(!Number.isFinite(wait)||wait>2000)throw error;
+   const delay=Math.max(wait,180*3**attempt+Math.random()*150);
+   await unlessStopped(new Promise(resolve=>setTimeout(resolve,delay)),signal);
+  }
+ }
+}
 async function jsonApi(c,url,init={}){return (await rawApi(c,url,init)).json();}
 async function identify(c){if(c.provider==='google'){const data=await jsonApi(c,mkurl(`${GOOGLE}/about`,{fields:'user(permissionId,displayName)'}));if(!data?.user?.permissionId)throw Error('Could not identify Google account');return {...c,accountId:data.user.permissionId,displayName:data.user.displayName||'Google Drive'};}
   const root=await jsonApi(c,`${GRAPH}/me/drive/special/approot?$select=id,name,parentReference,shared`);const driveId=root?.parentReference?.driveId;if(!driveId||!root.id)throw Error('Could not identify OneDrive account');return {...c,accountId:driveId,displayName:'OneDrive',folderId:root.id};
@@ -266,7 +295,14 @@ export async function uploadPrivate(provider,path,bytes,options={}){validatedPat
     const place=c.provider==='google'?options.place:null,parent=c.provider==='google'?await folderOf(c,place):root;if(place)name=place.name;
     try{const uploaded=c.provider==='google'?await googleUpload(c,parent,name,bytes,place?tagsFor(path,hash):undefined):await microsoftUpload(c,root,name,bytes);
       if(uploaded?.id&&uploaded.name===name&&Number(uploaded.size)===bytes.length&&(!uploaded.shared||place)&&(c.provider!=='google'||uploaded.ownedByMe===true)){const entry={path,hash,id:uploaded.id,size:bytes.length,name,parent,tagged:!!place};mirrors.get(c.accountId)?.made(uploaded.id,entry);return entry;}
-    }catch(e){if(e.status===404)trees.delete(c.accountId);/* a folder was removed: look again next time */if(e.status!==409&&e.status!==412)throw e;}
+    }catch(e){if(e.status===404)trees.delete(c.accountId);/* a folder was removed: look again next time */if(e.network&&c.provider==='google'){
+      // Drive may have received the POST before the reply was lost. Check
+      // ownership and the actual bytes before counting that write as done.
+      forgetMirror(c);
+      const match=(await privateEntries(c,path)).find(f=>f.path===path);
+      if(!match||match.hash!==hash)throw e;
+      const verified=await readVerifiedEntry(c,match,options);return {...match,id:verified.id};
+     }if(e.status!==409&&e.status!==412)throw e;}
     forgetMirror(c);let match=(await privateEntries(c,path)).find(f=>f.path===path);if(!match||match.hash!==hash)throw Error('Cloud upload was not visible or conflicted; keep local changes and retry');return match;},options);}
 export async function readPrivate(provider,path,options={}){validatedPath(path);return withConnection(provider,async c=>{let f=options.entry;if(f){if(f.path!==path||typeof f.id!=='string'||!c.folderId||!/^[a-f0-9]{64}$/.test(f.hash))throw Error('Invalid cloud listing entry');}else f=(await privateEntries(c,path)).find(x=>x.path===path);if(!f)return null;return (await readVerifiedEntry(c,f,options)).bytes;},options);}
 // Destructive storage operation restricted to generated, session-owned meeting

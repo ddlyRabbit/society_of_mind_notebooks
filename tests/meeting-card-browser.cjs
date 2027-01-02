@@ -1,5 +1,5 @@
 // The meeting card on a phone and a computer: dragging it never hides writing, text grows past it, the summary is
-// three lists to type in, and Record is there whatever the speech engine is doing.
+// two lists to type in, and Record is there whatever the speech engine is doing.
 // CHROMIUM names the browser; PLAYWRIGHT the package, when it is not beside the tests.
 const {chromium}=require(process.env.PLAYWRIGHT||'playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../web'),types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.json':'application/json','.webmanifest':'application/json','.wasm':'application/wasm'};
@@ -9,7 +9,7 @@ const seed=async ({summary=true,y=.45,rows=[]})=>{
  const {Library}=await import('./src/library.js'),l=await new Library().open(),a={binding:null,lockTokens:[]},d=await l.createNotebook('Field notes','ruled'),page=d.pages[0].id;
  for(const [text,y,h] of rows)await l.addObject(d.id,page,{kind:'text',text,x:.06,y,w:.88,h,color:'#000000',fontSize:.045,fontFamily:'calibri',bold:false,italic:false,align:'left'});
  const doc=await l.createSection(d.id,{title:'Meeting · Sunday',type:'meeting',afterPageId:page,replacePlaceholder:false},a),sec=doc.sections.find(s=>s.type==='meeting'),id='session1',put=(k,key,v)=>l.putSectionRecord(d.id,sec.id,k,key,v,a);await put('blockLayout','position',{pageId:page,y});
- if(summary){await put('meetingSessions',id,{recordingId:id,state:'stopped',startedAt:1700000000000,elapsedMs:61000,processing:{state:'complete'}});await put('meetingSummary',id,{recordingId:id,schema:3,generatedAt:1700000000000,keyPoints:[{text:'Ramp stability tests.',owner:'Mira'},{text:'The robot held a steady gait.'}],actions:[{text:'Test on gravel.'}],questions:[]});}
+ if(summary){await put('meetingSessions',id,{recordingId:id,state:'stopped',startedAt:1700000000000,elapsedMs:61000,processing:{state:'complete'}});await put('meetingSummary',id,{recordingId:id,schema:4,generatedAt:1700000000000,keyPoints:[{text:'Ramp stability tests.',owner:'Mira'},{text:'The robot held a steady gait.'}],actions:[{text:'Test on gravel.'}]});}
  l.db.close();
 };
 const read=page=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),l=await new Library().open();try{const d=(await l.list())[0],s=d.sections.find(s=>s.type==='meeting');return {at:{page:d.pages.findIndex(p=>p.id===s.records.blockLayout.position.pageId),y:s.records.blockLayout.position.y},sessions:Object.values(s.records.meetingSessions||{}),summary:s.records.meetingSummary?.session1,texts:d.objects.map(o=>[o.text,o.y,o.h])};}finally{l.db.close();}});
@@ -38,15 +38,15 @@ async function grow(browser,url){
 }
 async function summary(browser,url,phone){
  const {context,page,errors}=await open(browser,url,phone,{y:0}),name=phone?'phone':'computer',list=n=>page.getByRole('textbox',{name:n,exact:true}),key=k=>page.keyboard.press(k),say=t=>page.keyboard.type(t);
- const saved=async()=>{const s=(await read(page)).summary;return [s.keyPoints,s.actions,s.questions].map(l=>l.map(p=>p.text));},save=()=>page.waitForTimeout(700);
- assert.equal(await page.locator('.meeting-detail').first().locator('[contenteditable]').count(),3);assert.equal(await page.getByRole('button',{name:/^(Edit|Add to|Remove point|Move point)/}).count(),0);assert.equal(await list('Open questions').evaluate(e=>getComputedStyle(e,'::before').content),'"No open questions."');
+ const saved=async()=>{const s=(await read(page)).summary;return [s.keyPoints,s.actions].map(l=>l.map(p=>p.text));},save=()=>page.waitForTimeout(700);
+ assert.equal(await page.locator('.meeting-detail').first().locator('[contenteditable]').count(),2);assert.equal(await page.getByRole('button',{name:/^(Edit|Add to|Remove point|Move point)/}).count(),0);assert.equal(await list('Open questions').count(),0);
  await list('Key points').locator('li').first().click();await key('End');await say(' Edited');await key('Enter');await say('In between');await save();assert.deepEqual((await saved())[0],['Ramp stability tests. Edited','In between','The robot held a steady gait.']);assert.equal((await read(page)).summary.keyPoints[0].owner,'Mira');
  // Enter on an empty point stays in the list, Backspace takes it away again and joins two points.
  await key('Enter');await key('Enter');await key('Enter');assert.equal(await list('Key points').locator(':scope > :not(li)').count(),0);await key('Backspace');assert.equal(await list('Key points').locator('li').count(),3);
- await page.locator('.meeting-part[data-part=questions]').click({position:{x:60,y:12}});await say('Who books the hall?');await key('Enter');await page.evaluate(()=>{const d=new DataTransfer();d.setData('text/plain','- One\n- Two');document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));});await save();assert.deepEqual((await saved())[2],['Who books the hall?','One','Two']);await shot(page,'summary-'+name);
+ await page.locator('.meeting-part[data-part=actions]').click({position:{x:60,y:12}});await key('ControlOrMeta+a');await say('Book the hall');await key('Enter');await page.evaluate(()=>{const d=new DataTransfer();d.setData('text/plain','- One\n- Two');document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));});await save();assert.deepEqual((await saved())[1],['Book the hall','One','Two']);await shot(page,'summary-'+name);
  await list('Action items').click();await key('ControlOrMeta+a');await key('Backspace');await save();assert.deepEqual((await saved())[1],[]);await say('Start over');await save();assert.deepEqual((await saved())[1],['Start over']);
- await page.reload();await list('Key points').waitFor();assert.deepEqual(await page.locator('.meeting-list li').allTextContents(),['Ramp stability tests. Edited','In between','The robot held a steady gait.','Start over','Who books the hall?','One','Two']);
- assert.deepEqual(errors,[]);await context.close();console.log('PASS '+name+': the summary is three lists, typed in directly');
+ await page.reload();await list('Key points').waitFor();assert.deepEqual(await page.locator('.meeting-list li').allTextContents(),['Ramp stability tests. Edited','In between','The robot held a steady gait.','Start over']);
+ assert.deepEqual(errors,[]);await context.close();console.log('PASS '+name+': the summary is two lists, typed in directly');
 }
 // A phone whose speech engine is at work on another meeting, is still to be downloaded, or cannot run at all.
 const phoneApp=mode=>{

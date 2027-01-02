@@ -46,10 +46,9 @@
 .meeting-card .meeting-detail>summary{min-height:46px;padding:12px 0 6px;gap:11px;border-radius:12px}.meeting-card .meeting-detail>summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .meeting-card .meeting-detail>summary::before{width:8px;height:8px;margin:0 3px 0 2px;border:solid var(--accent);border-width:0 2.2px 2.2px 0;border-radius:1px;transform:rotate(-45deg)}.meeting-card .meeting-detail[open]>summary::before{transform:translateY(-2px) rotate(45deg)}
 .meeting-card .meeting-tool{min-height:34px;padding:4px 14px!important}
-.meeting-parts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.meeting-part[data-part=keyPoints]{grid-column:1/-1}
+.meeting-parts{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .meeting-part{padding:12px 16px 14px;border-radius:13px;background:var(--tint)}.meeting-part h4{margin:0 0 5px;color:var(--accent2)}.meeting-part ul{padding-left:18px}.meeting-part li{padding-left:2px;margin-top:3px;overflow-wrap:anywhere}.meeting-part li::marker{color:var(--accent)}
 .meeting-part[data-part=actions]{background:var(--warm)}.meeting-part[data-part=actions] h4,.meeting-part[data-part=actions] li::marker{color:var(--warm-ink)}
-.meeting-part[data-part=questions]{background:none;box-shadow:inset 0 0 0 1px var(--edge)}
 .meeting-card .meeting-help p{margin:0 0 9px}.meeting-card .meeting-help p:last-child{margin:0}
 .meeting-card .meeting-transcript p{margin:0;padding:2px 0}.meeting-card .meeting-line{gap:12px;padding:4px 0}.meeting-card .meeting-line+.meeting-line{border-top:1px solid color-mix(in srgb,var(--edge) 55%,transparent)}
 .meeting-card .meeting-time{min-width:52px;padding:1px 9px!important;border-radius:999px;background:var(--tint)!important;color:var(--accent2)!important;text-align:center;font-size:12.5px;font-weight:600;line-height:1.6}.meeting-card .meeting-time:hover:not(:disabled){background:var(--tint2)!important;text-decoration:none}
@@ -76,7 +75,7 @@
 .android-notes .meeting-delete svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 @container meeting (min-width:500px){
  .android-notes .meeting-card .meeting-field{grid-template-columns:94px minmax(0,1fr);gap:10px}
- .android-notes .meeting-parts{grid-template-columns:repeat(2,minmax(0,1fr))}
+
 }
 @container meeting (max-width:499.99px){
  .android-notes .meeting-sheet{border-radius:16px}

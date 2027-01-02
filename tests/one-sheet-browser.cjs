@@ -8,7 +8,9 @@ async function open(browser,url,make,arg,device={}){
  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1360,height:900},...device});await context.addInitScript(()=>{globalThis.notebooksQuiet=true;localStorage.setItem('som-primary-language','en');localStorage.setItem('som-notebooks-tour-v2','done');});
  const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);
  await page.evaluate(`(async()=>{const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),i=await InkStore.open(),note=(d,n,text,y,h=.05,more={})=>l.addObject(d.id,d.pages[n].id,{kind:'text',text,x:.08,y,w:.8,h,color:'#000000',fontSize:.0165,fontFamily:'calibri',bold:false,italic:false,align:'left',...more}),line=(d,n,y)=>i.addStroke(d.id,d.pages[n].id,{tool:'pen',color:'#202020',width:.004,points:Array.from({length:20},(_,k)=>({x:.2+k*.02,y,pressure:.5}))});await (${make})(l,note,line,${JSON.stringify(arg??null)});i.close();l.db.close();})()`);
- await page.reload();await page.waitForFunction(()=>document.querySelector('#newNotebook')?.onclick);if(device.hasTouch)await page.waitForTimeout(600);if(!await page.locator('#documents .document',{hasText:'Sheet'}).isVisible())await page.locator('#libraryToggle').click().catch(()=>{});await page.locator('#documents .document',{hasText:'Sheet'}).click();await page.waitForFunction(()=>document.querySelector('#docName')?.value==='Sheet'&&document.querySelector('#pageFrame')?.dataset.pageReady==='true');await page.waitForTimeout(700);
+ // The only notebook opens automatically. Clicking its row during startup
+ // races the library drawer closing after the initial page has loaded.
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#docName')?.value==='Sheet'&&document.querySelector('#pageFrame')?.dataset.pageReady==='true');await page.waitForTimeout(700);
  const read=()=>page.evaluate(async()=>{const {Library}=await import('./src/library.js'),{InkStore}=await import('./src/ink.js'),l=await new Library().open(),i=await InkStore.open();try{const d=(await l.list()).find(x=>x.title==='Sheet');return await Promise.all(d.pages.map(async p=>({typed:d.objects.filter(o=>o.pageId===p.id).sort((a,b)=>a.y-b.y).map(o=>({text:o.text,y:o.y,h:o.h,x:o.x,w:o.w})),ink:(await i.getPage(d.id,p.id)).map(s=>s.points[0].y).sort()})));}finally{l.db.close();i.close();}});
  const spot=(n,x,y)=>page.evaluate(({n,x,y})=>{const a=document.querySelector('#pageArea'),f=document.querySelector('#pageFrame').getBoundingClientRect(),root=document.querySelector('.continuous-pages').getBoundingClientRect(),h=document.querySelector('#inkCanvas').getBoundingClientRect().height,title=document.querySelector('.page-inset')?.offsetHeight||0;a.scrollTop=Math.max(0,title+(n+y)*h-450);const r=document.querySelector('.continuous-pages').getBoundingClientRect();return {x:f.left+f.width*x,y:r.top+title+(n+y)*h,h};},{n,x,y}).then(async s=>{await page.waitForTimeout(350);return s;});
  const show=async name=>{const tab=page.locator('[data-show='+name+']');if(await tab.isVisible())await tab.click();},press=async id=>{await page.locator('#'+id).click();await page.waitForTimeout(900);};
@@ -16,6 +18,41 @@ async function open(browser,url,make,arg,device={}){
  return {context,page,errors,read,spot,show,press,words,box,shot};
 }
 const parts={
+ async lasso(browser,url){
+  const t=await open(browser,url,async(l,note,line)=>{const d=await l.createNotebook('Sheet','ruled',{pages:3});await line(d,0,.95);await line(d,1,.05);await line(d,1,.24);},null),p=t.page;
+  await t.show('draw');await p.locator('#lasso').click();
+  const draw=async(move=false)=>{
+   const s=await t.spot(0,.35,1),w=await p.locator('#inkCanvas').evaluate(c=>c.getBoundingClientRect().width);
+   const path=move?[[0,-.04],[.05,-.02]]:[[-.25,-.1],[.35,-.1],[.35,.1],[-.25,.1],[-.25,-.1]];
+   for(const [i,[dx,dy]] of path.entries()){await p.mouse.move(s.x+w*dx,s.y+s.h*dy,{steps:i?8:1});if(!i)await p.mouse.down();}
+   await p.mouse.up();await p.waitForTimeout(650);
+   if(!move)await p.locator('.lasso-overlay polygon').waitFor();return s;
+  };
+  const check=async(...ys)=>{const actual=(await t.read()).flatMap((r,i)=>r.ink.map(y=>i+y));assert.ok(ys.length===actual.length&&ys.every((n,i)=>near(n,actual[i])),JSON.stringify(actual));};
+  await draw();await draw(true);await check(.97,1.07,1.24);await t.press('undo');await check(.95,1.05,1.24);
+  for(const name of ['Resize','Delete']){
+   const s=await draw();await p.mouse.click(s.x,s.y-.04*s.h);
+   const modal=p.locator('dialog[open]').filter({hasText:'Selected handwriting'});await modal.waitFor();
+   if(name==='Resize')await modal.locator('input').fill('150');
+   await modal.getByRole('button',{name,exact:true}).click();await p.waitForTimeout(750);
+   if(name==='Resize')await check(.925,1.075,1.24);else await check(1.24);
+   await t.press('undo');await check(.95,1.05,1.24);
+  }
+  assert.deepEqual(t.errors,[]);await t.context.close();console.log('PASS lasso across two pages, moving, resizing, deleting and undo');
+ },
+ async format(browser,url){
+  const t=await open(browser,url,async(l,note)=>{const d=await l.createNotebook('Sheet','ruled',{pages:2});await note(d,0,'# Title\nHello world',.20,.12);},null),p=t.page;
+  await t.show('insert');await p.locator('#insertText').click();
+  const enter=async()=>{const a=await t.spot(0,.18,.21);await p.mouse.click(a.x,a.y);await p.locator('.text-lines').waitFor();await p.waitForTimeout(200);};
+  const select=async caret=>p.locator('.text-lines>div').nth(1).evaluate((n,caret)=>{const s=getSelection();if(caret)s.collapse(n,n.childNodes.length);else s.setBaseAndExtent(n.firstChild,0,n.firstChild,5);},caret);
+  const color=async name=>{await p.locator('#textColor').click();await p.locator('.color-picker .swatch[title="'+name+'"]').click();};
+  const save=async()=>{await p.keyboard.press('Escape');await p.waitForTimeout(900);const [title,body]=await t.words();assert.equal(title,'# Title');return p.evaluate(async body=>(await import('./src/text-blocks.js')).parseInline(body),body);};
+  await enter();await select(false);await color('Green');await p.locator('#textLarger').click();await p.locator('#textFont').click();await p.locator('.font-menu button',{hasText:'Serif'}).first().click();await p.locator('#textBold').click();
+  await select(true);await color('Yellow');await p.locator('#textUnderline').click();await p.keyboard.type('!');
+  const runs=await save();assert.equal(runs.length,3,JSON.stringify(runs));assert.equal(runs[0].text,'Hello');assert.equal(runs[0].color,'#34c759');assert.equal(runs[0].fontFamily,'serif');assert.ok(runs[0].bold&&runs[0].fontSize>.0165);assert.equal(runs[1].text,' world');assert.ok(!runs[1].color&&!runs[1].bold);assert.equal(runs[2].color,'#ffcc00');assert.ok(runs[2].underline);
+  await enter();await p.locator('.text-box .grip').click();await color('Green');await p.locator('#textBold').click();
+  const all=await save();assert.ok(all.every(r=>r.color==='#34c759'&&r.bold),JSON.stringify(all));assert.deepEqual(t.errors,[]);await t.context.close();console.log('PASS formatting a range, a caret and a box leaves fixed headings alone');
+ },
  async note(browser,url){
   const t=await open(browser,url,async(l,note)=>{const d=await l.createNotebook('Sheet','ruled',{pages:3});await note(d,1,'Stands on page two',.2);},null),{page}=t,all=lines(40);
   await t.show('insert');await page.locator('#insertText').click();let s=await t.spot(0,.1,.6);await page.mouse.click(s.x,s.y);await page.locator('.text-lines').waitFor();await page.keyboard.insertText(all.join('\n'));await page.waitForTimeout(300);

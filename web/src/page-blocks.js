@@ -23,12 +23,12 @@ export function blockContent(section,now=Date.now()){
  const known=new Set(['tasks','timeEntries','meetingSessions','meetingTranscript','meetingText','meetingSummary','meetingChunks','meetingInk','meetingSettings','meetingAudioDeletion','meetingTranscriptState','blockLayout',MEETING_INFO,SPEAKERS]);
  const more=Object.entries(records).filter(([k,r])=>!known.has(k)&&Object.keys(r||{}).length).flatMap(([k,r])=>sectionSearchStrings({title:'',records:{[k]:r}})).filter(Boolean);
  return {meeting:section.type==='meeting'||!!(words.length||summary||ended.length),name:clean(section.title),...meetingInfo(records),fields:meetingFields(records),when:started?new Date(started).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})+' · '+clock(length):length?clock(length):'',partial:!!summary?.partialAudio,
-  keyPoints:list('keyPoints'),actions:list('actions'),questions:list('questions'),words,tasks,times,total:times.length?hms(total):'',more};
+  keyPoints:list('keyPoints'),actions:list('actions'),words,tasks,times,total:times.length?hms(total):'',more};
 }
 /** The same as plain lines. */
 export function blockLines(section,now=Date.now()){
  const c=blockContent(section,now),out=[],put=(head,rows)=>{if(rows.length)out.push(head,...rows);};if(c.title)out.push('Title: '+c.title);if(c.participants)out.push('Participants: '+c.participants);if(c.when)out.push(c.when);
- put('Key points',c.keyPoints);put('Action items',c.actions);put('Open questions',c.questions);put('Transcript',c.words.map(w=>'['+clock(w.at)+'] '+(w.who?w.who+': ':'')+w.text));
+ put('Key points',c.keyPoints);put('Action items',c.actions);put('Transcript',c.words.map(w=>'['+clock(w.at)+'] '+(w.who?w.who+': ':'')+w.text));
  put('Tasks',c.tasks.map(t=>(t.done?'[x] ':'[ ] ')+[t.text,t.more].filter(Boolean).join(' · ')));put('Time entries',c.times.map(t=>t.time+' '+[t.text,t.more].filter(Boolean).join(' · ')));if(c.total)out.push('Total: '+c.total);return out.concat(c.more);
 }
 /** Breaks text into lines that fit; a word longer than a line is broken inside. */
@@ -69,7 +69,7 @@ export function blockRows(pen,section,now){
  const c=blockContent(section,now),card={id:'card-'+section.id,x:LEFT,w:CARD,r:c.meeting?20:12,fill:'#ffffff',stroke:EDGE},on=[card],rows=[{h:20,space:true}],gap=h=>rows.push({h,panels:on,space:true}),plain=(text,size=15,x=IN,color=INK,bold=false,line=23)=>{for(const l of wrapped(pen,text,size,bold,IN+INNER-x))rows.push({h:line,panels:on,draw:(p,y)=>p.text(l,x,y+line*.72,size,{color,bold})});};
  if(c.meeting)rows.push(headRow(pen,c,card));else{gap(14);plain(c.name,17,IN,DEEP,true,28);rows.at(-1).keep=true;}
  gap(16);if(c.when){rows.push({h:46,panels:[card,{id:card.id+'when',x:IN,w:INNER,r:16,fill:TINT}],draw:(p,y)=>p.text(c.when,IN+21,y+28,15)});gap(12);}
- const lists=[c.keyPoints.length&&{id:'k',head:'Key points',rows:c.keyPoints,fill:TINT,color:DEEP,dot:ACCENT}].filter(Boolean),pair=[c.actions.length&&{id:'a',head:'Action items',rows:c.actions,fill:WARM,color:WARM_INK,dot:WARM_INK},c.questions.length&&{id:'q',head:'Open questions',rows:c.questions,fill:'#ffffff',stroke:EDGE,color:DEEP,dot:ACCENT}].filter(Boolean);
+ const lists=[c.keyPoints.length&&{id:'k',head:'Key points',rows:c.keyPoints,fill:TINT,color:DEEP,dot:ACCENT}].filter(Boolean),pair=[c.actions.length&&{id:'a',head:'Action items',rows:c.actions,fill:WARM,color:WARM_INK,dot:WARM_INK}].filter(Boolean);
  if(lists.length||pair.length){rows.push(headed(card,'Summary'));if(c.partial){plain('Part of this recording is missing.',15,IN,MUTED);gap(4);}if(lists.length)rows.push(...listRows(pen,card,lists));if(pair.length)rows.push(...listRows(pen,card,pair));gap(6);}
  if(c.words.length){rows.push(headed(card,'Transcript'));const x=IN+64;
   for(const [n,w] of c.words.entries()){const lines=wrapped(pen,w.text,15,false,INNER-64),time=(p,y)=>{if(n)p.line(IN,y+.5,IN+INNER,y+.5,1,'#e4e0ee');p.box(IN,y+6,52,22,11,{fill:TINT});const t=clock(w.at);p.text(t,IN+26-p.width(t,12.5,true)/2,y+21.5,12.5,{bold:true,color:DEEP});};

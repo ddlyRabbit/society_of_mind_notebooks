@@ -71,7 +71,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
   if(previous.length&&previous.at(-1).endMs>=blocks.at(-1)?.endMs){
    blocks.splice(0,blocks.length,...previous.map(b=>({...b,source:b.text,translate:!!b.untranslated,spoken:b.language})));
   }
-  const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&old?.schema===SUMMARY_SCHEMA&&!(writes&&saved().some(b=>b.untranslated&&!b.edited)))return;
+  const old=records[SUMMARY]?.[id];if(!blocks.length||saved().length>=blocks.length&&(old?.schema===SUMMARY_SCHEMA||old?.edited||old?.pasted)&&!(writes&&saved().some(b=>b.untranslated&&!b.edited)))return;
   // Without the notes model the transcript is kept in the words that were heard.
   if(!writes){for(const [index,b] of blocks.entries()){const key=chunkId(id,index);if(!records[TRANSCRIPT_BLOCKS]?.[key])await putGenerated(job,TRANSCRIPT_BLOCKS,key,{...voice(b),recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(b.source,6000),language:b.translate?b.spoken:language,...(b.translate?{untranslated:true}:{})});}return;}
   // Loading that model holds up a phone's graphics chip for moments of up to half a second. Not while someone writes, if it can wait.
@@ -87,7 +87,7 @@ export function createMeetingProcessingQueue({storage=new MeetingStorage(),getSe
     if(b.translate){emit(job,{stage:'Translating',completed:index,total:blocks.length});try{text=await translateText(b.source,language,generate);}catch(e){signalCheck(signal);await guard(job);untranslated=true;}}
     await putGenerated(job,TRANSCRIPT_BLOCKS,key,{...voice(b),recordingId:id,index,startMs:b.startMs,endMs:b.endMs,text:normalizeText(text,6000),language:untranslated?b.spoken:language,...(b.translate&&!untranslated?{translatedFrom:b.spoken}:{}),...(untranslated?{untranslated:true}:{})});texts.push(text);
    }
-   if(old?.schema===SUMMARY_SCHEMA)return;
+   if((old?.schema===SUMMARY_SCHEMA||old?.edited||old?.pasted))return;
    emit(job,{stage:'Writing summary'});const notes=job.journal.getSummaryNoteEvidence?await job.journal.getSummaryNoteEvidence({recordingId:id}):{items:[]};await guard(job);
    const other=await job.journal.getOtherParts?.()||{sessions:[],blocks:[]};
    const items=notes.items||[],written={...(other.info||{}),typed:items.filter(n=>n.type==='typed').map(n=>n.text),handwritten:items.filter(n=>n.type==='handwritten').map(n=>n.text)};

@@ -17,10 +17,14 @@ export function createReliabilityUI({restored,hiddenDoc=()=>false,shutInTrash=()
  const stop=()=>{task?.abort();task=null;};
  async function progressTask(title,run,done){stop();const controller=new AbortController();task=controller;const p=el('p','Preparing…',{role:'status'});modal(title,p,actions(button('Cancel',()=>{controller.abort();close();})));try{const value=await run(controller.signal,(i,n)=>{if(task===controller)p.textContent=n?'Processed '+i+' of '+n:'Preparing…';});if(!controller.signal.aborted&&task===controller){close();await done(value);}}finally{if(task===controller)task=null;}}
  async function showTrash(){
+  const eligible=[];
   const every=await library.list({includeTrashed:true}),candidates=every.filter(d=>!hiddenDoc(d)),body=el('div');let count=0;
   
   for(const doc of candidates){if(!doc.trashed&&!doc.trashPages?.length&&!doc.trashReferences?.length)continue;try{await authority(doc);}catch{continue;}if(!await canRead(doc.id)){count++;const locked=el('div',undefined,{class:'storage-row'});locked.append(el('strong','Locked item in Trash'),el('p','Unlock this notebook to restore or export it.',{class:'muted'}));if(unlock)locked.append(button('Unlock',async()=>{await unlock(doc.id);await showTrash();}));body.append(locked);continue;}
-   const row=el('div',undefined,{class:'storage-row'});row.append(el('strong',doc.title));const add=(scope,id,label)=>{count++;const line=el('div',undefined,{class:'page-row'});line.append(el('span',label),button('Restore',async()=>{const authorize=await guard(doc);await authorize();await library.restoreTrash(doc.id,scope,id);if(scope==='document')await restored?.(doc.id);await refreshLibrary();if(getCurrent()?.id===doc.id)await refreshCurrent();scheduleSync();await showTrash();}),button('Delete for good',async()=>{const authorize=await guard(doc);if(!globalThis.confirm('Delete for good?'))return;await authorize();await library.purgeTrash(doc.id,scope,id,'DELETE PERMANENTLY');await refreshLibrary();scheduleSync();await showTrash();}));row.append(line);};
+   const row=el('div',undefined,{class:'storage-row'});row.append(el('strong',doc.title));const add=(scope,id,label)=>{count++;
+    const observed=doc.trashTokens?.[scope==='document'?scope:scope+':'+id]||[];
+    eligible.push({doc,scope,id,observed});
+    const line=el('div',undefined,{class:'page-row'});line.append(el('span',label),button('Restore',async()=>{const authorize=await guard(doc);await authorize();await library.restoreTrash(doc.id,scope,id);if(scope==='document')await restored?.(doc.id);await refreshLibrary();if(getCurrent()?.id===doc.id)await refreshCurrent();scheduleSync();await showTrash();}),button('Delete for good',async()=>{const authorize=await guard(doc);if(!globalThis.confirm('Delete for good?'))return;await authorize();await library.purgeTrash(doc.id,scope,id,'DELETE PERMANENTLY');await refreshLibrary();scheduleSync();await showTrash();}));row.append(line);};
    if(doc.trashed){add('document',null,'Whole document');row.append(button('Export',()=>showExport(doc)));}
    else {for(const p of doc.trashPages||[])add('page',p.id,'Page '+(doc.pageOrder?.includes(p.id)?doc.pageOrder.indexOf(p.id)+1+' ':'')+'· '+(p.outlineTitle||p.context?.topicTitle||p.template));for(const r of doc.trashReferences||[])add('reference',r.id,'Source · '+r.title);}
    body.append(row);
@@ -33,6 +37,19 @@ export function createReliabilityUI({restored,hiddenDoc=()=>false,shutInTrash=()
    field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void open().catch(e=>toast(String(e?.message||e)));}});row.append(el('strong',f.name),note,field,button('Unlock',open));body.append(row);
   }
   if(!count)body.append(el('p','Trash is empty.'));
+  if(eligible.length)body.prepend(button('Empty Trash…',()=>{
+   const field=input(''),remove=button('Empty Trash',async()=>{
+    if(field.value!=='DELETE PERMANENTLY'){field.focus();return;}
+    remove.disabled=true;
+    try{
+     for(const {doc,scope,id,observed} of eligible){
+      const authorize=await guard(doc);await authorize();
+      await library.purgeTrash(doc.id,scope,id,field.value,observed);
+     }
+    }finally{scheduleSync();await refreshLibrary();await showTrash();}
+   },'danger');
+   modal('Empty Trash',el('p',`Type DELETE PERMANENTLY to permanently remove ${eligible.length} visible, unlocked item(s) across synced devices. Locked items, original PDFs and private cloud history are kept. This cannot be undone.`),field,actions(button('Cancel',showTrash),remove));
+  },'danger'));
   modal('Trash',body);
  }
  async function moveDocument(doc){const authorize=await guard(doc);await authorize();await library.trashDocument(doc.id);if(getCurrent()?.id===doc.id)await clearCurrent();await refreshLibrary();scheduleSync();toast('Moved to Trash.');}
