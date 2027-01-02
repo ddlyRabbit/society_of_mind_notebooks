@@ -79,7 +79,7 @@ export class ContinuousPages{
  constructor({area,frame,onSelect,canSelect,hasActiveInput=()=>false,readInk,readAsset,report,onPointer=()=>false,onLayout=()=>{},frameReady=()=>false}){
   Object.assign(this,{area,frame,onSelect,canSelect,hasActiveInput,readInk,readAsset,report,onPointer,onLayout,frameReady});this.activeKey=null;this.insets=new Map();
   this.insetSize=new ResizeObserver(entries=>{for(const e of entries)this.measureInset(e.target);});
-  this.enabled=false;this.root=node('div','continuous-pages');this.rows=[];this.dimensions=new Map();this.views=new Map();this.doc=null;this.activeId=null;this.zoom=1;this.version=0;this.layoutWidth=0;this.maxViews=8;this.queue=[];this.workers=0;this.raf=0;this.timer=0;this.pending=null;this.fromScroll=null;this.geometryPending=new Map();
+  this.hidden=new Set();this.enabled=false;this.root=node('div','continuous-pages');this.rows=[];this.dimensions=new Map();this.views=new Map();this.doc=null;this.activeId=null;this.zoom=1;this.version=0;this.layoutWidth=0;this.maxViews=8;this.queue=[];this.workers=0;this.raf=0;this.timer=0;this.pending=null;this.fromScroll=null;this.geometryPending=new Map();
   area.addEventListener('scroll',()=>{if(!this.enabled)return;this.schedule();clearTimeout(this.timer);this.timer=setTimeout(()=>this.maybeSelect(),100);},{passive:true});
  }
  setEnabled(value){
@@ -220,6 +220,12 @@ export class ContinuousPages{
   }
   this.pump();
  }
+ /** Leave these items out of the pages around the open one, while a text box shows them. */
+ hide(ids,pages){
+  this.hidden=new Set(ids);for(const view of this.views.values())if(pages.includes(view.id)&&!view.redraw){view.redraw=true;this.queue.push(view);}this.pump();
+ }
+ /** Is a height on a page in sight? */
+ inSight(id,y){const top=this.topOf(id,y),from=this.area.scrollTop;return top!==null&&top>=from-4&&top<=from+this.area.clientHeight-24;}
  /** Drop every preview of a page. */
  drop(id){for(const [key,v] of [...this.views])if(v.id===id)this.dropView(key);}
  dropView(key){const view=this.views.get(key);if(!view)return;this.views.delete(key);view.task?.cancel();view.element.remove();view.canvas.width=1;view.canvas.height=1;}
@@ -250,7 +256,7 @@ export class ContinuousPages{
   const index=view.doc.pages.findIndex(p=>p.id===id),row=this.rows.find(r=>r.key===view.key);if(index<0||!row)return;
   // A page already on screen stays until its sharper copy is ready.
   const canvas=view.redraw?document.createElement('canvas'):view.canvas;view.redraw=false;
-  try{await idle();if(!alive())return;const drawn=await renderPagePreview({doc:view.doc,index,pdf:this.pdf,canvas,size:{w:row.w,h:row.fullH},alive,readInk:this.readInk,readAsset:this.readAsset,onDimensions:(id,d)=>this.setDimensions(id,d,{fromPreview:true}),onTask:t=>view.task=t,releasePage:id=>id!==this.activeId});if(drawn&&alive()){if(canvas!==view.canvas){canvas.className=view.canvas.className;canvas.style.cssText=view.canvas.style.cssText;view.canvas.replaceWith(canvas);view.canvas.width=1;view.canvas=canvas;}view.element.classList.add('rendered');}}
+  try{await idle();if(!alive())return;const hidden=this.hidden,doc=hidden.size?{...view.doc,objects:(view.doc.objects||[]).filter(o=>!hidden.has(o.id))}:view.doc,drawn=await renderPagePreview({doc,index,pdf:this.pdf,canvas,size:{w:row.w,h:row.fullH},alive,readInk:this.readInk,readAsset:this.readAsset,onDimensions:(id,d)=>this.setDimensions(id,d,{fromPreview:true}),onTask:t=>view.task=t,releasePage:id=>id!==this.activeId});if(drawn&&alive()){if(canvas!==view.canvas){canvas.className=view.canvas.className;canvas.style.cssText=view.canvas.style.cssText;view.canvas.replaceWith(canvas);view.canvas.width=1;view.canvas=canvas;}view.element.classList.add('rendered');}}
   catch(e){if(alive()){view.element.classList.add('failed');}}
  }
  maybeSelect(){

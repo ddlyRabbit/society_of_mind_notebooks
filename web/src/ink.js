@@ -97,6 +97,8 @@ export class InkStore{
  for(const change of changes){if(!change||!validId(change.id)||!Array.isArray(change.fragments)||seen.has(change.id))throw Error('Invalid replacements');seen.add(change.id);const s=live.get(change.id);if(!s)continue;selected.push(s);fragments.push(...change.fragments);}
  if(!selected.length)return {ops:[],result:[]};return this._change(doc,page,selected,fragments,selected);
  });}
+ /** The page written on last, from what each page remembers of earlier sessions. */
+ async lastPage(doc){if(!validId(doc))throw Error('Invalid ink document');const tx=await this._begin('history'),done=transactionDone(tx),rows=await request(tx.objectStore('history').index('byPage').getAll(IDBKeyRange.bound([doc,''],[doc,'\uffff'])));await done;let last=null;for(const h of rows)if(h.state!=='redo'&&(!last||h.time>last.time||h.time===last.time&&(h.seq||0)>(last.seq||0)))last=h;return last?.page??null;}
  async undo(doc,page){return this._apply(doc,page,(ops,history)=>{
  const h=history.filter(x=>x.state!=='redo').sort((a,b)=>(b.seq||0)-(a.seq||0)||b.time-a.time||(a.key<b.key?1:-1))[0];if(!h)return {ops:[],result:false};
  const live=new Map(materialize(ops).map(s=>[s.id,s]));
