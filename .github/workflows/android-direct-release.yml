@@ -1,4 +1,4 @@
-name: Publish signed Notebooks direct APK
+name: Build signed Android APK and Google Play bundle
 
 on:
   workflow_dispatch:
@@ -16,10 +16,10 @@ on:
         required: false
         type: string
       native_meeting:
-        description: Include reviewed native Meeting AI runtime (CPU only; requires exact device/QA evidence)
+        description: Include the reviewed native Meeting AI runtime in both packages
         required: true
         type: boolean
-        default: false
+        default: true
       publish:
         description: Explicitly publish a signed direct APK and manifest to GitHub Releases
         required: true
@@ -38,71 +38,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # With "publish" off: the same app, signed with the same key, to try on a real phone.
-  # Nothing is published. The release then updates over it.
-  test-build:
-    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && !inputs.publish
-    runs-on: ubuntu-24.04
-    environment: notebooks-android-direct-release
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
-          npm ci && npx cap sync android && bash scripts/prepare-android-speech.sh
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build the app people get
-        working-directory: android
-        env:
-          VERSION_NAME: ${{ inputs.version_name }}
-        run: |
-          [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          ./gradlew assembleSideload "-PnotebooksVersionName=$VERSION_NAME" -PnotebooksVersionCode=1 -PsomNativeSpeech=gpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)"
-      - name: Sign it with the release key
-        env:
-          VERSION_NAME: ${{ inputs.version_name }}
-          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
-          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" || ! "$RELEASE_CERT" =~ ^[A-Fa-f0-9]{64}$ ]]; then echo 'The release key is not set up yet.'; exit 1; fi
-          scratch="$(mktemp -d)"; trap 'rm -rf "$scratch"' EXIT; chmod 700 "$scratch"
-          printf '%s' "$KEYSTORE" | base64 --decode > "$scratch/release.keystore"; chmod 600 "$scratch/release.keystore"
-          tools="$ANDROID_HOME/build-tools/36.0.0"; out="$RUNNER_TEMP/test-build"; mkdir -p "$out"; apk="$out/Notebooks-$VERSION_NAME-test.apk"
-          "$tools/zipalign" -P 16 -f 4 "$(find android/app/build/outputs/apk/sideload -name '*-unsigned.apk' -print -quit)" "$scratch/aligned.apk"
-          "$tools/apksigner" sign --ks "$scratch/release.keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" "$scratch/aligned.apk"
-          "$tools/apksigner" verify --print-certs "$apk" | grep -i "certificate SHA-256 digest: ${RELEASE_CERT,,}"
-          python scripts/check-native-release-apk.py "$apk" true
-          sha256sum "$apk" | tee -a "$GITHUB_STEP_SUMMARY"; echo "commit $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
-          # This public fingerprint has to match the Android client in Google Cloud.
-          "$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-1 digest: //p' | sed 's/../&:/g; s/:$//' | tr 'a-f' 'A-F' | sed 's/^/SHA-1 for Google sign-in /' | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: notebooks-android-test-build
-          path: ${{ runner.temp }}/test-build/*.apk
-          retention-days: 14
-      # The Ubuntu release uses this file. A missing or wrong one is better found today.
-      - name: Check that Google Drive sign-in for Ubuntu is set up
-        if: ${{ !cancelled() }}
-        env: {CLIENT: '${{ secrets.GOOGLE_DESKTOP_CLIENT_JSON }}'}
-        run: |
-          node -e "const {cleanClient}=require('./desktop/src/google-drive.cjs');let ok=false;try{const c=cleanClient(process.env.CLIENT);ok=true;if(!c.client_id.startsWith('1029426721779-'))console.log('It belongs to another Google project than Learn, so files made on Learn would not show in the app.');}catch{}console.log(ok?'The Google sign-in file is in place.':process.env.CLIENT?'The stored Google sign-in file is not the one for a Desktop app.':'The Google sign-in file is not stored yet.');process.exitCode=ok?0:1;" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
   signed-release:
-    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
+    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: notebooks-android-direct-release
     timeout-minutes: 100
@@ -139,6 +76,7 @@ jobs:
           [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]]
           git merge-base --is-ancestor "$RELEASE_COMMIT" "$GITHUB_SHA"
       - name: Verify protected environment review admission
+        if: inputs.publish
         env:
           ANDROID_QA_ADMISSION_JSON: ${{ vars.ANDROID_QA_ADMISSION_JSON }}
           VERSION_NAME: ${{ inputs.version_name }}
@@ -165,6 +103,7 @@ jobs:
           assert re.fullmatch(r'[1-9][0-9]{0,9}',code) and int(code)<=2100000000, 'Invalid version code'
           assert len(notes)<=4000, 'Notes too long'
           PY
+          if [[ "${{ inputs.publish }}" != true ]]; then exit 0; fi
           tag="notebooks-android-$VERSION_NAME"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq 'length')" = 0
           # Android channel only, even when a newer Mac release exists.
@@ -218,7 +157,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;28.2.13676358' 'cmake;3.22.1'
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
           bash scripts/prepare-android-speech.sh
-      - name: Build and test the direct-only APK
+      - name: Build the public APK and Play bundle together
         if: steps.signing-config.outputs.ready == 'true'
         working-directory: android
         env:
@@ -231,11 +170,12 @@ jobs:
           if [[ "${{ inputs.native_meeting }}" == true ]]; then
             native_args=(-PsomNativeSpeech=gpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)")
           fi
-          ./gradlew testDebugUnitTest lintSideload assembleSideload "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" "${native_args[@]}"
-      - name: Sign APK and generate independent manifest
+          ./gradlew testDebugUnitTest lintSideload :app:assembleSideload :app:bundleRelease "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" "${native_args[@]}"
+      - name: Sign both packages and generate the direct update manifest
         if: steps.signing-config.outputs.ready == 'true'
         env:
           VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
           NOTES: ${{ inputs.notes }}
           KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
@@ -258,11 +198,37 @@ jobs:
           mkdir -p "$out"
           apk_name="Notebooks-$VERSION_NAME.apk"
           "$build_tools/apksigner" sign --ks "$scratch/release.keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out/$apk_name" "$scratch/aligned.apk"
+          aab="$out/Notebooks-$VERSION_NAME-play-$VERSION_CODE.aab"
+          bundle="$(find android/app/build/outputs/bundle/release -name '*.aab' -print -quit)"
+          jarsigner -keystore "$scratch/release.keystore" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD -signedjar "$aab" "$bundle" "$KEY_ALIAS"
           base_url="https://github.com/$GITHUB_REPOSITORY/releases/download/notebooks-android-$VERSION_NAME"
           "$build_tools/zipalign" -c -P 16 4 "$out/$apk_name"
           python scripts/check-native-release-apk.py "$out/$apk_name" "${{ inputs.native_meeting }}"
           python scripts/make-update-manifest.py "$out/$apk_name" --manifest-url "$base_url/notebooks-update.json" --apk-url "$base_url/$apk_name" --signer-sha256 "$RELEASE_CERT" --notes "$NOTES" --apksigner "$build_tools/apksigner" --aapt "$build_tools/aapt" > "$out/notebooks-update.json"
           python -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["versionName"]==sys.argv[2] and x["versionCode"]==int(sys.argv[3])' "$out/notebooks-update.json" "$VERSION_NAME" "${{ inputs.version_code }}"
+      - name: Verify the Play signature, version, web assets and native libraries
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/notebooks-release"
+          aab="$out/Notebooks-$VERSION_NAME-play-$VERSION_CODE.aab"
+          jarsigner -verify "$aab"
+          keytool -printcert -jarfile "$aab" | tr -d ':' | grep -Fi "${RELEASE_CERT}" >/dev/null
+          python scripts/check-store-elf.py "$aab"
+          python scripts/check-play-bundle.py "$aab" "${{ inputs.native_meeting }}"
+          tool="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$tool"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $tool" | sha256sum -c -
+          java -jar "$tool" validate --bundle="$aab"
+          java -jar "$tool" dump manifest --bundle="$aab" > "$RUNNER_TEMP/play-manifest.xml"
+          python scripts/check-android-pair.py "$out/Notebooks-$VERSION_NAME.apk" "$aab" "$out/notebooks-update.json" "$RUNNER_TEMP/play-manifest.xml"
+          cd "$out"
+          sha256sum *.apk *.aab > SHA256SUMS
+          echo "commit $RELEASE_COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Actual signed Android 36 install or in-place upgrade, identity and UI
         env:
           VERSION_NAME: ${{ inputs.version_name }}
@@ -278,8 +244,17 @@ jobs:
             ${{ runner.temp }}/signed-emulator.log
             ${{ runner.temp }}/notebooks-signed-ui.xml
             ${{ runner.temp }}/notebooks-signed-ui.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notebooks-android-${{ inputs.version_name }}-${{ inputs.version_code }}
+          path: |
+            ${{ runner.temp }}/notebooks-release/*.apk
+            ${{ runner.temp }}/notebooks-release/*.aab
+            ${{ runner.temp }}/notebooks-release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
       - name: Stage verified assets, then publish the stable release
-        if: steps.signing-config.outputs.ready == 'true'
+        if: inputs.publish && steps.signing-config.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ inputs.version_name }}
@@ -300,5 +275,6 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       # Its own run, so that the release stands whatever happens to the copy.
       - name: Put it at the address the website links to
+        if: inputs.publish
         env: {GH_TOKEN: '${{ github.token }}'}
         run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'
