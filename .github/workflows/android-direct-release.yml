@@ -1,34 +1,21 @@
-name: Publish signed Notebooks direct APK
+name: Android app for people
+# Started by hand it makes the same app, signed with the same key, to try on a real phone. Nothing is published.
+# The workflow "Release" runs it for a release, and puts the files on GitHub with the other apps.
 
 on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: Stable release version (for example, 1.0.1)
+        description: Version of the test build (for example, 1.0.1)
         required: true
         type: string
-      version_code:
-        description: Monotonically increasing Android version code
-        required: true
-        type: number
-      notes:
-        description: Public plain-text release notes
-        required: false
-        type: string
-      native_meeting:
-        description: Include reviewed native Meeting AI runtime (CPU only; requires exact device/QA evidence)
-        required: true
-        type: boolean
-        default: false
-      publish:
-        description: Explicitly publish a signed direct APK and manifest to GitHub Releases
-        required: true
-        type: boolean
-        default: false
-      commit:
-        description: Release this tested commit of main (full SHA). Empty means the newest one
-        required: false
-        type: string
+  workflow_call:
+    inputs:
+      for_release: {type: boolean, default: false}
+      version_name: {required: true, type: string}
+      version_code: {required: true, type: number}
+      notes: {description: 'Public plain-text release notes', type: string, default: ''}
+      native_meeting: {description: 'With the reviewed meeting parts', type: boolean, default: false}
 
 permissions:
   contents: read
@@ -38,10 +25,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # With "publish" off: the same app, signed with the same key, to try on a real phone.
-  # Nothing is published. The release then updates over it.
+  # The release then updates over it.
   test-build:
-    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && !inputs.publish
+    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && !inputs.for_release
     runs-on: ubuntu-24.04
     environment: notebooks-android-direct-release
     timeout-minutes: 60
@@ -102,15 +88,12 @@ jobs:
         run: |
           node -e "const {cleanClient}=require('./desktop/src/google-drive.cjs');let ok=false;try{const c=cleanClient(process.env.CLIENT);ok=true;if(!c.client_id.startsWith('1029426721779-'))console.log('It belongs to another Google project than Learn, so files made on Learn would not show in the app.');}catch{}console.log(ok?'The Google sign-in file is in place.':process.env.CLIENT?'The stored Google sign-in file is not the one for a Desktop app.':'The Google sign-in file is not stored yet.');process.exitCode=ok?0:1;" | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
   signed-release:
-    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
+    if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.for_release
     runs-on: ubuntu-24.04
     environment: notebooks-android-direct-release
     timeout-minutes: 130
-    permissions:
-      contents: write
-      actions: write
     env:
-      RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
+      RELEASE_COMMIT: ${{ github.sha }}
     steps:
       - id: signing-config
         name: Check release signing configuration
@@ -132,7 +115,7 @@ jobs:
         if: steps.signing-config.outputs.ready == 'true'
         with:
           persist-credentials: false
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - name: Only a commit of main
         run: |
@@ -315,29 +298,9 @@ jobs:
             ${{ runner.temp }}/signed-emulator.log
             ${{ runner.temp }}/notebooks-signed-ui.xml
             ${{ runner.temp }}/notebooks-signed-ui.png
-      - name: Stage verified assets, then publish the stable release
-        if: steps.signing-config.outputs.ready == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION_NAME: ${{ inputs.version_name }}
-          NOTES: ${{ inputs.notes }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="notebooks-android-$VERSION_NAME"
-          out="$RUNNER_TEMP/notebooks-release"
-          printf '%s' "$NOTES" > "$out/release-notes.txt"
-          aab="Notebooks-$VERSION_NAME-play-${{ inputs.version_code }}.aab"
-          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" "$out/$aab" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft --latest=false
-          received="$(mktemp -d)"
-          trap 'rm -rf "$received"' EXIT
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-$VERSION_NAME.apk" --pattern notebooks-update.json --pattern "$aab" --dir "$received"
-          cmp "$received/Notebooks-$VERSION_NAME.apk" "$out/Notebooks-$VERSION_NAME.apk"
-          cmp "$received/$aab" "$out/$aab"
-          cmp "$received/notebooks-update.json" "$out/notebooks-update.json"
-          # Never replace an existing release or mark a partial upload as latest.
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-      # Its own run, so that the release stands whatever happens to the copy.
-      - name: Put it at the address the website links to
-        env: {GH_TOKEN: '${{ github.token }}'}
-        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'
+      # The workflow "Release" puts these on the one release of all apps.
+      - name: What was built
+        working-directory: ${{ runner.temp }}/notebooks-release
+        run: sha256sum Notebooks-*.apk Notebooks-*.aab | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: {name: android-release, compression-level: 0, if-no-files-found: error, path: '${{ runner.temp }}/notebooks-release/*'}
