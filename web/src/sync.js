@@ -135,15 +135,26 @@ export class SyncEngine {
   }
   const docs=(await this.library.list({includeDeleted:true}));const ours=[],bound=await this.library.statesUnder(docKey(''));for(const doc of docs){if(canSyncDoc(doc.id)&&sameBinding(binding,bound.get(docKey(doc.id))))ours.push(doc);}
   stats.documents=ours.filter(d=>!d.deleted).length;if(remoteGroups.size&&this.onDiscovery)try{await this.onDiscovery();}catch{/* UI refresh failure must not interrupt durable sync */}
-  const originals=group('p/'),assets=group('a/');
+  const originals=group('p/'),assets=group('a/'),waitingForPdf=new Set();
   for(const doc of ours){
-   if(packs&&backend.isQuiet(doc.id))continue;let whole=!late.has(doc.id);
+   // The marks on a PDF and the original are separate Drive files. A
+   // settled annotation pack says nothing about whether the original is
+   // present. Check its inventory entry even on an otherwise quiet device.
    if(doc.type==='pdf'&&!doc.deleted){
     const entry=originals.get(pdfPath(doc));
     if(entry&&entry.hash!==doc.contentHash)throw new Error('Remote original PDF version changed');
     if(!entry&&isCoursePdf(doc))throw Error('Private course PDF original is no longer available');
-    if(!entry){const bytes=await this.library.bytes(doc.id);if(!bytes)throw new Error('PDF original missing locally and remotely');if(await sha256(bytes)!==doc.contentHash)throw new Error('Local PDF version mismatch');await backend.upload(pdfPath(doc),bytes);stats.uploaded++;}
+    if(!entry){
+     const bytes=await this.library.bytes(doc.id);
+     // Another device can see the metadata before Drive lists the original.
+     // Leave outgoing changes for that PDF pending and try on the next sync.
+     if(!bytes){waitingForPdf.add(doc.id);continue;}
+     if(await sha256(bytes)!==doc.contentHash)throw new Error('Local PDF version mismatch');
+     await backend.upload(pdfPath(doc),bytes);stats.uploaded++;
+    }
    }
+   if(packs&&backend.isQuiet(doc.id))continue;
+   let whole=!late.has(doc.id);
    // Upload live immutable assets before metadata. Download new remote assets
    // to make received page objects available offline, without duplicating
    // image bytes on every position or style edit.
@@ -183,7 +194,7 @@ export class SyncEngine {
   });
   await this.library.setCacheStates(learn(learnedInk));
   for(const {doc:inkId,page} of await this.ink.pendingPages()){
-    const doc=docByInk.get(inkId);if(!doc||!cleanSegment(String(page)))continue;
+    const doc=docByInk.get(inkId);if(!doc||waitingForPdf.has(doc.id)||!cleanSegment(String(page)))continue;
     const ops=await this.ink.pending(inkId,page);
     for(const chunk of chunkOperations(ops)){const bytes=await encodeOps(chunk),hash=await sha256(bytes),path=opPath(doc,page,hash);const existing=inkEntries.get(path);if(existing&&existing.hash!==hash)throw new Error('Ink file hash collision');if(!existing){await backend.upload(path,bytes);stats.uploaded++;}if(!packs)await this.library.setCacheState(key+path,hash);await this.ink.markSynced(inkId,page,chunk.map(o=>o.id));}
   }
@@ -192,6 +203,7 @@ export class SyncEngine {
   if(packs&&this.cloud.arrangePrivate){const placer=await this._placer(binding),place=path=>placer(path,backend.latest(path)),files=backend.standing(),mark=()=>sha256(textEncoder.encode(JSON.stringify(files.map(e=>[e.id,e.name,e.parent,place(e.path)]).sort())));
    // Only when a file, a title or a folder is not where it was left.
    if(await this.library.cacheState('arranged:'+key)!==await mark()){await this.cloud.arrangePrivate(binding.provider,files,place,{accountId:binding.accountId,recent:true});await this.library.setCacheState('arranged:'+key,await mark());}}
+  if(waitingForPdf.size)stats.pendingPdfs=waitingForPdf.size;
   if(late.size)stats.late=Math.max(...late.values());
   // Notes this device kept about the small files of an older version.
   if(packs)for(const kind of ['m/','i/'])await this.library.dropStatesUnder(key+kind);

@@ -1,5 +1,6 @@
 // When to sync, and what the button in the corner says about it. Writing, and coming back to the
 // window, are not news. A sync that cannot get through is: its reason stays on the button until one does.
+export const WAITING_PDF='Waiting for PDF';
 export const SYNCING='Syncing…',SYNCED='Synced',LOCAL='Local',FAILED='Sync failed',SIGN_IN='Sign in to sync';
 // A change is sent after a short pause. Whoever keeps writing is sent about every half minute, or as soon as they rest for
 // a while: each time costs a share of the one allowance that everybody has at Google.
@@ -36,6 +37,12 @@ export class SyncSchedule{
   while(this.running)await this.running;const at=this.changes;this.since=null;let done;this.running=new Promise(r=>done=r);let result;
   try{result=await sync()||{};}catch(error){result={error};}finally{this.running=null;this.last=this.now();done();}
   const stop=this.stop(),{error}=result;if(stop){this.say(stop);return result;}
+  if(!error&&result.pendingPdfs){
+   const n=result.pendingPdfs,reason=(n===1?'One PDF is':n+' PDFs are')+' waiting for the original. Sync the device that imported it. Other notebooks can still sync.';
+   this.failures=0;this.say(WAITING_PDF,reason);
+   if(this.asked)this.tell(reason);this.asked=false;
+   return result;
+  }
   if(!error){this.failures=0;this.asked=false;this.say(result.local?LOCAL:at===this.changes?SYNCED:SYNCING);return result;}
   const reason=String(error.message||error);this.failures++;
   if(needsSignIn(error))this.say(SIGN_IN,reason);
