@@ -128,6 +128,10 @@ function wordsInk(parts){
  * One OneNote section as sheets, each OneNote page on a new one.
  * picture(blob,name) → a prepared image or null; pdf(blob,name) takes an attached PDF.
  */
+/** A OneNote page's title: the words of its title box, without the date and time under them. */
+export function oneNotePageTitle(page){
+ return (page?.head||[]).filter(e=>!e.c.some(c=>/^PageDateTime$/i.test(c.style||''))).flatMap(e=>e.c.filter(c=>c.t==='text').map(c=>oneNoteText(c,{marks:false}))).join(' ').replace(/\s+/g,' ').trim().slice(0,200).trim();
+}
 export async function oneNoteSheets(ctx,section,{picture,pdf=async()=>false,signal}={}){
  const sheets=[],assets=new Map(),left={files:[],pictures:0};
  const image=async(o,out,inks,over)=>{

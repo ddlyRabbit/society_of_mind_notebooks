@@ -16,6 +16,6 @@ const APP='co.societyofmind.notebooks',F=path.join(__dirname,'fixtures/notes-imp
   await press('Choose files');await page.locator('.notes-import-sum').waitFor();await shot('check');await press('Import');await page.locator('#dialog').getByRole('button',{name:'Done',exact:true}).waitFor();console.log('  '+(await page.locator('.notes-import p').allInnerTexts()).join(' | '));await press('Done');
  };
  await bring('OneNote',['test.onepkg','desktop_missing_ink.one']);await bring('Samsung Notes',['02-shapes-and-dot-calibration.sdocx','01-basic-formatting.sdocx']);
- assert.deepEqual(await read(),[['','01-basic-test',0,true],['','02-shapes-and-dot-calibration',83,true],['','desktop_missing_ink',252,true],['test','A',0,true],['test','Another section',1,true],['test','B',0,true],['test','Tést!',0,true],['test','⅀⸨ Unicode ⸩',0,true]]);assert.deepEqual(errors,[]);
+ assert.deepEqual(await read(),[['','01-basic-test',0,true],['','02-shapes-and-dot-calibration',83,true],['A','Test',0,true],['Another section','Page 1',0,true],['Another section','Page 2',1,true],['B','Test page',0,true],['Tést!','A test',0,true],['Tést!','Testing…',0,true],['desktop_missing_ink','Ink Missing - among other ink objects',218,true],['desktop_missing_ink','Ink Missing - only one example missing part',34,true],['⅀⸨ Unicode ⸩','Page 1',0,true]]);assert.deepEqual(errors,[]);
  await shot('after');console.log('PASS Android: OneNote and Samsung notes arrive with their folders and ink');await device.close();process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -16,15 +16,20 @@ async function sheets(kind,name,index=0){
  for(const s of made.sheets){for(const o of s.objects)cleanObject({...o,id:'x',pageId:'p'});for(const k of s.strokes)validateOp({id:'a',doc:'d',page:'p',time:1,kind:'add',stroke:{id:'a',...k}});}
  return {...made,words:wordsOf(made.sheets),ink:made.sheets.reduce((a,s)=>a+s.strokes.length,0),seen};
 }
-test('every note goes into its top folder, and what was chosen only holds the others',()=>{
- assert.deepEqual(show(placeNotes(['Work/Budget','Work/2026/Offsite','Work/2026/Q1/Plan','Home/Recipes','Loose'].map(p),{root:'Samsung'})),['Work | Budget','Work | Offsite','Work | Plan','Home | Recipes','- | Loose']);
+test('every note goes into the folder that held it, same names are told apart, and what was chosen only holds the others',()=>{
+ assert.deepEqual(show(placeNotes(['Work/Budget','Work/2026/Offsite','Work/2026/Q1/Plan','Home/Recipes','Loose'].map(p),{root:'Samsung'})),['Work | Budget','2026 | Offsite','Q1 | Plan','Home | Recipes','- | Loose']);
  assert.deepEqual(show(placeNotes(['Budget','Offsite'].map(p),{root:'Work'})),['Work | Budget','Work | Offsite']);
  assert.deepEqual(show(placeNotes(['Export/Work/A','Export/Home/B'].map(p),{root:'Export.zip',zip:true})),['Work | A','Home | B']);
- assert.deepEqual(show(placeNotes(['Work/A','Work/2026/B'].map(p),{root:'Export.zip',zip:true})),['Work | A','Work | B']);
+ assert.deepEqual(show(placeNotes(['Work/A','Work/2026/B'].map(p),{root:'Export.zip',zip:true})),['Work | A','2026 | B']);
  assert.deepEqual(show(placeNotes(['Work/A','Work/B'].map(p),{root:'Work.zip',zip:true})),['Work | A','Work | B']);
  assert.deepEqual(show(placeNotes([{...p('Work/A'),account:'iCloud'},{...p('Work/B'),account:'On My Mac'}])),['Work (iCloud) | A','Work (On My Mac) | B']);
+ // The same name in two places keeps the folder above it; the same name under the same folder keeps a number.
+ assert.deepEqual(show(placeNotes(['Work/2026/A','Home/2026/B','Work/2026/C','College/Year 1/Notes/D','College/Year 2/Notes/E','College/Maths/F'].map(p))),['2026 (Work) | A','2026 (Home) | B','2026 (Work) | C','Notes (Year 1) | D','Notes (Year 2) | E','Maths | F']);
+ assert.deepEqual(show(placeNotes(['A/2026/Q1/x','B/2026/Q1/y'].map(p))),['Q1 (2026) | x','Q1 (2026) 2 | y']);
+ assert.deepEqual(show(placeNotes([{...p('Notes/A'),account:'iCloud'},{...p('Notes/B'),account:'On My Mac'},{...p('Notes/Old/C'),account:'iCloud'}])),['Notes (iCloud) | A','Notes (On My Mac) | B','Old | C']);
  const long=placeNotes([('x'.repeat(90)+'1/A'),('x'.repeat(90)+'2/B')].map(p));assert.notEqual(long[0].folder,long[1].folder);assert.ok(long.every(r=>r.folder.length<=80)&&long[1].folder.endsWith(' 2'));
- assert.deepEqual(tellApart([{folder:'College',title:'Notes',group:'Year 1'},{folder:'College',title:'Notes',group:'Year 2'},{folder:'College',title:'Maths',group:''},{folder:'Home',title:'Notes',group:''}]).map(r=>r.title),['Notes (Year 1)','Notes (Year 2)','Maths','Notes']);
+ const deep=placeNotes([('a'.repeat(90)+'/Notes/A'),('b'.repeat(90)+'/Notes/B')].map(p));assert.notEqual(deep[0].folder,deep[1].folder);assert.ok(deep.every(r=>r.folder.length<=80&&r.folder.startsWith('Notes (')));
+ assert.deepEqual(tellApart(['Plan','Plan','Notes','Plan']),['Plan','Plan 2','Notes','Plan 3']);
 });
 function zip(entries){const parts=[],central=[];let at=0;for(const {name,data=Buffer.from('x'),method=8,size=data.length,flag=0x800} of entries){const n=Buffer.from(name),body=method?deflateRawSync(data):data,l=Buffer.alloc(30),c=Buffer.alloc(46);l.writeUInt32LE(0x04034b50);l.writeUInt16LE(n.length,26);c.writeUInt32LE(0x02014b50);c.writeUInt16LE(flag,8);c.writeUInt16LE(method,10);c.writeUInt32LE(body.length,20);c.writeUInt32LE(size,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(at,42);parts.push(l,n,body);central.push(c,n);at+=30+n.length+body.length;}const d=Buffer.concat(central),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50);e.writeUInt16LE(entries.length,10);e.writeUInt32LE(d.length,12);e.writeUInt32LE(at,16);return new Blob([...parts,d,e]);}
 test('a zip is read with its folders, and a hostile one is refused before it is unpacked',async()=>{
