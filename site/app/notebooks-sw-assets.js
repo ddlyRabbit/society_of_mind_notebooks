@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="e84d874aa1f42c8fd223";
+const SHELL_VERSION="d0b5a69b13c959bf6443";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -69,12 +69,14 @@ const SHELL_FILES=[
  "src/hands.js",
  "src/handwriting.js",
  "src/idb.js",
+ "src/import-folders.js",
  "src/ink-pako-LICENSE.txt",
  "src/ink-pako.js",
  "src/ink-tools.js",
  "src/ink.js",
  "src/keep-both.js",
  "src/keep-caret.js",
+ "src/keep-going.js",
  "src/library.js",
  "src/link-import.js",
  "src/local-ai.js",
@@ -109,7 +111,6 @@ const SHELL_FILES=[
  "src/notebook-lock.js",
  "src/notebooks-home.js",
  "src/notes-import-blocks.js",
- "src/notes-import-folders.js",
  "src/notes-import-guide.js",
  "src/notes-import-ui.js",
  "src/notes-import-worker.js",

@@ -212,7 +212,7 @@ jobs:
       - name: A recording becomes a transcript and notes
         if: ${{ !cancelled() }}
         timeout-minutes: 60
-        run: node tests/journey.cjs meeting at-rest two-languages reopen
+        run: node tests/journey.cjs meeting-minimised at-rest two-languages reopen
       - name: The same without any internet
         if: ${{ !cancelled() }}
         timeout-minutes: 40

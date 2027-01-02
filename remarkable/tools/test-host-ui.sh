@@ -13,12 +13,12 @@ if [[ -z "${PYSIDE_QT_ROOT:-}" ]]; then
 fi
 W=$(realpath "$PYSIDE_QT_ROOT")
 PDFIUM_HOST_LIB=$(realpath "${PDFIUM_HOST_LIB:-$out/pdfium/pypdfium2_raw/libpdfium.so}")
-for c in inkcanvas drive linuxpen; do "$host/usr/libexec/moc" "$root/src/$c.h" -o "$out/moc_$c.cpp"; done
+for c in inkcanvas drive linuxpen screenlock; do "$host/usr/libexec/moc" "$root/src/$c.h" -o "$out/moc_$c.cpp"; done
 core=("$out"/core/*.o)
 test -f "${core[0]}"
 g++ -std=c++17 -fPIC -I"$host/usr/include" -I"$host/usr/include/QtCore" -I"$host/usr/include/QtGui" -I"$host/usr/include/QtQml" -I"$host/usr/include/QtQuick" -I"$host/usr/include/QtNetwork" -I"$out/pdfium-headers" -I"$root/src" -I"$out" \
- "$root/tests/ui-smoke.cpp" "${core[@]}" "$root/src/inkcanvas.cpp" "$root/src/drive.cpp" "$root/src/drivesession.cpp" -lcrypto "$root/src/linuxpen.cpp" \
- "$out/moc_inkcanvas.cpp" "$out/moc_drive.cpp" "$out/moc_linuxpen.cpp" \
+ "$root/tests/ui-smoke.cpp" "$root/tests/screenlock.cpp" "${core[@]}" "$root/src/inkcanvas.cpp" "$root/src/drive.cpp" "$root/src/drivesession.cpp" -lcrypto "$root/src/linuxpen.cpp" \
+ "$out/moc_inkcanvas.cpp" "$out/moc_drive.cpp" "$out/moc_linuxpen.cpp" "$root/src/screenlock.cpp" "$out/moc_screenlock.cpp" \
  "$W/lib/libQt6Core.so.6" "$W/lib/libQt6Gui.so.6" "$W/lib/libQt6Qml.so.6" "$W/lib/libQt6Quick.so.6" "$W/lib/libQt6Network.so.6" "$PDFIUM_HOST_LIB" -lz -Wl,--allow-shlib-undefined -o "$out/ui-smoke"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_PLUGIN_PATH="$W/plugins" QML_IMPORT_PATH="$W/qml" LD_LIBRARY_PATH="$W/lib:$(dirname "$PDFIUM_HOST_LIB")" \
  "$out/ui-smoke" "$root/qml/Main.qml" "$out/ui.png" "$out/original.pdf"

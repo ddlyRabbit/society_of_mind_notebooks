@@ -302,7 +302,8 @@ Window {
         target: penInput
         function onPenPressed(normalized, pressure, eraser, tilt) {
             win.lastPen = normalized;
-            let hit = win.inkAt(normalized);
+            screenLock.activity();
+            let hit = screenLock.covered ? null : win.inkAt(normalized);
             if (hit) {
                 win.controlPen = false;
                 win.activeInk = hit.canvas;
@@ -319,6 +320,7 @@ Window {
             }
         }
         function onPenMoved(normalized, pressure, tilt) {
+            screenLock.activity();
             win.lastPen = normalized;
             if (win.activeInk) {
                 let p = win.activeInk.mapFromItem(win.contentItem, normalized.x * win.width, normalized.y * win.height);
@@ -339,20 +341,31 @@ Window {
                 win.savedPenTool = "";
             }
         }
-        function onPenCancelled() {
-            if (win.activeInk)
-                win.activeInk.cancelStylus();
-            if (win.controlPen)
-                penInput.mouseInApp(win, win.lastPen, 3);
-            win.activeInk = null;
-            win.controlPen = false;
-            win.penDown = false;
-            if (win.savedPenTool) {
-                win.tool = win.savedPenTool;
-                win.savedPenTool = "";
-            }
+        function onPenCancelled() { win.cancelMarker() }
+    }
+    function cancelMarker() {
+        if (win.activeInk)
+            win.activeInk.cancelStylus();
+        if (win.controlPen)
+            penInput.mouseInApp(win, win.lastPen, 3);
+        win.activeInk = null;
+        win.controlPen = false;
+        win.penDown = false;
+        if (win.savedPenTool) {
+            win.tool = win.savedPenTool;
+            win.savedPenTool = "";
         }
     }
+    Connections {
+        target: screenLock
+        function onConceal() {
+            win.cancelMarker();
+            if (imageImport.visible) imageImport.close();
+            if (pdfImport.visible) pdfImport.close();
+            if (pdfExport.visible) pdfExport.close();
+        }
+    }
+    LockScreen { unit: win.u }
     property bool desktopProbe: Qt.application.arguments.indexOf("--mouse-drawing") >= 0
     property var selectedDocs: []
     property bool selecting: false
@@ -835,6 +848,7 @@ Window {
         }
     }
     ColumnLayout {
+        enabled: !screenLock.covered
         anchors.fill: parent
         spacing: 0
         ColumnLayout {
@@ -1219,6 +1233,14 @@ Window {
                     text: win.updateNotice || (drive.configured && drive.status ? drive.status : "On this device")
                     wrapMode: Text.Wrap
                     font.pixelSize: Math.round(15 * win.u)
+                }
+                TouchButton {
+                    objectName: "pinSettings"
+                    text: "PIN"
+                    symbol: "lock"
+                    iconOnly: win.compact
+                    quiet: true
+                    onClicked: screenLock.settings()
                 }
                 TouchButton {
                     objectName: "accountsButton"

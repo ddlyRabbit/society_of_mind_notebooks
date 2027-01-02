@@ -21,6 +21,15 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
      await sleep(3000);await device.screenshot({path:'/tmp/shots/picker.png'});if(!await tap(name,4)){adb('shell','input','tap','70','170');await sleep(1500);if(!await tap(/^Downloads$/,4))throw Error('No Downloads in the picker: '+seen());await sleep(1500);if(!await tap(name,4))throw Error('The recording is not in the picker: '+seen());}await sleep(2000);
  };
  const pick=picks(/^harbor-cafe-meeting/);
+ const allowed=()=>{for(const p of ['RECORD_AUDIO','POST_NOTIFICATIONS'])adb('shell','pm','grant',APP,'android.permission.'+p);};
+ // Minimised, locked and in the deepest sleep a phone has. From here on only Android is asked, so that nothing wakes the page.
+ const away=()=>{adb('shell','input','keyevent','KEYCODE_HOME');adb('shell','input','keyevent','KEYCODE_SLEEP');adb('shell','dumpsys','battery','unplug');J.log('  locked:',adb('shell','dumpsys','deviceidle','force-idle'));},
+  back=async()=>{adb('shell','dumpsys','deviceidle','unforce');adb('shell','dumpsys','battery','reset');adb('shell','input','keyevent','KEYCODE_WAKEUP');adb('shell','wm','dismiss-keyguard');adb('shell','am','start','-n',APP+'/.MainActivity');await sleep(2500);},
+  working=()=>{const s=adb('shell','dumpsys','activity','services',APP);return /WorkService/.test(s)&&/isForeground=true[^\n]*foregroundId=8214/.test(s);},
+  says=()=>{const mine=adb('shell','dumpsys','notification','--noredact').split(/(?=NotificationRecord\()/).find(n=>n.includes('pkg='+APP)&&/ id=8214 /.test(n))||'';return (/android\.title=\w+ \((.*)\)/.exec(mine)?.[1]||'')+(/android\.progressMax=Integer \(100\)/.test(mine)&&!/android\.progressIndeterminate=Boolean \(true\)/.test(mine)?' '+(/android\.progress=Integer \((\d+)\)/.exec(mine)?.[1]||'')+'%':'');},
+  begun=async()=>{for(let i=0;!working();i++){if(i>60)throw Error('Android was not told of the work: '+adb('shell','dumpsys','activity','services',APP).slice(0,1500));await sleep(1000);}},
+  over=async minutes=>{const from=Date.now(),told=[];let last='';while(working()){const now=says();if(now&&now!==last){last=now;told.push(now);J.log('  '+now);}const power=adb('shell','dumpsys','power');assert.match(power,/mWakefulness=(Asleep|Dozing)/,'the screen came on');if(Date.now()-from>minutes*60000)throw Error('Still at work: '+last);await sleep(3000);}
+   J.log('  over after',Math.round((Date.now()-from)/1000),'s, locked all along;',/mDeviceIdleMode=(\w+)/.exec(adb('shell','dumpsys','power'))?.[1]==='true'?'in deep sleep':'');assert.equal(says(),'','the notification stayed');return told;};
  let failed,keepDrive;try{await start();
   for(const step of process.argv.slice(2)){J.log('—',step);
    if(step==='seed-older')fs.writeFileSync(MEMO,JSON.stringify(await J.seed(page,{older:true})));
@@ -43,6 +52,22 @@ const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',timeout:60000}).trim(),s
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='two-languages')await J.twoLanguages(page,picks(/^two-languages/));
    else if(step==='meeting'){try{J.log('  speech engine:',[...new Set(adb('logcat','-d','-s','nativeloader').match(/libsom_native_speech\w*\.so/g)||[])].join(' '));}catch{}await J.meeting(page,pick);memory();}
+   // A download, and then a whole meeting, with the phone locked from a moment after the press until it is done.
+   else if(step==='download-locked'){allowed();await J.account(page);await page.locator('#localAIPanel').getByRole('button',{name:/^Download · /}).click();await begun();await sleep(3000);away();const told=await over(40);assert.ok(told.some(t=>/^Downloading Gemma 4 \d+%/.test(t)),told.join());await back();await page.waitForFunction(()=>/writes summaries and turns handwriting into text \(/.test(document.querySelector('#localAIPanel')?.textContent),null,{timeout:20000});J.log('PASS the model was downloaded and tried with the phone locked');}
+   else if(step==='meeting-locked'){allowed();
+    await J.meeting(page,async page=>{
+     // Google Play asks for a film of this kind of work: a person begins it, leaves the app, and the phone says that it goes on.
+     const film=require('node:child_process').spawn('adb',['shell','screenrecord','--size','720x1520','--bit-rate','4M','--time-limit','75','/sdcard/work.mp4'],{stdio:'ignore'}),filmed=new Promise(r=>film.on('exit',r));await sleep(2000);
+     await pick(page);await begun();await sleep(12000);adb('shell','input','keyevent','KEYCODE_HOME');await sleep(2500);adb('shell','cmd','statusbar','expand-notifications');await sleep(4000);await device.screenshot({path:'/tmp/shots/work-shade.png'});await sleep(4000);adb('shell','cmd','statusbar','collapse');await filmed;try{adb('pull','/sdcard/work.mp4','/tmp/shots/work.mp4');}catch{J.log('  no film');}away();
+     const told=await over(75);await back();const s=await J.meetingState(page,'Harbor cafe meetings');J.log('  on coming back:',JSON.stringify(s.sessions));assert.ok(s.summary,'the summary was not there on coming back');for(const t of [/^Transcribing meeting/,/^Writing summary/])assert.ok(told.some(x=>t.test(x)),told.join());J.log('PASS transcribed and summed up with the phone locked');});memory();}
+   // Stop on the recording's own notification, with the app minimised: its notes are made at once, not when the app is opened.
+   else if(step==='stop-locked'){allowed();const name='Stopped from outside';
+    await J.notebook(page,name);await J.tab(page,'insert');await page.locator('#addMeeting').click();const bar=page.locator('.meeting-bar').first(),record=bar.getByRole('button',{name:'● Record',exact:true});await record.waitFor({timeout:30000});await record.click();await bar.locator('.meeting-live').waitFor({timeout:60000});await sleep(6000);
+    const top=page.locator('.ask-dialog',{hasText:'Show recordings at the top of the screen?'});if(await top.isVisible())await top.getByRole('button',{name:'Not now'}).click();
+    // Paused, because a running clock in the shade never lets Android describe what is on the screen.
+    await bar.getByRole('button',{name:'Pause',exact:true}).click();await bar.getByRole('button',{name:'Resume',exact:true}).waitFor({timeout:15000});
+    adb('shell','input','keyevent','KEYCODE_HOME');await sleep(20000);adb('shell','cmd','statusbar','expand-notifications');await sleep(2500);if(!await tap(/^Stop$/i,8)){await device.screenshot({path:'/tmp/shots/no-stop.png'});throw Error('No Stop on the notification: '+seen());}
+    await begun();adb('shell','cmd','statusbar','collapse');J.log('PASS the work begins with that press');away();await over(40);await back();const s=await J.meetingState(page,name);J.log('  on coming back:',JSON.stringify(s.sessions));assert.equal(s.sessions[0][0],'stopped');assert.ok(!['queued','running'].includes(s.sessions[0][1]),'still waiting');J.log('PASS a recording stopped from outside was worked on while locked');}
    // The recording shows in Android's own status area: the notification asks to be a live one, and is.
    else if(step==='record-while-busy'){
     for(const p of ['RECORD_AUDIO','POST_NOTIFICATIONS'])adb('shell','pm','grant',APP,'android.permission.'+p);
