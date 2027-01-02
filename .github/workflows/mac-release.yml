@@ -1,13 +1,14 @@
-# Builds the Mac app and, when asked, publishes it on GitHub. With "apple" it is signed with the
+# Builds the Mac app people get. The workflow "Release" runs it and puts the file on GitHub. With "apple" it is signed with the
 # owner's Developer ID and notarized; those secrets are described in docs/mac-release.md. Without,
 # it carries only the free signature every Mac app needs, and macOS asks people before it opens.
-name: Publish the Mac app
+name: Mac app for people
 on:
   workflow_dispatch:
     inputs:
-      publish: {description: 'Publish it on GitHub. Off makes the file only.', required: true, type: boolean, default: false}
       apple: {description: 'Signed and checked by Apple. Needs the approved account.', required: true, type: boolean, default: false}
-      notes: {description: 'What changed, for the release page', required: false, type: string, default: ''}
+  workflow_call:
+    inputs:
+      apple: {type: boolean, default: false}
 permissions:
   contents: read
 concurrency:
@@ -80,26 +81,3 @@ jobs:
         with: {name: mac-app-signed, path: 'desktop/dist/*.dmg'}
       - uses: actions/upload-artifact@v4
         with: {name: mac-app-sums, path: desktop/dist/SHA256SUMS}
-  publish:
-    if: inputs.publish && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions: {contents: write, actions: write}
-    env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
-    steps:
-      - uses: actions/download-artifact@v4
-        with: {name: mac-app-signed, path: new}
-      - uses: actions/download-artifact@v4
-        with: {name: mac-app-sums, path: new}
-      - run: |
-          set -euo pipefail
-          cd new; sha256sum -c SHA256SUMS; dmg="$(ls Notebooks-*-mac-apple-silicon.dmg)"; version="$(sed -E 's/Notebooks-(.*)-mac-apple-silicon.dmg/\1/' <<< "$dmg")"; tag="notebooks-mac-$version"
-          printf '%s\n' "$NOTES" > ../notes.md
-          gh release create "$tag" "$dmg" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Mac $version" --notes-file ../notes.md --draft --latest=false
-          mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$dmg" "../back/$dmg"
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
-          cd ..; curl -fsSL --retry 5 -o public.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$dmg"; cmp public.dmg "new/$dmg"
-      # Its own run, so that the release stands whatever happens to the copy.
-      - name: Put it at the address the website links to
-        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

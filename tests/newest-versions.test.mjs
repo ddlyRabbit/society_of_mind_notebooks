@@ -4,6 +4,7 @@ test('the page gets versions, sizes and checksums, and nothing it did not expect
  assert.deepEqual(clean(list),list);
  assert.deepEqual(clean({...list,other:list.android,ubuntu:{version:'<b>1</b>',files:list.ubuntu.files}}),{android:list.android});
  assert.deepEqual(clean({android:{version:'1.0.0',files:{'Notebooks.apk':{...file,sha256:'x'}, '../a':file,'Notebooks-b.apk':{...file,extra:1}}}}),{android:{version:'1.0.0',files:{'Notebooks-b.apk':file}}});
+ assert.deepEqual(clean({ubuntu:{...list.ubuntu,tag:'notebooks-android-1.0.14'},android:{...list.android,tag:'../x'}}),{ubuntu:{...list.ubuntu,tag:'notebooks-android-1.0.14'},android:list.android});
  for(const bad of [null,{},[],{android:null},{android:{version:'1.0.0'}},{android:{version:'1.0.0',files:null}}])assert.deepEqual(clean(bad),{});
 });
 test('without the list the page is told so, and that answer is not kept',async()=>{
