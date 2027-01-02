@@ -312,7 +312,7 @@ function run(key){
  if(key==='enable'){pending=true;report.temporary=result.temporary;return testShortcut()}
  if(key==='verify'){
  pending=false
- return show('finished',5,model,'You’re all set.','<p>The shortcut launched Notebooks. You can unplug the cable now. Tap Exit to return to reMarkable.</p><div class="note">'+(report.temporary?'Enable the shortcut again after a restart. ':'')+'Exit before putting the tablet away. The built-in lock screen and sync may be unavailable in Notebooks.</div>','Finish',()=>quit(true))
+ return show('finished',5,model,'You’re all set.','<p>The shortcut launched Notebooks. You can unplug the cable now. Tap Exit to return to reMarkable.</p><div class="note">'+(report.temporary?'Enable the shortcut again after a restart. ':'')+'The built-in lock screen and sync may be unavailable in Notebooks. Tap the lock icon in the library to set a separate Notebooks PIN. Check that your page has cleared before putting the tablet away.</div>','Finish',()=>quit(true))
  }
  if(key==='remove')pending=false
  if(pending)return setupShortcut()

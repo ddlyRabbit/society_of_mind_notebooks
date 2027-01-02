@@ -1,3 +1,4 @@
+#include "screenlock.h"
 // A meeting stands on the screen where it was put in the page: the page is cut there and goes on below it. It moves when
 // another device moves it, and pen and finger still hit the right place of the page above and below it.
 // meeting-place-test <qml/Main.qml> [picture folder]
@@ -41,7 +42,7 @@ int main(int argc,char **argv){
    NoteStore::append(QDir(root),doc,{{"m/"+doc+"/"+id+".json",QJsonDocument(e).toJson(QJsonDocument::Compact)}});w.reload();wait(250);};
   const auto line=[&](double y){need(w.addStroke(page,{{"tool","pen"},{"color","#ff0000"},{"width",.004},{"points",QVariantList{QVariantMap{{"x",.2},{"y",y},{"pressure",.6}},QVariantMap{{"x",.7},{"y",y},{"pressure",.6}}}}}),"a line");};
   line(.3);line(.7);
-  QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&pen);
+  ScreenLock screenLock(tmp.path());QQmlApplicationEngine engine;engine.rootContext()->setContextProperty("screenLock",&screenLock);engine.rootContext()->setContextProperty("workspace",&w);engine.rootContext()->setContextProperty("drive",&drive);engine.rootContext()->setContextProperty("penInput",&pen);
   engine.load(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));auto *win=qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));need(win,"the app's screen loads");win->resize(700,1400);win->show();wait(400);
   auto *view=win->findChild<QQuickItem*>("pages");need(view,"the pages");
   const auto canvas=[&]{return qobject_cast<InkCanvas*>(find(view,[](QQuickItem *i){return qobject_cast<InkCanvas*>(i)!=nullptr;}));};

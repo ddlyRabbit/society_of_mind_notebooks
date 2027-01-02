@@ -74,7 +74,12 @@ on the computer. Finish appears only after the shortcut launch is verified.
 Reconnect after interruption to resume. For read-only systems, enable the
 shortcut again over USB after reboot. Exit in Notebooks returns to reMarkable.
 The built-in lock screen and sync may be unavailable while Notebooks is open.
-Exit before putting the tablet away.
+For a separate Notebooks screen lock, tap the lock icon in the library.
+Set a six-digit PIN and choose 1, 5, 15 or 30 minutes of inactivity.
+The default is 5 minutes. With the PIN on, waking or reopening Notebooks
+requires that PIN. Keep it safe. There is no PIN recovery. The PIN protects
+the app screen and does not encrypt your files. Check that the page has
+cleared before putting your tablet away.
 
 6. Manage or recover
 
