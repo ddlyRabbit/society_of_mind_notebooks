@@ -78,6 +78,32 @@ launch, updates, rollback, uninstall, reboot, and restoration on real tablets.
 
 ## Using the tablet interface
 
+### Screen lock
+
+Tap the lock icon in the library footer to set and confirm a six-digit
+Notebooks PIN. It is off by default. Choose a timeout of 1, 5 (default),
+15 or 30 minutes, or tap **Lock now**. The current PIN is required to
+change the timeout, replace the PIN or turn it off. There is no PIN recovery.
+This is a local screen lock. It does not encrypt notes, protect against
+administrator access or replace the tablet’s stock PIN.
+
+The verifier and retry count live in the app data directory outside every
+synced library. After five wrong attempts the keypad pauses for 30 seconds.
+Further failures double the delay up to eight minutes. Relaunching the app
+restarts the delay.
+
+On the tablet, the app handles power keys and system sleep notifications,
+and checks for a suspended clock before input. It asks login1 to delay
+sleep briefly while the display clears when available. An opaque black
+frame precedes the white lock screen. Without a PIN, tap **Continue**.
+On systems without a pre-sleep notification, the wake check can only
+cover the page once the app runs again. Check both tablets with an open
+notebook and dialog, power button and automatic suspend, residual ink,
+Marker input, relaunch and return to the stock interface before relying
+on the lock for privacy.
+
+### Library and editor
+
 The library shows folders beside documents. On narrow screens, tap the folder
 icon to switch folders. Search covers notebooks and sections across folders.
 Use the sort control to order the results by name, creation date or modification date.
