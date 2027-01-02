@@ -94,7 +94,7 @@ with sync_playwright() as p:
         # The page after this one is in use: what is there makes way, and stands right below the end of the note.
         notebook('Page in use')
         page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open();let d=(await l.list()).find(x=>x.title==='Page in use');if(d.pages.length<2)d=await l.addPage(d.id,'ruled',d.pages[0].id);await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");reopen('Page in use')
-        lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId'])+o['y'] for o in now['objects'] if t in o['text']];ends=[now['pages'].index(o['pageId'])+o['y']+o['h'] for o in now['objects'] if 'Line 0' in o['text']];check('a page in use is not written over',words(now)==lines and len(at('Already here'))==1 and max(ends)-.01<=at('Already here')[0]<max(ends)+.06,(at('Already here'),ends))
+        lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId'])+o['y'] for o in now['objects'] if t in o['text']];ends=[now['pages'].index(o['pageId'])+o['y']+o['h'] for o in now['objects'] if 'Line 0' in o['text']];check('a page in use is not written over',[w for w in words(now) if w!='Already here']==lines and len(at('Already here'))==1 and max(ends)-.01<=at('Already here')[0]<max(ends)+.06,(at('Already here'),ends))
     def a_pdf():
         # A PDF page has an end.
         blank=os.path.join(tempfile.mkdtemp(),'Blank.pdf');d=fitz.open();d.new_page(width=595,height=842);d.save(blank)
