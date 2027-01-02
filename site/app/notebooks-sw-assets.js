@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="c5bd244ed04f361df671";
+const SHELL_VERSION="7c641ecba74acb9de361";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -93,6 +93,7 @@ const SHELL_FILES=[
  "src/meeting-native-audio-import.js",
  "src/meeting-note-evidence.js",
  "src/meeting-online-capture.js",
+ "src/meeting-opus.js",
  "src/meeting-player.js",
  "src/meeting-processing-eligibility.js",
  "src/meeting-processing-queue.js",
@@ -121,6 +122,7 @@ const SHELL_FILES=[
  "src/object-model.js",
  "src/objects.js",
  "src/obsidian-import.js",
+ "src/opus-decoder.js",
  "src/page-blocks.js",
  "src/page-cleanup.js",
  "src/page-space.js",
@@ -188,6 +190,7 @@ const SHELL_FILES=[
  "vendor/google-signin.png",
  "vendor/onenote/NOTICE.md",
  "vendor/onenote/onenote-reader.wasm",
+ "vendor/opus-LICENSE.md",
  "vendor/pdf-lib-LICENSE.md",
  "vendor/pdf-lib.mjs",
  "vendor/pdfjs/LICENSE",

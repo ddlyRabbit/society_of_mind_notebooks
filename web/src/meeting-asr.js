@@ -1,3 +1,4 @@
+import {decodeClip} from './meeting-opus.js';
 import {SPEECH_PACKS,packSize,packFor,hasVerifiedVad} from './meeting-asr-models.js';
 import {splitSpeechUtterances,mergeUtteranceSegments,canonicalSpeechWindows} from './meeting-language.js';
 export {SPEECH_PACKS,packSize};
@@ -17,7 +18,7 @@ export function withinLimits(samples){for(let i=0;i<samples.length;i++){const v=
 export async function decodeMono(value){
  const Ctx=globalThis.AudioContext||globalThis.webkitAudioContext,Off=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;if(!Ctx||!Off)throw Error('This browser cannot decode local audio for recognition');
  const raw=value instanceof Uint8Array?value:new Uint8Array(value),ctx=new Ctx();
- try{const source=await ctx.decodeAudioData(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));if(!source.duration||source.duration>301)throw Error('Audio clip exceeds recognition limit');
+ try{const source=await decodeClip(ctx,raw);if(!source.duration||source.duration>301)throw Error('Audio clip exceeds recognition limit');
   const off=new Off(1,Math.max(1,Math.ceil(source.duration*16000)),16000),node=off.createBufferSource();node.buffer=source;node.connect(off.destination);node.start();const result=await off.startRendering();return withinLimits(new Float32Array(result.getChannelData(0)));
  }finally{await ctx.close().catch(()=>{});}
 }
