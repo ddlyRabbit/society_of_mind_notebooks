@@ -3,21 +3,24 @@
 #   ubuntu-source.sh fetch  <dir>        the packages of the newest public releases, into <dir>/pool
 #   ubuntu-source.sh build  <dir> <key>  a signed list of what is in <dir>/pool, into <dir>/assets
 #   ubuntu-source.sh upload <dir>        that list onto the release named notebooks-apt
-# The packages stay on their own releases. The site sends apt to both (site-src/build.mjs).
+# The packages stay on their releases: the one of all apps (scripts/one-release.py), or Ubuntu's own earlier ones. The site sends apt to both (site-src/build.mjs).
 set -euo pipefail
 repo="${GITHUB_REPOSITORY:-ddlyRabbit/society_of_mind_notebooks}" channel=notebooks-apt package=som-notebooks
-url="${SOURCE_URL:-https://notebooks.societyofmind.co/apt}" what="$1" dir="$(realpath -m "$2")"
+url="${SOURCE_URL:-https://notebooks.societyofmind.co/apt}" what="$1" dir="$(realpath -m "${2:-.}")"
 fail(){ echo "::error::$*" >&2; exit 1; }
 fingerprint(){ gpg --batch --quiet --with-colons --show-keys "$1" | awk -F: '$1=="fpr"{print $10; exit}'; }
 sums(){ sha256sum "$1" | cut -d' ' -f1; }
 
+newest(){ sort -k1,1Vr -k2,2r | awk '!seen[$1]++' | head -3; }
+
 fetch(){
   mkdir -p "$dir/pool"
-  gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name | select(test("^notebooks-ubuntu-[0-9]+[.][0-9]+[.][0-9]+$"))' | sort -Vr | head -3 > "$dir/tags"
+  # "version tag" of every public package. Where a version is on two releases, Ubuntu's own comes first.
+  gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name as $tag | select($tag | test("^notebooks-((ubuntu|android)-)?[0-9]+[.][0-9]+[.][0-9]+$")) | .assets[].name | capture("^Notebooks-(?<v>[0-9]+[.][0-9]+[.][0-9]+)-ubuntu-amd64[.]deb$") | "\(.v) \($tag)"' | newest > "$dir/tags"
   [ -s "$dir/tags" ] || fail 'No public Ubuntu release found'
-  while read -r tag; do
-    gh release download "$tag" --repo "$repo" --dir "$dir/pool/$tag" --pattern '*-ubuntu-amd64.deb' --pattern SHA256SUMS
-    (cd "$dir/pool/$tag" && sha256sum -c SHA256SUMS && rm SHA256SUMS)
+  while read -r version tag; do
+    gh release download "$tag" --repo "$repo" --dir "$dir/pool/$tag" --pattern "Notebooks-$version-ubuntu-amd64.deb" --pattern SHA256SUMS
+    (cd "$dir/pool/$tag" && grep -E "^[0-9a-f]{64} [ *]Notebooks-$version-ubuntu-amd64[.]deb\$" SHA256SUMS | sha256sum -c - && rm SHA256SUMS)
   done < "$dir/tags"
 }
 
@@ -26,7 +29,7 @@ build(){
   mkdir -p "$out"; list="$out/Packages"; : > "$list"
   for deb in "$dir"/pool/*/*.deb; do
     tag="$(basename "$(dirname "$deb")")" version="$(dpkg-deb -f "$deb" Version)"
-    [ "$(dpkg-deb -f "$deb" Package)" = "$package" ] && [ "$(dpkg-deb -f "$deb" Architecture)" = amd64 ] && [ "$tag" = "notebooks-ubuntu-$version" ] || fail "$deb is not the package its release says"
+    [ "$(dpkg-deb -f "$deb" Package)" = "$package" ] && [ "$(dpkg-deb -f "$deb" Architecture)" = amd64 ] && [ "$(basename "$deb")" = "Notebooks-$version-ubuntu-amd64.deb" ] && grep -qE '^notebooks-((ubuntu|android)-)?[0-9]+[.][0-9]+[.][0-9]+$' <<< "$tag" || fail "$deb is not the package its release says"
     dpkg-deb -f "$deb" | sed '/^$/d' >> "$list"
     printf 'Filename: pool/%s/%s\nSize: %s\nSHA256: %s\n\n' "$tag" "$(basename "$deb")" "$(stat -c %s "$deb")" "$(sums "$deb")" >> "$list"
   done
@@ -74,4 +77,4 @@ upload(){
   gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=InRelease --jq .name
 }
 
-case "$what" in fetch) fetch;; build) build "${3:?Which key?}";; upload) upload;; *) fail "What is $what?";; esac
+case "$what" in fetch) fetch;; build) build "${3:?Which key?}";; upload) upload;; newest) newest;; *) fail "What is $what?";; esac

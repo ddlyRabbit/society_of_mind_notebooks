@@ -11,7 +11,7 @@ class Stand:
     def mac(self,v,**k):b=b'dmg'+v.encode();f=f'Notebooks-{v}-mac-apple-silicon.dmg';self.add('notebooks-mac-'+v,{f:b,'SHA256SUMS':f'{h(b)}  {f}\n'.encode()},**k)
     def windows(self,v,**k):b=b'exe'+v.encode();f=f'Notebooks-{v}-windows.exe';self.add('notebooks-windows-'+v,{f:b,'SHA256SUMS':f'{h(b)} *{f}\n'.encode()},**k)
     def tablet(self,v,**k):f={n:(n+v).encode() for n in N.KITS};self.add('remarkable-v'+v,{**f,'SHA256SUMS':''.join(f'{h(b)}  {n}\n' for n,b in f.items()).encode()},**k)
-    def releases(self):return [r for r in self.rel.values()]
+    def releases(self):return [{**r,'assets':[{'name':n} for n in r['files']]} for r in self.rel.values()]
     def fetch(self,tag,name,folder):p=Path(folder)/name;p.write_bytes(self.rel[tag]['files'][name]);return p
     def channel(self):
         if N.CHANNEL not in self.rel:self.add(N.CHANNEL,{},prerelease=True)
@@ -26,7 +26,7 @@ class Stand:
 g=Stand();g.android('1.0.0');g.ubuntu('1.0.1');g.ubuntu('1.0.2');g.tablet('1.0.20');g.tablet('1.0.16');g.add('remarkable-channel',{},prerelease=True);N.main(g)
 assert g.now()=={'android':'1.0.0','ubuntu':'1.0.2','remarkable':'1.0.20'}
 assert g.public('Notebooks-ubuntu-amd64.deb')==b'deb1.0.2' and g.public('Notebooks.apk')==b'1.0.0' and set(g.rel[N.CHANNEL]['files'])=={'Notebooks.apk','Notebooks-ubuntu-amd64.deb','versions.json',*N.KITS}
-# Installed Android apps look at "latest": another app's release may not keep that place.
+# "Latest" is the release with the newest Android app: another one may not keep that place.
 assert g.top=='notebooks-android-1.0.0'
 # Nothing new: nothing is touched. A new version replaces only its own file, and 1.0.10 is newer than 1.0.9.
 g.log.clear();N.main(g);assert g.log==[],g.log
@@ -46,4 +46,19 @@ g.android('1.0.10');g.mac('1.0.7');N.main(g);assert g.now()['mac']=='1.0.7' and 
 g.windows('1.0.11');N.main(g);assert g.now()['windows']=='1.0.11' and g.public('Notebooks-windows.exe')==b'exe1.0.11' and g.public('Notebooks-Windows-x64.zip').startswith(b'Notebooks-Windows') and g.top=='notebooks-android-1.0.10'
 # An upload that was cut off last time is cleared away.
 g.android('1.0.12');g.rel[N.CHANNEL]['files']['Notebooks.apk.new']=b'half';N.main(g);assert g.public('Notebooks.apk')==b'1.0.12' and 'Notebooks.apk.new' not in g.rel[N.CHANNEL]['files']
+# One release for all apps. It has the tag Android looks for, and every other file says its own version.
+def one(g,tag,android=None,ubuntu=None,mac=None):
+    f={}
+    if android:f[f'Notebooks-{android}.apk']=b'apk'+android.encode()
+    if ubuntu:f[f'Notebooks-{ubuntu}-ubuntu-amd64.deb']=b'deb'+ubuntu.encode()
+    if mac:f[f'Notebooks-{mac}-mac-apple-silicon.dmg']=b'dmg'+mac.encode()
+    f['SHA256SUMS']=''.join(f'{h(b)}  {n}\n' for n,b in f.items()).encode()
+    if tag.startswith('notebooks-android-'):f['notebooks-update.json']=json.dumps({'apkUrl':f'https://x/Notebooks-{android}.apk','sha256':h(f[f'Notebooks-{android}.apk'])}).encode()
+    g.add(tag,f)
+tags=lambda:{a:v['tag'] for a,v in json.loads(g.public('versions.json')).items()}
+one(g,'notebooks-android-1.0.13','1.0.13','1.0.18','1.0.18');N.main(g)
+assert g.now()=={'android':'1.0.13','ubuntu':'1.0.18','mac':'1.0.18','windows':'1.0.11','remarkable':'1.0.20'} and g.public('Notebooks-ubuntu-amd64.deb')==b'deb1.0.18' and g.top=='notebooks-android-1.0.13'
+assert tags()=={'android':'notebooks-android-1.0.13','ubuntu':'notebooks-android-1.0.13','mac':'notebooks-android-1.0.13','windows':'notebooks-windows-1.0.11','remarkable':'remarkable-v1.0.20'}
+# One without a new Android app: "latest" and Android stay where they are.
+one(g,'notebooks-1.0.19','1.0.13','1.0.19','1.0.18');N.main(g);assert g.now()['ubuntu']=='1.0.19' and g.now()['android']=='1.0.13' and g.top=='notebooks-android-1.0.13' and tags()['ubuntu']=='notebooks-1.0.19' and tags()['android']=='notebooks-android-1.0.13'
 print('PASS fixed download addresses: newest public version, checksums, no step back, only what changed')

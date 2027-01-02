@@ -57,8 +57,7 @@ device tested the app, and keeps every other check: `main` only, the exact check
 signer, the unit tests and lint, the native parts, the signed install on an emulator and
 the comparison of the published files. That file covers no later version.
 
-The workflow can name an earlier commit of `main` (input `commit`), so that what was
-tested is what is released even when `main` has moved on. What follows is the
+What follows is the
 short run the owner had chosen first; it still works for another version code.
 
 The owner chose one short run on a real phone in place of the four hours, for this
@@ -76,7 +75,7 @@ above. `activeQaSeconds` is then the real length of the run, and this is added:
 ```
 
 Fill it in only from what the owner reported after doing it. The steps are in
-`docs/phone-run.md`. Running the release workflow with `publish` off makes the
+`docs/phone-run.md`. Running "Android app for people" by hand makes the
 test build: the same app, signed with the release key, with version code 1. It is
 kept with the workflow run and is not published. Release 1.0.0 with version code 2,
 so that it updates over the test build and keeps its notes.
@@ -88,18 +87,15 @@ does not activate a per-device inference receipt, which still requires the real
 device's runtime checks. Review actual model, runtime and dependency packaging
 rather than fill a placeholder digest. No proof yet means no release.
 
-Dispatch on main only, with `publish:true`, exact version and reviewed native
-flag. Missing signing config or missing/mismatched review metadata is a failure.
+Releases are made with the workflow "Release" from main: see `docs/releases.md`. Missing signing config or missing/mismatched review metadata is a failure.
 The runner verifies the signed package and performs real disposable Android 36
 emulator install/launch. If a previous Android release exists, it verifies the
 previous APK's manifest, installs it and updates in place without uninstalling;
 the package install time must be preserved. It validates actual signed APK bytes,
 identity, version, and visible UI. This is not physical-device performance QA.
 
-Never add an unrelated GitHub release as the repository-wide latest release:
-Android updater clients still read `/releases/latest`. Android uses stable
-`notebooks-android-X.Y.Z` and publishes explicitly as latest after exact asset
-read-back. A future Mac publication must use `notebooks-macos-X.Y.Z` and explicit
-`--latest=false` both at staging and publish/edit, not merely rely on automatic
-GitHub latest selection. No Mac publish workflow, store submission, Apple signing
-or paid capacity is introduced here.
+The release of all apps has the tag `notebooks-android-X.Y.Z` when it holds a new
+Android app. Every installed Android app (1.0.0 and later) reads the list of
+releases, never `/releases/latest`, and takes the highest tag of that form. On a
+release that is out, the APK and `notebooks-update.json` are never replaced.
+"Latest" stays with the newest release that has a new Android app.
