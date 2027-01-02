@@ -43,9 +43,6 @@ jobs:
     runs-on: ubuntu-24.04
     environment: notebooks-android-direct-release
     timeout-minutes: 100
-    permissions:
-      contents: write
-      actions: write
     env:
       RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
     steps:
@@ -75,6 +72,10 @@ jobs:
         run: |
           [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$RELEASE_COMMIT" ]]
           git merge-base --is-ancestor "$RELEASE_COMMIT" "$GITHUB_SHA"
+      - name: Use the pairing checks from the workflow revision
+        run: |
+          git show "$GITHUB_SHA:scripts/check-android-pair.py" > "$RUNNER_TEMP/check-android-pair.py"
+          git show "$GITHUB_SHA:scripts/check-play-bundle.py" > "$RUNNER_TEMP/check-play-bundle.py"
       - name: Verify protected environment review admission
         if: inputs.publish
         env:
@@ -218,13 +219,13 @@ jobs:
           jarsigner -verify "$aab"
           keytool -printcert -jarfile "$aab" | tr -d ':' | grep -Fi "${RELEASE_CERT}" >/dev/null
           python scripts/check-store-elf.py "$aab"
-          python scripts/check-play-bundle.py "$aab" "${{ inputs.native_meeting }}"
+          python "$RUNNER_TEMP/check-play-bundle.py" "$aab" "${{ inputs.native_meeting }}"
           tool="$RUNNER_TEMP/bundletool.jar"
           curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$tool"
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $tool" | sha256sum -c -
           java -jar "$tool" validate --bundle="$aab"
           java -jar "$tool" dump manifest --bundle="$aab" > "$RUNNER_TEMP/play-manifest.xml"
-          python scripts/check-android-pair.py "$out/Notebooks-$VERSION_NAME.apk" "$aab" "$out/notebooks-update.json" "$RUNNER_TEMP/play-manifest.xml"
+          python "$RUNNER_TEMP/check-android-pair.py" "$out/Notebooks-$VERSION_NAME.apk" "$aab" "$out/notebooks-update.json" "$RUNNER_TEMP/play-manifest.xml"
           cd "$out"
           sha256sum *.apk *.aab > SHA256SUMS
           echo "commit $RELEASE_COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -253,8 +254,36 @@ jobs:
             ${{ runner.temp }}/notebooks-release/SHA256SUMS
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish
+        with:
+          name: verified-android-manifest
+          path: ${{ runner.temp }}/notebooks-release/notebooks-update.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-direct:
+    needs: signed-release
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    env:
+      RELEASE_COMMIT: ${{ inputs.commit || github.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notebooks-android-${{ inputs.version_name }}-${{ inputs.version_code }}
+          path: ${{ runner.temp }}/notebooks-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-android-manifest
+          path: ${{ runner.temp }}/notebooks-release
+      - name: Check the exact files from the signed build
+        working-directory: ${{ runner.temp }}/notebooks-release
+        run: sha256sum -c SHA256SUMS
       - name: Stage verified assets, then publish the stable release
-        if: inputs.publish && steps.signing-config.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ inputs.version_name }}
@@ -275,6 +304,5 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
       # Its own run, so that the release stands whatever happens to the copy.
       - name: Put it at the address the website links to
-        if: inputs.publish
         env: {GH_TOKEN: '${{ github.token }}'}
         run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

@@ -76,14 +76,22 @@ above. `activeQaSeconds` is then the real length of the run, and this is added:
 ```
 
 Fill it in only from what the owner reported after doing it. The steps are in
-`docs/phone-run.md`. Running the release workflow with `publish` off makes the
-test build: the same app, signed with the release key, with version code 1. It is
-kept with the workflow run and is not published. Release 1.0.0 with version code 2,
-so that it updates over the test build and keeps its notes.
+`docs/phone-run.md`.
+
+## One Android build
+
+Dispatch `android-direct-release.yml` on main. Choose the next version name and
+one code above the highest version code on either channel for a new release.
+Leave native meetings on for the full app. With `publish` off the signed public
+APK and Play AAB are held in one workflow artifact for 30 days. Both use the
+requested version and code. Download and retain the pair together with SHA256SUMS.
+The workflow verifies both signatures, package identity, target SDK, native
+libraries and matching web assets. Run `python3 tests/android-pair.py` locally
+to test the comparison. The two update mechanisms intentionally differ.
 
 If the reviewed release has Meeting AI disabled, use `nativeMeeting:false` and
-omit `runtime`. The workflow input must agree. The native path is off by default;
-preparation and CPU flags execute only after the matching review metadata. This
+omit `runtime`. The workflow input must agree. The native path is on by default.
+Publication checks the matching review metadata or applicable waiver. This
 does not activate a per-device inference receipt, which still requires the real
 device's runtime checks. Review actual model, runtime and dependency packaging
 rather than fill a placeholder digest. No proof yet means no release.
