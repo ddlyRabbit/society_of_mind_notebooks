@@ -5,7 +5,7 @@ import 'fake-indexeddb/auto';
 import {Library} from '../web/src/library.js';
 import * as model from '../web/src/section-model.js';
 const ID='talk',points=(...list)=>list.map(text=>({text})),texts=list=>list.map(p=>p.text),authority={binding:null,lockTokens:[]};
-const summary={recordingId:ID,schema:3,language:'en',generatedAt:1,keyPoints:points('The hotel is booked','Ramp tests are done'),actions:points('Test on gravel'),questions:[]};
+const summary={recordingId:ID,schema:3,language:'en',generatedAt:1,keyPoints:points('The hotel is booked','Ramp tests are done'),actions:points('Test on gravel')};
 let made=0;
 async function twoDevices(){
  const name='offline-'+(++made),a=await new Library({name:name+'-a'}).open(),b=await new Library({name:name+'-b'}).open(),doc=await a.createNotebook('Talks');

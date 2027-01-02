@@ -187,7 +187,25 @@ bool Workspace::removeFolder(const QString &id){
 }
 QVariantList Workspace::trash()const{
  QList<QJsonObject> found;for(const auto &d:docs_)if(d["trashed"].toBool()&&!d["deleted"].toBool()&&!d["locked"].toBool()&&!broken_.contains(d["id"].toString())&&folderReadable(d["folderId"].toString()))found.append(d);
- std::sort(found.begin(),found.end(),[](const auto &a,const auto &b){return a["updatedAt"].toDouble()>b["updatedAt"].toDouble();});QVariantList out;for(const auto &d:found)out.append(QVariantMap{{"id",d["id"].toString()},{"title",d["title"].toString()}});return out;
+ std::sort(found.begin(),found.end(),[](const auto &a,const auto &b){return a["updatedAt"].toDouble()>b["updatedAt"].toDouble();});QVariantList out;for(const auto &d:found)out.append(QVariantMap{{"id",d["id"].toString()},{"title",d["title"].toString()},{"tokens",d["trashTokens"].toObject()["document"].toArray().toVariantList()}});return out;
+}
+QVariantMap Workspace::libraryOrder()const{
+ QFile file(root_.filePath("library-order.json"));
+ if(!file.open(QIODevice::ReadOnly))return {};
+ return QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
+}
+bool Workspace::saveLibraryOrder(const QVariantMap &order){
+ QSaveFile file(root_.filePath("library-order.json"));
+ const auto bytes=json(QJsonObject::fromVariantMap(order));
+ return file.open(QIODevice::WriteOnly)&&file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner)&&file.write(bytes)==bytes.size()&&file.commit();
+}
+void Workspace::emptyTrash(const QVariantList &observed){
+ const auto visible=trash();
+ for(const auto &entry:observed){
+  const auto row=entry.toMap();
+  if(!visible.contains(row)||row.value("tokens").toList().isEmpty())continue;
+  if(!event(row.value("id").toString(),"remove",{{"confirmed",true}}))break;
+ }
 }
 void Workspace::restoreDocument(const QString &id){
  const auto d=docs_.value(id);if(!d["trashed"].toBool()||d["deleted"].toBool()||!folderReadable(d["folderId"].toString()))return;
@@ -258,7 +276,7 @@ QVariantList Workspace::meetingBlocks(const QString &page)const{
   QString when;for(const auto &session:finished){const auto started=session.second["startedAt"].toDouble();if(started>0){when=QLocale().toString(QDateTime::fromMSecsSinceEpoch(qint64(started)),"d MMM yyyy, hh:mm");break;}}
   if(elapsed>0){const auto sec=elapsed/1000;const auto two=[](qint64 n){return QString("%1").arg(n,2,10,QChar('0'));};when+=(when.isEmpty()?QString():QString::fromUtf8(" · "))+(sec>=3600?QString::number(sec/3600)+":"+two(sec/60%60):QString::number(sec/60))+":"+two(sec%60);}
   QVariantMap m{{"id",s["id"].toString()},{"title",title},{"participants",participants},{"transcript",transcript},{"partialAudio",latest["partialAudio"].toBool()},{"y",y},{"name",s["title"].toString()},{"when",when}};
-  for(auto k:{"keyPoints","actions","questions"}){QStringList list;for(auto row:latest[k].toArray())list.append(row.toObject()["text"].toString());m[k]=list;}
+  for(auto k:{"keyPoints","actions"}){QStringList list;for(auto row:latest[k].toArray())list.append(row.toObject()["text"].toString());m[k]=list;}
   out.append(m);
  }
  // From the top of the page down.
@@ -596,8 +614,13 @@ bool Workspace::space(const QString &page,double y,int rows){
  try{
   QStringList ids;QList<Thing> things;auto ask=spaceRequest(page,y,ids,things);if(ask.isEmpty())return false;ask["rows"]=rows;const auto plan=reducer_.space(ask);
   if(plan["fixed"].toBool()){fail("Text made from handwriting by an earlier version can’t be moved.");return false;}
-  if(!plan["add"].isNull()){const auto added=addPage(ids.value(plan["add"].toInt()));if(added.isEmpty()){fail("No page could be added.");return false;}done["added"]=added;touched.insert(added);}
-  const auto name=[&](const QJsonValue &v){return v.isString()?done["added"].toString():ids.value(v.toInt());};
+  QJsonArray added;
+  for(int i=0;i<plan["news"].toInt();++i){
+   const auto page=addPage(i?added.last().toString():ids.value(plan["add"].toInt()));
+   if(page.isEmpty()){takeBackSpace(done);fail("No page could be added.");return false;}
+   added.append(page);done["added"]=added;touched.insert(page);
+  }
+  const auto name=[&](const QJsonValue &v){return v.isString()?added.at(v.toString().mid(3).toInt()).toString():ids.value(v.toInt());};
   QList<QPair<QString,QJsonObject>> list;QJsonArray objects,sections,ink;
   for(const auto &v:plan["jobs"].toArray()){
    const auto job=v.toObject();const auto from=name(job["from"]),to=name(job["to"]);const double by=job["by"].toDouble();touched.insert(from);touched.insert(to);
@@ -613,7 +636,7 @@ bool Workspace::space(const QString &page,double y,int rows){
     }
    }
   }
-  if(!plan["remove"].isNull()){const auto gone=ids.value(plan["remove"].toInt());list.append({"patch",{{"trash",QJsonObject{{"scope","page"},{"id",gone},{"action","trash"}}}}});done["removed"]=gone;}
+  QJsonArray removed;for(const auto &index:plan["removes"].toArray()){const auto gone=ids.value(index.toInt());list.append({"patch",{{"trash",QJsonObject{{"scope","page"},{"id",gone},{"action","trash"}}}}});removed.append(gone);}done["removed"]=removed;
   // Writing first: a page is put away only when nothing stands on it any more.
   for(const auto &v:plan["jobs"].toArray()){
    const auto job=v.toObject();const auto from=name(job["from"]),to=name(job["to"]);const double by=job["by"].toDouble();QJsonArray targets,adds,was,now;double time=double(qMax(QDateTime::currentMSecsSinceEpoch(),clock_+1));
@@ -636,7 +659,7 @@ bool Workspace::space(const QString &page,double y,int rows){
 bool Workspace::takeBackSpace(const QJsonObject &done){
  try{
   const auto d=docs_.value(active_);QList<QPair<QString,QJsonObject>> list;
-  if(const auto gone=done["removed"].toString();!gone.isEmpty()){const auto tokens=d["trashTokens"].toObject()["page:"+gone].toArray();if(!tokens.isEmpty())list.append({"patch",{{"trash",QJsonObject{{"scope","page"},{"id",gone},{"action","restore"},{"tokens",tokens}}}}});}
+  for(const auto &entry:done["removed"].toArray()){const auto gone=entry.toString();const auto tokens=d["trashTokens"].toObject()["page:"+gone].toArray();if(!tokens.isEmpty())list.append({"patch",{{"trash",QJsonObject{{"scope","page"},{"id",gone},{"action","restore"},{"tokens",tokens}}}}});}
   for(const auto &v:done["objects"].toArray()){
    const auto was=v.toObject();const int at=indexOf(d["objects"].toArray(),was["now"].toString());if(at<0)continue;auto o=d["objects"].toArray()[at].toObject();
    if(o["pageId"]==was["pageId"])list.append({"object-patch",{{"id",o["id"]},{"patch",QJsonObject{{"x",o["x"]},{"y",was["y"]},{"w",o["w"]},{"h",o["h"]}}}}});
@@ -652,9 +675,9 @@ bool Workspace::takeBackSpace(const QJsonObject &done){
    if(from==to)adds.prepend(erase);if(!commitInk(from,adds)||from!=to&&!commitInk(to,QJsonArray{erase}))return false;
   }
   // The page that was added goes again, unless something was put on it since.
-  if(const auto added=done["added"].toString();!added.isEmpty()){
+  for(const auto &entry:done["added"].toArray()){const auto added=entry.toString();
    const auto after=docs_.value(active_);bool used=indexOf(after["pages"].toArray(),added)<0||after["pages"].toArray().size()<2||!Wire::materialize(pageOps(added)).isEmpty();for(const auto &o:after["objects"].toArray())used=used||o.toObject()["pageId"].toString()==added;
-   if(!used)return event(active_,"patch",{{"trash",QJsonObject{{"scope","page"},{"id",added},{"action","trash"}}}});
+   if(!used&&!event(active_,"patch",{{"trash",QJsonObject{{"scope","page"},{"id",added},{"action","trash"}}}}))return false;
   }
   return true;
  }catch(const std::exception &e){fail(QString::fromUtf8(e.what()));return false;}

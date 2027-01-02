@@ -1,21 +1,21 @@
 // A summary written elsewhere, for example in the person's own Claude account:
 // copy the transcript, paste it there, copy the answer, and one click files it
-// under the three headings here. Nothing is sent anywhere by this app.
+// under the two headings here. Nothing is sent anywhere by this app.
 import {languageName} from './primary-language.js';
 import {chatPrompt,clock,covered,splitSentences} from './meeting-compose.js';
 const REQUEST='Summarise this meeting';
 /** What "Copy transcript" puts on the clipboard: a short request, then the words. */
 export function transcriptToCopy({title='',participants='',when='',lines,language}){
- return REQUEST+' in '+languageName(language)+', using only what was said. '+(title&&participants?'Reply':'Start with '+[!title&&'a line "Title:" with the subject in at most eight words',!participants&&'a line "Participants:" with the names of the people who took part, or None'].filter(Boolean).join(' and ')+'. Then reply')+' with exactly these three headings and short bullet points under each:\n\nKey points\nAction items (start with a verb; add who and by when, if said)\nOpen questions (unanswered questions and things not decided; start each blocker with "Blocker:")\n\n'+
+ return REQUEST+' in '+languageName(language)+', using only what was said. '+(title&&participants?'Reply':'Start with '+[!title&&'a line "Title:" with the subject in at most eight words',!participants&&'a line "Participants:" with the names of the people who took part, or None'].filter(Boolean).join(' and ')+'. Then reply')+' with exactly these two headings and short bullet points under each:\n\nKey points (include decisions, conditions and unresolved matters)\nAction items (only explicit pending commitments, with owners and deadlines only if stated)\n\n'+
   [title&&'Meeting: '+title,when&&'Date: '+when,participants&&'Participants: '+participants].filter(Boolean).join('\n')+'\n\nTranscript:\n'+lines.map(l=>'['+clock(l.atMs)+'] '+l.text).join('\n')+'\n';
 }
-const HEADINGS=[['actions',/\b(action|next steps?|to-?\s?dos?|tasks?|follow[- ]?ups?)\b/i],['questions',/\b(open|questions?|blockers?|risks?|issues?|unresolved|undecided|concerns?|pending|obstacles?)\b/i],['keyPoints',/\b(key|takeaways?|highlights?|decisions?|decided|main points?|discussion|discussed|overview|summary|tl;?dr|notes|facts?|updates?)\b/i]];
+const HEADINGS=[['actions',/\b(action|next steps?|to-?\s?dos?|tasks?|follow[- ]?ups?)\b/i],['keyPoints',/\b(open|questions?|blockers?|risks?|issues?|unresolved|undecided|concerns?|pending|obstacles?)\b/i],['keyPoints',/\b(key|takeaways?|highlights?|decisions?|decided|main points?|discussion|discussed|overview|summary|tl;?dr|notes|facts?|updates?)\b/i]];
 const plain=t=>t.replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/(\*\*|__|`+|~~)/g,'').replace(/(^|\s)[*_](\S[^*_]*)[*_](?=\s|[.,;:!?]|$)/g,'$1$2').replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u,'').replace(/\s+/g,' ').trim();
 const CHATTER=/^(here(['’]s| is| are)\b|sure\b|certainly\b|of course\b|let me know\b|i hope\b|i can also\b|would you like\b|do you want\b|feel free\b|based on (the|your) transcript\b)/i;
 const nothing=t=>/^(none|n\/a|nothing|no (action items?|open questions?|blockers?|tasks?|questions?|key points?)\b.*)[.!]?$/i.test(t);
 /** Reads headings, bullets, checkboxes and tables. loose: text with no known heading. */
 export function parseSummary(source){
- const out={keyPoints:[],actions:[],questions:[],loose:[],headed:false,title:'',participants:[]},lines=String(source).replace(/\r\n?/g,'\n').replace(/^```.*$/gm,'').split('\n');let list=null,blocker=false,parent=null,columns=null,field=null;
+ const out={keyPoints:[],actions:[],loose:[],headed:false,title:'',participants:[]},lines=String(source).replace(/\r\n?/g,'\n').replace(/^```.*$/gm,'').split('\n');let list=null,blocker=false,parent=null,columns=null,field=null;
  const add=t=>{const text=plain(t).replace(/^\[[ xX]?\]\s*/,'');if(!text||nothing(text)||CHATTER.test(text))return;const value=blocker&&!/^blocker\b/i.test(text)&&!/[?？؟]$/u.test(text)?'Blocker: '+text:text;out[list||'loose'].push(value.slice(0,400));};
  // "Title: …" and "Participants: …", on one line or under a heading of their own.
  const about=(name,text)=>{const t=plain(text);if(!t||nothing(t))return;if(name==='title'){if(!out.title)out.title=t.replace(/^["“]|["”.]$/g,'').slice(0,120);}else out.participants.push(...t.split(/[,;،、]|\band\b/).map(n=>n.replace(/\s*\(.*?\)/g,'').replace(/[.]$/,'').trim()).filter(n=>n&&n.length<=60&&!nothing(n)));};
@@ -45,23 +45,23 @@ export function parseSummary(source){
 export function suspicion(text,{transcript,title=''}){
  const t=text.trim();if(t.startsWith(REQUEST)&&/\nTranscript:\n/.test(t))return 'This is the transcript you copied, not the answer to it.';
  if(t.length<25)return 'This is too short to be a summary.';if(t.length>40000)return 'This is too long to be a summary.';
- const p=parseSummary(t),items=[...p.keyPoints,...p.actions,...p.questions,...p.loose];if(!items.length)return 'There is nothing to file in this text.';
+ const p=parseSummary(t),items=[...p.keyPoints,...p.actions,...p.loose];if(!items.length)return 'There is nothing to file in this text.';
  const share=covered(items.join(' '),transcript+' '+title);return p.headed&&share>=.35||share>=.5?null:'It does not seem to be about this meeting.';
 }
 const asked=(system,user,grammar)=>({prompt:chatPrompt(system,user),grammar});
 const COMMITTED=/^(?:[A-Z][\w.]+(?: [A-Z][\w.]+)? (?:will|to|needs? to|should|must)\b|(?:we|you|i) (?:need|have) to\b|(?:add|ask|book|build|buy|call|catalog|check|clean|contact|create|decide|draft|email|find|finish|fix|follow|get|give|hire|investigate|make|order|plan|prepare|publish|release|review|schedule|send|set|share|ship|sign|start|talk|test|update|write)\b)/i;
-const guess=t=>/[?？؟]$/u.test(t)||/^blocker\b/i.test(t)?'questions':COMMITTED.test(t)?'actions':/\b(blocked|stuck|waiting (?:on|for))\b/i.test(t)?'questions':'keyPoints';
-/** Files a pasted answer under the three headings. generate is the local model, or
+const guess=t=>!/[?？؟]$/u.test(t)&&COMMITTED.test(t)?'actions':'keyPoints';
+/** Files a pasted answer under the two headings. generate is the local model, or
  * null where it is not installed; headings are read directly either way. */
 export async function filePasted(text,{generate=null,progress=()=>{}}={}){
  const p=parseSummary(text),loose=p.loose.filter(t=>t.length>8).slice(0,40);let i=0;
  for(const t of p.headed&&loose.length<=2?[]:loose){
   progress({completed:i++,total:loose.length});if(CHATTER.test(t))continue;let list=guess(t);
-  if(generate&&list==='keyPoints'){const a=String(await generate(asked('Answer with one word.','"'+t+'"\n\nIn meeting notes, is this a FACT, a TASK still to be done, an OPEN question or unsolved problem, or CHAT that belongs in none of them?','root ::= "FACT" | "TASK" | "OPEN" | "CHAT"\n'))).trim();if(a==='CHAT')continue;list={FACT:'keyPoints',TASK:'actions',OPEN:'questions'}[a]||list;}
+  if(generate&&list==='keyPoints'){const a=String(await generate(asked('Answer with one word.','"'+t+'"\n\nIn meeting notes, is this a FACT including unresolved issues, a TASK explicitly committed and still pending, or CHAT that belongs in none of them?','root ::= "FACT" | "TASK" | "CHAT"\n'))).trim();if(a==='CHAT')continue;list={FACT:'keyPoints',TASK:'actions'}[a]||list;}
   p[list].push(t);
  }
  // The answer is taken as written; only exact repeats are dropped.
- const seen=new Set(),tidy=l=>l.filter(t=>{const k=t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();return k&&!seen.has(k)&&seen.add(k);}).slice(0,40).map(text=>({text}));return {actions:tidy(p.actions),questions:tidy(p.questions),keyPoints:tidy(p.keyPoints),about:{title:p.title,participants:p.participants}};
+ const seen=new Set(),tidy=l=>l.filter(t=>{const k=t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();return k&&!seen.has(k)&&seen.add(k);}).slice(0,40).map(text=>({text}));return {actions:tidy(p.actions),keyPoints:tidy(p.keyPoints),about:{title:p.title,participants:p.participants}};
 }
 /** The local model's own opinion, for text the plain check doubts. */
 export async function modelDoubts(text,transcript,generate){return String(await generate(asked('Answer YES or NO.','Meeting:\n'+transcript.slice(0,3500)+'\n\nText:\n'+text.slice(0,1500)+'\n\nIs the text a summary of the meeting?','root ::= "YES" | "NO"\n'))).trim()!=='YES';}

@@ -17,7 +17,7 @@ Google Drive sync is free for the first 500 users, on up to ten devices per acco
 ## Guides
 
 - [Import Obsidian, OneNote, Apple Notes or Samsung Notes into Notebooks](https://notebooks.societyofmind.co/import-notes): Move notes into Notebooks from an Obsidian vault, a OneNote package, an Apple Notes library or Samsung Notes files. See what to export and what to check.
-- [Private AI meeting notes and offline transcripts | Notebooks](https://notebooks.societyofmind.co/meeting-notes): Record a meeting and get the transcript, key points, action items and open questions. Transcribe locally on Windows, Mac, Ubuntu or Android.
+- [Private AI meeting notes and offline transcripts | Notebooks](https://notebooks.societyofmind.co/meeting-notes): Record a meeting and get the transcript, key points and action items. Transcribe locally on Windows, Mac, Ubuntu or Android.
 - [Handwritten and meeting notes on Android: Notebooks](https://notebooks.societyofmind.co/android): A handwriting app for Android tablets and phones. Write with a pen, mark up PDFs, record meetings and get the transcript on your own device.
 - [Handwriting and notes app for Linux: Notebooks on Ubuntu](https://notebooks.societyofmind.co/linux): Write by hand, type, annotate PDFs and turn meetings into notes on Ubuntu. Works offline, with transcription and summaries on your own computer.
 - [Notebooks for reMarkable 1 and 2, with Google Drive sync](https://notebooks.societyofmind.co/remarkable): A notes app for reMarkable 1 and 2. Write, mark up and export PDFs, read your meeting notes, and keep it all in sync through your own Google Drive.

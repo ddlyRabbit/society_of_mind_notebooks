@@ -2,7 +2,7 @@
 // belongs to just that recording. Never link voices across recordings.
 import {legacySpeakerLabel,resolvedSpeaker,rosterEntries} from './meeting-speakers.js';
 
-export const fields=[['Key points','keyPoints','None.'],['Action items','actions','No action items.'],['Open questions','questions','No open questions.']];
+export const fields=[['Key points','keyPoints','None.'],['Action items','actions','No action items.']];
 export function latestSummary(records){
  return Object.values(records?.meetingSummary||{}).filter(s=>s.schema>=2).sort((a,b)=>(b.generatedAt||0)-(a.generatedAt||0))[0];
 }
@@ -67,6 +67,6 @@ export function suggestedFields(records){
 // sections are replaced by the combined summary of the recording sessions.
 export function retainEdits(next,prior){
  if(!prior?.edited&&!prior?.pasted)return next;
- const keys=prior.editedParts||fields.map(([,k])=>k);
+ const keys=fields.map(([,k])=>k).filter(k=>!prior.editedParts||prior.editedParts.includes(k));
  return {...next,edited:true,editedParts:keys,...Object.fromEntries(keys.map(k=>[k,prior[k]||[]]))};
 }

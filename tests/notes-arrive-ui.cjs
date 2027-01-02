@@ -14,7 +14,7 @@ function pretend(){
 function meeting(word){
  const recordingId=crypto.randomUUID(),device=crypto.randomUUID(),session={recordingId,deviceKey:device,state:'stopped',startedAt:Date.now()-60000,elapsedMs:60000,syncAudio:true,engine:'native-aac',consent:true,mode:'in-person',sources:['microphone'],processing:{state:'running',pack:'native-thewhisper-turbo-q5_0',language:'auto',includeNotes:true,origin:device}},each=f=>Array.from({length:4},(_,i)=>f(i,recordingId+'-'+i));
  return {recording:[['meetingSessions',recordingId,session],...each((i,k)=>['meetingChunks',k,{recordingId,index:i,startMs:i*15000,durationMs:15000,mime:'audio/mp4',source:'microphone',size:9,sha256:'a'.repeat(64)}])],
-  notes:[...each((i,k)=>['meetingText',k,{recordingId,index:i,startMs:i*15000,endMs:i*15000+9000,text:'Transcript '+word+' '+i,language:'en'}]),['meetingSummary',recordingId,{recordingId,schema:3,language:'en',generatedAt:Date.now(),keyPoints:[{text:'Summary '+word}],actions:[],questions:[]}],['meetingSessions',recordingId,{...session,processing:{...session.processing,state:'complete'}}]]};
+  notes:[...each((i,k)=>['meetingText',k,{recordingId,index:i,startMs:i*15000,endMs:i*15000+9000,text:'Transcript '+word+' '+i,language:'en'}]),['meetingSummary',recordingId,{recordingId,schema:3,language:'en',generatedAt:Date.now(),keyPoints:[{text:'Summary '+word}],actions:[]}],['meetingSessions',recordingId,{...session,processing:{...session.processing,state:'complete'}}]]};
 }
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']}),drive=makeDrive([]),errors=[],failed=[];

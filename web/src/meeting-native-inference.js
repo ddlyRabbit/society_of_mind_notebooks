@@ -75,7 +75,7 @@ export class NativeSpeech {
  resetSpeakers(){this.tracker={centers:[]};return Promise.resolve({ok:true});}
  stop(error=cancelled()){if(this.closed)return;this.closed=true;clearTimeout(this.resting);this.signal?.removeEventListener('abort',this.abort);const pending=this.pending;if(pending){this.api.cancel({requestId:pending.id}).catch(()=>{});pending.finish(error);}this.api.releaseEngine?.().catch(()=>{});this.installed.clear();this.tracker={centers:[]};}
 }
-const summaryCategories=['overview','decisions','actions','questions'];
+const summaryCategories=['overview','decisions','actions'];
 function checkedEvidence(rows){
  if(!Array.isArray(rows)||!rows.length||rows.length>24)throw Error('Bound the local summary evidence to 24 entries.');
  const ids=new Set(),result=rows.map(row=>{const id=String(row?.id||''),text=String(row?.text||''),source=String(row?.source||'transcript');if(!/^[a-zA-Z0-9_-]{1,80}$/.test(id)||ids.has(id)||!text.trim()||new TextEncoder().encode(text).length>900||!['transcript','typed-note','handwritten-note'].includes(source))throw Error('Invalid local summary evidence');ids.add(id);return{id,text,source};});
@@ -86,7 +86,7 @@ export class ComputerGemma extends NativeSpeech{
  async status(){const r=await this.call('summaryStatus',{},180000);if(r?.modelId!==this.modelId||r.bytes!==this.bytes)throw Error('Unexpected local text model');return {modelId:r.modelId,bytes:r.bytes,installed:r.installed===true&&r.verified===true&&r.runtimeVerified===true,verified:r.verified===true&&r.runtimeVerified===true,runtimeVerified:r.verified===true&&r.runtimeVerified===true,backend:r.backend||null};}
  async install(progress){const r=await this.call('installSummary',{consent:true},3600000,progress);if(r?.modelId!==this.modelId||r.bytes!==this.bytes||r.installed!==true||r.verified!==true||r.runtimeVerified!==true)throw Error('The meeting notes model did not pass its check.');return {modelId:r.modelId,bytes:r.bytes,installed:true,verified:true,runtimeVerified:true,backend:r.backend};}
  async selectSources(entries){const {ids,json}=checkedEvidence(entries),r=await this.call('selectSummary',{evidenceJSON:json});const selection=r?.selection;
-  if(r?.modelId!==this.modelId||r.verified!==true||!['native-metal-selected','native-gpu','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==4||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('The local text model did not return valid source-grounded categories.');
+  if(r?.modelId!==this.modelId||r.verified!==true||!['native-metal-selected','native-gpu','native-cpu'].includes(r.backend)||!selection||Object.keys(selection).length!==3||!summaryCategories.every(k=>Array.isArray(selection[k])&&selection[k].length<=4&&new Set(selection[k]).size===selection[k].length&&selection[k].every(id=>ids.has(id))))throw Error('The local text model did not return valid source-grounded categories.');
   return {modelId:r.modelId,verified:true,backend:r.backend,selection:Object.fromEntries(summaryCategories.map(k=>[k,[...selection[k]]]))};
  }
  async generate({prompt,grammar}){const r=await this.call('generate',{prompt,grammar});if(r?.modelId!==this.modelId||r.verified!==true||typeof r.text!=='string')throw Error('Local text model unavailable.');noteTextBackend(r.backend);return r.text;}

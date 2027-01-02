@@ -25,7 +25,7 @@
   const {AppleQwenSummary}=await import('./src/meeting-native-inference.js');const q=new AppleQwenSummary();try{
    const ready=await q.install();if(!ready.verified||!ready.installed)throw Error('Native Qwen grounded self-test not verified');
    const evidence=[{id:'d1',text:'The team approved the blue cover for release.',source:'transcript'},{id:'a1',text:'Aman will test the camera tomorrow.',source:'typed-note'},{id:'q1',text:'Open question: what is the budget?',source:'transcript'}];
-   const result=await q.selectSources(evidence);if(result.modelId!=='qwen3.5-2b'||result.verified!==true||!result.selection.decisions.includes('d1')||!result.selection.actions.includes('a1')||!result.selection.questions.includes('q1'))throw Error('Actual native Qwen model did not return grounded categories');
+   const result=await q.selectSources(evidence);if(result.modelId!=='qwen3.5-2b'||result.verified!==true||!result.selection.decisions.includes('d1')||!result.selection.actions.includes('a1'))throw Error('Actual native Qwen model did not return grounded categories');
    return {ok:true,modelId:result.modelId,backend:result.backend,verified:true,categories:Object.keys(result.selection).length};
   }finally{q.stop()}
  }

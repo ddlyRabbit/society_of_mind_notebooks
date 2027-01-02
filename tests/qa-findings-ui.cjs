@@ -69,7 +69,7 @@ const lib=(page,fn,arg)=>page.evaluate(async({fn,arg})=>{const {Library}=await i
    const name='Standup',ID='standup-recording';
    await lib(phone,async(l,{name,ID})=>{const c={provider:'google',accountId:'person-1'},a={binding:c,lockTokens:[]},d=await l.createBoundNotebook(name,'ruled',c),full=await l.createSection(d.id,{title:'Meeting',type:'meeting',afterPageId:d.pages.at(-1).id,replacePlaceholder:false},a),s=full.sections.find(x=>x.type==='meeting').id,device=crypto.randomUUID();
     await l.putSectionRecord(d.id,s,'meetingSessions',ID,{recordingId:ID,deviceKey:device,state:'stopped',startedAt:1700000000000,elapsedMs:60000,engine:'native-aac',consent:true,mode:'in-person',sources:['microphone'],processing:{state:'complete',origin:device}},a);
-    await l.putSectionRecord(d.id,s,'meetingSummary',ID,{recordingId:ID,schema:3,language:'en',generatedAt:1700000000000,keyPoints:[{text:'The hotel is booked'}],actions:[{text:'Test on gravel'}],questions:[]},a);},{name,ID});
+    await l.putSectionRecord(d.id,s,'meetingSummary',ID,{recordingId:ID,schema:3,language:'en',generatedAt:1700000000000,keyPoints:[{text:'The hotel is booked'}],actions:[{text:'Test on gravel'}]},a);},{name,ID});
    for(const p of [phone,computer])await sync(p);
    // Neither syncs between these two: each types into its own page. Until then the stand-in Drive is out of reach.
    const real=drive.request;await J.open(phone,name);await J.open(computer,name);const list=(p,key)=>p.locator('.meeting-part[data-part='+key+'] .meeting-list');await list(phone,'keyPoints').waitFor();await list(computer,'keyPoints').waitFor();await phone.waitForTimeout(2500);

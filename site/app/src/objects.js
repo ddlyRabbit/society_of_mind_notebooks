@@ -324,6 +324,18 @@ export class ObjectEditor {
  constructor({library,canvas,getDoc,getPage,readAsset,onChange,onSaved=()=>{},onClosed=()=>{},onGrow=()=>{},nextPage=async()=>null,turnTo=async()=>false,takenOn=async(doc,id)=>(doc.objects||[]).filter(o=>o.pageId===id&&!o.paperBackground),roomAt=async()=>null,wayFor=async()=>null,pages=()=>null,together=run=>run(),onPinch=()=>{},onRest=()=>{},canEdit=()=>true,report=console.error,toast=()=>{},onStyle=()=>{}}){
   Object.assign(this,{library,canvas,getDoc,getPage,readAsset,onChange,onSaved,onClosed,onGrow,nextPage,turnTo,takenOn,roomAt,wayFor,pages,together,onPinch,onRest,canEdit,report,toast,onStyle});this.textStyle={fontFamily:DEFAULT_FONT,fontSize:.0165};this.marks={bold:false,underline:false};this.history=new ObjectHistory(library);this.editing=null;this.pending=null;this.version=0;this.objects=[];this.images=new Map();this.selected=null;this.drag=null;this.lifted=null;this.leaving=new Set();this.docId=null;this.pageId=null;
   this.frame=canvas.parentElement;
+  const hover=this.hoverBox=html('div',{class:'text-hover',hidden:'','aria-hidden':'true'});
+  this.frame.append(hover);
+  const hide=()=>{hover.hidden=true;};
+  this.frame.addEventListener('pointerleave',hide);
+  this.frame.addEventListener('pointerdown',hide);
+  this.frame.addEventListener('pointermove',e=>{
+   if(e.pointerType!=='mouse'||e.buttons||this.drag||this.editing||!this.hoverTargets)return hide();
+   const p=this.point(e),o=objectAt(this.hoverTargets,p.x,p.y);
+   if(!o||o.kind!=='text'||o.cleanup)return hide();
+   Object.assign(hover.style,{left:o.x*100+'%',top:o.y*100+'%',width:o.w*100+'%',height:o.h*100+'%'});
+   hover.hidden=false;
+  });
   this.outline=html('div',{class:'object-selection',hidden:'', 'aria-hidden':'true'});this.outline.append(html('span',{class:'object-handle'}));this.frame.append(this.outline);
   this.holdCorner(this.outline.firstChild);this.watchPinch();
   this.bar=html('div',{class:'object-controls',hidden:''});
@@ -364,6 +376,8 @@ export class ObjectEditor {
   const c=this.canvas.getContext('2d'),w=this.canvas.width,h=this.canvas.height;c.clearRect(0,0,w,h);
   const phoneWidth=this.phoneWidth(),view=this.sheetView(),gone=new Set((this.veiled||[]).map(o=>o.id));for(const o of view.peeks)if(!gone.has(o.id))renderObject(c,o,w,h,null,true,this.cleanupProjection,phoneWidth);
   for(const o of this.objects){if(o.id===this.editing?.object.id||o.id===this.lifted||gone.has(o.id))continue;const value=preview?.id===o.id?preview:view.out.get(o.id)||o;renderObject(c,value,w,h,this.images.get(o.assetHash),true,this.cleanupProjection,phoneWidth);}
+  this.hoverBox.hidden=true;
+  this.hoverTargets=[...view.peeks,...this.objects.map(o=>view.out.get(o.id)||o)];
   this.positionSelection(preview||this.getSelection());
  }
  sheetView(){const pages=this.pages?.();return pages?.enabled&&this.canvas.width?this.measure(c=>onSheet(c,this.getDoc(),this.pageId,this.canvas.width,this.canvas.height,id=>pages.joined(id))):{out:new Map(),peeks:[]};}
@@ -887,7 +901,7 @@ export class ObjectEditor {
    }catch(error){this.report(error);}
    finally{if(long)this.veil(null);e.box.remove();this.frame.classList.remove('typing');if(this.editing===e)this.editing=null;this.paint();this.showStyle();}
    // A box closed without a change still lets go of the page.
-   if(updated)await this.onChange(updated);else this.onClosed();
+   if(updated)await this.onChange(updated,{textPage:e.page});else this.onClosed();
   })();return e.closing;
  }
  /** The pixels a page is measured in, at the width of the open one. */
@@ -939,5 +953,5 @@ export class ObjectEditor {
   const updated=await this.flow({doc,page:pageId,original:head,chain,tail:chain.slice(1).map(o=>o.id),moved:true,planned,leave:stay?null:head},kept,chain.length>1?this.wholeText(chain):head.text),now=updated||await this.library.get(doc);
   return {updated:now,head:now.objects.find(o=>o.id===this.placed)};
  }
- async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated);}
+ async deleteSelected(){if(!this.canEdit())return;const o=this.getSelection(),doc=this.getDoc();if(!o||!doc)return;const updated=await this.library.removeObject(doc.id,o.id);this.history.record(doc.id,o.pageId,o,null);this.clearSelection();await this.onChange(updated,o.kind==='text'&&!o.cleanup?{textPage:o.pageId}:{});}
 }

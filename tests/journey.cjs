@@ -108,10 +108,10 @@ async function handwritingElsewhere(page,{name='Shop list'}={}){
 const meetingState=(page,name)=>page.evaluate(async name=>{const {Library}=await import('./src/library.js'),l=await new Library().open(),doc=(await l.list()).find(d=>d.title===name),r=doc?.sections.find(s=>s.type==='meeting')?.records;if(!r)return null;const all=k=>Object.values(r[k]||{});return {summary:all('meetingSummary').at(-1)||null,transcript:Object.entries(r).filter(([k])=>/Transcript|TranscriptBlocks|meetingText/.test(k)).flatMap(([,v])=>Object.values(v)).map(x=>x.text).filter(Boolean).join(' '),sessions:all('meetingSessions').map(s=>[s.state,s.processing?.state,s.processing?.reason]),audio:all('meetingSessions').some(s=>s.syncAudio),chunks:all('meetingAudioChunks').length};},name);
 const HEARD=['bank','menu','oven','second shop'];
 function checkNotes(s){
- const heard=plain(s.transcript),notes=['keyPoints','actions','questions'].map(k=>plain((s.summary[k]||[]).map(x=>x.text).join(' ')));
+ const heard=plain(s.transcript),notes=['keyPoints','actions'].map(k=>plain((s.summary[k]||[]).map(x=>x.text).join(' ')));
  for(const w of HEARD)assert.ok(heard.includes(w),'Not heard: '+w);
  const about=s.summary.suggestions||{};log('title',JSON.stringify(about));assert.ok(/shop|cafe|harbor|oven|menu/i.test(about.title||'')&&about.title.split(' ').length>1,'The title does not say what the meeting was about: '+about.title);
- assert.match(notes[1],/bank/);assert.match(notes[1],/menu/);assert.match(notes[0]+notes[2],/shop|may/);assert.match(notes[0]+notes[1]+notes[2],/oven/);
+ assert.match(notes[1],/bank/);assert.match(notes[1],/menu/);assert.match(notes[0],/shop|may/);assert.match(notes[0]+notes[1],/oven/);
 }
 /** What the app says about its models, beside sign-in. */
 /** Which chip was tried is told under "How fast it runs here", and is no failure. */

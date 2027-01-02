@@ -25,6 +25,18 @@ test('Google native limited grant; private folder, immutable writes and account 
  let path='docs/a/p1/ink';await uploadPrivate('google',path,bytes,{accountId:conn.accountId});assert.equal(n,1);
  assert.deepEqual(await readPrivate('google',path),bytes);assert.equal((await listPrivate('google','docs/a/')).length,1);
  await uploadPrivate('google',path,bytes);assert.equal(n,1);
+ const serve=globalThis.fetch;let failed=0,lost=0;
+ globalThis.fetch=async(url,init)=>{
+  if(!init.method&&failed++<1)throw new TypeError('Network not reachable');
+  const response=await serve(url,init);
+  if(url.includes('/upload/')&&!lost++)throw new TypeError('NetworkError when attempting to fetch resource.');
+  return response;
+ };
+ const second='docs/b/p1/ink';
+ await uploadPrivate('google',second,bytes);
+ assert.ok(failed>1);assert.equal(lost,1);assert.equal(n,2);
+ assert.deepEqual(await readPrivate('google',second),bytes);
+ globalThis.fetch=serve;
  // Drive filenames are not unique. Concurrent exact logical course PDF
  // copies must resolve the same stable original and never delete anything.
  const hash=await sha256(bytes),pdfPath='p/pdf-'+'1'.repeat(40)+'/'+hash+'.pdf',name=physicalName(pdfPath,hash);
@@ -35,11 +47,11 @@ test('Google native limited grant; private folder, immutable writes and account 
  // same-sized copy cannot be rendered; the next exact verified copy is used.
  rows.delete('a-copy');rows.set('a-copy',mk('a-copy',new Uint8Array(bytes.length)));
  duplicate=(await listPrivate('google',pdfPath))[0];assert.equal(duplicate.id,'a-copy');assert.deepEqual(await readPrivate('google',pdfPath,{entry:duplicate}),bytes);
- const reused=await uploadPrivate('google',pdfPath,bytes);assert.equal(reused.id,'z-copy');assert.equal(n,1);assert.ok(rows.has('a-copy')&&rows.has('z-copy'));
+ const reused=await uploadPrivate('google',pdfPath,bytes);assert.equal(reused.id,'z-copy');assert.equal(n,2);assert.ok(rows.has('a-copy')&&rows.has('z-copy'));
  rows.delete('a-copy');rows.delete('z-copy');
  await assert.rejects(()=>uploadPrivate('google',path,new Uint8Array([1])),/different bytes/);
  let before=calls.length;await assert.rejects(()=>listPrivate('google','',{accountId:'wrong'}),/account mismatch/);assert.equal(calls.length,before);
- shared=true;await assert.rejects(()=>uploadPrivate('google','docs/a/p2/ink',bytes),/shared/);assert.equal(n,1);
+ shared=true;await assert.rejects(()=>uploadPrivate('google','docs/a/p2/ink',bytes),/shared/);assert.equal(n,2);
  await disconnect('google');assert.deepEqual(await listConnections(),[]);
 });
 test('OneDrive real REST shape, PKCE public client, account isolation, upload session & preauthenticated download',async()=>{

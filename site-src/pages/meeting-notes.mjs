@@ -1,4 +1,4 @@
-export const meta={title:'Private AI meeting notes and offline transcripts | Notebooks',description:'Record a meeting and get the transcript, key points, action items and open questions. Transcribe locally on Windows, Mac, Ubuntu or Android.',crumb:'Meeting notes'};
+export const meta={title:'Private AI meeting notes and offline transcripts | Notebooks',description:'Record a meeting and get the transcript, key points and action items. Transcribe locally on Windows, Mac, Ubuntu or Android.',crumb:'Meeting notes'};
 const row=(job,model,size,needs)=>`<tr><th scope="row">${job}</th><td data-l="Model">${model}</td><td data-l="Download">${size}</td><td data-l="Needs">${needs}</td></tr>`;
 export const body=({show,films,faq,facts:f})=>`
 <section class="sheet pagehead"><canvas class="ink" data-ink="scope" aria-hidden="true"></canvas><div class="wrap"><h1>Meeting notes made on your own device</h1><p class="lede">Press Record. Your own phone or computer writes the transcript and the summary. No bot joins the call. Copies go to your own Google Drive only if you connect it.</p><div class="row"><a class="btn" href="/download">Download</a></div></div></section>
@@ -6,7 +6,6 @@ export const body=({show,films,faq,facts:f})=>`
 <section class="band"><div class="wrap"><div class="head"><h2>What you get after a meeting</h2></div><div class="facts">
 <div><h3>Key points</h3><p>Decisions, numbers and dates as they were said.</p></div>
 <div><h3>Action items</h3><p>What has to be done, with a name only where somebody took it on.</p></div>
-<div><h3>Open questions</h3><p>What nobody answered, and what is in the way.</p></div>
 <div><h3>A full transcript</h3><p>With times. Press one to hear that moment. Whatever is spoken, it is written in English.</p></div>
 <div><h3>A title and the names</h3><p>Filled in from the conversation when you leave them empty.</p></div>
 <div><h3>Notes you can change</h3><p>Edit any line, add your own, move them around. Your edits stay.</p></div></div></div></section>

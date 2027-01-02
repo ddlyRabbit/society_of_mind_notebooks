@@ -622,13 +622,14 @@ export class Library {
    await req(events.add(lockEvent(e)));await req(state.put(clock,'clock'));const updated=reduceEvents(await req(events.index('doc').getAll(id)));await req(docs.put(updated));return updated;
   });
  }
- async trashChange(id,scope,itemId,action,{confirmation,withBlock=false}={}){
+ async trashChange(id,scope,itemId,action,{confirmation,withBlock=false,observed}={}){
   if(/^pdf-[a-f0-9]{40}$/.test(id)&&scope==='document')throw Error('Remove the private course in Learn instead; shared PDF annotations are preserved.');
   const key=trashTarget(scope,itemId);
   return this._run(['events','docs','state'],'readwrite',async t=>{
    const docs=t.objectStore('docs'),events=t.objectStore('events'),state=t.objectStore('state'),doc=await req(docs.get(id));
    if(!doc||doc.deleted)throw Error('Document permanently removed or missing.');
    const tokens=doc.trashTokens?.[key]||[],item=scope==='page'?(doc.pages.find(p=>p.id===itemId)||doc.trashPages?.find(p=>p.id===itemId)):scope==='reference'?(doc.study.references.find(r=>r.id===itemId)||doc.trashReferences?.find(r=>r.id===itemId)||doc.hiddenPageReferences?.find(r=>r.id===itemId)):doc;
+   if(observed&&(JSON.stringify(tokens)!==JSON.stringify(observed)||scope!=='document'&&doc.trashed))throw Error('Trash has changed. Review the remaining items and try again.');
    if(!item)throw Error('Trash item not found.');
    if(scope==='page'&&(doc.type!=='notebook'||doc.course&&itemId.startsWith('section-')))throw Error('This page cannot be moved to Trash.');
    if(action==='trash'&&scope==='page'&&doc.pages.length<=1&&!tokens.length)throw Error('A notebook needs at least one visible page.');
@@ -647,7 +648,7 @@ export class Library {
  async trashPage(id,pageId,{withBlock=false}={}){return this.trashChange(id,'page',pageId,'trash',{withBlock});}
  async trashReference(id,referenceId){return this.trashChange(id,'reference',referenceId,'trash');}
  async restoreTrash(id,scope='document',itemId=null){return this.trashChange(id,scope,itemId,'restore');}
- async purgeTrash(id,scope='document',itemId=null,confirmation){return this.trashChange(id,scope,itemId,'purge',{confirmation});}
+ async purgeTrash(id,scope='document',itemId=null,confirmation,observed){return this.trashChange(id,scope,itemId,'purge',{confirmation,observed});}
  async remove(id){const doc=await this.get(id);if(/^pdf-[a-f0-9]{40}$/.test(id))throw Error('Remove the private course in Learn instead; shared PDF annotations are preserved.');if(doc&&!doc.deleted)await this._write('remove',id,{});}
  // One read transaction for immutable sync-cache keys and current document
  // bindings. The caller must recheck live binding before applying remote data.

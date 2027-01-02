@@ -20,7 +20,17 @@ const cleanSegment=s=>typeof s==='string'&&/^[-\w]{1,80}$/.test(s);
 const parsePath=path=>String(path).split('/');
 const safeEntry=e=>e&&typeof e.path==='string'&&typeof e.hash==='string'&&/^[a-f0-9]{64}$/.test(e.hash);
 const nativeBridge=()=>globalThis.Capacitor?.Plugins?.WorkspaceNative;
-async function parallelEach(items,limit,fn){let cursor=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(cursor<items.length){const i=cursor++;await fn(items[i]);}}));}
+// Let outstanding requests settle before the scheduler can start another
+// round. A rejected Promise.all used to leave the other workers running.
+async function parallelEach(items,limit,fn){
+ let cursor=0,failure;
+ await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{
+  while(!failure&&cursor<items.length){
+   try{await fn(items[cursor++]);}catch(error){failure??=error;}
+  }
+ }));
+ if(failure)throw failure;
+}
 function chunkOperations(ops){const chunks=[];let current=[],budget=0;for(const op of ops){const size=1024+(op.stroke?.points?.length||0)*24+(op.targets?.length||0)*100;if(current.length&&(current.length>=64||budget+size>4*1024*1024)){chunks.push(current);current=[];budget=0;}current.push(op);budget+=size;}if(current.length)chunks.push(current);return chunks;}
 function safeNativePath(path){if(!path.split('/').every(x=>/^[\w.-]+$/.test(x)&&x!=='.'&&x!=='..'))throw new Error('Invalid private storage path');return path.replaceAll('/','~');}
 

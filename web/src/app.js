@@ -502,7 +502,14 @@ async function keepPushed(){for(const [key,{doc,from}] of [...pushed]){pushed.de
 // its last page itself needs none: Undo takes the note and its pages back together.
 let wordsOnLast=null,takingBack=false;
 function noteWords(d){if(takingBack)return;const last=d.pages.at(-1)?.id,on=doc=>(doc?.objects||[]).filter(o=>o.pageId===last&&o.kind==='text'),now=on(d);if(now.length&&current.pages.some(p=>p.id===last)&&JSON.stringify(now)!==JSON.stringify(on(current))&&now.length>=on(current).length)wordsOnLast=last;}
-const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async d=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();await showPage();if(wordsOnLast===d.pages.at(-1)?.id&&!editOrder.madeWithLast(wordsOnLast))growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),wayFor:(id,h,doc)=>wayFor(id,h,doc),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
+const objectEditor=new ObjectEditor({library,canvas:$('objectCanvas'),getDoc:()=>current,getPage:currentPage,readAsset:(doc,o)=>sync.ensureAsset(doc.id,o),canEdit:canEditWorkspace,onChange:async (d,{textPage}={})=>{if(current?.id===d.id){noteWords(d);current=d;await keepPushed();
+ if(textPage&&pencilReady&&!pendingOpen&&current?.id===d.id&&currentPage()?.id===textPage&&readyGeometry?.docId===d.id&&readyGeometry.pageId===textPage&&objectEditor.pageId===textPage){
+  // Keep paper and ink mounted. Recompute neighbouring slices for overflowing text.
+  updateHead();continuous.prepare(current,pageIndex,pdf,zoom);
+  await objectEditor.show(current,currentPage(),objectEditor.rawInk);
+  replayDeferredView();
+ }else if(current?.id===d.id)await showPage();
+ if(wordsOnLast===d.pages.at(-1)?.id&&!editOrder.madeWithLast(wordsOnLast))growNotebook(wordsOnLast);wordsOnLast=null;}await refreshLibrary();scheduleSync();},onSaved:d=>{if(current?.id===d.id){noteWords(d);current=d;updateContents();}scheduleSync();},onClosed:()=>{void keepPushed().catch(report);replayDeferredView();},onGrow:pushMeetings,onStyle:v=>showTextStyle(v),nextPage:pageAfter,turnTo:id=>jumpToPageId(id),takenOn:async(doc,id)=>(await thingsOn(doc,id)).map(t=>t.object?{...t.object,h:t.bottom-t.top}:{x:0,y:t.top,w:1,h:t.bottom-t.top}),roomAt:(id,y,h)=>roomAt(id,y,h),wayFor:(id,h,doc)=>wayFor(id,h,doc),pages:()=>continuous,together:run=>editOrder.together(run),onPinch:()=>{phoneEditor?.cancel();letHold();touches.clear();panStart=null;activePointer=null;},onRest:()=>replayDeferredView(),report,toast});
 let letHold=()=>{};
 // The page goes on by itself when it is let go. Which page is the one to write on is decided once it rests.
 const glide=new Glide($('pageArea'),{ended:()=>continuous.schedule()}).guard();installTouchpadGlide($('pageArea'),glide);
@@ -626,7 +633,7 @@ async function refreshLibrary(){
 const canDelete=()=>!embedded&&!updateRequired();
 // Two columns: folders, then the notebooks and PDFs inside the chosen one.
 let openFolder='';
-const folderList=()=>{const unique=new Map();for(const f of folderUI.folders())if(!unique.has(f.id)||f.scope!=='local')unique.set(f.id,f);return [...unique.values()].sort((a,b)=>a.name.localeCompare(b.name));};
+const folderList=()=>{const unique=new Map();for(const f of folderUI.folders())if(!unique.has(f.id)||f.scope!=='local')unique.set(f.id,f);return ordered([...unique.values()].sort((a,b)=>a.name.localeCompare(b.name)),readOrder('folders'));};
 const folderOf=doc=>folderUI.folderFor(doc)?.id||'';
 async function moveToFolder(docId,folderId){
  const doc=await library.get(docId);if(!doc||!canDelete())return;const a=await reliability.authority(doc),binding=a.local?null:a;
@@ -686,7 +693,7 @@ function holdForMenu(row,open){
   // Letting go of a held folder must not open it as well.
   if(touch){row.dataset.held='1';setTimeout(()=>delete row.dataset.held,700);}void safe(open)(at);};
  row.addEventListener('contextmenu',e=>{e.preventDefault();const r=row.getBoundingClientRect();ask(e.clientX||e.clientY?{x:e.clientX,y:e.clientY}:{x:r.left+20,y:r.bottom});});
- row.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';if(!touch)return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(()=>ask({x,y}),550);});
+ row.addEventListener('pointerdown',e=>{touch=e.pointerType!=='mouse';if(!touch||e.target.closest('.order-grip'))return;x=e.clientX;y=e.clientY;stop();timer=setTimeout(()=>ask({x,y}),550);});
  row.addEventListener('pointermove',e=>{if(timer&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop();});for(const name of ['pointerup','pointercancel','pointerleave'])row.addEventListener(name,stop);
 }
 /** The same folder again, as it first came or as it is now, without what is written in it. */
@@ -721,7 +728,7 @@ async function duplicateStructure(folder,original=''){
 }
 function renderFolders(){
  const list=folderList();if(openFolder&&!list.some(f=>f.id===openFolder))openFolder='';if(document.activeElement!==$('linkFolder')&&!linkJob)linkFolders();
- const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdForMenu(b,at=>folderMenu(id,at));b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
+ const row=(id,name,count)=>{const b=button('',()=>{if(b.dataset.held||b.dataset.dragged)return;openFolder=id;renderLibrary();},'folder-row');if(id)holdForMenu(b,at=>folderMenu(id,at));b.append(el('span',name));if(folderLocks.locked(id)){b.append(icon('lock'));b.title='Locked';}else b.append(el('small',String(count)));if(id)enableOrdering(b,'folders',id,name,renderLibrary);b.dataset.folder=id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(openFolder===id));return b;};
  const own=docs.filter(d=>!isCoursePdf(d)&&!d.hiddenIn),column=$('folderColumn'),choices=$('folderList');choices.replaceChildren(row('','All notes',docs.filter(d=>!d.hiddenIn).length),...list.map(f=>row(f.id,f.name,own.filter(d=>folderOf(d)===f.id).length)));column.replaceChildren(choices,...(canDelete()?[button('+ New folder',createFolder,'folder-new')]:[]));
  if(android)$('folderPicker').querySelector('span').textContent=column.querySelector('[aria-selected=true] span').textContent;
  const head=$('folderHead'),folder=list.find(f=>f.id===openFolder),typing=document.activeElement;
@@ -752,21 +759,20 @@ function showFolderDoor(folder,mode=null){
   }catch(error){note.textContent=String(error?.message||error);}finally{go.disabled=false;}
  })();};
 }
-// Drag a notebook onto a folder. Sideways movement starts a drag, so touch can
-// still scroll the list.
+import {ordered,readOrder,enableOrdering} from './library-order.js';
 function dragToFolder(node,doc){
- node.addEventListener('pointerdown',e=>{
-  if(e.button!==0||!canDelete())return;const sx=e.clientX,sy=e.clientY;let ghost=null,over=null;
-  const move=m=>{if(m.pointerId!==e.pointerId)return;if(!ghost){const dx=Math.abs(m.clientX-sx),dy=Math.abs(m.clientY-sy);if(dx<8&&(m.pointerType==='touch'||dy<8))return;ghost=el('div',doc.title,{class:'drag-ghost'});document.body.append(ghost);node.setPointerCapture?.(e.pointerId);}
-   m.preventDefault();ghost.style.transform='translate('+(m.clientX+12)+'px,'+(m.clientY+8)+'px)';const hit=document.elementFromPoint(m.clientX,m.clientY)?.closest('[data-folder]')||null;if(hit!==over){over?.classList.remove('drop');over=hit;over?.classList.add('drop');}},
-  end=m=>{if(m.pointerId!==e.pointerId)return;for(const [k,f] of [['pointermove',move],['pointerup',end],['pointercancel',end]])window.removeEventListener(k,f);if(!ghost)return;ghost.remove();over?.classList.remove('drop');node.dataset.dragged='1';setTimeout(()=>delete node.dataset.dragged,50);if(m.type!=='pointerup'||!over)return;const id=over.dataset.folder;if(folderLocks.locked(id)){toast('“'+(folderList().find(f=>f.id===id)?.name||'This folder')+'” is locked.');return;}void moveToFolder(doc.id,id).catch(report);};
-  window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+ enableOrdering(node,'documents',doc.id,doc.title,()=>{
+  sorting={by:'manual',desc:false};localStorage.setItem(SORT_KEY,JSON.stringify(sorting));renderLibrary();
+ },id=>{
+  if(!canDelete())return;
+  if(folderLocks.locked(id)){toast('“'+(folderList().find(f=>f.id===id)?.name||'This folder')+'” is locked.');return;}
+  void moveToFolder(doc.id,id).catch(report);
  });
 }
-const SORT_KEY='som-library-sort';let sorting={by:'modified',desc:true};try{const v=JSON.parse(localStorage.getItem(SORT_KEY));if(['name','created','modified'].includes(v?.by))sorting={by:v.by,desc:v.desc===true};}catch{}
+const SORT_KEY='som-library-sort';let sorting={by:'modified',desc:true};try{const v=JSON.parse(localStorage.getItem(SORT_KEY));if(['name','created','modified','manual'].includes(v?.by))sorting={by:v.by,desc:v.desc===true};}catch{}
 const nameOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-function sortDocs(list){const {by,desc}=sorting,k=by==='created'?'createdAt':'updatedAt';return [...list].sort((a,b)=>(by==='name'?nameOrder.compare(a.title,b.title):(a[k]||0)-(b[k]||0))*(desc?-1:1)||nameOrder.compare(a.title,b.title));}
-function showSort(){for(const b of document.querySelectorAll('[data-sort]')){const on=b.dataset.sort===sorting.by,name={name:'Name',created:'Created',modified:'Modified'}[b.dataset.sort];b.setAttribute('aria-pressed',String(on));b.textContent=name+(on?sorting.desc?' ↓':' ↑':'');b.title=on?'Reverse the order':'Sort by '+(b.dataset.sort==='name'?'name':'date '+b.dataset.sort);}}
+function sortDocs(list){if(sorting.by==='manual')return ordered(list,readOrder('documents'));const {by,desc}=sorting,k=by==='created'?'createdAt':'updatedAt';return [...list].sort((a,b)=>(by==='name'?nameOrder.compare(a.title,b.title):(a[k]||0)-(b[k]||0))*(desc?-1:1)||nameOrder.compare(a.title,b.title));}
+function showSort(){for(const b of document.querySelectorAll('[data-sort]')){const on=b.dataset.sort===sorting.by,name={name:'Name',created:'Created',modified:'Modified',manual:'Manual'}[b.dataset.sort];b.setAttribute('aria-pressed',String(on));b.textContent=name+(on&&sorting.by!=='manual'?sorting.desc?' ↓':' ↑':'');b.title=b.dataset.sort==='manual'?'Use drag order':on?'Reverse the order':'Sort by '+(b.dataset.sort==='name'?'name':'date '+b.dataset.sort);}}
 for(const b of document.querySelectorAll('[data-sort]'))b.onclick=()=>{const by=b.dataset.sort;sorting={by,desc:sorting.by===by?!sorting.desc:by!=='name'};try{localStorage.setItem(SORT_KEY,JSON.stringify(sorting));}catch{}renderLibrary();};
 /** What was just made or brought in is in sight in the list. */
 function showCurrentInList(){
@@ -777,7 +783,7 @@ function renderLibrary(){
  renderFolders();showSort();showExportSize();
  if(android){const active=$('librarySort').querySelector('[aria-pressed=true]');$('sortPicker').textContent=active.textContent;$('sortPicker').setAttribute('aria-label','Sort by '+active.textContent);}
  const q=fold($('search').value).trim(),category='',shut=folderLocks.locked(openFolder)&&!q;$('documents').hidden=$('librarySort').hidden=shut||!q&&!$('folderDoor').hidden;if(shut){$('documents').replaceChildren();return;}const list=$('documents'),byId=new Map(docs.map(d=>[d.id,d]));list.replaceChildren();list.parentElement.classList.toggle('searching',Boolean(q));
- const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){dragToFolder(b,doc);b.title='Drag onto a folder to file it, or hold it for the folders';if(canDelete())holdForMenu(b,at=>{if(!b.dataset.dragged)moveMenu(doc,at);});}b.onclick=safe(async()=>{if(b.dataset.dragged||b.dataset.held)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
+ const card=(doc,title,open)=>{const b=el('button',undefined,{class:'document','aria-current':String(current?.id===doc.id)}),glyph=el('span',undefined,{class:doc.type==='pdf'?'doc-icon pdf':'doc-icon'}),info=el('div',undefined,{class:'document-info'});if(doc.type==='pdf')glyph.append(el('span','PDF',{'aria-hidden':'true'}));else glyph.append(icon('notebook'));info.append(el('strong',(doc.study?.pinned?'★ ':'')+title));b.append(glyph,info);if(!doc.lockMasked&&!doc.course&&!isCoursePdf(doc)){if(!q)dragToFolder(b,doc);b.title='Drag to reorder or drop onto a folder';if(canDelete())holdForMenu(b,at=>{if(!b.dataset.dragged)moveMenu(doc,at);});}b.onclick=safe(async()=>{if(b.dataset.dragged||b.dataset.held)return;await objectEditor.commitText();closeDrawer();await open();});const row=el('div',undefined,{class:'document-row'});row.append(b);if(!doc.lockMasked&&!isCoursePdf(doc)&&canDelete()){const x=button('×',async()=>{await library.trashDocument(doc.id);if(current?.id===doc.id){await clearCourseView();$('library').classList.add('open');}await refreshLibrary();scheduleSync();toast('Moved to Trash.');},'icon');x.setAttribute('aria-label','Move '+title+' to Trash');x.title='Move to Trash';
  row.append(x);}list.append(row);};
  // Found by its name, folder or headings here. Words inside a notebook are found below, with their page.
  const named=d=>q&&fold(d.title).includes(q)?0:1;

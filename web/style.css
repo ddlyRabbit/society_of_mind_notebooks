@@ -530,3 +530,20 @@ dialog.hello::backdrop{background:var(--bg)}
 .notes-import-apps{display:grid;gap:8px}#dialog .notes-import-app{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:10px 14px;font-size:15px;text-align:left}
 .notes-import-steps{display:grid;gap:5px;margin:0;padding-left:22px}.notes-import-steps li{padding-left:2px}.notes-import-steps li::marker{font-weight:700;color:var(--accent)}
 .notes-import-sum{font-size:16px;font-weight:600}.notes-import-folders{display:grid;gap:4px;margin:0;padding:0;list-style:none;max-height:38vh;overflow:auto}.notes-import-folders li{display:flex;justify-content:space-between;gap:12px;padding:7px 10px;border:1px solid var(--border);border-radius:8px}.notes-import-folders span{min-width:0;overflow-wrap:anywhere}
+.order-grip{display:grid;place-items:center;min-width:22px;align-self:stretch;cursor:grab;color:var(--muted);touch-action:none;user-select:none;opacity:.65}
+.order-grip::after{content:"";width:10px;height:16px;background:radial-gradient(currentColor 1.2px,transparent 1.5px) 0 0/5px 5px}
+#library .folder-row[data-order]{gap:4px;padding-right:2px;align-items:center}
+.folder-row[data-order]>span:first-child{flex:1}
+#library .document[data-order]{display:flex;align-items:center;padding-right:0}
+.document[data-order] .document-info{flex:1;min-width:0}
+#library [data-order].drop{outline:2px solid var(--accent);outline-offset:-2px;background:var(--soft)}
+#pageFrame>.text-hover,.text-box:not(.has-table){border:1px solid #7063a552;border-radius:4px}
+#pageFrame>.text-hover{position:absolute;z-index:4;pointer-events:none;box-sizing:border-box}
+.text-box:not(.has-table) .grip{background:none;display:grid;place-items:center}
+.text-box:not(.has-table) .grip::after{content:"";width:min(42px,50%);height:3px;background:#72629f88;border-radius:4px}
+.text-box:not(.has-table) .remove{color:#655b89;background:var(--paper);border-radius:50%}
+.text-lines>.h1{color:var(--h1)!important}
+.text-lines>.h2{color:var(--h2)!important}
+.text-lines>.h3{color:var(--h3)!important}
+.text-lines>:is(.h1,.h2,.h3) *{color:inherit!important}
+.text-lines>:is(.h1,.h2,.h3),.text-lines>:is(.h1,.h2,.h3) *{-webkit-text-fill-color:currentColor}

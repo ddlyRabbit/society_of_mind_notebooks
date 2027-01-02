@@ -65,6 +65,9 @@ public:
   * typed words become a note of their own on that page, which is then answered. */
  Q_INVOKABLE QString editTyped(const QString &id,const QString &text,const QString &was,const QString &page={});
  Q_INVOKABLE void trashDocument(const QString &id);
+ Q_INVOKABLE QVariantMap libraryOrder() const;
+ Q_INVOKABLE bool saveLibraryOrder(const QVariantMap &order);
+ Q_INVOKABLE void emptyTrash(const QVariantList &observed);
  Q_INVOKABLE void restoreDocument(const QString &id);
  Q_INVOKABLE void importPdf(const QUrl &path);
  Q_INVOKABLE QImage pdfImage(const QString &page,int width,int height);
