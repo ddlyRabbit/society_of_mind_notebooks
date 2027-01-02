@@ -26,7 +26,8 @@ update || die 'first list'; apt-get install -y som-notebooks > "$t/log" 2>&1 || 
 [ "$(cat /opt/notebooks-test/version)" = 0.0.1 ] || die 'first version'; pass 'installed from the source'
 package 0.0.2 notebooks-android-0.0.1; build "$mine"; update || die 'second list'
 apt list --upgradable 2>/dev/null | grep -q '^som-notebooks/stable 0.0.2' || die 'the update is not offered'
-apt-get upgrade -y > "$t/log" 2>&1 || die upgrade; [ "$(cat /opt/notebooks-test/version)" = 0.0.2 ] || die 'second version'; pass 'updated with an ordinary upgrade'
+# Only from our source: the computer's other updates come from servers that can be busy.
+apt-get upgrade -y -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=- > "$t/log" 2>&1 || die upgrade; [ "$(cat /opt/notebooks-test/version)" = 0.0.2 ] || die 'second version'; pass 'updated with an ordinary upgrade'
 
 cd "$t/web/notebooks-apt"; good="$t/good"; cp -r . "$good"; back(){ cp "$good"/* .; forget; }
 forget; for f in Packages*; do sed -i 's/^Version: 0.0.2/Version: 0.0.9/' "$f"; done; refused 'A changed package list' 'Hash Sum|unexpected size'; back
