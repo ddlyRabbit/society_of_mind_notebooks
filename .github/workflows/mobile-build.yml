@@ -192,7 +192,7 @@ jobs:
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      matrix: {part: [notes, drive]}
+      matrix: {part: [notes, drive, locked]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -237,6 +237,11 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'drive' }}
         timeout-minutes: 30
         run: node tests/android-journey.cjs restart local-ai-on
+      # Downloads, transcripts and summaries go on while the phone is locked and asleep.
+      - name: With the phone locked
+        if: matrix.part == 'locked'
+        timeout-minutes: 150
+        run: adb install -r journey/new.apk && node tests/android-journey.cjs first speech download-locked stop-locked meeting-locked restart reopen
       - name: The same without any internet
         timeout-minutes: 40
         if: ${{ !cancelled() && matrix.part == 'notes' }}
@@ -245,7 +250,7 @@ jobs:
         run: bash tests/android-emulator.sh stop
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "android-journey${{ matrix.part == 'notes' && '-notes' || '' }}", path: /tmp/shots}
+        with: {name: "android-journey${{ matrix.part != 'drive' && format('-{0}', matrix.part) || '' }}", path: /tmp/shots}
   # The meeting that phone put in Drive is opened in the Ubuntu app, which writes its notes.
   phone-to-computer:
     needs: android-journey
