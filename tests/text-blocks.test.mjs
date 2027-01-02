@@ -49,3 +49,9 @@ test('headings are blue, dark to light, and everything else keeps the colour of 
  const sum=c=>[1,3,5].reduce((n,i)=>n+parseInt(c.slice(i,i+2),16),0);for(const color of ['#000000','#ffffff']){const c=[1,2,3].map(l=>headingColor(l,color));assert.ok(sum(c[0])<sum(c[1])&&sum(c[1])<sum(c[2]));for(const x of c)assert.ok(parseInt(x.slice(5),16)>parseInt(x.slice(1,3),16));}
  assert.equal(headingColor(0,'#c03030'),'#c03030');assert.ok(sum(headingColor(1,'#ffffff'))>sum(headingColor(1,'#000000')),'light enough on dark paper');
 });
+import {parseLine as P,formatLine as F,numberLines as N} from '../web/src/text-blocks.js';
+test('a line can be a heading and a bulleted or numbered one at once',()=>{
+ for(const l of ['- # One','1. ## Two','    12. ### Three','- plain','3. plain','# One','- [ ] # not a heading','  - [x] done'])assert.equal(F(P(l)),l);
+ assert.deepEqual(P('1. ## Two'),{level:2,text:'Two',depth:0,list:'number',n:1});assert.equal(P('- [ ] # no').level,0);assert.equal(P('- #tag').level,0);assert.equal(F({level:1,list:'todo',text:'x'}),'# x');
+ const n=t=>N(t.split('\n').map(P)).map(l=>l.n||0);assert.deepEqual(n('1. # A\ntext\n1. x\n2. y\n1. ## a\n1. ## b\n1. # B\n1. ## c\ntext\n1. ## d'),[1,0,1,2,1,2,2,1,0,2]);assert.deepEqual(n('1. a\n1. b\ntext\n1. c'),[1,2,0,1]);
+});

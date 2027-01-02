@@ -154,7 +154,7 @@ export function textLayout(ctx,object,width,height){
  const size=Math.max(1,object.fontSize*Math.min(width,height)),rows=[];if(object.table)return tableLayout(ctx,object,width,height,size);
  const pad=Math.max(2,size*.22),inner=Math.max(size*.25,object.w*width-pad*2);let top=pad;
  numberLines(object.text.split('\n').map(parseLine)).forEach((line,para)=>{
-  const {level,text,list}=line,scale=HEAD[level]||1,styled=level?{...object,bold:true}:object,indent=list?Math.min(inner*.6,size*LIST_INDENT*(line.depth+1)):0;font(ctx,styled,size*scale);
+  const {level,text,list}=line,scale=HEAD[level]||1,styled=level?{...object,bold:true}:object,indent=list?Math.min(inner*.6,size*scale*LIST_INDENT*(line.depth+1)):0;font(ctx,styled,size*scale);
   for(const [i,part] of wrapStyled(ctx,styled,size*scale,text.trimEnd(),inner-indent).entries()){rows.push({...part,level,para,size:size*scale,styled,top,x:pad+indent,list,done:line.done,mark:list&&!i?line:null});top+=size*scale*1.35;}
  });
  return {size,pad,rows,lines:rows.map(r=>r.text),lineHeight:size*1.35,requiredHeight:(top+pad)/height};
@@ -278,7 +278,7 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
   if(grid){ctx.save();ctx.fillStyle=TABLE_FILL;ctx.fillRect(x,y,bw,Math.min(bh,grid.tops.at(-1)));ctx.strokeStyle='#8a8794';ctx.lineWidth=Math.max(1,w/900);const l=ctx.lineWidth/2,end=grid.tops.at(-1);ctx.beginPath();for(const t of grid.tops){const v=clamp(t,l,Math.max(l,bh-l));ctx.moveTo(x,y+v);ctx.lineTo(x+bw,y+v);}for(const t of grid.lefts){const v=clamp(t,l,bw-l);ctx.moveTo(x+v,y);ctx.lineTo(x+v,y+Math.min(bh,end));}ctx.stroke();ctx.restore();}
   for(const r of rows){
    if(r.top+r.size>bh+1)break;ctx.fillStyle=headingColor(r.level,o.color);const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
-   if(r.mark)drawMark(ctx,r,x,y,o.color);if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
+   if(r.mark)drawMark(ctx,r,x,y,headingColor(r.level,o.color));if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
    if(!r.runs){font(ctx,r.styled,r.size);ctx.fillText(r.text,tx,y+r.top+r.size*.17);}
    else{let at=left?tx:tx-wide*(o.align==='center'?.5:1);ctx.textAlign='left';for(const p of r.runs){font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);const w=ctx.measureText(p.text).width;ctx.fillText(p.text,at,y+r.top+r.size*.17);if(p.underline)ctx.fillRect(at,y+r.top+r.size*1.1,w,Math.max(1,r.size*.055));at+=w;}}
    if(r.done){ctx.fillRect(left?tx:tx-wide*(o.align==='center'?.5:1),y+r.top+r.size*.72,wide,Math.max(1,r.size*.06));ctx.globalAlpha=1;}
@@ -722,7 +722,7 @@ export class ObjectEditor {
  lineNode(text,line={}){const d=html('div');if(text)this.fillStyled(d,text);else d.append(html('br'));this.styleLine(d,line);if(line.list==='number'&&line.n>1)d.dataset.start=line.n;return d;}
  styleLine(d,{level=0,list=null,depth=0,done=false}={}){
   d.className=level?'h'+level:'';for(const k of ['list','done','start','mark'])delete d.dataset[k];d.style.removeProperty('--depth');
-  if(list&&!level){d.dataset.list=list;d.style.setProperty('--depth',depth);if(done)d.dataset.done='';}
+  if(list&&!(level&&list==='todo')){d.dataset.list=list;d.style.setProperty('--depth',depth);if(done)d.dataset.done='';}
  }
  lineStyle(d){return {level:Number(/^h([123])$/.exec(d.className)?.[1])||0,list:d.dataset.list||null,depth:Number(d.style.getPropertyValue('--depth'))||0,done:'done' in d.dataset};}
  numbered(){
@@ -735,8 +735,8 @@ export class ObjectEditor {
  // Enter continues a list and an empty item ends it; Tab changes its level.
  lineKey(e){
   const line=this.currentLine();if(!line)return;const style=this.lineStyle(line),plain=()=>{e.preventDefault();this.styleLine(line);this.renumber();this.saveSoon();},depth=d=>{e.preventDefault();this.styleLine(line,{...style,depth:d});this.renumber();this.saveSoon();};
-  if(e.key==='Enter'){if(style.list&&!line.textContent){if(style.depth)depth(style.depth-1);else plain();return;}setTimeout(()=>{const next=this.currentLine();if(!next||next===line)return;delete next.dataset.start;delete next.dataset.done;if(!next.textContent&&next.className)next.className='';this.renumber();});}
-  else if(e.key==='Backspace'&&style.list&&this.atLineStart(line)){if(style.depth)depth(style.depth-1);else plain();}
+  if(e.key==='Enter'){if(style.list&&!line.textContent){if(style.depth)depth(style.depth-1);else plain();return;}setTimeout(()=>{const next=this.currentLine();if(!next||next===line)return;delete next.dataset.start;delete next.dataset.done;if(!next.textContent&&next.className&&!next.dataset.list)next.className='';this.renumber();});}
+  else if(e.key==='Backspace'&&style.list&&this.atLineStart(line)){if(style.depth)depth(style.depth-1);else{plain();if(style.level)this.styleLine(line,{level:style.level});}}
   else if(e.key==='Tab'&&this.pickedLines().length>1){
    e.preventDefault();for(const n of this.pickedLines()){const s=this.lineStyle(n);if(s.list)this.styleLine(n,{...s,depth:clamp(s.depth+(e.shiftKey?-1:1),0,MAX_DEPTH)});}this.renumber();this.saveSoon();
   }
@@ -744,9 +744,9 @@ export class ObjectEditor {
  }
  // Typing "- ", "1. " or "[] " at the start of a line begins a list.
  autoList(){
-  const line=this.currentLine(),s=getSelection();if(!line||line.className||line.dataset.list&&line.dataset.list!=='bullet'||!s.rangeCount)return;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);
-  const m=/^(?:([-*])|(\d{1,3})[.)]|\[([xX\s]?)\])\s$/.exec(r.toString());if(!m||line.dataset.list&&m[3]===undefined)return;const {depth}=this.lineStyle(line);r.deleteContents();if(!line.textContent)line.replaceChildren(html('br'));
-  this.styleLine(line,{list:m[1]?'bullet':m[2]?'number':'todo',done:/x/i.test(m[3]||''),depth});if(Number(m[2])>1)line.dataset.start=Number(m[2]);const c=document.createRange();c.setStart(line,0);c.collapse(true);s.removeAllRanges();s.addRange(c);
+  const line=this.currentLine(),s=getSelection();if(!line||line.dataset.list&&line.dataset.list!=='bullet'||!s.rangeCount)return;const r=document.createRange();r.setStart(line,0);r.setEnd(s.anchorNode,s.anchorOffset);
+  const m=/^(?:([-*])|(\d{1,3})[.)]|\[([xX\s]?)\])\s$/.exec(r.toString());if(!m||line.dataset.list&&m[3]===undefined)return;const {depth,level}=this.lineStyle(line);if(level&&!m[1]&&!m[2])return;r.deleteContents();if(!line.textContent)line.replaceChildren(html('br'));
+  this.styleLine(line,{list:m[1]?'bullet':m[2]?'number':'todo',done:/x/i.test(m[3]||''),depth,level});if(Number(m[2])>1)line.dataset.start=Number(m[2]);const c=document.createRange();c.setStart(line,0);c.collapse(true);s.removeAllRanges();s.addRange(c);
  }
  openTable(edit,at){
   const o=edit.object,grid=html('table',{class:'table-grid'}),cols=html('colgroup'),body=html('tbody'),tools=html('div',{class:'table-tools'}),foot=html('div',{class:'table-foot'}),columnBar=html('div',{class:'column-bar'}),rowBar=html('div',{class:'row-bar'});edit.lines.replaceWith(grid);edit.lines=grid;grid.append(cols,body);edit.edges=[];edit.box.classList.add('has-table');
@@ -809,7 +809,8 @@ export class ObjectEditor {
  setBlock({level=0,list=null}){
   if(!this.editing||this.editing.object.table)return false;const nodes=this.selectedLines();if(!nodes.length)return false;
   const off=nodes.every(n=>{const s=this.lineStyle(n);return level?s.level===level:s.list===list;});
-  for(const n of nodes)this.styleLine(n,off?{}:{level,list,depth:this.lineStyle(n).depth});this.renumber();this.saveSoon();return true;
+  // A heading can be a bulleted or numbered line too: each button sets only its own.
+  for(const n of nodes){const s=this.lineStyle(n),next=level?{level:off?0:level,list:s.list==='todo'?null:s.list}:{level:list==='todo'?0:s.level,list:off?null:list};this.styleLine(n,{...next,depth:s.depth});if(!off&&list&&list!==s.list)delete n.dataset.start;}this.renumber();this.saveSoon();return true;
  }
  newStyle(){return {color:this.textColor||'#000000',...this.textStyle};}
  /** Font or size: changes the open text box, and is used for the next one. */
