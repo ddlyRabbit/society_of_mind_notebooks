@@ -269,7 +269,11 @@ export async function listPrivate(provider,prefix='',options={}){if(typeof prefi
 async function googleResumable(c,root,name,bytes,appProperties){
  const init=await rawApi(c,mkurl(`${UPLOAD}/files`,{uploadType:'resumable',fields:'id,name,size,shared,ownedByMe'}),{method:'POST',headers:{'Content-Type':'application/json','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(bytes.length)},body:JSON.stringify({name,parents:[root],mimeType:'application/octet-stream',...(appProperties?{appProperties}:{})})});
  const session=init.headers.get('location');if(!session)throw Error('Drive did not return an upload session');trustedUrl(session,'google');
- const partSize=256*1024*12;let start=0,stalled=0;
+ // Firefox treats Drive's intermediate 308 Resume Incomplete as a
+ // redirect and rejects the fetch. Send the whole file to the validated
+ // session in the browser. Keep native bridge transfers bounded.
+ const partSize=externalGoogle(c)?bytes.length:256*1024*12;
+ let start=0,stalled=0;
  while(start<bytes.length){let end=Math.min(start+partSize,bytes.length);let r=await rawApi(c,session,{method:'PUT',headers:{'Content-Type':'application/octet-stream','Content-Range':`bytes ${start}-${end-1}/${bytes.length}`},body:bytes.subarray(start,end)},true);
   if(r.status===200||r.status===201)return r.json();if(r.status!==308)throw await errorResponse(r);
   const range=r.headers.get('range');const match=range&&/^bytes=0-(\d+)$/.exec(range);let next=match?Number(match[1])+1:0;

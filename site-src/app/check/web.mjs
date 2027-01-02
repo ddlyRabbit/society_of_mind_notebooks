@@ -30,6 +30,28 @@ for(const [size,opt] of Object.entries(sizes)){if(process.env.SIZE&&process.env.
   for(let i=0;i<60&&[...G.files.values()].filter(x=>x.owner==='1001').length<3;i++)await p.waitForTimeout(500);ok([...G.files.values()].filter(x=>x.owner==='1001').length>=3,tag+' notes reach Drive: '+[...G.files.values()].length+' files');await shot('6-page');
   ok((await dbs()).every(x=>/~[0-9a-f]{24}$/.test(x)||/search/.test(x)),tag+' stores belong to this account '+(await dbs()).join(' '));
   const kept=await p.evaluate(()=>Object.entries({...localStorage,...sessionStorage}).filter(([,v])=>/t-1001|access_token/.test(v)).map(([k])=>k));ok(kept.join()==='som-web-account',tag+' the Google pass is kept in one place: '+kept);
+  // Firefox rejects intermediate 308 responses as redirects. Exercise the
+  // actual browser transport and lose the final reply after Drive saved it.
+  if(E==='firefox'&&size==='desktop'){
+   const transfer=await p.evaluate(async()=>{
+    const {uploadPrivate,readPrivate,sha256}=await import('./src/cloud.js');
+    const bytes=new Uint8Array(9*1024*1024);bytes[0]=19;bytes[bytes.length-1]=7;
+    const path='a/'+await sha256(bytes)+'.bin',send=window.fetch;
+    let puts=0;
+    window.fetch=async(url,options)=>{
+     const response=await send(url,options);
+     if(options?.method==='PUT'&&String(url).includes('/upload/drive/')&&++puts===1)
+      throw new TypeError('Upload response lost');
+     return response;
+    };
+    try{
+     const saved=await uploadPrivate('google',path,bytes);
+     const read=await readPrivate('google',path,{entry:saved});
+     return {puts,verified:await sha256(read)===await sha256(bytes)};
+    }finally{window.fetch=send;}
+   });
+   ok(transfer.puts===1&&transfer.verified,tag+' large Drive upload survives a lost receipt without repeating the write');
+  }
   // A pasted link becomes a PDF in the library, by way of our server.
   const link=await linkField(p);ok(await p.locator('.asidehead .mark').evaluate(i=>i.complete&&i.naturalWidth>0),tag+' the logo shows in the library');await link.fill('http://papers.skyclub.org/page');await p.locator('#linkSave').click();await p.waitForFunction(()=>/leads to a web page, not to a PDF/.test(document.querySelector('#linkStatus').textContent));await shot('6-link-page');
   await link.fill('papers.skyclub.org/moon.pdf');await p.locator('#linkSave').click();await p.waitForFunction(()=>/Imported/.test(document.querySelector('#toast').textContent)&&!document.querySelector('#linkStatus').textContent);ok((await names()).some(x=>/moon/i.test(x)&&!/Asha/.test(x)),tag+' a pasted link is in the library: '+(await names()).join(' / ').replace(/\s+/g,' '));ok(G.links.every(x=>x.startsWith('https://')),tag+' always over https');await drawer();await p.locator('#documents .document').filter({hasText:/^((?!Asha)[\s\S])*moon/i}).first().click();await p.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true');await p.waitForTimeout(1500);await shot('6-link');
