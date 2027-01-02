@@ -4,9 +4,9 @@
     newest-downloads.py            copies the newest files onto the release "notebooks-downloads"
     newest-downloads.py --check    only compares the fixed addresses with the newest releases
 
-The website links to these once: .../releases/download/notebooks-downloads/<name>. Every app keeps
-its own releases with their versions; this only copies from them, after comparing their checksums.
-versions.json says which version each file is. The site's /api/versions reads it. Can run again at
+The website links to these once: .../releases/download/notebooks-downloads/<name>. The files come from the
+one release of all apps (scripts/one-release.py) or an app's own earlier release, after comparing their
+checksums. versions.json says which version each file is, and the tag of the release it is from. The site's /api/versions reads it. Can run again at
 any time. It never goes back to an older version."""
 import hashlib,json,os,re,subprocess,sys,tempfile,time,urllib.request
 from pathlib import Path
@@ -14,6 +14,7 @@ from pathlib import Path
 REPO=os.environ.get('GITHUB_REPOSITORY','ddlyRabbit/society_of_mind_notebooks')
 CHANNEL='notebooks-downloads'
 VERSION=r'(\d+\.\d+\.\d+)'
+ONE=r'notebooks-(?:android-)?'+VERSION
 KITS=['Notebooks-Mac-Apple-Silicon.zip','Notebooks-Mac-Intel.zip','Notebooks-Windows-x64.zip','Notebooks-Ubuntu-x64.zip']
 # app: (tag, where its checksums are, {name in the release: fixed name})
 APPS={
@@ -54,10 +55,18 @@ class GitHub:
     def latest(self):return self.api(f'repos/{REPO}/releases/latest')['tag_name']
     def make_latest(self,tag):self.run('release','edit',tag,'--repo',REPO,'--latest')
 
-def newest(releases,prefix):
-    """The highest version among the public releases of one app. Drafts and trial releases don't count."""
-    found=[(number(m[1]),m[1]) for r in releases if not r['draft'] and not r['prerelease'] for m in [re.fullmatch(re.escape(prefix)+VERSION,r['tag_name'])] if m]
-    return max(found)[1] if found else None
+def newest(releases,app):
+    """The highest public version of one app and the tag it is under. Drafts and trial releases don't count."""
+    prefix,_,names=APPS[app];found=[]
+    for r in releases:
+        if r['draft'] or r['prerelease']:continue
+        own=re.fullmatch(re.escape(prefix)+VERSION,r['tag_name'])
+        if own:found.append((number(own[1]),1,own[1],r['tag_name']))
+        elif app in ('ubuntu','mac','windows') and re.fullmatch(ONE,r['tag_name']):
+            # On the one release the file's own name says its version.
+            file=re.compile(re.escape(next(iter(names))).replace(r'\{v\}',VERSION))
+            found+=[(number(m[1]),0,m[1],r['tag_name']) for a in r['assets'] for m in [file.fullmatch(a['name'])] if m]
+    return max(found)[2:] if found else None
 
 def sums(path):
     if path.name.endswith('.json'):
@@ -68,11 +77,11 @@ def collect(gh,folder):
     """Fetches what the newest releases hold and refuses anything that differs from its checksum."""
     releases,versions,files=gh.releases(),{},{}
     for app,(prefix,record,names) in APPS.items():
-        v=newest(releases,prefix)
-        if not v:continue
-        place=Path(folder)/app;place.mkdir();expected=sums(gh.fetch(prefix+v,record,place));versions[app]={'version':v,'files':{}}
+        at=newest(releases,app)
+        if not at:continue
+        v,tag=at;place=Path(folder)/app;place.mkdir();expected=sums(gh.fetch(tag,record,place));versions[app]={'version':v,'tag':tag,'files':{}}
         for name,fixed in names.items():
-            path=gh.fetch(prefix+v,name.format(v=v),place)
+            path=gh.fetch(tag,name.format(v=v),place)
             if sha(path)!=expected.get(path.name):raise ValueError(f'{path.name} is not the file its release describes')
             versions[app]['files'][fixed]={'size':path.stat().st_size,'sha256':sha(path)};files[fixed]=path
     return versions,files
@@ -113,11 +122,12 @@ def main(gh,only_check=False):
             for name,path in files.items():print('new' if put(gh,name,path,assets) else 'same',name)
             record=Path(t)/'versions.json';record.write_text(json.dumps(versions,indent=1)+'\n');put(gh,'versions.json',record,assets)
         check(gh,versions)
-        # Installed Android apps look for updates at the repository's "latest" release, so that has to be Android's.
+        # "Latest" stays with the newest release that has a new Android app. Installed ones read the list of
+        # releases and take the highest notebooks-android tag, so this is for people and older tools.
         if 'android' in versions:
             tag=APPS['android'][0]+versions['android']['version']
             if gh.latest()!=tag:
-                if only_check:raise ValueError('"latest" is not the newest Android release, so installed Android apps find no updates')
+                if only_check:raise ValueError('"latest" is not the newest release with an Android app')
                 gh.make_latest(tag);print('latest is',tag,'again')
         for app,info in versions.items():print(app,info['version'])
 

@@ -8,7 +8,7 @@ export function clean(raw) {
   for (const app of ['android', 'ubuntu', 'mac', 'windows', 'remarkable']) {
     const a = raw?.[app]; if (!a || !/^\d+\.\d+\.\d+$/.test(a.version) || !a.files || typeof a.files !== 'object') continue;
     const files = Object.entries(a.files).filter(([n, f]) => /^Notebooks[\w.-]*$/.test(n) && Number.isSafeInteger(f?.size) && f.size > 0 && /^[0-9a-f]{64}$/.test(f.sha256));
-    if (files.length) out[app] = {version: a.version, files: Object.fromEntries(files.map(([n, f]) => [n, {size: f.size, sha256: f.sha256}]))};
+    if (files.length) out[app] = {version: a.version, ...(/^(notebooks|remarkable)-[a-z0-9.-]{1,70}$/.test(a.tag) && {tag: a.tag}), files: Object.fromEntries(files.map(([n, f]) => [n, {size: f.size, sha256: f.sha256}]))};
   }
   return out;
 }
