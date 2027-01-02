@@ -1,5 +1,5 @@
 // Written by site-src/app/build.mjs. Public files only.
-const SHELL_VERSION="826b0db470f8d251ae6f";
+const SHELL_VERSION="3d2fa47659be6e417b54";
 const SHELL_FILES=[
  "fonts/Carlito-Bold.ttf",
  "fonts/Carlito-OFL.txt",
@@ -76,6 +76,7 @@ const SHELL_FILES=[
  "src/ink.js",
  "src/keep-both.js",
  "src/keep-caret.js",
+ "src/keep-going.js",
  "src/library.js",
  "src/link-import.js",
  "src/local-ai.js",

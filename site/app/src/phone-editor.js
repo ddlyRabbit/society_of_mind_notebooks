@@ -103,7 +103,7 @@ export function installPhoneEditor({enabled,doc,page,area,bar,editor,pages,icon,
   if(!await activate({id:o.pageId,y:o.y},owner))return;
   const original=editor.objects.find(x=>x.id===o.id);
   if(!original||original.cleanup)return;
-  prepare();area.scrollTop=Math.max(0,pages.topOf(o.pageId,o.y)-75);editor.openText(original);
+  prepare();area.scrollTop=Math.max(0,pages.topOf(o.pageId,o.y)-75);await editor.openNote(original);
  }
  function read(){
   const d=doc();if(!d||!enabled())return;

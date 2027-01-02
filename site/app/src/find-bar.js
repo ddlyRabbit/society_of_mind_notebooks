@@ -4,7 +4,7 @@ import {extractPdfPage,searchRecognizer} from './search-content.js';
 import {unaccent} from './search-index.js';
 import {planTextRegions} from './page-cleanup.js';
 import {pageGeometry} from './paper.js';
-import {textLayout,captionLayout,rowWidth} from './objects.js';
+import {textLayout,captionLayout,rowWidth,onSheet} from './objects.js';
 const MAX=2000,fold=t=>unaccent(String(t).normalize('NFKC').toLocaleLowerCase());
 /** Every place a word or phrase starts in a text. Spaces match any spacing. */
 export function occurrences(text,query){
@@ -64,10 +64,10 @@ export function mountFindBar({bar,area,continuous,getDoc,getPdf,readInk,inkIds,p
   const doc=getDoc(),query=input.value,mine=++run;controller?.abort();const ctl=controller=new AbortController(),alive=()=>open&&mine===run&&getDoc()?.id===doc?.id;pageMatches.length=0;docId=doc?.id;
   if(!doc||query.trim().length<1){controller=null;matches=[];index=-1;draw();return;}
   const add=(pageId,groups)=>{for(const boxes of groups)if(pageMatches.length<MAX)pageMatches.push({pageId,boxes});};
-  for(const p of doc.pages){const g=continuous.dimensions.get(p.id)||pageGeometry(p),W=1000,H=1000*g.height/g.width;
+  for(const p of doc.pages){const g=continuous.dimensions.get(p.id)||pageGeometry(p),W=1000,H=1000*g.height/g.width,view=onSheet(measureCtx,doc,p.id,W,H,id=>continuous.joined(id)).out;
    for(const o of doc.objects||[]){if(o.pageId!==p.id)continue;if(o.caption){measureCtx.save();const c=captionLayout(measureCtx,o,W,H),wide=r=>measureCtx.measureText(r).width;add(p.id,matchPieces(c.rows.map(r=>({text:r.text,x:(o.x*W+o.w*W/2-r.width/2)/W,y:(o.y*H+o.h*H+r.top)/H,w:r.width/W,h:c.size*1.35/H})),query,undefined,(piece,n)=>{measureCtx.font=c.font;return wide(piece.text.slice(0,n))/W;}));measureCtx.restore();}
     if(o.kind!=='text')continue;
-    if(o.cleanup)add(p.id,matchPieces(o.cleanup.lines.map(l=>({text:l.text,x:l.x,y:l.y,w:l.w,h:l.h})),query));else add(p.id,matchPieces(objectPieces(o,W,H),query,undefined,rowMeasure(W)));}}
+    if(o.cleanup)add(p.id,matchPieces(o.cleanup.lines.map(l=>({text:l.text,x:l.x,y:l.y,w:l.w,h:l.h})),query));else add(p.id,matchPieces(objectPieces(view.get(o.id)||o,W,H),query,undefined,rowMeasure(W)));}}
   refresh(query,false);
   try{
    const pdf=doc.type==='pdf'?getPdf():null;
