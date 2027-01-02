@@ -1,7 +1,7 @@
 name: Ubuntu app
 # Builds the .deb, installs it as a person would, updates the previous build with
 # notes in it, and runs a whole day in the app with the real models.
-# From main, with "publish" ticked, the package that passed all of it goes on GitHub.
+# The workflow "Release" runs it too, and puts the package that passed all of it on GitHub.
 on:
   push:
     branches: [main]
@@ -11,30 +11,26 @@ on:
     paths: ['desktop/**', 'web/**', 'native/qwen-apple/**', 'android/app/src/main/cpp/speech/speech-engine.*', 'tests/journey.cjs', 'tests/fixtures/**', '.github/workflows/ubuntu-app.yml']
   workflow_dispatch:
     inputs:
-      publish:
-        description: Put the tested package on the releases page
-        type: boolean
-        default: false
       released:
         description: Only test this released version on a small computer, such as 1.0.1
         type: string
         default: ''
-      notes:
-        description: What is new, in plain words
-        type: string
-        default: ''
+  workflow_call:
+    inputs:
+      for_release: {description: 'With Google Drive sign-in in it', type: boolean, default: false}
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: ubuntu-app-${{ github.ref }}
+  # A release has a place of its own, so a push to main can't take it out of the queue.
+  group: ubuntu-app-${{ inputs.for_release && github.run_id || github.ref }}
   cancel-in-progress: false
 jobs:
   build:
     if: ${{ !inputs.released }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    environment: ${{ inputs.publish && github.ref == 'refs/heads/main' && 'notebooks-android-direct-release' || '' }}
+    environment: ${{ inputs.for_release && github.ref == 'refs/heads/main' && 'notebooks-android-direct-release' || '' }}
     defaults: {run: {working-directory: desktop}}
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +57,7 @@ jobs:
           for x in GL_KHR_cooperative_matrix GL_NV_cooperative_matrix2 GL_EXT_integer_dot_product GL_EXT_bfloat16; do [ "$(grep -c "$x supported by glslc" "$RUNNER_TEMP/build.txt")" -ge 2 ] || { echo "The shader compiler lacks $x"; exit 1; }; done
       # Google's sign-in file for installed apps. It is kept out of the public code.
       - name: Add Google Drive sign-in, when it is set up
-        if: inputs.publish && github.ref == 'refs/heads/main'
+        if: inputs.for_release && github.ref == 'refs/heads/main'
         env: {CLIENT: '${{ secrets.GOOGLE_DESKTOP_CLIENT_JSON }}'}
         run: |
           if [ -n "$CLIENT" ]; then printf '%s' "$CLIENT" > google-client.json; node -e "const {cleanClient}=require('./src/google-drive.cjs');cleanClient(require('fs').readFileSync('google-client.json','utf8'))"; else echo '::warning::Google Drive sign-in is not set up; this package leaves it off'; fi
@@ -220,6 +216,7 @@ jobs:
       SHOTS: /home/runner/shots
       AUDIO: /home/runner/meeting.wav
       VERSION: ${{ inputs.released }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
@@ -229,8 +226,8 @@ jobs:
           (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
           sudo apt-get update && sudo apt-get install -y xvfb espeak-ng ffmpeg
           bash tests/make-meeting-audio.sh "$AUDIO"; mkdir -p "$SHOTS"
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/notebooks-ubuntu-$VERSION"
-          curl -fsSLO "$url/Notebooks-$VERSION-ubuntu-amd64.deb"; curl -fsSL "$url/SHA256SUMS" | sha256sum -c -
+          tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "[.[] | select(.draft or .prerelease | not) | select(.assets[].name == \"Notebooks-$VERSION-ubuntu-amd64.deb\") | .tag_name][0]")"; url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          curl -fsSLO "$url/Notebooks-$VERSION-ubuntu-amd64.deb"; curl -fsSL "$url/SHA256SUMS" | grep -F "Notebooks-$VERSION-ubuntu-amd64.deb" | sha256sum -c -
           sudo apt-get install -y "./Notebooks-$VERSION-ubuntu-amd64.deb"
       - name: A recording through the microphone, and an imported one
         run: bash tests/small-computer.sh ${{ matrix.memory }} online first record meeting reopen
@@ -239,29 +236,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: 'ubuntu-small-${{ matrix.memory }}', path: /home/runner/shots}
-  publish:
-    if: inputs.publish && !inputs.released && github.ref == 'refs/heads/main'
-    needs: [build, graphics, journey, gemma-reader]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions: {contents: write, actions: write}
-    env: {GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}'}
-    steps:
-      - uses: actions/download-artifact@v4
-        with: {name: ubuntu-deb, path: new}
-      - run: |
-          set -euo pipefail
-          cd new; sha256sum -c SHA256SUMS
-          deb="$(ls Notebooks-*-ubuntu-amd64.deb)"; version="$(dpkg-deb -f "$deb" Version)"; tag="notebooks-ubuntu-$version"
-          printf '%s\n' "$NOTES" > ../notes.md
-          gh release create "$tag" "$deb" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Notebooks for Ubuntu $version" --notes-file ../notes.md --draft --latest=false
-          mkdir ../back; gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir ../back; cmp "$deb" "../back/$deb"
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
-          cd ..; curl -fsSL --retry 5 -o public.deb "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$deb"; cmp public.deb "new/$deb"
-      # Its own run, so that the release stands whatever happens to the list.
-      - name: Add it to the source Ubuntu updates from
-        run: gh workflow run ubuntu-source.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Ubuntu source" by hand'
-      # Its own run, so that the release stands whatever happens to the copy.
-      - name: Put it at the address the website links to
-        env: {GH_TOKEN: '${{ github.token }}'}
-        run: gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'

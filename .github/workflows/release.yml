@@ -1,0 +1,104 @@
+name: Release
+# One release on GitHub for all apps. Started once from main, it builds and tests every ticked app from that
+# commit and only then puts all files on one release: scripts/one-release.py, docs/releases.md.
+# An app that isn't ticked goes on it with its newest file. With "publish" off everything happens but the last
+# step: the files go on a draft, are compared, and the draft is taken away again.
+# With no Android version, Ubuntu or Mac, the newest release is completed: it gets what it lacks, such as a
+# later reMarkable version or the file for the Microsoft Store.
+on:
+  workflow_dispatch:
+    inputs:
+      publish: {description: 'Put it on GitHub. Off is a rehearsal', type: boolean, default: false}
+      notes: {description: 'What is new, in plain words', type: string, default: ''}
+      android_version: {description: 'New Android version, such as 1.0.14. Empty: no new Android app', type: string, default: ''}
+      android_code: {description: 'Its version code, one higher than the last', type: string, default: ''}
+      ubuntu: {description: 'Ubuntu, in the version desktop/package.json says', type: boolean, default: true}
+      mac: {description: 'Mac, in the same version', type: boolean, default: true}
+      windows: {description: 'The Windows file for the Microsoft Store, in the same version', type: boolean, default: true}
+      windows_run: {description: 'Instead: take the Windows file of this finished run of "Windows app"', type: string, default: ''}
+      apple: {description: 'The Mac app signed and checked by Apple. Needs the approved account', type: boolean, default: false}
+  pull_request:
+    paths: ['scripts/one-release.py', 'tests/one-release.py', '.github/workflows/release.yml', '.github/workflows/android-direct-release.yml', '.github/workflows/ubuntu-app.yml', '.github/workflows/mac-release.yml', '.github/workflows/windows-app.yml']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 tests/one-release.py
+      - name: Can this be released?
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID: ${{ inputs.android_version }}
+          CODE: ${{ inputs.android_code }}
+          APPS: ${{ inputs.ubuntu && 'ubuntu' || '' }} ${{ inputs.mac && 'mac' || '' }} ${{ inputs.windows && 'windows' || '' }}
+          REHEARSE: ${{ !inputs.publish && '--rehearse' || '' }}
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo '::error::Only from main'; exit 1; }
+          python3 scripts/one-release.py plan --android "$ANDROID" --code "$CODE" --apps "$APPS" $REHEARSE
+  android:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.android_version != ''
+    uses: ./.github/workflows/android-direct-release.yml
+    secrets: inherit
+    with:
+      for_release: true
+      version_name: ${{ inputs.android_version }}
+      version_code: ${{ fromJSON(inputs.android_code || '0') }}
+      notes: ${{ inputs.notes }}
+      native_meeting: true
+  ubuntu:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.ubuntu
+    permissions: {contents: read, actions: read}
+    uses: ./.github/workflows/ubuntu-app.yml
+    secrets: inherit
+    with: {for_release: true}
+  mac:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
+    uses: ./.github/workflows/mac-release.yml
+    secrets: inherit
+    with: {apple: '${{ inputs.apple }}'}
+  windows:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && inputs.windows && inputs.windows_run == ''
+    # One job there writes pictures to a branch. It doesn't run on main, and still has to be allowed here.
+    permissions: {contents: write}
+    uses: ./.github/workflows/windows-app.yml
+    secrets: inherit
+    with: {store: true}
+  # Only when every ticked app passed. If one failed, "Re-run failed jobs" goes on from there.
+  release:
+    needs: [plan, android, ubuntu, mac, windows]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.plan.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: {contents: write, actions: write}
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: '{android-release,ubuntu-deb,mac-app-signed,mac-app-sums,windows-store}', path: new}
+      - if: inputs.windows_run != ''
+        env: {RUN: '${{ inputs.windows_run }}'}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '[.path,.head_branch,.conclusion]|join(" ")')" = '.github/workflows/windows-app.yml main success' ]
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name windows-store --dir new/windows-store
+      - env: {NOTES: '${{ inputs.notes }}', REHEARSE: "${{ !inputs.publish && '--rehearse' || '' }}"}
+        run: mkdir -p new && python3 scripts/one-release.py release --new new --notes "$NOTES" --commit "$GITHUB_SHA" $REHEARSE | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      # Runs of their own, so that the release stands whatever happens to them.
+      - name: Put the files at the addresses the website links to, and add Ubuntu's to the source it updates from
+        if: inputs.publish
+        run: |
+          gh workflow run newest-downloads.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Newest downloads" by hand'
+          gh workflow run ubuntu-source.yml --repo "$GITHUB_REPOSITORY" --ref main || echo '::warning::Start "Ubuntu source" by hand'

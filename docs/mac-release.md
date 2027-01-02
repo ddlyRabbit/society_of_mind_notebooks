@@ -5,9 +5,8 @@ Without Apple's check every Mac stops it the first time, and again after each up
 owner presses **Open Anyway** in System Settings, Privacy & Security. After an update macOS may also
 ask for the login password for the Keychain, where the Google sign-in is kept, and for the microphone.
 
-**Until the Apple account is approved:** run **Publish the Mac app** from `main` with *apple* off.
-It adds the Google sign-in file, tests the app, publishes it and starts "Newest downloads", which
-puts it at the address the website links to. The app itself says when a newer version is out.
+**Until the Apple account is approved:** run **Release** with *apple* off (`releases.md`).
+It adds the Google sign-in file, tests the app and puts it on GitHub with the other apps. The app itself says when a newer version is out.
 
 **Signed and notarized** needs the paid Apple Developer account, once it is approved.
 
@@ -21,8 +20,8 @@ Only the account's owner can do these, once:
    - `APPLE_TEAM_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID` and `APP_STORE_CONNECT_KEY_P8`: the same as for TestFlight, see ios-release.md
    - `GOOGLE_DESKTOP_CLIENT_JSON`: the same file as for Ubuntu
 
-Then run **Publish the Mac app** with *apple* on, and set `mac.signed` in `site-src/releases.json` to `true`,
-so the website leaves out the steps with Open Anyway. With publish off it only makes the file.
+Then run **Release** with *apple* on, and set `mac.signed` in `site-src/releases.json` to `true`,
+so the website leaves out the steps with Open Anyway. **Mac app for people** only makes the file.
 
 ## What is different on a Mac
 

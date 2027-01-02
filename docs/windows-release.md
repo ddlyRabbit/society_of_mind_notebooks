@@ -6,9 +6,9 @@ Microsoft's small installer and the app's Store page instead. The Store signs th
 keeps it up to date. All addresses are in `site-src/releases.json`, under `windows`.
 
 1. Put the new version in `desktop/package.json`.
-2. Run **Windows app** from `main` with *store* and *publish* on. After all tests the installer goes on GitHub. It builds the app for Intel, AMD and Snapdragon PCs, adds the
-   Google sign-in file and tests all of it. The file for the Store is `Notebooks-<version>-store.msixbundle`,
-   in the run's download `windows-store`.
+2. Run **Release** (`releases.md`). It runs **Windows app**, which builds the app for Intel, AMD and Snapdragon PCs, adds the
+   Google sign-in file and tests all of it. The file for the Store is on the release as
+   `Notebooks-<version>-windows-store.msixbundle`. Our own installer stays in the run's download `windows-installer`.
 3. In Partner Center open **SoM Notebooks**, start a submission and upload that file under Packages. The texts
    and pictures are in `docs/microsoft-store/`. The age rating questions, the prices and the submission itself
    are the owner's.

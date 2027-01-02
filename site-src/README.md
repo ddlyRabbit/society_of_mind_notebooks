@@ -93,7 +93,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 `https://github.com/ddlyRabbit/society_of_mind_notebooks/releases/download/notebooks-downloads/` and then `Notebooks.apk`, `Notebooks-ubuntu-amd64.deb`, `Notebooks-mac-apple-silicon.dmg` or one of the four reMarkable installers.
 
-- **How they are filled:** each app's release starts the workflow "Newest downloads". It takes the newest public release of every app, compares the checksums and copies the files there (`scripts/newest-downloads.py`). It never goes back to an older version. Start it by hand from `main` if a copy is missing.
+- **How they are filled:** every release (`docs/releases.md`) starts the workflow "Newest downloads". It takes the newest public release of every app, compares the checksums and copies the files there (`scripts/newest-downloads.py`). It never goes back to an older version. Start it by hand from `main` if a copy is missing.
 - **Version, size and checksum on the page** come from `versions.json` beside the files, through `/api/versions`. Without an answer the page leaves them out. A new version shows within about ten minutes.
 - **The releases with versions stay.** Installed apps read their updates there, and from `notebooks-apt` and `remarkable-channel`, never from these copies.
 
@@ -105,7 +105,7 @@ Each runs on GitHub when its branch is pushed, and saves what it saw on other br
 
 ## The signed source for Ubuntu
 
-`apt` on people's computers asks `/apt/` on this site, and `_redirects` sends it to GitHub: the packages on their own releases, and the signed list on the release `notebooks-apt`.
+`apt` on people's computers asks `/apt/` on this site, and `_redirects` sends it to GitHub: the packages on their releases, and the signed list on the release `notebooks-apt`.
 
 - **After an Ubuntu release** the workflow "Ubuntu source" starts by itself, signs a list of the three newest public versions, and installs from the live address. It can be started by hand at any time, from `main`.
 - **The key:** secret `UBUNTU_SIGNING_KEY` in the environment `notebooks-ubuntu-release`, which only `main` can use. Its public half is `scripts/notebooks-ubuntu.asc`. Abhinav has the only backup. With another key, everyone would have to add the source again, so the workflow refuses one.
