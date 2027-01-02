@@ -47,6 +47,12 @@ const J=require('../../tests/journey.cjs'),profile=process.env.PROFILE,steps=pro
    else if(step==='handwriting')await J.handwriting(page,{elsewhere:true});
    else if(step==='handwriting-again')await J.handwriting(page,{name:'Shop list, no internet'});
    else if(step==='meeting')await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);},{notes});
+   // The same with the window minimised from a moment after the press until the notes are there. The computer must not fall asleep meanwhile.
+   else if(step==='meeting-minimised'){const win=()=>app.evaluate(({BrowserWindow,powerSaveBlocker})=>{const w=BrowserWindow.getAllWindows()[0];let awake=false;for(let i=0;i<50;i++)awake=awake||powerSaveBlocker.isStarted(i);return {away:w.isMinimized(),awake};});
+    await J.meeting(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO);await page.waitForTimeout(3000);await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].minimize());await page.waitForTimeout(8000);
+     assert.deepEqual(await win(),{away:true,awake:true});if(process.platform==='win32'){const asked=require('node:child_process').execFileSync('powercfg',['/requests'],{encoding:'utf8'});assert.match(asked,/Notebooks\.exe/);J.log('  Windows holds off sleep for',/[^\\\s]*Notebooks\.exe/.exec(asked)[0]);}
+     const from=Date.now();for(let s;;){s=await J.meetingState(page,'Harbor cafe meetings');if(notes?s.summary:s.sessions.some(x=>x[1]==='complete'))break;if(s.sessions.some(x=>x[1]==='failed'))throw Error('Notes failed: '+JSON.stringify(s.sessions));if(Date.now()-from>55*60000)throw Error('Notes took too long');await page.waitForTimeout(2000);}
+     await page.waitForTimeout(12000);assert.deepEqual(await win(),{away:true,awake:false});await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].restore());J.log('PASS made with the window minimised, in',Math.round((Date.now()-from)/1000),'s; the computer may sleep again');},{notes});}
    else if(step==='two-languages')await J.twoLanguages(page,async page=>{await page.locator('.meeting-bar input[type=file]').first().setInputFiles(process.env.AUDIO.replace(/\.wav$/,'-two-languages.wav'));},{notes});
    // The microphone hears the sound file, once from its start.
    // On a Mac the window can be put away while the recording goes on.

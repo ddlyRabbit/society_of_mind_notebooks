@@ -26,6 +26,7 @@ const nativeRoot=app.isPackaged?path.join(process.resourcesPath,'native-bin'):pa
 const windows=process.platform==='win32'?new (require('./windows.cjs').Windows)({electron,binDir:nativeRoot,test:Boolean(profileArg)}):null;
 // Everything that only a Mac has. Nothing of it runs elsewhere.
 const mac=process.platform==='darwin'?new (require('./mac.cjs').Mac)({electron,dir:app.getPath('userData')}):null;
+const awake=mac?null:new (require('./awake.cjs').Awake)({powerSaveBlocker:electron.powerSaveBlocker,jobs:()=>models?.jobs.size||0});
 function trusted(u){try{const x=new globalThis.URL(u);return x.protocol===SCHEME+':'&&x.host==='notebooks'&&x.pathname==='/index.html';}catch{return false;}}
 function check(event){if(!win||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!trusted(event.senderFrame.url))throw Error('Untrusted desktop request');}
 function openExternal(raw){const u=new globalThis.URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.href.length>8192)throw Error('Only ordinary web links can open in your browser');return shell.openExternal(u.href);}
@@ -52,7 +53,7 @@ async function start(){
  // Explicit private diagnostic package may enable candidate UI, not installed
  // readiness. Production remains unset pending signed admission.
  let admission=false;try{const cfg=JSON.parse(await fs.readFile(path.join(nativeRoot,'build-admission.json'),'utf8'));admission=cfg?.privateTester===true&&cfg?.platform===process.platform&&cfg?.nativeCPUCompiled===true;}catch{}
- models=new LocalModels({dir:windows?.models||path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{memory:Number(process.env.SOM_TEST_MEMORY),processorToo:process.env.SOM_TEST_GEMMA_PROCESSOR==='1'}:{}),...(profileArg&&process.env.SOM_TEST_NEURAL==='1'?{neural:true,neuralAnyway:true,quiet:3000}:{}),emit:e=>{mac?.progress(e);if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
+ models=new LocalModels({dir:windows?.models||path.join(dir,'meeting-models-v1'),binDir:nativeRoot,fixtures:app.isPackaged?path.join(process.resourcesPath,'fixtures'):path.resolve(__dirname,'../../android/app/src/main/speechNotices'),admission,...(profileArg&&process.env.SOM_TEST_MEMORY?{memory:Number(process.env.SOM_TEST_MEMORY),processorToo:process.env.SOM_TEST_GEMMA_PROCESSOR==='1'}:{}),...(profileArg&&process.env.SOM_TEST_NEURAL==='1'?{neural:true,neuralAnyway:true,quiet:3000}:{}),emit:e=>{(mac||awake).progress(e);if(win&&!win.isDestroyed())win.webContents.send('som:modelProgress',e);}});
  if(mac)mac.models=models;void models.retire();
  updates=new SiteUpdates({shell,version:app.getVersion(),app:mac?'mac':windows?'windows':'ubuntu',store:process.windowsStore===true,source:!mac&&!windows&&fss.existsSync('/etc/apt/sources.list.d/notebooks.sources')});
  capture=new WebCapture({electron,emit:e=>{if(win&&!win.isDestroyed())win.webContents.send('som:captureProgress',e);}});
@@ -76,7 +77,7 @@ async function start(){
  if(mac){const {AppleNotes}=require('./apple-notes.cjs'),notes=new AppleNotes({dir,dialog,window:()=>win,...(profileArg&&process.env.SOM_TEST_NOTES?{folder:process.env.SOM_TEST_NOTES,dialog:{showOpenDialog:async(_w,o)=>({canceled:false,filePaths:[o.defaultPath]})}}:{})});notes.clear();app.on('will-quit',()=>notes.clear());ipc('notes',['open','note','thing','file','close'],()=>notes);}
  const place=mac?null:new WindowPlace({screen:electron.screen,dir});
  win=new BrowserWindow({icon:path.join(__dirname,'icon.png'),width:1250,height:850,minWidth:320,minHeight:480,show:false,...(mac||place).options(),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,allowRunningInsecureContent:false,webviewTag:false,backgroundThrottling:false,devTools:!app.isPackaged}});
- (mac||place).attach(win);if(windows)windows.win=win;
+ (mac||place).attach(win);awake?.attach(win);if(windows)windows.win=win;
  win.webContents.on('will-navigate',(e,url)=>{if(!trusted(url)){e.preventDefault();if(/^https?:/.test(url))void openExternal(url).catch(()=>{});}});
  win.webContents.on('will-redirect',(e,url)=>{if(!trusted(url))e.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{if(/^https?:/.test(url))void openExternal(url).catch(()=>{});return {action:'deny'};});
