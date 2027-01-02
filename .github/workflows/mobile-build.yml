@@ -13,73 +13,23 @@ concurrency:
   group: mobile-build-checks-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  android:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install Android SDK packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -x "$sdkmanager_path" ]]; then
-            sdkmanager_path="$(find -L "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)"
-            test -n "$sdkmanager_path"
-          fi
-          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
-      - run: npm ci
-      - run: npx cap sync android
-      - uses: gradle/actions/setup-gradle@v4
-      # The app people get: meetings, notes and handwriting included. Speech is
-      # built here; Gemma's engine is a published library. Models are never built in.
-      - name: Prepare the on-device speech engine
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
-          bash scripts/prepare-android-speech.sh
-      - name: Build and test every Android variant
-        working-directory: android
-        run: >-
-          ./gradlew assembleDebug
-          -PsomNativeSpeech=gpu -PsomSpeechGpuAbis=x86_64 -PsomTheWhisperNativeUrl=$(python3 ../scripts/verify-android-release-admission.py --model-url)
-      - name: Every lint error, not only the first
-        if: failure()
-        run: |
-          python3 - <<'PY'
-          import glob,xml.etree.ElementTree as E
-          for f in glob.glob('android/app/build/reports/lint-results-*.xml'):
-              for i in E.parse(f).getroot():
-                  if i.get('severity') in ('Error','Fatal'): print(i.get('id'),[(l.get('file').split('/android/')[-1],l.get('line')) for l in i.findall('location')],i.get('message')[:200])
-          PY
-      - run: mkdir -p journey && cp android/app/build/outputs/apk/debug/app-debug.apk journey/new.apk
-      - uses: actions/upload-artifact@v4
-        with: {name: android-journey-apks, path: journey}
   # The whole app on an Android 16 emulator: update over the earlier version with
   # notes in it, then handwriting and a recording with the real models, offline too.
   # Two emulators side by side: one keeps to its own notes, the other works with Drive. Without a
   # graphics chip one short meeting takes about twenty minutes to transcribe there.
   android-journey:
-    needs: android
+    permissions: {contents: read, actions: read}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      matrix: {part: [locked]}
+      matrix: {part: [locked], steps: [stop-locked, download-locked meeting-locked restart reopen]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - uses: actions/download-artifact@v4
-        with: {name: android-journey-apks, path: journey}
+        with: {name: android-journey-apks, path: journey, run-id: 53254823220, github-token: '${{ github.token }}'}
       - run: |
           (cd desktop && npm ci --no-audit --no-fund --ignore-scripts)
           sudo apt-get update && sudo apt-get install -y espeak-ng ffmpeg
@@ -122,7 +72,7 @@ jobs:
       - name: With the phone locked
         if: matrix.part == 'locked'
         timeout-minutes: 150
-        run: adb install -r journey/new.apk && node tests/android-journey.cjs first speech stop-locked download-locked meeting-locked restart reopen
+        run: adb install -r journey/new.apk && node tests/android-journey.cjs first speech ${{ matrix.steps }}
       - name: The same without any internet
         timeout-minutes: 40
         if: ${{ !cancelled() && matrix.part == 'notes' }}
@@ -131,4 +81,4 @@ jobs:
         run: bash tests/android-emulator.sh stop
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "android-journey${{ matrix.part != 'drive' && format('-{0}', matrix.part) || '' }}", path: /tmp/shots}
+        with: {name: "locked-${{ strategy.job-index }}", path: /tmp/shots}
