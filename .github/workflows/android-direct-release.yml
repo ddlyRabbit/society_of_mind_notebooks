@@ -105,7 +105,7 @@ jobs:
     if: github.repository == 'ddlyRabbit/society_of_mind_notebooks' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-24.04
     environment: notebooks-android-direct-release
-    timeout-minutes: 100
+    timeout-minutes: 130
     permissions:
       contents: write
       actions: write
@@ -211,8 +211,9 @@ jobs:
         if: steps.signing-config.outputs.ready == 'true'
       - uses: gradle/actions/setup-gradle@v4
         if: steps.signing-config.outputs.ready == 'true'
+      # The Google Play bundle always has these parts, so they are prepared for every release.
       - name: Prepare exact reviewed native runtime
-        if: inputs.native_meeting
+        if: steps.signing-config.outputs.ready == 'true'
         run: |
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;28.2.13676358' 'cmake;3.22.1'
@@ -263,6 +264,42 @@ jobs:
           python scripts/check-native-release-apk.py "$out/$apk_name" "${{ inputs.native_meeting }}"
           python scripts/make-update-manifest.py "$out/$apk_name" --manifest-url "$base_url/notebooks-update.json" --apk-url "$base_url/$apk_name" --signer-sha256 "$RELEASE_CERT" --notes "$NOTES" --apksigner "$build_tools/apksigner" --aapt "$build_tools/aapt" > "$out/notebooks-update.json"
           python -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x["versionName"]==sys.argv[2] and x["versionCode"]==int(sys.argv[3])' "$out/notebooks-update.json" "$VERSION_NAME" "${{ inputs.version_code }}"
+      # The file for Google Play: the same commit, version name and version code as the APK, signed with the same key.
+      - name: Build and sign the Google Play bundle
+        if: steps.signing-config.outputs.ready == 'true'
+        working-directory: android
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          SOM_PLAY_SIGNING_ENABLED: '1'
+          SOM_PLAY_UPLOAD_KEYSTORE: ${{ runner.temp }}/play.keystore
+          SOM_PLAY_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          SOM_PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          SOM_PLAY_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$SOM_PLAY_UPLOAD_KEYSTORE"' EXIT; (umask 077; printf '%s' "$KEYSTORE" | base64 --decode > "$SOM_PLAY_UPLOAD_KEYSTORE")
+          ./gradlew :app:bundleRelease "-PnotebooksVersionName=$VERSION_NAME" "-PnotebooksVersionCode=$VERSION_CODE" -PsomNativeSpeech=gpu "-PsomTheWhisperNativeUrl=$(python ../scripts/verify-android-release-admission.py --model-url)"
+      - name: Check the Google Play bundle, and that its version is the APK's
+        if: steps.signing-config.outputs.ready == 'true'
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/notebooks-release"; aab="$out/Notebooks-$VERSION_NAME-play-$VERSION_CODE.aab"
+          cp "$(find android/app/build/outputs/bundle/release -name '*.aab' -print -quit)" "$aab"
+          keytool -printcert -jarfile "$aab" | tr -d ':' | tr 'A-F' 'a-f' | grep -i "${RELEASE_CERT,,}" >/dev/null && echo 'Signed with the Notebooks key.'
+          python3 scripts/check-store-elf.py "$aab"
+          python3 scripts/check-play-bundle.py "$aab"
+          read -r name code < <(python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); print(x["versionName"],x["versionCode"])' "$out/notebooks-update.json")
+          [[ "$name" == "$VERSION_NAME" && "$code" == "$VERSION_CODE" ]]
+          python3 scripts/play-bundle-version.py "$aab" --expect "$name" "$code"
+          { echo "Google Play bundle $(basename "$aab"): version $name, code $code"; sha256sum "$aab"; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Actual signed Android 36 install or in-place upgrade, identity and UI
         env:
           VERSION_NAME: ${{ inputs.version_name }}
@@ -290,11 +327,13 @@ jobs:
           tag="notebooks-android-$VERSION_NAME"
           out="$RUNNER_TEMP/notebooks-release"
           printf '%s' "$NOTES" > "$out/release-notes.txt"
-          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft --latest=false
+          aab="Notebooks-$VERSION_NAME-play-${{ inputs.version_code }}.aab"
+          gh release create "$tag" "$out/Notebooks-$VERSION_NAME.apk" "$out/notebooks-update.json" "$out/$aab" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_COMMIT" --title "Notebooks Android $VERSION_NAME" --notes-file "$out/release-notes.txt" --draft --latest=false
           received="$(mktemp -d)"
           trap 'rm -rf "$received"' EXIT
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-$VERSION_NAME.apk" --pattern notebooks-update.json --dir "$received"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "Notebooks-$VERSION_NAME.apk" --pattern notebooks-update.json --pattern "$aab" --dir "$received"
           cmp "$received/Notebooks-$VERSION_NAME.apk" "$out/Notebooks-$VERSION_NAME.apk"
+          cmp "$received/$aab" "$out/$aab"
           cmp "$received/notebooks-update.json" "$out/notebooks-update.json"
           # Never replace an existing release or mark a partial upload as latest.
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
