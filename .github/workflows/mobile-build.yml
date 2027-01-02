@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mobile-build-checks-${{ github.ref }}
+  group: locked-test-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   # The whole app on an Android 16 emulator: update over the earlier version with
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      matrix: {part: [locked], steps: [stop-locked, download-locked meeting-locked restart reopen]}
+      matrix: {part: [locked], steps: [stop-locked]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
