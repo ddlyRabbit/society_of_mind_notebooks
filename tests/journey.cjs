@@ -33,7 +33,16 @@ async function library(page){for(let i=0;;i++){await skipTour(page,1);
  const back=page.locator('#accountClose,#library.in-accounts #accountsMenu');if(await back.isVisible())await back.click();
  if(await page.locator('#newNotebook').isVisible())return;await page.locator('#libraryToggle').click();try{await page.locator('#newNotebook').waitFor({timeout:3000});return;}catch(e){if(i>3)throw e;}}}
 /** Sign-in, the models, Trash and the rest. Use the desktop account button or the Android Accounts menu when present. */
-async function account(page){if(await page.locator('#accountView,#library.in-accounts').isVisible())return;await library(page);const b=page.locator('#accountButton,#accountsMenu');if(await b.count())await b.click();}
+async function account(page){
+ // Startup can finish opening the last notebook and close the drawer
+ // between finding the button and clicking it. Reopen only in that case.
+ for(let i=0;;i++){
+  if(await page.locator('#accountView,#library.in-accounts').isVisible())return;
+  await library(page);const b=page.locator('#accountButton,#accountsMenu');
+  if(!await b.count())return;
+  try{await b.click({timeout:6000});return;}catch(e){if(i>=2||await b.isVisible())throw e;}
+ }
+}
 async function ready(page){await page.waitForFunction(()=>document.querySelector('#pageFrame')?.dataset.pageReady==='true',null,{timeout:30000});}
 /** The tour opens by itself with the first notebook. */
 async function skipTour(page,tries=8){const skip=page.locator('.tour').getByRole('button',{name:'Skip'});for(let i=0;i<tries;i++){if(await skip.isVisible()){await skip.click({timeout:3000}).catch(()=>{});return;}if(i+1<tries)await page.waitForTimeout(300);}}

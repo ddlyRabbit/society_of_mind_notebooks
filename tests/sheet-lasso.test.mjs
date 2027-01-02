@@ -19,3 +19,21 @@ test('a stale two-page selection leaves the other page intact',async()=>{
   assert.deepEqual(await store.getPage(doc,'first'),[s]);
  }finally{store.close();}
 });
+test('Drive finds every pending page after restart without opening a cursor',async()=>{
+ const doc=crypto.randomUUID(),other=crypto.randomUUID();
+ let store=await InkStore.open();
+ const bad=()=>{throw Error('Unable to open cursor');},proto=IDBIndex.prototype,old=proto.openKeyCursor;
+ try{
+  const sent=await store.addStroke(doc,0,stroke);
+  await store.markSynced(doc,0,[sent.id]);
+  await store.addStrokes(doc,'first',Array(1025).fill(stroke));
+  await store.addStroke(doc,'second',stroke);
+  await store.addStroke(other,'unrelated',stroke);
+  store.close();store=await InkStore.open();
+  proto.openKeyCursor=bad;
+  assert.deepEqual(await store.pageIds(doc),[0,'first','second']);
+  assert.deepEqual((await store.pendingPages()).filter(p=>p.doc===doc),[{doc,page:'first'},{doc,page:'second'}]);
+  assert.equal((await store.pending(doc,'first')).length,1025);
+  assert.deepEqual(await store.pageIds(crypto.randomUUID()),[]);
+ }finally{proto.openKeyCursor=old;store.close();}
+});
