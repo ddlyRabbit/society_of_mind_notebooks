@@ -43,3 +43,9 @@ test('phone text grows only inside the original rectangle and never moves checkb
  assert.equal(layout({...note,text:'- [ ] Recheck'}).size,780*.016);
  assert.equal(textLayout(ctx,note,780,1103).size,780*.016);
 });
+
+import {headingColor} from '../web/src/objects.js';
+test('headings are blue, dark to light, and everything else keeps the colour of its box',()=>{
+ const sum=c=>[1,3,5].reduce((n,i)=>n+parseInt(c.slice(i,i+2),16),0);for(const color of ['#000000','#ffffff']){const c=[1,2,3].map(l=>headingColor(l,color));assert.ok(sum(c[0])<sum(c[1])&&sum(c[1])<sum(c[2]));for(const x of c)assert.ok(parseInt(x.slice(5),16)>parseInt(x.slice(1,3),16));}
+ assert.equal(headingColor(0,'#c03030'),'#c03030');assert.ok(sum(headingColor(1,'#ffffff'))>sum(headingColor(1,'#000000')),'light enough on dark paper');
+});

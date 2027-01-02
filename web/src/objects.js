@@ -120,6 +120,10 @@ export function wrapText(ctx,text,width){
  }
  return lines;
 }
+// Headings are blue, dark to light. Words in a light colour stand on dark paper: there the blues are light enough to read.
+const HEADING_BLUE=[null,'#123a7a','#2260b8','#3d84d9'],ON_DARK=[null,'#6ea6f2','#93bdf7','#b8d4fb'];
+const light=c=>{const [r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return r*.3+g*.59+b*.11>165;};
+export const headingColor=(level,color)=>(light(color)?ON_DARK:HEADING_BLUE)[level]||color;
 const HEAD=[null,1.7,1.35,1.12],TABLE_FILL='#fffdf8';
 export {parseLine};
 export function headingsOf(doc){
@@ -273,7 +277,7 @@ function renderObject(ctx,o,w,h,image,placeholder=true,projection=null,phoneWidt
   const {pad,rows,grid}=phoneWidth?phoneTextLayout(ctx,o,w,h,phoneWidth):textLayout(ctx,o,w,h);ctx.fillStyle=o.color;ctx.textBaseline='top';
   if(grid){ctx.save();ctx.fillStyle=TABLE_FILL;ctx.fillRect(x,y,bw,Math.min(bh,grid.tops.at(-1)));ctx.strokeStyle='#8a8794';ctx.lineWidth=Math.max(1,w/900);const l=ctx.lineWidth/2,end=grid.tops.at(-1);ctx.beginPath();for(const t of grid.tops){const v=clamp(t,l,Math.max(l,bh-l));ctx.moveTo(x,y+v);ctx.lineTo(x+bw,y+v);}for(const t of grid.lefts){const v=clamp(t,l,bw-l);ctx.moveTo(x+v,y);ctx.lineTo(x+v,y+Math.min(bh,end));}ctx.stroke();ctx.restore();}
   for(const r of rows){
-   if(r.top+r.size>bh+1)break;const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
+   if(r.top+r.size>bh+1)break;ctx.fillStyle=headingColor(r.level,o.color);const left=r.list||grid||o.align==='left';ctx.textAlign=left?'left':o.align;const tx=x+(left?r.x:o.align==='center'?bw/2:bw-pad);
    if(r.mark)drawMark(ctx,r,x,y,o.color);if(r.done)ctx.globalAlpha=.55;const wide=rowWidth(ctx,r);
    if(!r.runs){font(ctx,r.styled,r.size);ctx.fillText(r.text,tx,y+r.top+r.size*.17);}
    else{let at=left?tx:tx-wide*(o.align==='center'?.5:1);ctx.textAlign='left';for(const p of r.runs){font(ctx,{...r.styled,bold:r.styled.bold||p.bold},r.size);const w=ctx.measureText(p.text).width;ctx.fillText(p.text,at,y+r.top+r.size*.17);if(p.underline)ctx.fillRect(at,y+r.top+r.size*1.1,w,Math.max(1,r.size*.055));at+=w;}}
@@ -814,7 +818,7 @@ export class ObjectEditor {
  showStyle(){const o=this.editing?.object;this.onStyle({color:o?.color||this.textColor||'#000000',fontFamily:o?.fontFamily||this.textStyle.fontFamily,fontSize:o?.fontSize||this.textStyle.fontSize,editing:!!o,...this.markState()});}
  setTextColor(color){this.textColor=color;if(!this.editing)return false;this.editing.object.color=color;this.placeText();this.saveSoon();return true;}
  placeText(){const e=this.editing;if(!e)return;const o=e.object,w=this.frame.clientWidth,h=this.frame.clientHeight,actual=o.fontSize*Math.min(w,h),expand=!o.table&&document.body.classList.contains('phone-paper')&&actual<14,size=expand?16:actual;
-  e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
+  e.box.classList.toggle('text-expanded',expand);Object.assign(e.box.style,{left:expand?'5%':o.x*100+'%',top:o.y*100+'%',width:expand?'90%':o.w*100+'%'});Object.assign(e.lines.style,{fontSize:size+'px',padding:Math.max(2,size*.22)+'px',color:o.color,fontFamily:familyCss(o.fontFamily),textAlign:o.align,fontWeight:o.bold?700:400,fontStyle:o.italic?'italic':'normal'});for(const n of [1,2,3])e.lines.style.setProperty('--h'+n,headingColor(n,o.color));if(o.table){e.lines.style.padding='';const cols=e.lines.querySelectorAll('col');let at=0;o.table.widths.forEach((v,i)=>{if(cols[i])cols[i].style.width=v*100+'%';at+=v;if(e.edges[i])e.edges[i].style.left=at*100+'%';});e.measureBars?.();}}
  /** Every word in the open box: a note that is too long for one box goes on in others when it is closed. */
  readText(){
   const lines=this.editing.lines;if(this.editing.object.table)return writeCells([...lines.rows].map(tr=>[...tr.cells].map(td=>this.readStyled(td))));

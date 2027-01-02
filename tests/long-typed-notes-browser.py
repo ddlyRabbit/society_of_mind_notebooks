@@ -91,10 +91,10 @@ with sync_playwright() as p:
         # More than one note can hold.
         notebook('Very long note');lines=[f'Line {i:04d} with some more words on it' for i in range(1,601)];write(lines,.1);now=page.evaluate(STORED);check('notebook: 21,000 characters are all kept',words(now)==lines,(len(words(now)),len(now['pages'])))
     def a_page_in_use():
-        # The page after this one is in use: the note goes on a page between them.
+        # The page after this one is in use: what is there makes way, and stands right below the end of the note.
         notebook('Page in use')
         page.evaluate("""async()=>{const {Library}=await import('./src/library.js'),{createTextObject}=await import('./src/objects.js'),l=await new Library().open();let d=(await l.list()).find(x=>x.title==='Page in use');if(d.pages.length<2)d=await l.addPage(d.id,'ruled',d.pages[0].id);await l.addObject(d.id,d.pages[1].id,{...createTextObject('Already here'),x:.1,y:.05,w:.5,h:.05});l.db.close();}""");reopen('Page in use')
-        lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId']) for o in now['objects'] if t in o['text']];check('a page in use is not written over',not set(at('Already here'))&set(at('Line 0')) and bool(at('Already here')) and max(at('Line 0'))<at('Already here')[0],(at('Already here'),at('Line 0')))
+        lines=note(80);write(lines,.4);now=page.evaluate(STORED);at=lambda t:[now['pages'].index(o['pageId'])+o['y'] for o in now['objects'] if t in o['text']];ends=[now['pages'].index(o['pageId'])+o['y']+o['h'] for o in now['objects'] if 'Line 0' in o['text']];check('a page in use is not written over',words(now)==lines and len(at('Already here'))==1 and max(ends)-.01<=at('Already here')[0]<max(ends)+.06,(at('Already here'),ends))
     def a_pdf():
         # A PDF page has an end.
         blank=os.path.join(tempfile.mkdtemp(),'Blank.pdf');d=fitz.open();d.new_page(width=595,height=842);d.save(blank)
