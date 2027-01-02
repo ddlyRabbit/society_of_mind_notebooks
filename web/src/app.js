@@ -85,7 +85,7 @@ const hostSend=message=>{if(embedded)window.parent.postMessage(message,location.
 
 import {SyncEngine,inkDocumentId,dateWords} from './sync.js';
 import {DriveNews,OFTEN,APART} from './drive-news.js';
-import {SyncSchedule,SYNCING,FAILED,SIGN_IN,SYNCED} from './sync-schedule.js';
+import {SyncSchedule,SYNCING,FAILED,SIGN_IN,SYNCED,WAITING_PDF} from './sync-schedule.js';
 import {loadPdf,loadPdfFromLibrary,drawPaper,NOTE_SIZE,exportAnnotated,pageSelection} from './reader.js';
 import {shareOutput,exportResultMessage,copiesFiles} from './share-output.js';
 import {abortIfNeeded} from './pdf-byte-source.js';
@@ -2265,7 +2265,7 @@ async function refreshCurrentFromSync({asset=false}={}){
  }finally{syncViewRefreshing=false;if(syncViewPending&&!viewRefreshBlocked())queueMicrotask(replayDeferredView);}
 }
 const syncStop=()=>updateRequired()?'Update required':syncQueueUI.paused||agreeing?'Sync paused':navigator.onLine?null:'Offline';
-const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
+const syncSchedule=new SyncSchedule({stop:syncStop,busy:()=>Boolean(drawing||objectEditor.drag||pinch),linked:()=>Boolean(current?.provider),tell:toast,sync:syncAllStorage,show:(label,reason)=>{const node=$('networkState');node.textContent=label;accountView?.sync([FAILED,SIGN_IN].includes(label)?label:'');node.title=label===WAITING_PDF?reason:label==='Sync paused'?'New automatic uploads are paused. Local work is saved. Retry after the disconnect finishes.':label===FAILED?'Local work is saved. '+reason.replace(/[.\s]*$/,'.')+' Select to try again.':label===SIGN_IN?'Local work is saved. Select to sign in again.':label==='Offline'?'Local work is saved. Select to retry storage sync.':'Storage synchronization status';}});
 $('networkState').onclick=safe(async()=>{if(!navigator.onLine){toast('Offline. Work remains saved locally.');return;}if(!syncQueueUI.retry()){toast('Disconnect in progress. New sync requests are paused.');return;}if(syncSchedule.label===SIGN_IN){await signInToSync();return;}cloud.lookAfresh?.('google');syncSchedule.ask({now:true,asked:true});});
 async function signInToSync(){
  if(embedded){await cloudDialog();return;}
@@ -2299,12 +2299,12 @@ async function syncAllStorage(){
  if(!error&&results.length)await afterFirstSync().catch(report);
  if(!error&&results.length)void recordingsBeside();
  if(!results.length&&!folders.changed&&!error)return ['google','microsoft'].includes(current?.provider)?{error:Error('Connect your cloud account first')}:current?.provider?{error:Error('The folder this notebook is saved in is not connected.')}:{local:true};
- return {error};
+ return {error,pendingPdfs:results.reduce((n,r)=>n+(r.result?.pendingPdfs||0),0)};
 }
 async function runSync(provider,expectedAccountId=null){
  const stop=syncStop();if(stop){syncSchedule.say(stop);return false;}syncSchedule.say(SYNCING);
  const {error}=await syncSchedule.run(async()=>{let result;try{result=await syncQueueUI.track(async()=>{const result=await sync.sync(provider,expectedAccountId),folders=await folderUI.syncCatalog(provider,expectedAccountId);if(folders.error)throw folders.error;return result;});}catch(error){await afterSync(error);return {error};}
-  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')void recordingsBeside();return {};});
+  await afterSync(null,async()=>{await reconcileDriveView();await refreshLibrary();const impact=syncViewImpact(result);if(impact.refresh)await refreshCurrentFromSync(impact);});if(provider==='google')void recordingsBeside();return {pendingPdfs:result?.pendingPdfs};});
  if(error)throw error;return true;
 }
 function scheduleSync(immediate=false){syncSchedule.ask({now:immediate});tellTabs();}

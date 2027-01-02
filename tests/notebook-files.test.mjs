@@ -126,3 +126,27 @@ test('notes written after the recording was already synced reach every device, w
   assert.deepEqual((await phone.library.events(start.id)).map(e=>e.id).sort(),(await computer.library.events(start.id)).map(e=>e.id).sort(),'both hold every record');assert(notebookFilesOf(d,start.id).length<=2);
  }
 });
+test('a missing PDF waits without blocking other notebooks and a settled peer repairs it',async()=>{
+ const {PDFDocument}=await import('../web/vendor/pdf-lib.mjs');
+ const pdf=await PDFDocument.create();pdf.addPage();const bytes=await pdf.save();
+ const d=drive(),a=await device(d),b=await device(d),binding={provider:'google',accountId:d.account};
+ const doc=await a.library.importPdf('Handouts.pdf',bytes,{destination:{binding,check:async()=>{}},pageCount:1});
+ await a.sync();await a.sync();
+ const original=[...d.files.values()].find(f=>f.path.startsWith('p/'+doc.id+'/'));
+ d.files.delete(original.id);
+ assert.equal((await b.sync()).pendingPdfs,1);
+ const note=await b.library.createNotebook('Another notebook','ruled');
+ await b.engine.bindDoc(note.id,'google');
+ const key=inkDocumentId(doc);b.ink.draw(key,'pdf-1');
+ assert.equal((await b.sync()).pendingPdfs,1);
+ assert.equal(notebookFilesOf(d,note.id).length,1);
+ assert.equal((await b.ink.pending(key,'pdf-1')).length,1);
+ assert.equal(d.paths().filter(p=>p===original.path).length,0);
+ // No edits to the PDF on the importing device since the original upload.
+ await a.sync();assert.equal((await a.library.get(note.id)).title,'Another notebook');
+ assert.equal(d.paths().filter(p=>p===original.path).length,1);
+ assert.equal((await b.sync()).pendingPdfs,undefined);
+ assert.deepEqual(await b.engine.ensurePdf(doc.id),bytes);
+ await a.sync();assert.equal(a.strokes(key,'pdf-1'),1);
+ assert.equal(d.paths().filter(p=>p===original.path).length,1);
+});

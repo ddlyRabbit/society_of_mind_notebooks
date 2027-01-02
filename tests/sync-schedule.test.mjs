@@ -54,3 +54,10 @@ test('whoever keeps writing is sent about every half minute, or as soon as they 
 test('leaving the window sends what waits, and nothing when nothing waits',async()=>{
  const r=rig();await r.ready();r.s.ask();await r.wait(2000);r.s.ask();await r.wait(1000);assert.equal(r.syncs,1);r.s.hurry();await r.wait(10);assert.equal(r.syncs,2);r.s.hurry();await r.wait(5000);assert.equal(r.syncs,2);
 });
+test('a missing PDF is reported separately until its original arrives',async()=>{
+ const r=rig();r.answer=async()=>({pendingPdfs:1});
+ r.s.ask({asked:true,now:true});await r.wait(100);
+ assert.equal(r.s.label,'Waiting for PDF');assert.match(r.told[0],/Other notebooks/);
+ r.answer=async()=>({});r.s.ask({quiet:true,now:true});await r.wait(100);
+ assert.equal(r.s.label,SYNCED);
+});
